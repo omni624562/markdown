@@ -186,3 +186,12 @@ test("預設值：文字欄寬寬、大綱在右邊、檢視切換只顯示圖�
   assert.equal(DEFAULTS.viewSwitchLabels, false);
   assert.equal(DEFAULTS.lineNumbers, false);
 });
+
+test("標題列的篩選捷徑顯示名稱：預設關閉，只接受布林值", () => {
+  assert.equal(DEFAULTS.viewShortcutNames, false);
+  assert.equal(sanitize({}).settings.viewShortcutNames, false);
+  assert.deepEqual(sanitize({ viewShortcutNames: true }), { settings: { ...DEFAULTS, viewShortcutNames: true }, problems: 0 });
+  const bad = sanitize({ viewShortcutNames: "yes" });
+  assert.equal(bad.settings.viewShortcutNames, false);
+  assert.equal(bad.problems, 1);
+});

@@ -13,7 +13,7 @@ import { type IssueSummary, type IssueGroup, type IssueTreeNode, shortDate, Issu
 import { MultiSelect } from "../ui/multi-select.ts";
 import { toast, announce } from "../ui/toast.ts";
 import { WikiPanel } from "../ui/wiki-panel.ts";
-import { SHORTCUT_DRAG_TYPE, type Shortcut, type ViewSettings, isViewShortcut, parseShortcuts, migratePinned, isFileShortcut, isItemShortcut, isWikiShortcut, isWorkItemShortcut, placeShortcut, SHORTCUT_LIMIT, sameShortcut, shortcutInitial, shortcutHue, parseDraggedShortcut } from "../wiki-shortcuts.ts";
+import { SHORTCUT_DRAG_TYPE, type Shortcut, type ViewSettings, isViewShortcut, parseShortcuts, migratePinned, isFileShortcut, isItemShortcut, isWikiShortcut, isWorkItemShortcut, placeShortcut, shortcutLimit, sameShortcut, shortcutInitial, shortcutHue, parseDraggedShortcut } from "../wiki-shortcuts.ts";
 import { kindKey } from "../work-item-colors.ts";
 import { pageName, wikiPageLink, wikiPageUrl, flattenPages, pageFromGitPath } from "../wiki-text.ts";
 import { areaGroups, areaTrees, kindCounts, parentTree, type TreeNode } from "../workitem-groups.ts";
@@ -45,7 +45,8 @@ import { openWikiBacklinks } from "./wiki-backlinks.ts";
 import { moveWikiPage } from "./wiki-move.ts";
 import { bulkEditWorkItems } from "./work-item-bulk.ts";
 import { manageMembers } from "./work-item-members.ts";
-import { drawViewShortcut, existingView, initWorkItemViews, openViewShortcut, viewShortcutShown } from "./work-item-views.ts";
+import { initWorkItemViews, openViewShortcut, viewDragging, viewShortcutShown } from "./work-item-views.ts";
+import { markTitleViews, renderTitlePins } from "./title-pins.ts";
 import { drawFileShortcut, fileShortcut, fileShortcutShown, initFileShortcuts, openFileShortcut, syncFileShortcuts } from "./file-shortcuts.ts";
 import { basename } from "../paths.ts";
 import { initFilterCollapse } from "./filter-collapse.ts";
@@ -722,7 +723,10 @@ function workItemRow(w: AdoWorkItem): AdoWorkItem & IssueSummary {
 export // 在 init 時建立。
 let workItemsPanel: IssuesPanel<AdoWorkItem & IssueSummary> | null;
 
-/** 左側圖示列上的捷徑：常看的 Wiki 頁面、工作項目、本機的檔案（從清單、檔案樹拖過去，或用圖釘、分頁的右鍵選單放上去）。 */
+/**
+ * 捷徑：常看的 Wiki 頁面、工作項目、本機的檔案在左側圖示列（從清單、檔案樹拖過去，或用圖釘、分頁的右鍵選單放上去）；
+ * 工作項目的一組篩選在標題列（app/title-pins.ts 畫，見 app/work-item-views.ts）。兩種存在同一份清單，各排各的。
+ */
 export let barShortcuts: Shortcut[] = loadBarShortcuts();
 /** 正在從 Wiki、工作項目清單、檔案樹或分頁拖曳（圖示列上顯示放置區）。 */
 let shortcutDragging = false;
@@ -752,6 +756,7 @@ export function setBarShortcuts(list: Shortcut[]): void {
   barShortcuts = list;
   storage.save("wiki-shortcuts", JSON.stringify(list));
   renderBarShortcuts();
+  renderTitlePins();
   wikiPanel?.refreshPins();
   syncFileShortcuts();
 }
@@ -770,16 +775,20 @@ function shortcutShown(item: Shortcut): boolean {
   return app.issueKey === (isWorkItemShortcut(item) ? `ado:${item.workItem}` : `wiki:${item.wiki}:${item.path}`);
 }
 
-/** 放到圖示列（`index` 是位置，沒給放最後面）；已經有的移過去。 */
+/** 放到圖示列（一組篩選放到標題列）；`index` 是在整份清單裡的位置，沒給放最後面。已經有的移過去。 */
 export function addBarShortcut(item: Shortcut, index?: number): void {
   const next = placeShortcut(barShortcuts, item, index);
+  const view = isViewShortcut(item);
   if (!next) {
-    toast(t("左側圖示列最多放 {n} 個捷徑，先移除一些再加。", { n: SHORTCUT_LIMIT }), { tone: "error" });
+    const n = shortcutLimit(item);
+    toast(view ? t("標題列最多放 {n} 組篩選捷徑，先移除一些再加。", { n }) : t("左側圖示列最多放 {n} 個捷徑，先移除一些再加。", { n }), { tone: "error" });
     return;
   }
   const added = !barShortcuts.some((s) => sameShortcut(s, item));
   setBarShortcuts(next);
-  if (added) announce(t("已把「{name}」放到左側圖示列：點一下開啟，右鍵可以移除。", { name: shortcutName(item) }));
+  if (!added) return;
+  const name = shortcutName(item);
+  announce(view ? t("已把「{name}」的篩選放到標題列：點一下套用，右鍵可以改名、移除。", { name }) : t("已把「{name}」放到左側圖示列：點一下開啟，右鍵可以移除。", { name }));
 }
 
 export function removeBarShortcut(item: Shortcut): void {
@@ -848,7 +857,9 @@ function showShortcutPanel(item: Shortcut): void {
 }
 
 function renderBarShortcuts(): void {
-  const buttons = barShortcuts.map((item, i) => {
+  // 一組篩選畫在標題列，這裡略過；`data-index` 是在整份清單裡的位置（兩種混在一起存）。
+  const buttons = barShortcuts.flatMap((item, i) => {
+    if (isViewShortcut(item)) return [];
     const b = document.createElement("button");
     b.type = "button";
     b.className = "activity-btn activity-wiki-page";
@@ -859,8 +870,6 @@ function renderBarShortcuts(): void {
     badge.className = "wiki-badge";
     if (isFileShortcut(item)) {
       drawFileShortcut(b, badge, item);
-    } else if (isViewShortcut(item)) {
-      drawViewShortcut(b, badge, item);
     } else if (isWorkItemShortcut(item)) {
       // 工作項目：整塊塗上類型的顏色，字取標題。
       const name = shortcutName(item);
@@ -887,17 +896,18 @@ function renderBarShortcuts(): void {
       }
       void openShortcutFromBar(item).catch(reportError);
     });
-    return b;
+    return [b];
   });
   shortcutDrop.classList.remove("over");
   shortcutDrop.hidden = !shortcutDragging;
   shortcutBar.classList.toggle("dropping", shortcutDragging);
   shortcutBar.replaceChildren(...buttons, shortcutDrop);
-  shortcutBar.hidden = !desktop || (!barShortcuts.length && !shortcutDragging);
+  shortcutBar.hidden = !desktop || (!buttons.length && !shortcutDragging);
 }
 
-/** 目前開著的頁面在圖示列上標出來。 */
+/** 目前開著的頁面在圖示列上標出來；工作項目面板現在是哪一組篩選在標題列上標出來。 */
 export function markBarShortcuts(): void {
+  markTitleViews();
   for (const b of shortcutBar.querySelectorAll<HTMLElement>(".activity-wiki-page")) {
     const item = barShortcuts[Number(b.dataset.index)];
     const on = !!item && shortcutShown(item);
@@ -910,7 +920,8 @@ export function markBarShortcuts(): void {
 let activityBar: HTMLElement;
 const carriesShortcut = (e: DragEvent) => !!e.dataTransfer?.types.includes(SHORTCUT_DRAG_TYPE);
 const shortcutDragOver = (e: DragEvent) => {
-  if (!carriesShortcut(e)) return;
+  // 一組篩選（拖面板標題「工作項目」）放到標題列，這裡不收。
+  if (!carriesShortcut(e) || viewDragging()) return;
   e.preventDefault();
   e.dataTransfer!.dropEffect = "copy";
   if (shortcutBar.hidden || shortcutDrop.hidden) {
@@ -1098,7 +1109,8 @@ export function initWorkItemsPanel(): void {
   app.$(".activity-tabs").after(shortcutBar);
   // 從 Wiki、工作項目清單、檔案樹、文件的分頁拖曳時（帶著捷徑的資料），圖示列上出現放置區；放下就變成捷徑。
   document.addEventListener("dragstart", (e) => {
-    if (e.defaultPrevented || !e.dataTransfer?.types.includes(SHORTCUT_DRAG_TYPE)) return;
+    // 拖的是一組篩選：放置區在標題列（work-item-views.ts），圖示列不出現。
+    if (e.defaultPrevented || !e.dataTransfer?.types.includes(SHORTCUT_DRAG_TYPE) || viewDragging()) return;
     shortcutDragging = true;
     // 等瀏覽器取完拖曳的畫面再改版面。
     requestAnimationFrame(() => renderBarShortcuts());
@@ -1115,15 +1127,15 @@ export function initWorkItemsPanel(): void {
     if (!activityBar.contains(e.relatedTarget as Node)) shortcutDrop.classList.remove("over");
   });
   activityBar.addEventListener("drop", (e) => {
-    const dragged = carriesShortcut(e) ? parseDraggedShortcut(e.dataTransfer!.getData(SHORTCUT_DRAG_TYPE)) : null;
-    // 一樣的一組篩選已經在圖示列上：移動原本那一個，不多放一個。
-    const item = dragged && isViewShortcut(dragged) ? (existingView(dragged) ?? dragged) : dragged;
-    // 檔案只收這台電腦上的（網頁版、遠端資料夾的檔案不能放）。
-    if (!item || (isFileShortcut(item) && !fileShortcut(item.file))) return;
+    const item = carriesShortcut(e) ? parseDraggedShortcut(e.dataTransfer!.getData(SHORTCUT_DRAG_TYPE)) : null;
+    // 一組篩選放到標題列才算，這裡不收。檔案只收這台電腦上的（網頁版、遠端資料夾的檔案不能放）。
+    if (!item || isViewShortcut(item) || (isFileShortcut(item) && !fileShortcut(item.file))) return;
     e.preventDefault();
-    const index = [...shortcutBar.querySelectorAll(".activity-wiki-page, .activity-wiki-drop")].indexOf(shortcutDrop);
+    // 放在哪個捷徑前面：用它在整份清單裡的位置（清單裡還混著標題列的篩選捷徑）；後面沒有捷徑就放最後面。
+    const after = [...shortcutBar.querySelectorAll<HTMLElement>(".activity-wiki-page, .activity-wiki-drop")];
+    const next = after.slice(after.indexOf(shortcutDrop) + 1).find((b) => b.classList.contains("activity-wiki-page"));
     shortcutDragging = false;
-    addBarShortcut(item, index < 0 ? undefined : index);
+    addBarShortcut(item, next && shortcutDrop.isConnected ? Number(next.dataset.index) : undefined);
   });
   renderBarShortcuts();
   initFileShortcuts();

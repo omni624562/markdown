@@ -1367,6 +1367,12 @@ export class SettingsDialog {
       t("oMarker 在背景、縮小或在系統匣時，有新的工作項目指派給你、或你的工作項目被別人改了，就跳出 Windows 通知，點一下就開啟它"),
       () => this.#control("adoNotify"),
     );
+    const viewNamesRow = this.#row(
+      "viewShortcutNames",
+      t("標題列上的篩選捷徑：正在看的那一組顯示完整名稱"),
+      t("關閉時每一組都只顯示名稱第一個字的彩色方塊，正在看的那一組加上外框；開啟後，正在看的那一組換成寫著名稱的標籤，其他的還是方塊"),
+      () => this.#control("viewShortcutNames"),
+    );
     // 權限檢查：逐項列出權杖能做什麼，缺的告訴使用者怎麼補。
     const results = document.createElement("ul");
     results.className = "ado-check-list";
@@ -1435,7 +1441,7 @@ export class SettingsDialog {
       urlRow.hidden = patRow.hidden = !asking;
       // 上面兩列藏起來時，帳號是第一列，不需要分隔線。
       statusRow.style.borderTop = asking ? "" : "0";
-      notifyRow.hidden = checkRow.hidden = diagnoseRow.hidden = colors.row.hidden = colors.grid.hidden = !a;
+      notifyRow.hidden = viewNamesRow.hidden = checkRow.hidden = diagnoseRow.hidden = colors.row.hidden = colors.grid.hidden = !a;
       for (const r of defaults.rows) r.hidden = !a;
       colors.account(a?.url ?? null);
       defaults.account(a?.url ?? null);
@@ -1455,7 +1461,7 @@ export class SettingsDialog {
     section.append(
       ...this.#group(t("連線"), [urlRow, patRow, statusRow, checkRow, results, diagnoseRow]),
       // 沒連線時這一組都藏起來，連小標題一起（見 #hideEmptyGroups）。
-      ...this.#group(t("工作項目"), [notifyRow, colors.row, colors.grid]),
+      ...this.#group(t("工作項目"), [notifyRow, viewNamesRow, colors.row, colors.grid]),
       ...this.#group(t("COMET 設定"), defaults.rows),
     );
     return { section, refresh };
