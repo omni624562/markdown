@@ -209,6 +209,8 @@ pub struct WorkItemFilter {
     pub role: String,
     /// `@me`（我）、空字串（不限）或名字（部分符合即可）。
     pub person: String,
+    /// 指定的幾個人（名字，部分符合即可；例如「我的成員」）：符合其中一個就算。有值時不看 `person`。
+    pub people: Vec<String>,
     /// `open`（還沒結束）、`closed`（已結束）或 `all`。`states` 有值時不看這個。
     pub state: String,
     /// 指定的狀態（例如 `New`、`Active`）；空的是照 `state`。
@@ -229,6 +231,7 @@ impl Default for WorkItemFilter {
         WorkItemFilter {
             role: "assigned".into(),
             person: "@me".into(),
+            people: vec![],
             state: "open".into(),
             states: vec![],
             kinds: vec![],
@@ -286,10 +289,25 @@ fn conditions(search: &str, f: &WorkItemFilter, content: &[&str], p: &str) -> Ve
     } else {
         "System.AssignedTo"
     };
-    match f.person.trim() {
-        "" => {}
-        "@me" => cond.push(format!("{p}[{role}] = @Me")),
-        name => cond.push(format!("{p}[{role}] CONTAINS {}", wiql_string(name))),
+    let mut people: Vec<&str> = vec![];
+    for name in f.people.iter().map(|n| n.trim()).filter(|n| !n.is_empty()) {
+        if !people.contains(&name) {
+            people.push(name);
+        }
+    }
+    if people.is_empty() {
+        match f.person.trim() {
+            "" => {}
+            "@me" => cond.push(format!("{p}[{role}] = @Me")),
+            name => cond.push(format!("{p}[{role}] CONTAINS {}", wiql_string(name))),
+        }
+    } else {
+        // 幾個人裡的任何一個（名字部分符合）。
+        let any: Vec<String> = people
+            .iter()
+            .map(|n| format!("{p}[{role}] CONTAINS {}", wiql_string(n)))
+            .collect();
+        cond.push(format!("({})", any.join(" OR ")));
     }
     let closed: Vec<String> = CLOSED_STATES.iter().map(|s| wiql_string(s)).collect();
     if let Some(states) = any_of(&f.states) {

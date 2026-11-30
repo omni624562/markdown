@@ -567,6 +567,8 @@ export interface AdoWorkItemFilter {
   role: "assigned" | "created";
   /** `@me`（我）、空字串（不限）或名字（部分符合即可）。 */
   person: string;
+  /** 指定的幾個人（名字，部分符合；例如「我的成員」）：符合其中一個就算。有值時不看 `person`。 */
+  people: string[];
   state: "open" | "closed" | "all";
   /** 指定的狀態（例如 New、Active）；空的是照 `state`。 */
   states: string[];

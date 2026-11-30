@@ -44,6 +44,7 @@ import { openWikiRecent } from "./wiki-history.ts";
 import { openWikiBacklinks } from "./wiki-backlinks.ts";
 import { moveWikiPage } from "./wiki-move.ts";
 import { bulkEditWorkItems } from "./work-item-bulk.ts";
+import { manageMembers } from "./work-item-members.ts";
 import { drawViewShortcut, existingView, initWorkItemViews, openViewShortcut, viewShortcutShown } from "./work-item-views.ts";
 import { drawFileShortcut, fileShortcut, fileShortcutShown, initFileShortcuts, openFileShortcut, syncFileShortcuts } from "./file-shortcuts.ts";
 import { basename } from "../paths.ts";
@@ -105,9 +106,22 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
   };
   const pairs = (values: string[]): [string, string][] => values.map((v) => [v, v]);
 
-  // 人：指派給我、我建立的、所有人，或指定某個人（輸入名字）。
+  // 人：指派給我、我建立的、所有人、「我的成員」（設定裡常看的幾個人，全部或其中一位），或指定某個人（輸入名字）。
   const f = app.workItemFilter;
-  const personValue = f.person === "@me" ? `${f.role}:@me` : f.person ? `${f.role}:` : "any";
+  const members = () => app.settings.value.adoMembers;
+  const isMember = (name: string) => members().some((m) => m === name);
+  /** 目前的條件在選單裡是哪一項。 */
+  const personChoice = () =>
+    f.people.length
+      ? "members"
+      : f.person === "@me"
+        ? `${f.role}:@me`
+        : !f.person
+          ? "any"
+          : f.role === "assigned" && isMember(f.person)
+            ? `member:${f.person}`
+            : `${f.role}:`;
+  const personValue = personChoice();
   const name = document.createElement("input");
   name.type = "search";
   name.className = "workitems-person";
@@ -115,7 +129,7 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
   name.placeholder = t("輸入名字（部分即可）");
   name.setAttribute("aria-label", t("名字"));
   name.setAttribute("list", "workitem-people");
-  name.hidden = !personValue.endsWith(":");
+  name.hidden = !/^(assigned|created):$/.test(personValue);
   const people = document.createElement("datalist");
   people.id = "workitem-people";
   let timer = 0;
@@ -133,24 +147,68 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
     label: t("人"),
     all: t("所有人"),
     single: true,
+    // 按鈕上寫清楚是整組成員（選單裡那一項叫「全部成員」）。
+    summary: ([v]) => (v === "members" ? t("我的成員（{n} 人）", { n: members().length }) : v?.startsWith("member:") ? v.slice(7) : null),
+    rich: (v) => {
+      // 「我的成員」這一組上面有組名；最後的「管理成員…」另外一組。
+      if (v === "members") return { name: t("全部成員"), aside: t("{n} 人", { n: members().length }), group: t("我的成員") };
+      if (v.startsWith("member:")) return { name: v.slice(7), group: t("我的成員") };
+      if (v === "assigned:" || v === "created:") return { name: v === "assigned:" ? t("指派給…") : t("建立者是…"), group: t("其他人") };
+      if (v === "manage") return { name: members().length ? t("管理成員…") : t("建立我的成員…"), group: t("其他人") };
+      return null;
+    },
     onChange: ([v]) => {
       clearTimeout(timer);
-      const [role, who] = v === "any" ? ["assigned", ""] : v.split(":");
-      f.role = role as AdoWorkItemFilter["role"];
-      name.hidden = !v.endsWith(":");
-      f.person = who === "@me" ? "@me" : name.hidden ? "" : name.value.trim();
+      if (v === "manage") {
+        // 不是條件：打開名單的對話框，選單回到原本那一項；關上後名單變了就照新的名單篩選。
+        person.value = [personChoice()];
+        void manageMembers([...people.options].map((o) => o.value)).then(() => syncMembers());
+        return;
+      }
+      name.hidden = !/^(assigned|created):$/.test(v);
+      if (v === "members") Object.assign(f, { role: "assigned", person: "", people: [...members()] });
+      else if (v.startsWith("member:")) Object.assign(f, { role: "assigned", person: v.slice(7), people: [] });
+      else {
+        const [role, who] = v === "any" ? ["assigned", ""] : v.split(":");
+        Object.assign(f, { role, person: who === "@me" ? "@me" : name.hidden ? "" : name.value.trim(), people: [] });
+      }
       if (!name.hidden) name.focus();
       changed();
     },
   });
-  person.setOptions([
-    ["assigned:@me", t("指派給我")],
-    ["created:@me", t("我建立的")],
-    ["any", t("所有人")],
-    ["assigned:", t("指派給…")],
-    ["created:", t("建立者是…")],
-  ]);
+  const personOptions = () =>
+    person.setOptions([
+      ["assigned:@me", t("指派給我")],
+      ["created:@me", t("我建立的")],
+      ["any", t("所有人")],
+      ...(members().length ? ([["members", t("全部成員")]] as [string, string][]) : []),
+      ...members().map((m): [string, string] => [`member:${m}`, m]),
+      ["assigned:", t("指派給…")],
+      ["created:", t("建立者是…")],
+      ["manage", members().length ? t("管理成員…") : t("建立我的成員…")],
+    ]);
+  personOptions();
   person.value = [personValue];
+  /** 名單改了：選單跟著換；正在看「全部成員」時照新的名單重新篩選（名單清空就回到所有人）。 */
+  const syncMembers = () => {
+    personOptions();
+    const list = members();
+    if (f.people.length && f.people.join("\n") !== list.join("\n")) {
+      f.people = [...list];
+      person.value = [personChoice()];
+      changed();
+    } else {
+      // 正在看的那一位被移出名單：變成「指派給…」，名字留在輸入框裡。
+      const choice = personChoice();
+      person.value = [choice];
+      name.hidden = !/^(assigned|created):$/.test(choice);
+      if (!name.hidden) name.value = f.person;
+      renderState();
+    }
+  };
+  app.settings.subscribe((_, keys) => {
+    if (keys.includes("adoMembers")) syncMembers();
+  });
   // 狀態：選的專案、類型實際用得到的狀態（New、Active、Resolved…）；勾了所有還沒結束的就是「進行中」（見 work-item-filter.ts）。
   let states: StateOption[] = [];
   /** 各專案、類型的狀態：篩選選項讀到的（前 20 個專案），與選了的專案另外讀到的。 */
@@ -388,7 +446,7 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
       // 還沒動過 Sprint、或選的剛好是本週的那一個：記成「跟著本週」。
       const follows = !sprintTouched || (!!sprintCurrent && iterations.length === 1 && iterations[0] === sprintCurrent);
       return {
-        filter: { ...filter, states: [...filter.states], kinds: [...filter.kinds], projects: [...filter.projects], areas: [...filter.areas] },
+        filter: { ...filter, people: [...filter.people], states: [...filter.states], kinds: [...filter.kinds], projects: [...filter.projects], areas: [...filter.areas] },
         sprint: only && follows ? "current" : only ? [...iterations] : [],
       };
     },
@@ -396,15 +454,17 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
       clearTimeout(timer);
       Object.assign(f, {
         ...filter,
+        people: [...filter.people],
         states: [...filter.states],
         kinds: [...filter.kinds],
         projects: [...filter.projects],
         areas: [...filter.areas],
         iterations: wanted === "current" ? [] : [...wanted],
       });
-      person.value = [f.person === "@me" ? `${f.role}:@me` : f.person ? `${f.role}:` : "any"];
-      name.hidden = f.person === "@me" || !f.person;
-      name.value = f.person === "@me" ? "" : f.person;
+      const choice = personChoice();
+      person.value = [choice];
+      name.hidden = !/^(assigned|created):$/.test(choice);
+      name.value = name.hidden ? "" : f.person;
       kind.value = f.kinds;
       project.value = f.projects;
       area.value = f.areas;

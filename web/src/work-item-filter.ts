@@ -46,6 +46,7 @@ export function statesFor(sets: readonly KindStates[], projects: readonly string
 export const DEFAULT_WORK_ITEM_FILTER: AdoWorkItemFilter = {
   role: "assigned",
   person: "@me",
+  people: [],
   state: "open",
   states: [],
   kinds: [],
@@ -62,6 +63,7 @@ export function parseWorkItemFilter(raw: string | null): AdoWorkItemFilter {
     return {
       role: v.role === "created" ? "created" : "assigned",
       person: typeof v.person === "string" ? v.person : "@me",
+      people: choiceList(v.people).map((n) => n.trim()),
       state: v.state === "closed" || v.state === "all" ? v.state : "open",
       states: choiceList(v.states),
       kinds: choiceList(v.kinds ?? v.kind),
@@ -80,6 +82,7 @@ export function isDefaultWorkItemFilter(f: AdoWorkItemFilter): boolean {
   return (
     f.role === "assigned" &&
     f.person === "@me" &&
+    !f.people.length &&
     f.state === "open" &&
     !f.states.length &&
     !f.kinds.length &&
@@ -91,8 +94,8 @@ export function isDefaultWorkItemFilter(f: AdoWorkItemFilter): boolean {
 
 /** 離線副本的鍵：沒有指定狀態時和以前一樣（不含 `states`），升級後還找得到以前存的副本。 */
 export function workItemFilterKey(f: AdoWorkItemFilter): string {
-  const { states, iterations, ...rest } = f;
-  return JSON.stringify({ ...rest, ...(states.length ? { states } : {}), ...(iterations.length ? { iterations } : {}) });
+  const { states, iterations, people, ...rest } = f;
+  return JSON.stringify({ ...rest, ...(states.length ? { states } : {}), ...(iterations.length ? { iterations } : {}), ...(people.length ? { people } : {}) });
 }
 
 /** 存起來的篩選條件（Sprint 不存）。 */

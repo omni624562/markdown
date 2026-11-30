@@ -5218,3 +5218,12 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .issue-body a.folder-entry { display: block; color: var(--fg); text-decoration: none; overflow-wrap: anywhere; }
 .issue-body a.folder-entry .icon { display: inline-block; width: 16px; height: 16px; margin-right: 8px; color: var(--muted); vertical-align: -3px; }
 .issue-body a.folder-entry:hover { color: var(--accent); }
+
+/* ---- 工作項目篩選的「我的成員」（app/work-item-members.ts） ---- */
+.members-dialog { width: min(440px, calc(100vw - 32px)); }
+.members-add { display: flex; gap: 8px; margin: 8px 0; }
+.members-add .choice-input { flex: 1; min-width: 0; margin: 0; }
+.members-list { max-height: min(40vh, 320px); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.members-list li { display: flex; gap: 8px; align-items: center; padding: 4px 4px 4px 10px; border-bottom: 1px solid var(--border); }
+.members-list li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.members-note { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
