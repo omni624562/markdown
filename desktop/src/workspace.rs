@@ -1040,7 +1040,7 @@ fn reveal_allowed(
     }
 }
 
-fn has_quote(path: &Path) -> bool {
+pub(crate) fn has_quote(path: &Path) -> bool {
     path.to_string_lossy().contains('"')
 }
 

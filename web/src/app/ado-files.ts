@@ -158,7 +158,7 @@ export function showRepoFile(link: RepoFileLink): void {
   const webUrl = link.kind === "git" ? repoFileUrl(base, link) : link.url;
   const folder = git ? git.path.slice(0, git.path.lastIndexOf("/")) || "/" : "";
   // 附件的內容是資料夾路徑（例如「測試報告放在 \\伺服器\共用\…」）時，下面直接列出那個資料夾的檔案。
-  const listed = link.kind === "attachment" && !isMarkdownName(link.name) ? attachmentFolder(link.url) : null;
+  const listed = link.kind === "attachment" && !isMarkdownName(link.name) ? attachmentFolder(`file:${webUrl}`, link.url) : null;
   void showIssue({
     key: `file:${webUrl}`,
     origin: git

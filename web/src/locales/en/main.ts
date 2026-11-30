@@ -950,7 +950,6 @@ export const main: Record<string, Translation> = {
   "這個資料夾是空的。": "This folder is empty.",
   "修改日期": "Modified",
   "大小": "Size",
-  "讀不到附件裡寫的資料夾：{error}": "Couldn't read the folder written in the attachment: {error}",
   "資料夾的內容": "Folder Contents",
   "資料夾不能插入成連結。": "A folder can't be inserted as a link.",
   "我的成員": "My Members",
@@ -969,4 +968,6 @@ export const main: Record<string, Translation> = {
   "其他人": "Other People",
   "管理成員…": "Manage Members…",
   "建立我的成員…": "Set Up My Members…",
+  "在檔案總管開啟": "Open in File Explorer",
+  "讀不到這個資料夾：{error}": "Couldn't read this folder: {error}",
 };

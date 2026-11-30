@@ -35,10 +35,22 @@ impl Browsed {
         roots.push(root);
     }
 
-    /// `path` 在列過的資料夾底下（或就是它），而且沒有 `..`。
+    /// `path` 在哪個記下的資料夾底下（或就是它）：回傳最裡面的那一個；有 `..` 或不在任何一個底下時是 None。
+    fn root_of(&self, path: &Path) -> Option<PathBuf> {
+        if path.components().any(|c| matches!(c, Component::ParentDir)) {
+            return None;
+        }
+        self.0
+            .lock()
+            .iter()
+            .filter(|r| path.starts_with(r))
+            .max_by_key(|r| r.components().count())
+            .cloned()
+    }
+
+    /// `path` 在記下的資料夾底下（或就是它），而且沒有 `..`。
     pub fn contains(&self, path: &Path) -> bool {
-        !path.components().any(|c| matches!(c, Component::ParentDir))
-            && self.0.lock().iter().any(|r| path.starts_with(r))
+        self.root_of(path).is_some()
     }
 }
 
@@ -166,13 +178,10 @@ fn list(dir: &Path, root: &Path) -> Result<FolderListing, String> {
     })
 }
 
-/// 附件的內容是一個資料夾（或檔案）的路徑時，列出那個資料夾；不是路徑時回傳 `None`。
-/// 路徑指到檔案時列它所在的資料夾。
+/// 附件的內容裡寫的資料夾（或檔案）路徑；不是路徑時回傳 `None`。只讀附件、不碰那個資料夾
+/// （網路磁碟連不上時不會卡在這裡），並記下這個路徑：之後才能用 [`ado_browse_folder`] 列出來。
 #[tauri::command]
-pub async fn ado_attachment_folder(
-    app: AppHandle,
-    url: String,
-) -> Result<Option<FolderListing>, String> {
+pub async fn ado_attachment_folder(app: AppHandle, url: String) -> Result<Option<String>, String> {
     let (a, pat) = require(&app)?;
     let lower = url.to_ascii_lowercase();
     if !(lower.starts_with("https://") || lower.starts_with("http://"))
@@ -186,35 +195,50 @@ pub async fn ado_attachment_folder(
         let Some(found) = path_in_text(&text) else {
             return Ok(None);
         };
-        let mut root = PathBuf::from(found);
-        if root.is_file() {
-            root = root.parent().map(Path::to_path_buf).unwrap_or(root);
-        }
-        let listing = list(&root, &root)?;
-        app.state::<Browsed>().add(root);
-        Ok(Some(listing))
+        app.state::<Browsed>().add(PathBuf::from(&found));
+        Ok(Some(found))
     })
     .await
 }
 
-/// 列出先前從附件讀出來的資料夾底下的子資料夾（不能列別的位置）。
+/// 列出附件裡寫的資料夾，或它底下的子資料夾（不能列別的位置）。
+/// 附件寫的是檔案時，列它所在的資料夾（改記那個資料夾）。
 #[tauri::command]
 pub async fn ado_browse_folder(app: AppHandle, path: String) -> Result<FolderListing, String> {
     crate::io::blocking_for(LIST_TIMEOUT, move || {
         let dir = PathBuf::from(&path);
         let browsed = app.state::<Browsed>();
         let root = browsed
-            .0
-            .lock()
-            .iter()
-            .filter(|r| dir.starts_with(r))
-            .max_by_key(|r| r.components().count())
-            .cloned()
-            .filter(|_| browsed.contains(&dir))
+            .root_of(&dir)
             .ok_or_else(|| tr!("只能列出工作項目附件裡寫的資料夾"))?;
-        list(&dir, &root)
+        match list(&dir, &root) {
+            Ok(listing) => Ok(listing),
+            Err(e) => {
+                // 附件寫的是檔案：列它所在的資料夾。
+                let parent = dir.parent().filter(|_| dir == root && dir.is_file());
+                let Some(parent) = parent.map(Path::to_path_buf) else {
+                    return Err(e);
+                };
+                let listing = list(&parent, &parent)?;
+                browsed.add(parent);
+                Ok(listing)
+            }
+        }
     })
     .await
+}
+
+/// 在檔案總管開啟附件裡寫的資料夾（或它底下的資料夾）；連不上時由檔案總管自己顯示原因。
+#[tauri::command]
+pub fn ado_browse_reveal(app: AppHandle, path: String) -> Result<(), String> {
+    let dir = PathBuf::from(&path);
+    if !app.state::<Browsed>().contains(&dir) || crate::workspace::has_quote(&dir) {
+        return Err(tr!("只能開啟工作項目附件裡寫的資料夾"));
+    }
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)
+        .map_err(|e| tr!("無法開啟：{e}", e = e))
 }
 
 /// 使用者從清單開了這個檔案：記到「最近開啟」，重開程式後分頁還開得回來。只收列過的資料夾底下的檔案。
@@ -311,6 +335,13 @@ mod browse_tests {
         assert!(!b.contains(Path::new("/srv/報告2/x.docx")));
         assert!(!b.contains(Path::new("/srv")));
         assert!(!b.contains(Path::new("/srv/報告/../機密/x.docx")));
+        // 好幾層都記著時取最裡面的那一個（上一層不會超出它）。
+        b.add(PathBuf::from("/srv/報告/截圖"));
+        assert_eq!(
+            b.root_of(Path::new("/srv/報告/截圖/1.png")),
+            Some(PathBuf::from("/srv/報告/截圖"))
+        );
+        assert_eq!(b.root_of(Path::new("/srv/別的")), None);
         // 超過上限時丟掉最舊的。
         for i in 0..MAX_ROOTS {
             b.add(PathBuf::from(format!("/srv/{i}")));
