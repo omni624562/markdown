@@ -4,6 +4,8 @@ import {
   fileExtension,
   fileInitial,
   isFileShortcut,
+  isItemShortcut,
+  isViewShortcut,
   isWikiShortcut,
   isWorkItemShortcut,
   migratePinned,
@@ -11,10 +13,12 @@ import {
   parseShortcuts,
   placeShortcut,
   sameShortcut,
+  sameViewSettings,
   SHORTCUT_LIMIT,
   shortcutHue,
   shortcutInitial,
   toShortcut,
+  type ViewShortcut,
 } from "./wiki-shortcuts.ts";
 
 const s = (path: string, wiki = "w1") => ({ wiki, wikiName: "", path });
@@ -158,4 +162,34 @@ test("檔案捷徑圖示上的字與副檔名", () => {
   assert.equal(fileExtension("/home/u/a.properties"), "prop");
   assert.equal(fileExtension("/home/u/Makefile"), "");
   assert.equal(fileExtension("/home/u/.env"), "");
+});
+
+test("工作項目的一組篩選：格式整理、Sprint 的記法、比較設定", () => {
+  const filter = { role: "assigned", person: "", state: "all", states: [], kinds: ["Bug"], projects: ["產品"], areas: [] };
+  const v = toShortcut({ view: "v1", name: "  產品本週  ", filter: { ...filter, iterations: ["產品\\Sprint 46"] }, sprint: "current", arrange: "state", desc: true, extra: 1 });
+  assert.deepEqual(v, { view: "v1", name: "產品本週", filter, sprint: "current", arrange: "state", desc: true });
+  assert.ok(v && isViewShortcut(v) && !isItemShortcut(v));
+  // 指定的 Sprint 照記；所有 Sprint 是空的陣列。
+  assert.deepEqual((toShortcut({ view: "v2", name: "上一期", filter, sprint: ["產品\\Sprint 46"] }) as ViewShortcut).sprint, ["產品\\Sprint 46"]);
+  // Sprint 是專案自己的：沒選或選了好幾個專案時不記。
+  assert.deepEqual((toShortcut({ view: "v3", name: "全部", filter: { ...filter, projects: [] }, sprint: "current" }) as ViewShortcut).sprint, []);
+  // 格式不對的不收：沒有名稱、沒有條件、Sprint 不是認得的樣子。
+  assert.equal(toShortcut({ view: "v4", name: " ", filter, sprint: [] }), null);
+  assert.equal(toShortcut({ view: "v4", name: "名稱", sprint: [] }), null);
+  assert.equal(toShortcut({ view: "v4", name: "名稱", filter, sprint: "next" }), null);
+  assert.equal(toShortcut({ view: "", name: "名稱", filter, sprint: [] }), null);
+  // 壞掉的條件回到預設值，不會讓整個捷徑壞掉。
+  assert.deepEqual((toShortcut({ view: "v5", name: "名稱", filter: { state: "怪", projects: "產品" }, sprint: [] }) as ViewShortcut).filter.state, "open");
+  // 同一個捷徑看識別；設定一不一樣不看名稱。
+  const a = v as ViewShortcut;
+  assert.ok(sameShortcut(a, { ...a, name: "別的名字" }));
+  assert.ok(!sameShortcut(a, { ...a, view: "v9" }));
+  assert.ok(!sameShortcut(a, { workItem: 1, kind: "Bug", title: "標題" }));
+  const renamed: ViewShortcut = { ...a, view: "v9", name: "別的名字" };
+  assert.ok(sameViewSettings(a, renamed));
+  assert.ok(!sameViewSettings(a, { ...a, sprint: [] }));
+  assert.ok(!sameViewSettings(a, { ...a, arrange: "kind" }));
+  assert.ok(!sameViewSettings(a, { ...a, filter: { ...a.filter, kinds: [] } }));
+  // 和其他捷徑一起存、一起讀。
+  assert.deepEqual(parseShortcuts(JSON.stringify([a, { file: "/home/me/MEMO.txt" }])), [a, { file: "/home/me/MEMO.txt" }]);
 });

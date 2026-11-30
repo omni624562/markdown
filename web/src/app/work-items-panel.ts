@@ -13,7 +13,7 @@ import { type IssueSummary, type IssueGroup, type IssueTreeNode, shortDate, Issu
 import { MultiSelect } from "../ui/multi-select.ts";
 import { toast, announce } from "../ui/toast.ts";
 import { WikiPanel } from "../ui/wiki-panel.ts";
-import { SHORTCUT_DRAG_TYPE, type Shortcut, parseShortcuts, migratePinned, isFileShortcut, isWikiShortcut, isWorkItemShortcut, placeShortcut, SHORTCUT_LIMIT, sameShortcut, shortcutInitial, shortcutHue, parseDraggedShortcut } from "../wiki-shortcuts.ts";
+import { SHORTCUT_DRAG_TYPE, type Shortcut, type ViewSettings, isViewShortcut, parseShortcuts, migratePinned, isFileShortcut, isItemShortcut, isWikiShortcut, isWorkItemShortcut, placeShortcut, SHORTCUT_LIMIT, sameShortcut, shortcutInitial, shortcutHue, parseDraggedShortcut } from "../wiki-shortcuts.ts";
 import { kindKey } from "../work-item-colors.ts";
 import { pageName, wikiPageLink, wikiPageUrl, flattenPages, pageFromGitPath } from "../wiki-text.ts";
 import { areaGroups, areaTrees, kindCounts, parentTree, type TreeNode } from "../workitem-groups.ts";
@@ -44,6 +44,7 @@ import { openWikiRecent } from "./wiki-history.ts";
 import { openWikiBacklinks } from "./wiki-backlinks.ts";
 import { moveWikiPage } from "./wiki-move.ts";
 import { bulkEditWorkItems } from "./work-item-bulk.ts";
+import { drawViewShortcut, existingView, initWorkItemViews, openViewShortcut, viewShortcutShown } from "./work-item-views.ts";
 import { drawFileShortcut, fileShortcut, fileShortcutShown, initFileShortcuts, openFileShortcut, syncFileShortcuts } from "./file-shortcuts.ts";
 import { basename } from "../paths.ts";
 import { initFilterCollapse } from "./filter-collapse.ts";
@@ -99,6 +100,7 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
   const changed = () => {
     storage.save("workitem-filter", storedWorkItemFilter(app.workItemFilter));
     renderState();
+    markBarShortcuts();
     void workItemsPanel?.refresh();
   };
   const pairs = (values: string[]): [string, string][] => values.map((v) => [v, v]);
@@ -378,6 +380,42 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
     refreshStates();
     changed();
   };
+  // 左側圖示列上的「一組篩選」捷徑（app/work-item-views.ts）：讀出目前的條件、套用存起來的那一組。
+  workItemFilterView = {
+    capture: () => {
+      const { iterations, ...filter } = f;
+      const only = f.projects.length === 1;
+      // 還沒動過 Sprint、或選的剛好是本週的那一個：記成「跟著本週」。
+      const follows = !sprintTouched || (!!sprintCurrent && iterations.length === 1 && iterations[0] === sprintCurrent);
+      return {
+        filter: { ...filter, states: [...filter.states], kinds: [...filter.kinds], projects: [...filter.projects], areas: [...filter.areas] },
+        sprint: only && follows ? "current" : only ? [...iterations] : [],
+      };
+    },
+    apply: ({ filter, sprint: wanted }) => {
+      clearTimeout(timer);
+      Object.assign(f, {
+        ...filter,
+        states: [...filter.states],
+        kinds: [...filter.kinds],
+        projects: [...filter.projects],
+        areas: [...filter.areas],
+        iterations: wanted === "current" ? [] : [...wanted],
+      });
+      person.value = [f.person === "@me" ? `${f.role}:@me` : f.person ? `${f.role}:` : "any"];
+      name.hidden = f.person === "@me" || !f.person;
+      name.value = f.person === "@me" ? "" : f.person;
+      kind.value = f.kinds;
+      project.value = f.projects;
+      area.value = f.areas;
+      // 指定了 Sprint（或所有 Sprint）：當成手動選的，不自動換回本週。
+      sprintTouched = wanted !== "current";
+      loadScope();
+      loadSprints();
+      refreshStates();
+      changed();
+    },
+  };
   // 專案在最上面一整列（區域、狀態都看選的專案），右邊是清掉全部條件的 ×；下面是人與區域（輸入名字的框在這列下面）、
   // 類型與狀態，最後是搜尋框。
   const top = document.createElement("div");
@@ -391,6 +429,9 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
     placeSearch: (input) => searchBox.append(input),
   };
 }
+
+/** 篩選列提供給「一組篩選」捷徑用的：目前的條件與套用（篩選列建立後才有）。 */
+export let workItemFilterView: { capture(): Pick<ViewSettings, "filter" | "sprint">; apply(v: Pick<ViewSettings, "filter" | "sprint">): void } | null = null;
 
 /** 「依上層項目分組」：每個工作項目的上層（null 是沒有）與讀到的上層項目；讀過的不再讀。 */
 const workItemParentOf = new Map<number, number | null>();
@@ -658,12 +699,14 @@ export function setBarShortcuts(list: Shortcut[]): void {
 /** 捷徑的名稱（提示訊息、滑鼠提示用）。 */
 export function shortcutName(item: Shortcut): string {
   if (isFileShortcut(item)) return basename(item.file);
+  if (isViewShortcut(item)) return item.name;
   return isWorkItemShortcut(item) ? t("{kind} {id}：{title}", { kind: item.kind, id: item.workItem, title: item.title }) : pageName(item.path);
 }
 
 /** 捷徑的內容正開在中間（工作項目、Wiki 頁面和 `issueKey` 比對；檔案看目前的文件）。 */
 function shortcutShown(item: Shortcut): boolean {
   if (isFileShortcut(item)) return fileShortcutShown(item);
+  if (isViewShortcut(item)) return viewShortcutShown(item);
   return app.issueKey === (isWorkItemShortcut(item) ? `ado:${item.workItem}` : `wiki:${item.wiki}:${item.path}`);
 }
 
@@ -699,6 +742,7 @@ export function toggleWikiShortcut(wiki: AdoWiki, path: string): void {
 export async function openBarShortcut(item: Shortcut): Promise<boolean> {
   if (!desktop) return false;
   if (isFileShortcut(item)) return openFileShortcut(item);
+  if (isViewShortcut(item)) return openViewShortcut(item);
   if (isWorkItemShortcut(item)) {
     let w: AdoWorkItem;
     try {
@@ -735,8 +779,8 @@ export async function openShortcutFromBar(item: Shortcut): Promise<void> {
 }
 
 function showShortcutPanel(item: Shortcut): void {
-  // 檔案：側邊欄維持原樣（檔案常不在目前的資料夾裡，換到檔案面板也看不到它）。
-  if (isFileShortcut(item)) return;
+  // 檔案：側邊欄維持原樣（檔案常不在目前的資料夾裡，換到檔案面板也看不到它）。一組篩選：開啟時已經換到工作項目面板。
+  if (isFileShortcut(item) || isViewShortcut(item)) return;
   const panel = isWorkItemShortcut(item) ? "workitems" : "wiki";
   // Wiki 放在右側、右側欄收起來時，和左邊的側邊欄收起來一樣不自己打開。
   if (panel === "wiki" && wikiPlacedRight() && !app.rightOutlineShown) return;
@@ -755,6 +799,8 @@ function renderBarShortcuts(): void {
     badge.className = "wiki-badge";
     if (isFileShortcut(item)) {
       drawFileShortcut(b, badge, item);
+    } else if (isViewShortcut(item)) {
+      drawViewShortcut(b, badge, item);
     } else if (isWorkItemShortcut(item)) {
       // 工作項目：整塊塗上類型的顏色，字取標題。
       const name = shortcutName(item);
@@ -774,7 +820,7 @@ function renderBarShortcuts(): void {
     b.prepend(badge);
     b.addEventListener("click", () => {
       // 開著的那一個再按一次：捲回最上面（不要「按了沒反應」）。
-      if (!isFileShortcut(item) && b.getAttribute("aria-current") === "page" && issueView.isOpen) {
+      if (isItemShortcut(item) && b.getAttribute("aria-current") === "page" && issueView.isOpen) {
         issueView.scrollToTop();
         showShortcutPanel(item);
         return;
@@ -913,11 +959,17 @@ export function initWorkItemsPanel(): void {
         ],
         arrangement: {
           load: () => storage.load("workitem-arrange"),
-          save: (id) => storage.save("workitem-arrange", id),
+          save: (id) => {
+            storage.save("workitem-arrange", id);
+            markBarShortcuts();
+          },
         },
         order: {
           load: () => storage.load("workitem-order") === "desc",
-          save: (desc) => storage.save("workitem-order", desc ? "desc" : "asc"),
+          save: (desc) => {
+            storage.save("workitem-order", desc ? "desc" : "asc");
+            markBarShortcuts();
+          },
         },
         progressMode: { load: progressByHours, save: setProgressByHours },
         mark: (item) => {
@@ -1003,7 +1055,9 @@ export function initWorkItemsPanel(): void {
     if (!activityBar.contains(e.relatedTarget as Node)) shortcutDrop.classList.remove("over");
   });
   activityBar.addEventListener("drop", (e) => {
-    const item = carriesShortcut(e) ? parseDraggedShortcut(e.dataTransfer!.getData(SHORTCUT_DRAG_TYPE)) : null;
+    const dragged = carriesShortcut(e) ? parseDraggedShortcut(e.dataTransfer!.getData(SHORTCUT_DRAG_TYPE)) : null;
+    // 一樣的一組篩選已經在圖示列上：移動原本那一個，不多放一個。
+    const item = dragged && isViewShortcut(dragged) ? (existingView(dragged) ?? dragged) : dragged;
     // 檔案只收這台電腦上的（網頁版、遠端資料夾的檔案不能放）。
     if (!item || (isFileShortcut(item) && !fileShortcut(item.file))) return;
     e.preventDefault();
@@ -1013,6 +1067,7 @@ export function initWorkItemsPanel(): void {
   });
   renderBarShortcuts();
   initFileShortcuts();
+  initWorkItemViews();
   // 工作項目、Wiki 頁面的分頁：和側邊欄清單一樣，拖到圖示列就變成捷徑。
   app.tabBar.extend({
     dragData: (id) => {

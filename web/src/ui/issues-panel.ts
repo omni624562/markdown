@@ -678,6 +678,33 @@ export class IssuesPanel<T extends IssueSummary> {
     return this.#loaded && !this.#input.value.trim();
   }
 
+  /** 清掉搜尋框裡的文字（不重新讀取；呼叫端接著會 `refresh()`）。 */
+  clearSearch(): void {
+    clearTimeout(this.#timer);
+    this.#input.value = "";
+  }
+
+  /** 目前的排列方式與編號順序（沒有排列選單時 id 是 null）。 */
+  get arrangement(): { id: string | null; desc: boolean } {
+    return { id: this.#arrange?.value || null, desc: this.#desc };
+  }
+
+  /** 換排列方式與編號順序（例如套用存起來的一組篩選）：記下來並重畫；不認得的 id 不動。 */
+  setArrangement(id: string | undefined, desc: boolean): void {
+    const select = this.#arrange;
+    const known = !!id && !!select && !!this.#h.arrangements?.some((a) => a.id === id);
+    if ((!known || select!.value === id) && this.#desc === desc) return;
+    if (known && select!.value !== id) {
+      select!.value = id!;
+      this.#h.arrangement?.save(id!);
+    }
+    if (this.#desc !== desc) {
+      this.#desc = desc;
+      this.#h.order?.save(desc);
+    }
+    if (this.#loaded && !this.#failed) this.#render();
+  }
+
   /** 排列方式要的資料讀到了（例如分組用的上層項目）：依目前的排列方式重畫，不重新讀取清單。 */
   rearrange(): void {
     if (this.#loaded && !this.#failed) this.#render();
