@@ -24,6 +24,6 @@ export const html: Record<string, Translation> = {
   "檔案的編碼：按一下可以用其他編碼重新讀取，或換存檔時用的編碼": "File encoding: click to reopen with another encoding or change the encoding used when saving",
   "換行": "Line Endings",
   "換行的格式：Windows 是 CRLF，macOS、Linux 是 LF": "Line endings: CRLF on Windows, LF on macOS and Linux",
-  "把目前的篩選放到左側圖示列（之後點一下就回到這一組）": "Put the current filters on the activity bar (click it later to return to this set)",
-  "把目前的篩選放到左側圖示列": "Put the current filters on the activity bar",
+  "把目前的篩選放到標題列（之後點一下就回到這一組）": "Put the current filters on the title bar (click it later to return to this set)",
+  "把目前的篩選放到標題列": "Put the current filters on the title bar",
 };

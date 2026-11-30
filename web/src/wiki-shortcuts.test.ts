@@ -15,6 +15,9 @@ import {
   sameShortcut,
   sameViewSettings,
   SHORTCUT_LIMIT,
+  VIEW_SHORTCUT_LIMIT,
+  reorderShortcuts,
+  shortcutLimit,
   shortcutHue,
   shortcutInitial,
   toShortcut,
@@ -193,4 +196,43 @@ test("工作項目的一組篩選：格式整理、Sprint 的記法、比較設�
   assert.ok(!sameViewSettings(a, { ...a, filter: { ...a.filter, kinds: [] } }));
   // 和其他捷徑一起存、一起讀。
   assert.deepEqual(parseShortcuts(JSON.stringify([a, { file: "/home/me/MEMO.txt" }])), [a, { file: "/home/me/MEMO.txt" }]);
+});
+
+test("篩選捷徑（標題列）和其他捷徑（左側圖示列）的上限各算各的", () => {
+  const filter: ViewShortcut["filter"] = { role: "assigned", person: "", people: [], state: "all", states: [], kinds: [], projects: ["產品"], areas: [] };
+  const view = (i: number): ViewShortcut => ({ view: `v${i}`, name: `篩選 ${i}`, filter, sprint: [] });
+  const page = (i: number) => ({ wiki: "w1", wikiName: "產品", path: `/${i}` });
+  assert.equal(shortcutLimit(view(0)), VIEW_SHORTCUT_LIMIT);
+  assert.equal(shortcutLimit(page(0)), SHORTCUT_LIMIT);
+  const pages = Array.from({ length: SHORTCUT_LIMIT }, (_, i) => page(i));
+  const views = Array.from({ length: VIEW_SHORTCUT_LIMIT }, (_, i) => view(i));
+  // 左側的捷徑滿了：還可以加篩選捷徑；反過來也一樣。
+  assert.equal(placeShortcut(pages, page(99)), null);
+  assert.equal(placeShortcut(pages, view(0))?.length, SHORTCUT_LIMIT + 1);
+  assert.equal(placeShortcut(views, view(99)), null);
+  assert.equal(placeShortcut(views, page(0))?.length, VIEW_SHORTCUT_LIMIT + 1);
+  // 兩類都滿了：都不能再加，已經有的還是可以移位置。
+  const both = [...pages, ...views];
+  assert.equal(placeShortcut(both, page(99)), null);
+  assert.equal(placeShortcut(both, view(99)), null);
+  assert.deepEqual(placeShortcut(both, view(3), 0)?.[0], view(3));
+  // 讀取：兩類各自只留到上限，順序不變；舊版存的（全部最多 12 個）一個都不會少。
+  assert.deepEqual(parseShortcuts(JSON.stringify(both)), both);
+  const mixed = [view(0), page(0), view(1), page(1)];
+  assert.deepEqual(parseShortcuts(JSON.stringify(mixed)), mixed);
+  const tooMany = [...views, view(50), ...pages, page(50), view(51)];
+  assert.deepEqual(parseShortcuts(JSON.stringify(tooMany)), both.slice(SHORTCUT_LIMIT).concat(pages));
+  assert.ok(VIEW_SHORTCUT_LIMIT >= 12, "不能比舊版共用的上限少，否則舊版存的篩選捷徑會不見");
+});
+
+test("只調整其中一類的順序：其他捷徑的位置不變", () => {
+  const filter: ViewShortcut["filter"] = { role: "assigned", person: "", people: [], state: "all", states: [], kinds: [], projects: [], areas: [] };
+  const view = (i: number): ViewShortcut => ({ view: `v${i}`, name: `篩選 ${i}`, filter, sprint: [] });
+  const page = (i: number) => ({ wiki: "w1", wikiName: "產品", path: `/${i}` });
+  const list = [page(1), view(1), page(2), view(2), view(3)];
+  assert.deepEqual(reorderShortcuts(list, isViewShortcut, [view(3), view(1), view(2)]), [page(1), view(3), page(2), view(1), view(2)]);
+  assert.deepEqual(reorderShortcuts(list, (x) => !isViewShortcut(x), [page(2), page(1)]), [page(2), view(1), page(1), view(2), view(3)]);
+  // 給的不是同一批（少了、多了、換了別的）：不動。
+  assert.equal(reorderShortcuts(list, isViewShortcut, [view(1), view(2)]), list);
+  assert.equal(reorderShortcuts(list, isViewShortcut, [view(1), view(2), view(9)]), list);
 });

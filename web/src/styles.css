@@ -208,6 +208,28 @@ kbd {
 .title-pins .btn.icon-only:hover, .title-pins .btn.icon-only[aria-expanded="true"] { color: var(--fg); }
 /* 釘上去的按鈕對應的畫面開著時（例如 Git 歷史），再按一次就關閉。 */
 .title-pins .btn.icon-only[aria-pressed="true"] { color: var(--accent); }
+/* 正在看的那一組篩選被收進「⋯」：看得出目前套用著某一組。 */
+.title-pins .title-pins-more.has-current { color: var(--accent); background: var(--accent-soft); }
+/*
+ * 工作項目的篩選捷徑（app/work-item-views.ts）：排在釘選的指令後面，中間一條細的分隔線。
+ * 平常是名稱第一個字的彩色方塊（和左側圖示列的捷徑同一種），面板現在就是這一組時加上強調色的外框。
+ * 設定開了「正在看的那一組顯示完整名稱」（.view-names）：正在看的那一組換成寫著名稱的標籤，太長的截掉加「…」。
+ */
+.title-pins-sep { flex: none; width: 1px; height: 18px; margin: 0 5px; background: var(--border-strong); }
+.title-pins-sep[hidden] { display: none; }
+.title-view { display: inline-flex; flex: none; gap: 6px; align-items: center; justify-content: center; min-width: var(--control-h); max-width: 140px; height: var(--control-h); padding: 0 4px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--fg); font: inherit; cursor: pointer; }
+.title-view:hover { background: var(--surface); border-color: var(--border); }
+.title-view .wiki-badge { flex: none; width: 22px; height: 22px; border-radius: 6px; font-size: 12px; }
+.title-view[aria-current="page"] .wiki-badge { box-shadow: 0 0 0 1.5px var(--topbar-bg), 0 0 0 3.5px var(--accent); }
+.title-view-name { display: none; min-width: 0; overflow: hidden; font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.title-pins.view-names .title-view[aria-current="page"] { height: 26px; padding: 0 10px 0 2px; border-color: var(--accent); border-radius: 13px; background: var(--accent-soft); color: var(--accent); }
+.title-pins.view-names .title-view[aria-current="page"] .wiki-badge { width: 20px; height: 20px; border-radius: 50%; box-shadow: none; font-size: 11px; }
+.title-pins.view-names .title-view[aria-current="page"] .title-view-name { display: block; }
+/* 拖面板標題「工作項目」時的放置區：放下就存成篩選捷徑。 */
+.title-view-drop { display: flex; flex: none; gap: 4px; align-items: center; height: 26px; margin-left: 4px; padding: 0 10px 0 6px; border: 1.5px dashed var(--border-strong); border-radius: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.title-view-drop[hidden] { display: none; }
+.title-view-drop .icon { width: 14px; height: 14px; }
+.title-view-drop.over { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 /* ---- Windows 桌面版的標題列按鈕 ---- */
 .window-controls { display: flex; flex: none; align-self: stretch; }
 .window-btn {
@@ -1255,7 +1277,9 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
   .split-only { display: none !important; }
   .top-actions { padding: 0 6px; }
   .nav-menu { width: 44px; border-right: 0; }
-  .title-pins { display: none; }
+  .title-pins:not(.dropping) { display: none; }
+  /* 拖著面板標題「工作項目」：只出現放置區，按鈕還是藏著。 */
+  .title-pins.dropping > :not(.title-view-drop) { display: none; }
   .title-search { position: static; flex: 1 1 auto; align-self: center; width: auto; min-width: 0; margin: 0 4px; transform: none; }
   .title-search-keys { display: none; }
   /* 手機只顯示目前的分頁（用側邊抽屜或 Ctrl+P 切換其他文件）。 */
@@ -4433,30 +4457,10 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .activity-file[aria-current="page"] .file-ext { padding-right: 12px; }
 /* 小圓點在標籤裡面：不用外圈（外圈會切斷標籤的框線）。 */
 .activity-file[aria-current="page"]:has(.file-ext)::after { box-shadow: none; }
-/*
- * 工作項目的一組篩選：名稱第一個字的彩色方塊，右下角一個小小的篩選標記（和檔案捷徑的副檔名標籤同一個位置、同一種樣子）。
- * 面板現在就是這一組時，小圓點放進標記的右端。
- */
-.activity-view .wiki-badge { padding-bottom: 3px; }
-.activity-view .view-mark {
-  position: absolute;
-  right: 3px;
-  bottom: 3px;
-  display: flex;
-  align-items: center;
-  height: 11px;
-  padding: 0 2px;
-  border-radius: 5.5px;
-  background: var(--surface);
-  color: var(--muted);
-  box-shadow: 0 0 0 1px var(--border-strong);
-  pointer-events: none;
-}
-.activity-view .view-mark svg { width: 9px; height: 9px; }
-.activity-view[aria-current="page"] .view-mark { padding-right: 12px; }
-.activity-view[aria-current="page"]::after { box-shadow: none; }
-/* 面板標題可以拖到圖示列。 */
+/* 面板標題可以拖到標題列，存成篩選捷徑（app/work-item-views.ts）。 */
 .workitems-drag-title { cursor: grab; }
+/* 面板標題列的圖釘：面板現在是存好的某一組篩選時用強調色。 */
+.side-actions #workitems-pin-view.has-current { color: var(--accent); }
 /* 捷徑拖到圖示列外面：放開就移除。 */
 .activity-wiki-page.activity-removing .wiki-badge { opacity: 0.5; text-decoration: line-through; box-shadow: 0 0 0 2px var(--danger); }
 .activity-wiki-page.activity-removing .file-ext { opacity: 0.5; }

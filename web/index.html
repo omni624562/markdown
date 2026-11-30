@@ -20,7 +20,7 @@
            Windows 的視窗按鈕；其餘空白（桌面版按住可以拖曳視窗）。文件分頁在文件區自己的第一列（見下面的 #tab-bar），
            側邊欄、右側欄也各有自己的標題列，三個在同一個高度。 -->
       <button type="button" id="main-menu" class="nav-menu" title="更多功能" aria-label="更多功能"><i data-icon="menu"></i></button>
-      <!-- 釘選的指令（app/title-pins.ts）：沒有釘選時不佔空間；放不下的收進「⋯」，窄視窗時整排藏起來。 -->
+      <!-- 釘選的指令與工作項目的篩選捷徑（app/title-pins.ts）：都沒有時不佔空間；放不下的收進「⋯」，窄視窗時整排藏起來。 -->
       <div class="title-pins" id="title-pins" role="toolbar" aria-label="釘選的按鈕" aria-orientation="horizontal" hidden></div>
       <button type="button" id="title-search" class="title-search">
         <i data-icon="search"></i><span class="title-search-text"></span><kbd class="title-search-keys"></kbd>
@@ -119,7 +119,7 @@
           <div class="side-head">
             <h2>工作項目</h2>
             <div class="side-actions">
-              <button type="button" class="btn icon-only" id="workitems-pin-view" title="把目前的篩選放到左側圖示列（之後點一下就回到這一組）" aria-label="把目前的篩選放到左側圖示列"><i data-icon="pin"></i></button>
+              <button type="button" class="btn icon-only" id="workitems-pin-view" title="把目前的篩選放到標題列（之後點一下就回到這一組）" aria-label="把目前的篩選放到標題列"><i data-icon="pin"></i></button>
               <button type="button" class="btn icon-only" id="workitems-refresh" title="重新整理" aria-label="重新整理"><i data-icon="refresh-cw"></i></button>
             </div>
           </div>

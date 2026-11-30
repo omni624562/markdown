@@ -88,6 +88,8 @@ export interface Settings {
   adoDefaultTeam: string;
   /** 工作項目篩選「人」選單裡的「我的成員」：常看的幾個人的名字（全部專案共用一份）。 */
   adoMembers: string[];
+  /** 標題列上的篩選捷徑：正在看的那一組顯示完整名稱（關閉時每一組都只是名稱第一個字的方塊）。 */
+  viewShortcutNames: boolean;
   /** 打字自動轉符號：`<=` → `≤`、`->` → `→` 等（程式碼裡不轉換）。 */
   autoSymbols: boolean;
   /** 標示中國用語與常見錯字（波浪底線），滑鼠移上去可以替換。 */
@@ -221,6 +223,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   adoDefaultProject: "",
   adoDefaultTeam: "",
   adoMembers: [],
+  viewShortcutNames: false,
   termCheck: true,
   termIgnore: [],
   spellCheck: true,
@@ -368,6 +371,7 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   bool("autoSymbols");
   bool("autoSave");
   bool("adoNotify");
+  bool("viewShortcutNames");
   bool("closeToTray");
   bool("launchAtLogin");
   if ("backgroundCheck" in input) {
