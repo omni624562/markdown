@@ -5200,3 +5200,13 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-mail-attachments li { display: flex; align-items: center; gap: 6px; }
 .office-mail-open { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; padding: 2px 4px; color: var(--accent); cursor: pointer; }
 .office-mail-open:hover { text-decoration: underline; }
+
+/* ---- 附件裡寫的資料夾：檔案清單（app/folder-list.ts） ---- */
+.issue-body table.folder-list { width: 100%; border-collapse: collapse; }
+.issue-body table.folder-list th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; }
+.issue-body table.folder-list th, .issue-body table.folder-list td { padding: 6px 10px; border: 0; border-bottom: 1px solid var(--border); background: transparent; }
+.issue-body table.folder-list td:nth-child(n + 2), .issue-body table.folder-list th:nth-child(n + 2) { width: 1%; color: var(--muted); font-size: 12px; white-space: nowrap; text-align: right; }
+.issue-body table.folder-list tr:hover td { background: var(--active-line); }
+.issue-body a.folder-entry { display: block; color: var(--fg); text-decoration: none; overflow-wrap: anywhere; }
+.issue-body a.folder-entry .icon { display: inline-block; width: 16px; height: 16px; margin-right: 8px; color: var(--muted); vertical-align: -3px; }
+.issue-body a.folder-entry:hover { color: var(--accent); }

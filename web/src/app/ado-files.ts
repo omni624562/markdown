@@ -16,6 +16,7 @@ import { announce, toast } from "../ui/toast.ts";
 import { recentEditor } from "../wiki-coedit.ts";
 import { isWikiShortcut } from "../wiki-shortcuts.ts";
 import { wikiPageLink, pageName, flattenPages } from "../wiki-text.ts";
+import { attachmentFolder } from "./folder-list.ts";
 import { reportError } from "./git-actions.ts";
 import { insertAtCursor } from "./image-paste.ts";
 import { anchorItems, closeItemsWhere, itemSlot, openItem, openNextBeside, tabOrder } from "./item-tabs.ts";
@@ -156,6 +157,8 @@ export function showRepoFile(link: RepoFileLink): void {
   const git = link.kind === "git" ? link : null;
   const webUrl = link.kind === "git" ? repoFileUrl(base, link) : link.url;
   const folder = git ? git.path.slice(0, git.path.lastIndexOf("/")) || "/" : "";
+  // 附件的內容是資料夾路徑（例如「測試報告放在 \\伺服器\共用\…」）時，下面直接列出那個資料夾的檔案。
+  const listed = link.kind === "attachment" && !isMarkdownName(link.name) ? attachmentFolder(link.url) : null;
   void showIssue({
     key: `file:${webUrl}`,
     origin: git
@@ -166,19 +169,26 @@ export function showRepoFile(link: RepoFileLink): void {
     webUrl,
     fileName: isMarkdownName(link.name) ? link.name : `${link.name}.md`,
     load: async () => {
-      const text = link.kind === "git" ? await desktop!.adoRepoText(link) : await desktop!.adoAttachmentText(link.url);
+      const [text, files] = await Promise.all([
+        link.kind === "git" ? desktop!.adoRepoText(link) : desktop!.adoAttachmentText(link.url),
+        listed ? listed.load() : "",
+      ]);
       app.repoFile = git;
       if (isMarkdownName(link.name)) return text;
       // 其他文字檔放進程式碼區塊（圍欄比內容裡最長的 ` 多一個）。
       const fence = "`".repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
-      return `${fence}${fenceLanguage(link.name)}\n${text.replace(/\n$/, "")}\n${fence}`;
+      const block = `${fence}${fenceLanguage(link.name)}\n${text.replace(/\n$/, "")}\n${fence}`;
+      return files ? `${block}\n\n${files}` : block;
     },
     insertLink: () => {
       insertAtCursor(wikiPageLink(link.name, webUrl));
       announce(t("已插入「{name}」的連結", { name: link.name }));
     },
+    decorate: listed?.decorate,
     // 檔案裡的相對連結：同一個儲存庫的文字檔在這裡切換，其他檔案用瀏覽器開。
-    link: git
+    link: listed
+      ? listed.link
+      : git
       ? (href) => {
           const path = resolveRepoPath(git.path, href);
           if (!path) return false;

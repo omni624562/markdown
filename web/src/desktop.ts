@@ -6,6 +6,7 @@ import { isMobileApp } from "./platform.ts";
 import type { UsageHistory } from "./usage-summary.ts";
 import type { DocInfo } from "./doc-index.ts";
 import type { FileRef } from "./links.ts";
+import type { FolderListing } from "./folder-list.ts";
 import { adoOnline } from "./ado-online.ts";
 import { t } from "./i18n.ts";
 import type { WikiPageInfo } from "./wiki-coedit.ts";
@@ -1286,6 +1287,12 @@ function bridge(core: TauriCore, event: TauriEvent) {
       }),
     /** 工作項目的附件（文字檔）。 */
     adoAttachmentText: (url: string) => core.invoke<string>("ado_attachment_text", { url }),
+    /** 附件的內容是資料夾路徑時列出那個資料夾（路徑由原生端自己從附件讀出來）；不是路徑時是 null。 */
+    adoAttachmentFolder: (url: string) => core.invoke<FolderListing | null>("ado_attachment_folder", { url }),
+    /** 列出附件寫的資料夾底下的子資料夾（別的位置不行）。 */
+    adoBrowseFolder: (path: string) => core.invoke<FolderListing>("ado_browse_folder", { path }),
+    /** 從清單開了這個檔案：記成開過的檔案（重開程式後分頁還開得回來、列在最近開啟）。 */
+    adoBrowseOpened: (path: string) => core.invoke<void>("ado_browse_opened", { path }),
     /** 附件下載到暫存資料夾，標上「從網際網路下載」，用預設的程式開啟（只開允許清單裡的類型）。 */
     adoAttachmentOpen: (url: string, name: string) => core.invoke<void>("ado_attachment_open", { url, name }),
     /** 讀取 Office 文件（.docx、.xlsx、.pptx）的內容給分頁檢視（只限工作區、開過的檔案與下載的附件）。 */

@@ -339,6 +339,7 @@ fn main() {
         // 只給 open_external 使用；沒有在 capabilities 開放給網頁直接呼叫。
         .plugin(tauri_plugin_opener::init())
         .manage(KnownFiles::default())
+        .manage(ado::Browsed::default())
         .manage(Workspace::default())
         .manage(new_project::ProjectParents::default())
         .manage(comet::CometRun::default())
@@ -462,6 +463,9 @@ fn main() {
             ado::ado_work_item_scope,
             ado::ado_wikis,
             ado::ado_wiki_pages,
+            ado::ado_attachment_folder,
+            ado::ado_browse_folder,
+            ado::ado_browse_opened,
             ado::ado_wiki_page,
             ado::ado_wiki_page_path,
             offline::offline_put,

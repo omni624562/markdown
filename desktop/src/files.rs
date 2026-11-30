@@ -416,7 +416,8 @@ pub async fn open_file(
 }
 
 /// 前端可以用路徑開啟的檔案：這次開過的、信任清單（最近開啟、左側圖示列的捷徑）裡的，
-/// 或目前開啟的資料夾裡的文件（解析符號連結後也是，見 `workspace::is_editable_doc_in`）。
+/// 目前開啟的資料夾裡的文件（解析符號連結後也是，見 `workspace::is_editable_doc_in`），
+/// 或工作項目附件裡寫的資料夾底下的檔案（見 `ado::browse`）。
 /// 這次開過、但所在資料夾的實際位置已經和開啟時不同的（見 [`KnownFiles::moved`]），
 /// 只有在資料夾裡的文件才行。要讀取磁碟，請在背景執行。
 pub(crate) fn may_reopen(app: &AppHandle, path: &Path) -> bool {
@@ -426,6 +427,8 @@ pub(crate) fn may_reopen(app: &AppHandle, path: &Path) -> bool {
         || app
             .state::<crate::workspace::Workspace>()
             .has_editable_doc(path)
+        // 工作項目附件裡寫的資料夾（原生端自己從附件讀出來、列過的）底下的檔案。
+        || crate::ado::browsed(app, path)
 }
 
 /// 重新開啟先前開過的檔案（還原分頁、最近開啟、左側圖示列的捷徑）。只允許信任清單裡的路徑。
