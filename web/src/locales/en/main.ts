@@ -930,4 +930,13 @@ export const main: Record<string, Translation> = {
   "更新成目前的篩選": "Update to Current Filters",
   "改名…": "Rename…",
   "拖到左側圖示列，把目前的篩選變成捷徑": "Drag to the activity bar to turn the current filters into a shortcut",
+  "上一層（{name}）": "Up ({name})",
+  "只列出前 {n} 個項目（資料夾裡還有更多）": "Showing the first {n} items (the folder has more)",
+  "{n} 個項目": "{n} items",
+  "這個資料夾是空的。": "This folder is empty.",
+  "修改日期": "Modified",
+  "大小": "Size",
+  "讀不到附件裡寫的資料夾：{error}": "Couldn't read the folder written in the attachment: {error}",
+  "資料夾的內容": "Folder Contents",
+  "資料夾不能插入成連結。": "A folder can't be inserted as a link.",
 };
