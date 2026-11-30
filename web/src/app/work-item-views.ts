@@ -42,7 +42,7 @@ export function viewSummary(v: ViewSettings): string[] {
     const sprint = v.sprint === "current" ? t("本週的 Sprint（每週自動換）") : v.sprint.length ? v.sprint.map((p) => (p === only ? t("沒有排進 Sprint") : leaf(p))).join(t("、")) : t("所有 Sprint");
     lines.push(t("Sprint：{value}", { value: sprint }));
   }
-  const who = f.person === "@me" ? (f.role === "created" ? t("我建立的") : t("指派給我")) : f.person ? (f.role === "created" ? t("建立者是 {name}", { name: f.person }) : t("指派給 {name}", { name: f.person })) : t("所有人");
+  const who = f.people.length ? t("我的成員（{names}）", { names: f.people.join(t("、")) }) : f.person === "@me" ? (f.role === "created" ? t("我建立的") : t("指派給我")) : f.person ? (f.role === "created" ? t("建立者是 {name}", { name: f.person }) : t("指派給 {name}", { name: f.person })) : t("所有人");
   lines.push(t("人：{value}", { value: who }));
   if (f.areas.length) lines.push(t("區域：{value}", { value: f.areas.map(leaf).join(t("、")) }));
   if (f.kinds.length) lines.push(t("類型：{value}", { value: f.kinds.join(t("、")) }));

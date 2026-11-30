@@ -165,7 +165,7 @@ test("檔案捷徑圖示上的字與副檔名", () => {
 });
 
 test("工作項目的一組篩選：格式整理、Sprint 的記法、比較設定", () => {
-  const filter = { role: "assigned", person: "", state: "all", states: [], kinds: ["Bug"], projects: ["產品"], areas: [] };
+  const filter = { role: "assigned", person: "", people: [], state: "all", states: [], kinds: ["Bug"], projects: ["產品"], areas: [] };
   const v = toShortcut({ view: "v1", name: "  產品本週  ", filter: { ...filter, iterations: ["產品\\Sprint 46"] }, sprint: "current", arrange: "state", desc: true, extra: 1 });
   assert.deepEqual(v, { view: "v1", name: "產品本週", filter, sprint: "current", arrange: "state", desc: true });
   assert.ok(v && isViewShortcut(v) && !isItemShortcut(v));
@@ -189,6 +189,7 @@ test("工作項目的一組篩選：格式整理、Sprint 的記法、比較設�
   assert.ok(sameViewSettings(a, renamed));
   assert.ok(!sameViewSettings(a, { ...a, sprint: [] }));
   assert.ok(!sameViewSettings(a, { ...a, arrange: "kind" }));
+  assert.ok(!sameViewSettings(a, { ...a, filter: { ...a.filter, people: ["王小明"] } }));
   assert.ok(!sameViewSettings(a, { ...a, filter: { ...a.filter, kinds: [] } }));
   // 和其他捷徑一起存、一起讀。
   assert.deepEqual(parseShortcuts(JSON.stringify([a, { file: "/home/me/MEMO.txt" }])), [a, { file: "/home/me/MEMO.txt" }]);

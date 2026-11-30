@@ -151,3 +151,13 @@ test("Sprint 依哪個團隊：設定指定的 → 自己所屬的 → 專案的
   assert.equal(sprintTeam([team("前端"), team("產品團隊", true)], "產品", none)?.name, "產品團隊");
   assert.equal(sprintTeam([], "產品", none), null);
 });
+
+test("我的成員：幾個人的條件會存起來、不算預設；沒有時離線副本的鍵和以前一樣", () => {
+  const team = f({ person: "", people: ["王小明", "李大同"] });
+  assert.ok(!isDefaultWorkItemFilter(team));
+  assert.deepEqual(parseWorkItemFilter(storedWorkItemFilter(team)).people, ["王小明", "李大同"]);
+  assert.deepEqual(parseWorkItemFilter('{"people":[" 王小明 ","",3]}').people, ["王小明"]);
+  assert.deepEqual(parseWorkItemFilter('{"person":"@me"}').people, []);
+  assert.notEqual(workItemFilterKey(team), workItemFilterKey(f({ person: "" })));
+  assert.ok(!workItemFilterKey(f()).includes("people"));
+});

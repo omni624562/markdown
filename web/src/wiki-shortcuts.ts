@@ -87,7 +87,7 @@ export const VIEW_NAME_LIMIT = 60;
 
 /** 兩組篩選的設定一樣（名稱不算）。 */
 export function sameViewSettings(a: ViewSettings, b: ViewSettings): boolean {
-  const key = (v: ViewSettings) => JSON.stringify([v.filter.role, v.filter.person, v.filter.state, v.filter.states, v.filter.kinds, v.filter.projects, v.filter.areas, v.sprint, v.arrange ?? null, !!v.desc]);
+  const key = (v: ViewSettings) => JSON.stringify([v.filter.role, v.filter.person, v.filter.people, v.filter.state, v.filter.states, v.filter.kinds, v.filter.projects, v.filter.areas, v.sprint, v.arrange ?? null, !!v.desc]);
   return key(a) === key(b);
 }
 

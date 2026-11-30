@@ -540,6 +540,24 @@ fn builds_wiql_for_each_search() {
     assert!(q.contains("[System.CreatedBy] CONTAINS '王小明'"));
     assert!(!q.contains("AssignedTo"));
     assert!(q.contains("([System.AreaPath] UNDER '產品\\前端')"));
+    // 幾個人（我的成員）：符合其中一個就算，不看 person；重複與空白的名字略過。
+    let team = WorkItemFilter {
+        people: vec![
+            "王小明".into(),
+            " 李大同 ".into(),
+            "".into(),
+            "王小明".into(),
+        ],
+        ..Default::default()
+    };
+    let q = wiql_for("", &team, &[]).unwrap();
+    assert!(
+        q.contains(
+            "([System.AssignedTo] CONTAINS '王小明' OR [System.AssignedTo] CONTAINS '李大同')"
+        ),
+        "{q}"
+    );
+    assert!(!q.contains("@Me"));
     // 多選：類型、專案用 IN，區域用 OR；重複與空白的值略過。
     let many = WorkItemFilter {
         kinds: vec!["Bug".into(), "Task".into(), "Bug".into()],

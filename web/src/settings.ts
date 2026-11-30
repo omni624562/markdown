@@ -86,6 +86,8 @@ export interface Settings {
   adoDefaultProject: string;
   /** 預設專案裡先選的團隊名稱（空字串是專案在 Azure DevOps 設定的預設團隊）。 */
   adoDefaultTeam: string;
+  /** 工作項目篩選「人」選單裡的「我的成員」：常看的幾個人的名字（全部專案共用一份）。 */
+  adoMembers: string[];
   /** 打字自動轉符號：`<=` → `≤`、`->` → `→` 等（程式碼裡不轉換）。 */
   autoSymbols: boolean;
   /** 標示中國用語與常見錯字（波浪底線），滑鼠移上去可以替換。 */
@@ -218,6 +220,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   workItemColors: {},
   adoDefaultProject: "",
   adoDefaultTeam: "",
+  adoMembers: [],
   termCheck: true,
   termIgnore: [],
   spellCheck: true,
@@ -280,6 +283,24 @@ function idList(v: unknown, limit = ACTIVITY_LIMIT): string[] | null {
   return [...new Set(v.filter((x): x is string => typeof x === "string" && /^[a-z0-9-]{1,60}$/.test(x)))].slice(0, limit);
 }
 
+/** 「我的成員」最多幾個人、名字最長幾個字。 */
+export const MEMBER_LIMIT = 50;
+export const MEMBER_NAME_LIMIT = 100;
+
+/** 「我的成員」的名字：去掉前後空白、空的、重複的（不分大小寫）與有控制字元的；不是陣列時 null。 */
+export function memberList(v: unknown): string[] | null {
+  if (!Array.isArray(v)) return null;
+  const out: string[] = [];
+  for (const x of v) {
+    if (typeof x !== "string") continue;
+    const name = x.trim();
+    if (!name || name.length > MEMBER_NAME_LIMIT || /[\u0000-\u001f]/.test(name)) continue;
+    if (!out.some((n) => n.toLowerCase() === name.toLowerCase())) out.push(name);
+    if (out.length >= MEMBER_LIMIT) break;
+  }
+  return out;
+}
+
 /** 自訂快速鍵最多記幾個。 */
 export const KEYBINDING_LIMIT = 300;
 
@@ -324,6 +345,7 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
     activityCommands: [...DEFAULTS.activityCommands],
     filesHeadCommands: [...DEFAULTS.filesHeadCommands],
     workItemColors: {},
+    adoMembers: [],
     keybindings: {},
   };
   let problems = raw && typeof raw === "object" ? 0 : 1;
@@ -487,6 +509,11 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
       out[key] = list;
       if (list.length !== (input[key] as unknown[]).length) problems++;
     } else problems++;
+  }
+  if ("adoMembers" in input) {
+    const list = memberList(input.adoMembers);
+    if (list) out.adoMembers = list;
+    else problems++;
   }
   if ("workItemColors" in input) {
     const v = sanitizeKindColors(input.workItemColors);
