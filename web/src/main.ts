@@ -2413,7 +2413,6 @@ function applyLayout(): void {
   // 標題列右上角的右側欄開關（◨）：右側欄沒有任何分頁時藏起來。
   const rightToggle = $("[data-command='toggle-outline-right']");
   rightToggle.hidden = !rightSideUsable();
-  $(".top-actions").hidden = rightToggle.hidden;
   if (rightToggle.getAttribute("aria-pressed") !== String(rightOutlineShown)) {
     rightToggle.setAttribute("aria-pressed", String(rightOutlineShown));
     rightToggle.replaceChildren(icon(rightOutlineShown ? "panel-right-on" : "panel-right"));

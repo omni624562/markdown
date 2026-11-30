@@ -1,5 +1,5 @@
 /**
- * 標題列右上角、右側欄開關（◨）左邊的「助理」按鈕：開了 Claude API 助理才出現，點一下打開或收起助理。
+ * 標題列右上角、側邊欄開關（◧ ◨）左邊的「助理」按鈕：開了 Claude API 助理才出現，點一下打開或收起助理。
  * 平板只用觸控時不必先開右側欄再切分頁；桌面版也不必記 Ctrl+Shift+L。
  */
 import { t } from "../i18n.ts";
@@ -23,7 +23,8 @@ export function initAssistantButton(): void {
     toggleAssistant();
     sync();
   });
-  right.before(button);
+  // 排在最前面：右邊兩個是左、右側欄的開關（◧ ◨）。
+  actions.prepend(button);
   const sync = () => {
     button.hidden = !assistantEnabled();
     button.setAttribute("aria-pressed", String(assistantOpen()));

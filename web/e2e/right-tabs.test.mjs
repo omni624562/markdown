@@ -122,7 +122,8 @@ test("只有大綱在右側：三個分頁（大綱、反向連結、歷史）�
   await page.locator("dialog[open]").getByLabel("大綱放在右邊").uncheck();
   await page.keyboard.press("Escape");
   await page.locator("#outline-right").waitFor({ state: "hidden" });
-  assert.equal(await page.locator(".top-actions").isVisible(), false, "右上角那塊整個藏起來");
+  assert.equal(await page.locator('.top-actions [data-command="toggle-outline-right"]').isVisible(), false, "右上角的 ◨ 藏起來");
+  assert.equal(await page.locator('.top-actions [data-command="toggle-outline"]').isVisible(), true, "◧ 還在");
   await page.click("#side-tab-outline");
   assert.equal(await page.locator("#sidebar #panel-outline > .side-head h2").textContent(), "大綱");
   assert.equal(await page.locator("#sidebar #panel-outline > .side-head .side-actions .btn").count(), 1, "「全部收合」也回到大綱的標題列");
