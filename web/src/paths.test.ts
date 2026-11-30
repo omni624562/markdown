@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { basename, dirname, isInside, localImagePath, markdownUrl, rebase, relativePath, resolvePath } from "./paths.ts";
+import { basename, dirname, folderLabel, isInside, localImagePath, markdownUrl, rebase, relativePath, resolvePath } from "./paths.ts";
 
 test("dirname 與 basename 接受兩種分隔符號", () => {
   assert.equal(dirname("C:\\筆記\\週報.md"), "C:\\筆記");
@@ -63,4 +63,15 @@ test("relativePath 產生 Markdown 連結用的相對路徑", () => {
   assert.equal(relativePath("C:\\Notes\\週報", "c:\\notes\\會議\\a.md"), "../會議/a.md");
   assert.equal(relativePath("C:\\Notes", "D:\\a.md"), null);
   assert.equal(relativePath("webdav://abc/筆記", "webdav://abc/日記/今天.md"), "../日記/今天.md");
+});
+
+test("檢視分頁標頭的位置：專案裡寫專案名稱與子資料夾，專案外寫完整的資料夾", () => {
+  const root = { path: "C:\\Users\\me\\Contoso", name: "Contoso" };
+  assert.equal(folderLabel("C:\\Users\\me\\Contoso\\規格書.pdf", root), "Contoso");
+  assert.equal(folderLabel("C:\\Users\\me\\Contoso\\docs\\api\\規格書.pdf", root), "Contoso/docs/api");
+  // 不在專案裡：別的資料夾、別的磁碟機、網路共用資料夾都寫它自己的位置，不寫成專案名稱。
+  assert.equal(folderLabel("C:\\Users\\me\\Downloads\\報告.pdf", root), "C:\\Users\\me\\Downloads");
+  assert.equal(folderLabel("D:\\資料\\報告.pdf", root), "D:\\資料");
+  assert.equal(folderLabel("\\\\tfs-nas\\產品文件\\41.測試報告\\報告.pdf", root), "\\\\tfs-nas\\產品文件\\41.測試報告");
+  assert.equal(folderLabel("/home/me/報告.pdf", null), "/home/me");
 });

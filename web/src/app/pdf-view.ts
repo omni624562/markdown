@@ -5,7 +5,7 @@
  */
 import { desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
-import { basename, dirname, relativePath } from "../paths.ts";
+import { basename, folderLabel } from "../paths.ts";
 import { icon } from "../ui/icons.ts";
 import { announce } from "../ui/toast.ts";
 import { app } from "./context.ts";
@@ -24,11 +24,7 @@ export interface PdfOptions {
 }
 
 function whereLabel(path: string): string {
-  const root = app.workspaceRoot;
-  const dir = dirname(path);
-  if (!root) return dir;
-  const rel = relativePath(root.path, dir);
-  return !rel || rel === "." ? root.name : `${root.name}/${rel}`;
+  return folderLabel(path, app.workspaceRoot);
 }
 
 /** 在分頁裡顯示 PDF（已經開著就切過去）。 */

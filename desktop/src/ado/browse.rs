@@ -250,6 +250,10 @@ pub async fn ado_browse_opened(app: AppHandle, path: String) -> Result<(), Strin
             return Err(tr!("只能開啟工作項目附件裡寫的資料夾底下的檔案"));
         }
         app.state::<crate::trust::Trust>().add_file(&app, &file);
+        // PDF、圖片是用 `mdimg:` 協定顯示的：讓它提供這個資料夾裡的檔案（不加的話分頁是空白的）。
+        if let Some(dir) = file.parent() {
+            app.state::<crate::image_protocol::ImageRoots>().allow(dir);
+        }
         Ok(())
     })
     .await

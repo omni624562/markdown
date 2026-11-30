@@ -5,7 +5,7 @@
 import { desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { imageMarkdown } from "../image-markdown.ts";
-import { basename, dirname, relativePath } from "../paths.ts";
+import { basename, folderLabel } from "../paths.ts";
 import { openLightbox } from "../ui/lightbox.ts";
 import { announce } from "../ui/toast.ts";
 import { app } from "./context.ts";
@@ -14,11 +14,7 @@ import { openItem } from "./item-tabs.ts";
 
 /** 標頭上的位置：圖片在專案裡的哪個資料夾（專案根目錄顯示專案名稱）。 */
 function whereLabel(path: string): string {
-  const root = app.workspaceRoot;
-  const dir = dirname(path);
-  if (!root) return dir;
-  const rel = relativePath(root.path, dir);
-  return !rel || rel === "." || rel === "" ? root.name : `${root.name}/${rel}`;
+  return folderLabel(path, app.workspaceRoot);
 }
 
 /** 在分頁裡顯示圖片（已經開著就切過去）。 */

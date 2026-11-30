@@ -10,7 +10,7 @@ import { type OfficeKind, isImageName, isPdfName, isViewerDoc, officeKind } from
 import type { MailAttachment } from "../mail-read.ts";
 import { cleanOfficeHtml } from "../office-html.ts";
 import type { Sheet } from "../office-read.ts";
-import { basename, dirname, relativePath } from "../paths.ts";
+import { basename, folderLabel } from "../paths.ts";
 import { fileLink } from "../file-link.ts";
 import { fileSize } from "../attachments.ts";
 import { bytesToBase64 } from "../files.ts";
@@ -46,11 +46,7 @@ type Content =
 const rendered = new Map<string, Promise<Content>>();
 
 function whereLabel(path: string): string {
-  const root = app.workspaceRoot;
-  const dir = dirname(path);
-  if (!root) return dir;
-  const rel = relativePath(root.path, dir);
-  return !rel || rel === "." ? root.name : `${root.name}/${rel}`;
+  return folderLabel(path, app.workspaceRoot);
 }
 
 /** 讀檔並轉成要顯示的內容。 */
