@@ -21,6 +21,11 @@ export interface PdfOptions {
   openExternally?(): Promise<void>;
   /** 可以插入相對路徑的連結（本機檔案）；附件沒有可以連的路徑。 */
   linkable?: boolean;
+  /**
+   * 實際讀取的本機路徑：大檔案先複製到暫存資料夾的那一份（見 app/big-file.ts）。
+   * 分頁的 key、標頭上的位置、連結、「用預設的程式開啟」仍然用原本的路徑。
+   */
+  local?: string;
 }
 
 function whereLabel(path: string): string {
@@ -59,7 +64,7 @@ export function showPdf(path: string, opts: PdfOptions = {}): Promise<void> {
       const frame = document.createElement("iframe");
       frame.className = "pdf-view-frame";
       frame.title = name;
-      frame.src = d.fileUrl(path);
+      frame.src = d.fileUrl(opts.local ?? path);
       body.replaceChildren(bar, frame);
     },
   });

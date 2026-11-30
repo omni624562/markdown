@@ -53,6 +53,7 @@ mod text_encoding;
 mod tray;
 mod trust;
 mod update;
+mod view_copy;
 mod watch;
 mod webview_settings;
 mod window_state;
@@ -352,6 +353,7 @@ fn main() {
         .manage(dav::Dav::default())
         .manage(pdf::PdfTarget::default())
         .manage(image_protocol::ImageRoots::default())
+        .manage(view_copy::ViewCopies::default())
         .manage(window_state::Remembered::default())
         .manage(dropped::Dropped::default())
         .register_asynchronous_uri_scheme_protocol(
@@ -367,6 +369,7 @@ fn main() {
             ));
             history::maintain(app.handle());
             std::thread::spawn(update::remove_leftovers);
+            std::thread::spawn(view_copy::remove_leftovers);
             create_main_window(app)?;
             tray::create(app.handle())?;
             if CUSTOM_TITLE_BAR {
@@ -490,6 +493,9 @@ fn main() {
             ado::ado_repo_file_view,
             ado::view_temp_file,
             workspace::read_office,
+            view_copy::view_prepare,
+            view_copy::view_copy,
+            view_copy::view_cancel,
             ado::ado_attachment_save,
             ado::ado_work_item_states,
             ado::ado_work_item_type_dates,

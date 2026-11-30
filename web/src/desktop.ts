@@ -1301,6 +1301,19 @@ function bridge(core: TauriCore, event: TauriEvent) {
     adoAttachmentOpen: (url: string, name: string) => core.invoke<void>("ado_attachment_open", { url, name }),
     /** 讀取 Office 文件（.docx、.xlsx、.pptx）的內容給分頁檢視（只限工作區、開過的檔案與下載的附件）。 */
     readOffice: (path: string) => core.invoke<ArrayBuffer>("read_office", { path }),
+    /**
+     * 準備在分頁裡檢視 PDF、Office 文件（授權和 `readOffice`、`openWithDefault` 一樣）：回傳大小，以及這次複製過、
+     * 可以直接用的暫存檔（`local`），或要先複製（`copy`）；兩者都沒有時照原本的方式直接開（小檔案）。
+     */
+    viewPrepare: (path: string) => core.invoke<{ size: number; local: string | null; copy: boolean } | null>("view_prepare", { path }),
+    /**
+     * 大檔案分段複製到本機的暫存資料夾給分頁檢視，回傳暫存檔的位置。進度從 `onViewCopyProgress` 送來（帶著 `id`），
+     * `viewCancel(id)` 取消。`keep`：還開著分頁的暫存檔（清理舊的暫存檔時不刪）。
+     */
+    viewCopy: (path: string, id: string, keep: string[]) => core.invoke<string>("view_copy", { path, id, keep }),
+    viewCancel: (id: string) => core.invoke<void>("view_cancel", { id }),
+    onViewCopyProgress: (fn: (p: { id: string; done: number; total: number }) => void) =>
+      event.listen<{ id: string; done: number; total: number }>("view-copy-progress", (e) => fn(e.payload)),
     /** 手上的檔案內容（郵件裡的附件、遠端資料夾下載的檔案；Base64）寫到暫存資料夾給分頁檢視；回傳檔案位置。 */
     viewTempFile: (name: string, data: string) => core.invoke<string>("view_temp_file", { name, data }),
     /** 儲存庫裡的 PDF、Office 文件、郵件（例如 Wiki 的附件）下載到暫存資料夾給分頁檢視；回傳檔案位置。 */
