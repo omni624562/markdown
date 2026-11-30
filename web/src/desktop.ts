@@ -1289,9 +1289,11 @@ function bridge(core: TauriCore, event: TauriEvent) {
       }),
     /** 工作項目的附件（文字檔）。 */
     adoAttachmentText: (url: string) => core.invoke<string>("ado_attachment_text", { url }),
-    /** 附件的內容是資料夾路徑時列出那個資料夾（路徑由原生端自己從附件讀出來）；不是路徑時是 null。 */
-    adoAttachmentFolder: (url: string) => core.invoke<FolderListing | null>("ado_attachment_folder", { url }),
-    /** 列出附件寫的資料夾底下的子資料夾（別的位置不行）。 */
+    /** 附件的內容裡寫的資料夾路徑（原生端自己從附件讀出來並記下，之後才列得出來）；不是路徑時是 null。 */
+    adoAttachmentFolder: (url: string) => core.invoke<string | null>("ado_attachment_folder", { url }),
+    /** 在檔案總管開啟附件寫的資料夾（或它底下的資料夾）。 */
+    adoBrowseReveal: (path: string) => core.invoke<void>("ado_browse_reveal", { path }),
+    /** 列出附件寫的資料夾，或它底下的子資料夾（別的位置不行）。 */
     adoBrowseFolder: (path: string) => core.invoke<FolderListing>("ado_browse_folder", { path }),
     /** 從清單開了這個檔案：記成開過的檔案（重開程式後分頁還開得回來、列在最近開啟）。 */
     adoBrowseOpened: (path: string) => core.invoke<void>("ado_browse_opened", { path }),

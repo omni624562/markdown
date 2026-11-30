@@ -5231,3 +5231,6 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .members-list li { display: flex; gap: 8px; align-items: center; padding: 4px 4px 4px 10px; border-bottom: 1px solid var(--border); }
 .members-list li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .members-note { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
+.issue-body a.folder-action { color: var(--accent); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.issue-body a.folder-action .icon { display: inline-block; width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
+.issue-body a.folder-action:hover { text-decoration: underline; }

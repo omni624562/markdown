@@ -120,6 +120,8 @@ pub static EN: &[(&str, &str)] = &[
     ("只能讀取 Azure DevOps 伺服器上的附件", "Only attachments on the Azure DevOps server can be read."),
     ("無法讀取資料夾「{path}」", "Couldn't read the folder “{path}”"),
     ("只能開啟工作項目附件裡寫的資料夾底下的檔案", "Only files under a folder written in a work item attachment can be opened."),
+    ("無法開啟：{e}", "Couldn't open: {e}"),
+    ("只能開啟工作項目附件裡寫的資料夾", "Only folders written in a work item attachment can be opened."),
     ("只能列出工作項目附件裡寫的資料夾", "Only folders written in a work item attachment can be listed."),
     ("讀取工作項目的狀態", "Loading the work item states"),
     ("更新工作項目失敗：連不到 Azure DevOps 伺服器，請確認網路或 VPN 連線（{e}）", "Couldn't update the work item: couldn't reach the Azure DevOps server. Check your network or VPN connection ({e})."),

@@ -466,6 +466,7 @@ fn main() {
             ado::ado_attachment_folder,
             ado::ado_browse_folder,
             ado::ado_browse_opened,
+            ado::ado_browse_reveal,
             ado::ado_wiki_page,
             ado::ado_wiki_page_path,
             offline::offline_put,

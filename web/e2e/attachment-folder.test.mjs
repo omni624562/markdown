@@ -43,8 +43,8 @@ const desktop = {
   ado_account: { url: "https://ado.test/c", name: "王小明" },
   ado_work_item: DETAIL,
   ado_attachment_text: ROOT,
-  ado_attachment_folder: LISTING,
-  ado_browse_folder: SUB,
+  ado_attachment_folder: ROOT,
+  ado_browse_folder: { $by: "path", values: { [ROOT]: LISTING, [`${ROOT}\\截圖`]: SUB } },
   reopen_file: { path: `${ROOT}\\說明.md`, name: "說明.md", text: "# 說明\n\n測試環境的帳號請洽王小明。\n", encoding: "utf-8" },
 };
 
@@ -74,8 +74,8 @@ test("附件的內容是資料夾路徑：分頁直接列出檔案；點資料�
 
   // 點資料夾：開成「資料夾」分頁，第一列是上一層。
   await table.getByRole("link", { name: "截圖" }).click();
-  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_browse_folder"));
-  assert.deepEqual((await calls(page)).find((c) => c.cmd === "ado_browse_folder").args, { path: `${ROOT}\\截圖` });
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_browse_folder").length === 2);
+  assert.deepEqual((await calls(page)).filter((c) => c.cmd === "ado_browse_folder").map((c) => c.args.path), [ROOT, `${ROOT}\\截圖`]);
   await page.locator(".issue-body table.folder-list a", { hasText: "登入畫面.png" }).waitFor();
   assert.deepEqual((await rows(page)).map((r) => r[0]), ["上一層（6、額度調整）", "登入畫面.png"]);
   assert.equal(await page.locator("#tab-bar .tab[aria-selected=true] .tab-name").textContent(), "截圖");
@@ -103,11 +103,31 @@ test("附件裡沒有路徑：照原樣顯示，不多出清單；讀不到資�
   assert.deepEqual(plain.errors, []);
   await plain.context.close();
 
-  const failed = await open({ desktop: { ...desktop, ado_attachment_folder: { $error: "無法讀取資料夾「\\\\tfs-nas\\產品文件」：找不到網路路徑" } } });
+  // 資料夾讀不到（網路磁碟連不上）：附件的內容馬上顯示，下面說明原因，可以重試或直接在檔案總管開啟。
+  const failed = await open({ desktop: { ...desktop, ado_browse_folder: { $error: "網路磁碟無法連線：等了 20 秒沒有回應" } } });
   await openAttachment(failed.page);
-  await failed.page.locator(".issue-body", { hasText: "讀不到附件裡寫的資料夾" }).waitFor();
+  await failed.page.locator(".issue-body", { hasText: "讀不到這個資料夾" }).waitFor();
   assert.match(await failed.page.locator(".issue-body pre").first().textContent(), /tfs-nas/);
-  assert.match(await failed.page.locator(".issue-body").textContent(), /找不到網路路徑/);
+  assert.match(await failed.page.locator(".issue-body").textContent(), /等了 20 秒沒有回應/);
+  await failed.page.locator(".issue-body a.folder-action", { hasText: "在檔案總管開啟" }).click();
+  await failed.page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_browse_reveal"));
+  assert.deepEqual((await calls(failed.page)).find((c) => c.cmd === "ado_browse_reveal").args, { path: ROOT });
+  const before = (await calls(failed.page)).filter((c) => c.cmd === "ado_browse_folder").length;
+  await failed.page.locator(".issue-body a.folder-action", { hasText: "重試" }).click();
+  await failed.page.waitForFunction((n) => window.__fake.calls.filter((c) => c.cmd === "ado_browse_folder").length > n, before);
   assert.deepEqual(failed.errors, []);
   await failed.context.close();
+});
+
+test("資料夾很慢：附件的內容先顯示、下面寫「讀取中…」，讀到之後自己換成清單", async () => {
+  const { page, context, errors } = await open({ desktop: { ...desktop, ado_browse_folder: { $delay: 1500, value: LISTING } } });
+  await openAttachment(page);
+  await page.locator(".issue-body", { hasText: "讀取中…" }).waitFor();
+  assert.match(await page.locator(".issue-body pre").first().textContent(), /tfs-nas/, "不用等資料夾，路徑先看得到");
+  assert.equal(await page.locator(".issue-body table.folder-list").count(), 0);
+  assert.equal(await page.locator(".issue-body a.folder-action", { hasText: "在檔案總管開啟" }).count(), 1, "等的時候也可以直接開檔案總管");
+  await page.locator(".issue-body table.folder-list").waitFor();
+  assert.deepEqual((await rows(page)).map((r) => r[0]), ["截圖", "SIT 報告_v1.2.docx", "說明.md"]);
+  assert.deepEqual(errors, []);
+  await context.close();
 });
