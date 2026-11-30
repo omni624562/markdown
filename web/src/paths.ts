@@ -66,6 +66,20 @@ export function relativePath(fromDir: string, to: string): string | null {
   return [...Array<string>(up).fill(".."), ...b.slice(common)].join("/");
 }
 
+/**
+ * 檢視分頁標頭上寫的位置：檔案在專案資料夾裡時是「專案名稱/子資料夾」，不在裡面（別的資料夾、網路共用資料夾）
+ * 時是它所在資料夾的完整路徑，不會寫成專案的名稱。
+ */
+export function folderLabel(path: string, root: { path: string; name: string } | null): string {
+  const dir = dirname(path);
+  if (!root) return dir;
+  // 檔案相對於專案資料夾的寫法（`docs/api/規格書.pdf`）；要往上走（`../`）就是不在專案裡。
+  const rel = relativePath(root.path, path);
+  if (rel === null || rel.startsWith("../")) return dir;
+  const sub = rel.split("/").slice(0, -1).join("/");
+  return sub ? `${root.name}/${sub}` : root.name;
+}
+
 /** 本機絕對路徑（`C:\…`、`\\nas\…`、`/home/…`）。 */
 export function isAbsolutePath(path: string): boolean {
   return /^[a-zA-Z]:[\\/]/.test(path) || path.startsWith("\\\\") || path.startsWith("/");
