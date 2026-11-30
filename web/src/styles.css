@@ -4429,6 +4429,30 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .activity-file[aria-current="page"] .file-ext { padding-right: 12px; }
 /* 小圓點在標籤裡面：不用外圈（外圈會切斷標籤的框線）。 */
 .activity-file[aria-current="page"]:has(.file-ext)::after { box-shadow: none; }
+/*
+ * 工作項目的一組篩選：名稱第一個字的彩色方塊，右下角一個小小的篩選標記（和檔案捷徑的副檔名標籤同一個位置、同一種樣子）。
+ * 面板現在就是這一組時，小圓點放進標記的右端。
+ */
+.activity-view .wiki-badge { padding-bottom: 3px; }
+.activity-view .view-mark {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  display: flex;
+  align-items: center;
+  height: 11px;
+  padding: 0 2px;
+  border-radius: 5.5px;
+  background: var(--surface);
+  color: var(--muted);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  pointer-events: none;
+}
+.activity-view .view-mark svg { width: 9px; height: 9px; }
+.activity-view[aria-current="page"] .view-mark { padding-right: 12px; }
+.activity-view[aria-current="page"]::after { box-shadow: none; }
+/* 面板標題可以拖到圖示列。 */
+.workitems-drag-title { cursor: grab; }
 /* 捷徑拖到圖示列外面：放開就移除。 */
 .activity-wiki-page.activity-removing .wiki-badge { opacity: 0.5; text-decoration: line-through; box-shadow: 0 0 0 2px var(--danger); }
 .activity-wiki-page.activity-removing .file-ext { opacity: 0.5; }

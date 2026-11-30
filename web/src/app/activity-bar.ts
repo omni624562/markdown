@@ -31,7 +31,8 @@ import { Picker } from "../ui/picker.ts";
 import type { SymbolPicker } from "../ui/symbol-picker.ts";
 import { announce, toast } from "../ui/toast.ts";
 import { setupWindowControls } from "../ui/window-controls.ts";
-import { isFileShortcut, isWorkItemShortcut } from "../wiki-shortcuts.ts";
+import { isFileShortcut, isViewShortcut, isWorkItemShortcut } from "../wiki-shortcuts.ts";
+import { viewShortcutMenu } from "./work-item-views.ts";
 import { aiFound } from "./ai-terminal.ts";
 import { reportError } from "./git-actions.ts";
 import { HISTORY_COMMANDS, historyView, markHistoryButtons } from "./git-history.ts";
@@ -853,7 +854,8 @@ export function initActivityBar(): void {
       const item = shortcut ? barShortcuts[Number(shortcut.dataset.index)] : undefined;
       if (item) {
         for (const id of ["wiki-shortcut-anchor", "wiki-shortcut-anchor-popover"]) document.getElementById(id)?.remove();
-        const menu = floatingMenu("wiki-shortcut-anchor", [
+        const open = () => void openShortcutFromBar(item).catch(reportError);
+        const menu = floatingMenu("wiki-shortcut-anchor", isViewShortcut(item) ? viewShortcutMenu(item, open) : [
           { label: t("開啟"), icon: isFileShortcut(item) ? "file-text" : isWorkItemShortcut(item) ? "square-kanban" : "book-open-text", run: () => void openShortcutFromBar(item).catch(reportError) },
           { label: t("從左側圖示列移除"), icon: "pin-off", run: () => removeBarShortcut(item) },
         ]);
