@@ -1,7 +1,7 @@
 /**
  * 「☰」→「釘選常用指令…」：所有能釘的指令（有圖示的）列成一張表，直接勾選要放在「檔案面板上方」
- * （最多 3 個，跟著專案）或「左側圖示列」。已經釘了的排在最上面；可以搜尋。滿了的那一欄，沒勾的變灰。
- * 釘上去的順序照勾選的先後；左側圖示列可以拖曳調整，檔案面板上方的可以在按鈕上按右鍵移除。
+ * （最多 3 個，跟著專案）或「標題列」（「☰」的右邊）。已經釘了的排在最上面；可以搜尋。滿了的那一欄，沒勾的變灰。
+ * 釘上去的順序照勾選的先後；標題列的可以拖曳調整，檔案面板上方的可以在按鈕上按右鍵移除。
  */
 import { type Command, fuzzyScore } from "../commands.ts";
 import { t } from "../i18n.ts";
@@ -36,7 +36,7 @@ export function openPinManager(): void {
   h.textContent = t("釘選常用指令");
   const hint = document.createElement("p");
   hint.className = "pin-manager-hint";
-  hint.textContent = t("勾選要放到檔案面板上方（專案名稱旁邊，跟著專案）或左側圖示列的指令。也可以在「☰」選單的項目上按右邊的圖釘。");
+  hint.textContent = t("勾選要放到檔案面板上方（專案名稱旁邊，跟著專案）或標題列（「☰」的右邊）的指令。也可以在「☰」選單的項目上按右邊的圖釘。");
   const search = document.createElement("input");
   search.type = "search";
   search.className = "shortcuts-search pin-manager-search";
@@ -70,7 +70,7 @@ export function openPinManager(): void {
     box.checked = list.includes(c.id);
     const full = !box.checked && list.length >= LIMIT[place];
     box.disabled = full;
-    const where = place === "filesHeadCommands" ? t("檔案面板上方") : t("左側圖示列");
+    const where = place === "filesHeadCommands" ? t("檔案面板上方") : t("標題列");
     box.setAttribute("aria-label", t("把「{name}」釘到{where}", { name: c.title, where }));
     if (full) box.title = t("{where}最多放 {n} 個，先取消其他的才能勾", { where, n: LIMIT[place] });
     box.addEventListener("change", () => toggle(place, c.id, box.checked));
@@ -106,7 +106,7 @@ export function openPinManager(): void {
     const hr = head.insertRow();
     hr.insertCell().textContent = t("指令");
     hr.insertCell().textContent = t("檔案面板上方（{n}/{max}）", { n: v.filesHeadCommands.length, max: FILES_HEAD_LIMIT });
-    hr.insertCell().textContent = t("左側圖示列（{n}）", { n: v.activityCommands.length });
+    hr.insertCell().textContent = t("標題列（{n}）", { n: v.activityCommands.length });
     const groups = new Map<string, Command[]>();
     for (const c of all) {
       if (!q && pinned(c)) continue;

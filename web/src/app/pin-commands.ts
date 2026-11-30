@@ -1,6 +1,6 @@
 /**
- * 把常用的指令釘到看得到的地方：「檔案」面板上方（專案名稱旁邊）或左側圖示列。
- * - 「☰」等選單裡的指令：滑鼠移上去時右邊出現圖釘，按圖釘（或按 →）展開「釘到檔案面板上方」「釘到左側圖示列」，
+ * 把常用的指令釘到看得到的地方：「檔案」面板上方（專案名稱旁邊）或標題列（「☰」的右邊，見 app/title-pins.ts）。
+ * - 「☰」等選單裡的指令：滑鼠移上去時右邊出現圖釘，按圖釘（或按 →）展開「釘到檔案面板上方」「釘到標題列」，
  *   已經釘了的換成移除，圖釘一直顯示；按右鍵也可以。
  * - 「☰」→「釘選常用指令…」：所有能釘的指令列成一張表，直接勾選要放在哪裡（見 app/pin-manager.ts）。
  *
@@ -15,7 +15,8 @@ import { checkAiApps } from "./ai-app-presence.ts";
 import { icon } from "../ui/icons.ts";
 import { onCommandPins, type MenuEntry } from "../ui/menu.ts";
 import { toast, announce } from "../ui/toast.ts";
-import { floatingMenu, refreshActivityCommands } from "./activity-bar.ts";
+import { floatingMenu } from "./activity-bar.ts";
+import { refreshTitlePins } from "./title-pins.ts";
 import { openPinManager } from "./pin-manager.ts";
 import { reportError } from "./git-actions.ts";
 import { app } from "./context.ts";
@@ -41,7 +42,7 @@ function toggleHead(id: string): void {
   else toast(where, { tone: "success" });
 }
 
-/** 釘到左側圖示列，或從那裡移除。 */
+/** 釘到標題列，或從那裡移除。 */
 function toggleActivity(id: string): void {
   const list = app.settings.value.activityCommands;
   if (list.includes(id)) {
@@ -49,29 +50,29 @@ function toggleActivity(id: string): void {
     return;
   }
   if (list.length >= ACTIVITY_LIMIT) {
-    toast(t("圖示列最多放 {n} 個按鈕。", { n: ACTIVITY_LIMIT }), { tone: "error" });
+    toast(t("標題列最多釘 {n} 個按鈕。", { n: ACTIVITY_LIMIT }), { tone: "error" });
     return;
   }
   app.settings.update({ activityCommands: [...list, id] });
-  announce(t("已把「{name}」放到圖示列，拖曳可以調整位置。", { name: commands.get(id)?.title ?? id }));
+  announce(t("已把「{name}」釘到標題列，拖曳可以調整位置。", { name: commands.get(id)?.title ?? id }));
 }
 
-/** 釘選的選項：釘到檔案面板上方、左側圖示列（已經釘了的換成移除）。 */
-function pinEntries(id: string): MenuEntry[] {
+/** 釘選的選項：釘到檔案面板上方、標題列（已經釘了的換成移除）。 */
+export function pinEntries(id: string): MenuEntry[] {
   const inHead = app.settings.value.filesHeadCommands.includes(id);
   const inBar = app.settings.value.activityCommands.includes(id);
   return [
     { label: inHead ? t("從檔案面板上方移除") : t("釘到檔案面板上方"), icon: inHead ? "pin-off" : "panel-top", run: () => toggleHead(id) },
-    { label: inBar ? t("從左側圖示列移除") : t("釘到左側圖示列"), icon: inBar ? "pin-off" : "pin", run: () => toggleActivity(id) },
+    { label: inBar ? t("從標題列移除") : t("釘到標題列"), icon: inBar ? "pin-off" : "pin", run: () => toggleActivity(id) },
   ];
 }
 
-/** 已經釘在檔案面板上方或左側圖示列。 */
+/** 已經釘在檔案面板上方或標題列。 */
 function isPinned(id: string): boolean {
   return app.settings.value.filesHeadCommands.includes(id) || app.settings.value.activityCommands.includes(id);
 }
 
-/** 指令的右鍵選單：釘到檔案面板上方、左側圖示列（已經釘了的換成移除）。 */
+/** 指令的右鍵選單：釘到檔案面板上方、標題列（已經釘了的換成移除）。 */
 export function openPinMenu(id: string, at: DOMRect): void {
   for (const el of ["pin-menu-anchor", "pin-menu-anchor-popover"]) document.getElementById(el)?.remove();
   floatingMenu("pin-menu-anchor", pinEntries(id)).open(at);
@@ -117,7 +118,7 @@ export function renderFilesHeadPins(): void {
 /** 指令能不能用變了（開了別的資料夾、偵測到裝了 Codex）：釘上去的按鈕跟著更新。 */
 function refreshPins(): void {
   renderFilesHeadPins();
-  refreshActivityCommands();
+  refreshTitlePins();
 }
 
 export function initPinCommands(): void {

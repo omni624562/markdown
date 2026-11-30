@@ -16,10 +16,12 @@
     <a class="skip-link" href="#editor">跳到編輯區</a>
 
     <header class="topbar">
-      <!-- 標題列：左邊是主選單（☰），中間是搜尋框（app/title-search.ts），右邊是左、右側欄的開關（◧ ◨，排在一起）與
+      <!-- 標題列：左邊是主選單（☰）與釘選的指令，中間是搜尋框（app/title-search.ts），右邊是左、右側欄的開關（◧ ◨，排在一起）與
            Windows 的視窗按鈕；其餘空白（桌面版按住可以拖曳視窗）。文件分頁在文件區自己的第一列（見下面的 #tab-bar），
            側邊欄、右側欄也各有自己的標題列，三個在同一個高度。 -->
       <button type="button" id="main-menu" class="nav-menu" title="更多功能" aria-label="更多功能"><i data-icon="menu"></i></button>
+      <!-- 釘選的指令（app/title-pins.ts）：沒有釘選時不佔空間；放不下的收進「⋯」，窄視窗時整排藏起來。 -->
+      <div class="title-pins" id="title-pins" role="toolbar" aria-label="釘選的按鈕" aria-orientation="horizontal" hidden></div>
       <button type="button" id="title-search" class="title-search">
         <i data-icon="search"></i><span class="title-search-text"></span><kbd class="title-search-keys"></kbd>
       </button>
@@ -58,7 +60,6 @@
             <i data-icon="git-branch"></i><span class="activity-badge" id="git-badge" hidden></span>
           </button>
         </div>
-        <div class="activity-cmds" role="toolbar" aria-label="釘選的按鈕" aria-orientation="vertical" hidden></div>
       </nav>
 
       <aside class="sidebar" id="sidebar" aria-label="側邊欄內容">

@@ -31,7 +31,7 @@ import { TasksPanel } from "../ui/tasks-panel.ts";
 import { announce, toast } from "../ui/toast.ts";
 import { WebDavDialog } from "../ui/webdav-dialog.ts";
 import { WorkspaceIndex, type OpenDoc, type IndexedDoc } from "../workspace-index.ts";
-import { refreshActivityCommands } from "./activity-bar.ts";
+import { refreshTitlePins } from "./title-pins.ts";
 import { commands } from "./commands.ts";
 import { reportError } from "./git-actions.ts";
 import { searchPanel } from "./git-history.ts";
@@ -580,7 +580,7 @@ export async function setWorkspace(folder: Folder | null): Promise<void> {
   // 換到另一個專案：分頁也換成那個專案的（關掉資料夾時分頁留著）。
   if (folder && (app.tabScope === null || !samePath(app.tabScope, folder.path))) await switchTabs(folder.path);
   app.workspaceRoot = folder;
-  refreshActivityCommands();
+  refreshTitlePins();
   app.fileListCache = null;
   if (folder) storage.save("workspace", folder.path);
   else storage.remove("workspace");

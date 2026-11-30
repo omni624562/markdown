@@ -389,7 +389,7 @@ export function initGitActions(): void {
     },
     {
       id: "activity-add",
-      title: t("圖示列：新增按鈕…"),
+      title: t("標題列：新增按鈕…"),
       group: t("檢視"),
       icon: "plus",
       run: () => addActivityCommand(),

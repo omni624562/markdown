@@ -90,7 +90,7 @@ test("設定裡釘了或自訂了已經拿掉的指令：不顯示、不報錯�
     },
   });
   await page.waitForTimeout(500);
-  assert.equal(await page.locator(".activity-cmd[data-command=show-search], .activity-cmd[data-command=customize-shortcuts]").count(), 0);
+  assert.equal(await page.locator(".title-pin[data-command=show-search], .title-pin[data-command=customize-shortcuts]").count(), 0);
   assert.equal(await page.locator(".toast", { hasText: "設定檔" }).count(), 0);
   // 原本自訂給拿掉的指令的快速鍵：按了什麼都不會發生。
   await page.keyboard.press("Control+Alt+K");

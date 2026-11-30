@@ -1035,7 +1035,7 @@ export function initWorkItemsPanel(): void {
   shortcutDrop.className = "activity-wiki-drop";
   shortcutDrop.title = t("放到這裡，變成圖示列上的捷徑");
   shortcutDrop.append(icon("plus"));
-  app.$(".activity-cmds").after(shortcutBar);
+  app.$(".activity-tabs").after(shortcutBar);
   // 從 Wiki、工作項目清單、檔案樹、文件的分頁拖曳時（帶著捷徑的資料），圖示列上出現放置區；放下就變成捷徑。
   document.addEventListener("dragstart", (e) => {
     if (e.defaultPrevented || !e.dataTransfer?.types.includes(SHORTCUT_DRAG_TYPE)) return;

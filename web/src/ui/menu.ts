@@ -64,7 +64,7 @@ function focusOnHover(item: HTMLElement): void {
   });
 }
 
-/** 選單裡的指令可以釘到看得到的地方（檔案面板上方、左側圖示列，見 app/pin-commands.ts）。 */
+/** 選單裡的指令可以釘到看得到的地方（檔案面板上方、標題列，見 app/pin-commands.ts）。 */
 export interface CommandPins {
   /** 釘選的選項（已經釘了的是移除）。 */
   entries(id: string): MenuEntry[];
@@ -182,7 +182,7 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
             const pin = document.createElement("span");
             pin.className = "menu-pin";
             pin.classList.toggle("pinned", pins.pinned(cmd.id));
-            pin.title = pins.pinned(cmd.id) ? t("已經釘了：按一下調整（也可以按 →）") : t("釘到檔案面板上方或左側圖示列（也可以按 →）");
+            pin.title = pins.pinned(cmd.id) ? t("已經釘了：按一下調整（也可以按 →）") : t("釘到檔案面板上方或標題列（也可以按 →）");
             pin.setAttribute("aria-hidden", "true");
             pin.append(icon("pin"));
             item.append(pin);

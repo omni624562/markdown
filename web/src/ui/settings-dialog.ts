@@ -163,12 +163,12 @@ export interface AboutHooks {
   report(): void;
 }
 
-/** 「版面」頁的左側圖示列：面板圖示的順序與顯示、釘上去的指令按鈕。 */
+/** 「版面」頁的左側圖示列：面板圖示的順序與顯示；釘在標題列的指令按鈕也在這裡調整。 */
 export interface ActivityHooks {
   /** 面板圖示（依目前的順序）。`available` 是這台電腦、這個資料夾能不能用。 */
   panels(): { id: string; label: string; icon: string; available: boolean }[];
   command(id: string): { title: string; icon: string } | null;
-  /** 選一個指令新增到圖示列。 */
+  /** 選一個指令釘到標題列。 */
   add(): void;
 }
 
@@ -879,7 +879,7 @@ export class SettingsDialog {
     return section;
   }
 
-  /** 左側圖示列：可以上下移動、隱藏面板圖示，新增或移除指令按鈕。 */
+  /** 左側圖示列：可以上下移動、隱藏面板圖示；釘在標題列的指令按鈕可以新增、移除、調整順序。 */
   /** 外觀 → 配色：配色風格（附小縮圖的卡片）、強調色、明暗。挑了馬上套用。 */
   #paletteGroup(look: LookHooks, d: HTMLDialogElement): HTMLElement[] {
     // ---- 配色風格：每張卡片的縮圖用那個配色自己的顏色畫（data-palette，見 palettes.css）。
@@ -1096,7 +1096,7 @@ export class SettingsDialog {
       if (cmds.length) {
         const sep = document.createElement("p");
         sep.className = "activity-setting-sep";
-        sep.textContent = t("釘選的按鈕");
+        sep.textContent = t("標題列上釘選的按鈕");
         rows.push(sep);
       }
       cmds.forEach((id, i) => {
@@ -1111,7 +1111,7 @@ export class SettingsDialog {
           name,
           button(t("往上移"), "arrow-up", () => this.#store.update({ activityCommands: move(cmds, i, -1) }), i === 0),
           button(t("往下移"), "arrow-down", () => this.#store.update({ activityCommands: move(cmds, i, 1) }), i === cmds.length - 1),
-          button(t("從圖示列移除"), "x", () => this.#store.update({ activityCommands: cmds.filter((x) => x !== id) })),
+          button(t("取消釘選"), "x", () => this.#store.update({ activityCommands: cmds.filter((x) => x !== id) })),
         );
         rows.push(row);
       });
@@ -1143,7 +1143,7 @@ export class SettingsDialog {
     const hint = this.#row(
       "activity",
       t("圖示與順序"),
-      t("勾選要顯示的圖示、調整順序，也可以把常用的指令（例如 Git 歷史）放上去。在圖示列上按右鍵或直接拖曳圖示也可以調整。"),
+      t("勾選要顯示的圖示、調整順序；在圖示列上按右鍵或直接拖曳圖示也可以調整。常用的指令（例如 Git 歷史）可以釘到標題列（「☰」的右邊）。"),
       () => list,
     );
     hint.classList.add("settings-row-block");
