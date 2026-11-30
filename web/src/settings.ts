@@ -177,7 +177,7 @@ export interface Settings {
   activityOrder: string[];
   /** 左側圖示列：隱藏的面板圖示。 */
   activityHidden: string[];
-  /** 左側圖示列：釘上去的指令按鈕（指令的 id），例如「Git：顯示歷史」。 */
+  /** 標題列左邊釘選的指令按鈕（指令的 id），例如「Git：顯示歷史」。鍵名沿用舊版（原本釘在左側圖示列）。 */
   activityCommands: string[];
   /** 「檔案」面板上方（專案名稱旁邊）釘上去的指令按鈕（指令的 id），例如「在 Codex 開啟這個專案」。 */
   filesHeadCommands: string[];
@@ -269,7 +269,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   keybindings: {},
 });
 
-/** 圖示列最多釘幾個指令按鈕。 */
+/** 標題列最多釘幾個指令按鈕。 */
 export const ACTIVITY_LIMIT = 20;
 /** 「檔案」面板上方最多釘幾個按鈕（再多專案名稱就沒位置了）。 */
 export const FILES_HEAD_LIMIT = 3;

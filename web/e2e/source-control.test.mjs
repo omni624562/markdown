@@ -1,6 +1,6 @@
 /**
  * 原始碼控制面板：遠端在 GitHub 但還沒登入時，拉取、推送、「提交並推送」停用，「提交」是主要按鈕；
- * 分支名稱和拉取、推送排成一列；Git 歷史、建立 PR、立刻檢查遠端在面板的標題列；圖示列預設不再釘 Git 歷史。
+ * 分支名稱和拉取、推送排成一列；Git 歷史、建立 PR、立刻檢查遠端在面板的標題列；預設不再釘 Git 歷史。
  * 先執行 `npm run build`，再 `npm run test:e2e`。
  */
 import assert from "node:assert/strict";
@@ -104,14 +104,14 @@ test("已登入：拉取、推送可以按，「提交並推送」是主要按�
   await context.close();
 });
 
-test("圖示列預設不釘 Git 歷史；之前釘過的照舊", async () => {
+test("標題列預設不釘 Git 歷史；之前釘過的照舊", async () => {
   const fresh = await openGit({ github_account: null });
-  assert.equal(await fresh.page.locator('.activity-cmds [data-command="git-history"]').count(), 0);
+  assert.equal(await fresh.page.locator('#title-pins [data-command="git-history"]').count(), 0);
   assert.deepEqual(fresh.errors, []);
   await fresh.context.close();
 
   const saved = await openGit({ github_account: null, load_settings: JSON.stringify({ activityCommands: ["git-history"] }) });
-  await saved.page.locator('.activity-cmds [data-command="git-history"]').waitFor();
+  await saved.page.locator('#title-pins [data-command="git-history"]').waitFor();
   assert.deepEqual(saved.errors, []);
   await saved.context.close();
 });

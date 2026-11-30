@@ -1,5 +1,5 @@
 /**
- * 左側圖示列：面板圖示的順序與顯示、釘上去的指令按鈕；也包含右鍵選單、插入選單、Word 匯入匯出、範本、圖表複製。
+ * 左側圖示列：面板圖示的順序與顯示（釘選的指令在標題列，見 title-pins.ts）；也包含右鍵選單、插入選單、Word 匯入匯出、範本、圖表複製。
  */
 import type { CompletionContext, CompletionResult } from "../../node_modules/@codemirror/autocomplete/dist/index.ts";
 import { imageUrls, render as renderMarkdown } from "../../pkg/md_wasm.js";
@@ -35,7 +35,7 @@ import { isFileShortcut, isViewShortcut, isWorkItemShortcut } from "../wiki-shor
 import { viewShortcutMenu } from "./work-item-views.ts";
 import { aiFound } from "./ai-terminal.ts";
 import { reportError } from "./git-actions.ts";
-import { HISTORY_COMMANDS, historyView, markHistoryButtons } from "./git-history.ts";
+import { renderTitlePins } from "./title-pins.ts";
 import { selectItem } from "./item-tabs.ts";
 import { selectedText } from "./new-work-item.ts";
 import { issueSide, issueView, toggleIssueSide } from "./wiki-edit.ts";
@@ -94,7 +94,7 @@ export function applyActivityLayout(): void {
   // 前幾版隱藏了「Azure DevOps」：拆開後的兩個也隱藏。
   const isHidden = (p: string) => hidden.includes(p) || ((p === "workitems" || p === "wiki") && hidden.includes(app.LEGACY_ADO_PANEL));
   for (const tab of app.sideTabs) tab.classList.toggle("user-hidden", isHidden(tab.dataset.panel!));
-  renderActivityCommands();
+  renderTitlePins();
 }
 
 /** 圖示名稱還沒顯示成（第一次開啟時側邊欄開著）：之後啟動、側邊欄收起來時再顯示。 */
@@ -121,7 +121,7 @@ function renderActivityLabels(duration = 9000): boolean {
   const bar = app.$(".activity-bar");
   const shown = (el: HTMLElement) => el.getClientRects().length > 0;
   if (!shown(bar) || document.querySelector(".activity-labels")) return false;
-  const buttons = [...bar.querySelectorAll<HTMLElement>("#activity-project, .activity-tabs [role=tab], .activity-cmds button")].filter(shown);
+  const buttons = [...bar.querySelectorAll<HTMLElement>("#activity-project, .activity-tabs [role=tab]")].filter(shown);
   if (!buttons.length) return false;
   const box = document.createElement("div");
   box.className = "activity-labels";
@@ -164,54 +164,17 @@ function renderActivityLabels(duration = 9000): boolean {
   return true;
 }
 
-/** 釘上去的指令按鈕。 */
-function renderActivityCommands(): void {
-  const box = app.$(".activity-cmds");
-  box.replaceChildren(
-    ...app.settings.value.activityCommands.flatMap((id) => {
-      const cmd = commands.get(id);
-      if (!cmd) return [];
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "activity-btn activity-cmd";
-      b.dataset.command = id;
-      b.dataset.keysFor = id;
-      b.title = app.withKeys(cmd.title, cmd.keys);
-      b.setAttribute("aria-label", cmd.title);
-      b.draggable = true;
-      b.append(icon(cmd.icon ?? "command"));
-      b.addEventListener("click", () => {
-        if (HISTORY_COMMANDS.includes(id) && historyView?.isOpen) historyView.close();
-        else void commands.run(id).catch(reportError);
-      });
-      return [b];
-    }),
-  );
-  markHistoryButtons();
-  refreshActivityCommands();
-}
-
-/** 指令能不能用會隨著開啟的資料夾、Git 狀態改變（例如沒有 Git 儲存庫時不顯示 Git 歷史）。 */
-export function refreshActivityCommands(): void {
-  const box = app.$(".activity-cmds");
-  for (const b of box.querySelectorAll<HTMLButtonElement>("button")) {
-    const cmd = commands.get(b.dataset.command!);
-    b.hidden = !cmd || !(cmd.when?.() ?? true);
-  }
-  box.hidden = ![...box.querySelectorAll("button")].some((b) => !(b as HTMLElement).hidden);
-}
-
 function setActivity(patch: Partial<Pick<Settings, "activityOrder" | "activityHidden" | "activityCommands">>): void {
   app.settings.update(patch);
 }
 
-/** 選一個指令釘到圖示列上。 */
+/** 選一個指令釘到標題列上。 */
 function pickActivityCommand(): Promise<string | null> {
   return new Promise((resolve) => {
     let picked: string | null = null;
     const picker = new Picker<Command>({
-      label: t("新增按鈕到圖示列"),
-      placeholder: t("選一個指令，放到左邊的圖示列"),
+      label: t("新增按鈕到標題列"),
+      placeholder: t("選一個指令，釘到標題列（「☰」的右邊）"),
       empty: t("找不到符合的指令"),
       columns: true,
       query: (q) => {
@@ -234,14 +197,14 @@ export async function addActivityCommand(): Promise<void> {
   if (!id) return;
   const list = app.settings.value.activityCommands.filter((x) => x !== id);
   if (list.length >= ACTIVITY_LIMIT) {
-    toast(t("圖示列最多放 {n} 個按鈕。", { n: ACTIVITY_LIMIT }), { tone: "error" });
+    toast(t("標題列最多釘 {n} 個按鈕。", { n: ACTIVITY_LIMIT }), { tone: "error" });
     return;
   }
   setActivity({ activityCommands: [...list, id] });
-  announce(t("已把「{name}」放到圖示列，拖曳可以調整位置。", { name: commands.get(id)?.title ?? id }));
+  announce(t("已把「{name}」釘到標題列，拖曳可以調整位置。", { name: commands.get(id)?.title ?? id }));
 }
 
-/** 圖示列的右鍵選單：勾選要顯示的面板與按鈕、新增按鈕、到設定調整。 */
+/** 圖示列的右鍵選單：勾選要顯示的面板、釘選常用指令、到設定調整。 */
 function openActivityMenu(at: DOMRect): void {
   for (const id of ["activity-menu-anchor", "activity-menu-anchor-popover"]) document.getElementById(id)?.remove();
   const toggleHidden = (p: SidePanel) => {
@@ -265,20 +228,6 @@ function openActivityMenu(at: DOMRect): void {
       run: () => setWikiRight(!wikiRightWanted),
     },
     "-",
-    ...app.settings.value.activityCommands.flatMap((id) => {
-      const cmd = commands.get(id);
-      return cmd
-        ? [
-            {
-              label: cmd.title,
-              icon: cmd.icon,
-              checked: () => app.settings.value.activityCommands.includes(id),
-              run: () => setActivity({ activityCommands: app.settings.value.activityCommands.filter((x) => x !== id) }),
-            },
-          ]
-        : [];
-    }),
-    "activity-add",
     "pin-manage",
     "activity-customize",
   ];
@@ -867,7 +816,7 @@ export function initActivityBar(): void {
       if (e.buttons & 2) window.addEventListener("pointerup", () => setTimeout(() => openActivityMenu(at)), { once: true });
       else openActivityMenu(at);
     });
-    // 拖曳圖示調整順序（面板圖示、釘選的按鈕各自排）。捷徑拖到圖示列外面放開就移除。
+    // 拖曳圖示調整順序（面板圖示、捷徑各自排）。捷徑拖到圖示列外面放開就移除。
     let dragging: HTMLElement | null = null;
     /** 正在拖的捷徑被放在圖示列外面（放開後移除）。 */
     let dropOutside = false;
@@ -877,7 +826,7 @@ export function initActivityBar(): void {
       return e.clientX > r.right + 4 || e.clientX < r.left - 4 || e.clientY < r.top - 4 || e.clientY > r.bottom + 4;
     };
     bar.addEventListener("dragstart", (e) => {
-      const el = (e.target as HTMLElement).closest<HTMLElement>(".activity-tabs [role=tab], .activity-cmd, .activity-wiki-page");
+      const el = (e.target as HTMLElement).closest<HTMLElement>(".activity-tabs [role=tab], .activity-wiki-page");
       if (!el || !e.dataTransfer) return;
       dragging = el;
       dropOutside = false;
@@ -914,7 +863,7 @@ export function initActivityBar(): void {
     );
     bar.addEventListener("dragover", (e) => {
       if (!dragging) return;
-      const over = (e.target as HTMLElement).closest<HTMLElement>(".activity-tabs [role=tab], .activity-cmd, .activity-wiki-page");
+      const over = (e.target as HTMLElement).closest<HTMLElement>(".activity-tabs [role=tab], .activity-wiki-page");
       if (!over || over === dragging || over.parentElement !== dragging.parentElement) return;
       e.preventDefault();
       const r = over.getBoundingClientRect();
@@ -936,8 +885,6 @@ export function initActivityBar(): void {
         setBarShortcuts([...shortcutBar.querySelectorAll<HTMLElement>(".activity-wiki-page")].map((b) => barShortcuts[Number(b.dataset.index)]));
       } else if (fromTabs) {
         setActivity({ activityOrder: [...app.$(".activity-tabs").querySelectorAll<HTMLElement>("[role=tab]")].map((b) => b.dataset.panel!) });
-      } else {
-        setActivity({ activityCommands: [...app.$(".activity-cmds").querySelectorAll<HTMLElement>(".activity-cmd")].map((b) => b.dataset.command!) });
       }
     });
     for (const tab of app.sideTabs) tab.draggable = true;

@@ -55,14 +55,14 @@ async function gitHistory(): Promise<GitHistory | null> {
   return historyView;
 }
 
-/** 開啟 Git 歷史的指令：釘在圖示列上時，再按一次就關閉。 */
+/** 開啟 Git 歷史的指令：釘在標題列上時，再按一次就關閉。 */
 export const HISTORY_COMMANDS = ["git-history", "git-file-history"];
 
-/** 圖示列上的 Git 歷史按鈕在歷史開著時顯示成按下的樣子。 */
+/** 標題列上釘選的 Git 歷史按鈕在歷史開著時顯示成按下的樣子。 */
 export function markHistoryButtons(): void {
   const open = !!historyView?.isOpen;
   for (const id of HISTORY_COMMANDS) {
-    for (const b of document.querySelectorAll<HTMLElement>(`.activity-cmd[data-command="${id}"]`)) {
+    for (const b of document.querySelectorAll<HTMLElement>(`.title-pin[data-command="${id}"]`)) {
       b.setAttribute("aria-pressed", String(open));
     }
   }

@@ -23,7 +23,7 @@ import { commands } from "./commands.ts";
 import { compareWithHead, createPullRequest, reportError, resolveMergeConflict, switchBranch } from "./git-actions.ts";
 import { issueView } from "./wiki-edit.ts";
 import { openWorkItemById } from "./quick-open.ts";
-import { refreshActivityCommands } from "./activity-bar.ts";
+import { refreshTitlePins } from "./title-pins.ts";
 import { settingsDialog } from "./settings-ui.ts";
 
 
@@ -269,7 +269,7 @@ export function initWorkItemUpdates(): void {
               if (!status?.repo) historyView?.close();
               else historyView?.refresh();
             }
-            refreshActivityCommands();
+            refreshTitlePins();
             app.renderFolderBranch(status);
             // Git 內建在程式裡：圖示一直顯示，還沒同步的資料夾點進去會引導上傳到 GitHub。
             const tab = app.$("#side-tab-git");

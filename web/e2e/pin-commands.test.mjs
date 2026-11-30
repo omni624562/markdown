@@ -1,5 +1,5 @@
 /**
- * 釘選指令：「☰」選單裡的指令按右鍵，可以釘到「檔案」面板上方（專案名稱旁邊）或左側圖示列。
+ * 釘選指令：「☰」選單裡的指令按右鍵，可以釘到「檔案」面板上方（專案名稱旁邊）或標題列（「☰」的右邊）。
  * 檔案面板上方的按鈕在最右邊、跟著專案（沒開專案時那一列不顯示）；釘了按鈕之後，原本的新增檔案等三個按鈕
  * 照樣一直顯示，滑鼠在哪裡都一樣。「在 Codex 開啟」「在 Claude Code 開啟」用不同的圖示。
  * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
@@ -41,7 +41,7 @@ test("右鍵釘到檔案面板上方：顯示在專案名稱旁邊，提示寫�
   const { page, context, errors } = await open({ desktop: DESKTOP });
   await openProject(page);
   const pin = await rightClickInProjectMenu(page, "在 Codex 開啟這個專案");
-  assert.deepEqual(await pin.locator("button").allTextContents(), ["釘到檔案面板上方", "釘到左側圖示列"]);
+  assert.deepEqual(await pin.locator("button").allTextContents(), ["釘到檔案面板上方", "釘到標題列"]);
   await pin.getByRole("menuitem", { name: "釘到檔案面板上方" }).click();
   const button = page.locator("#files-head .head-pin[data-command='open-in-codex']");
   await button.waitFor();
@@ -70,7 +70,7 @@ test("檔案面板上方的按鈕跟著專案：關閉專案後不見；右鍵�
   await button.waitFor();
   // 已經釘了：右鍵選單換成移除。
   const again = await rightClickInProjectMenu(page, "在 Claude Code 開啟這個專案");
-  assert.deepEqual(await again.locator("button").allTextContents(), ["從檔案面板上方移除", "釘到左側圖示列"]);
+  assert.deepEqual(await again.locator("button").allTextContents(), ["從檔案面板上方移除", "釘到標題列"]);
   await page.keyboard.press("Escape");
 
   // 起始頁蓋在編輯區上：直接用快速鍵開指令面板。
@@ -93,11 +93,11 @@ test("檔案面板上方的按鈕跟著專案：關閉專案後不見；右鍵�
   await context.close();
 });
 
-test("右鍵也能釘到左側圖示列；Codex、Claude Code 的圖示不一樣", async () => {
+test("右鍵也能釘到標題列；Codex、Claude Code 的圖示不一樣", async () => {
   const { page, context, errors } = await open({ desktop: DESKTOP });
   await openProject(page);
-  await (await rightClickInProjectMenu(page, "在 Codex 開啟這個專案")).getByRole("menuitem", { name: "釘到左側圖示列" }).click();
-  await page.locator(".activity-cmd[data-command='open-in-codex']").waitFor();
+  await (await rightClickInProjectMenu(page, "在 Codex 開啟這個專案")).getByRole("menuitem", { name: "釘到標題列" }).click();
+  await page.locator(".title-pin[data-command='open-in-codex']").waitFor();
 
   await page.evaluate(() => document.querySelector("#main-menu").click());
   const menu = page.locator("#main-menu-popover");
@@ -136,7 +136,7 @@ test("選單項目右邊的圖釘：滑鼠移上去才出現，按了展開釘�
   await pin.click();
   const pins = sub.locator(":scope > .pin-submenu:popover-open");
   await pins.waitFor();
-  assert.deepEqual(await pins.locator(":scope > button").allTextContents(), ["釘到檔案面板上方", "釘到左側圖示列"]);
+  assert.deepEqual(await pins.locator(":scope > button").allTextContents(), ["釘到檔案面板上方", "釘到標題列"]);
   // 主選單和「專案」子選單都還開著。
   assert.equal(await sub.isVisible(), true);
   await pins.getByRole("menuitem", { name: "釘到檔案面板上方" }).click();
@@ -153,7 +153,7 @@ test("選單項目右邊的圖釘：滑鼠移上去才出現，按了展開釘�
   await page.keyboard.press("ArrowRight");
   const again = sub.locator(":scope > .pin-submenu:popover-open");
   await again.waitFor();
-  assert.deepEqual(await again.locator(":scope > button").allTextContents(), ["從檔案面板上方移除", "釘到左側圖示列"]);
+  assert.deepEqual(await again.locator(":scope > button").allTextContents(), ["從檔案面板上方移除", "釘到標題列"]);
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), "從檔案面板上方移除");
   await page.keyboard.press("ArrowLeft");
   await again.waitFor({ state: "hidden" });
@@ -178,7 +178,7 @@ test("「☰」→「釘選常用指令…」：勾選要放的位置；已經�
   await head("open-in-codex").check();
   await page.locator("#files-head .head-pin[data-command='open-in-codex']").waitFor();
   await bar("open-in-codex").check();
-  await page.locator(".activity-cmd[data-command='open-in-codex']").waitFor();
+  await page.locator(".title-pin[data-command='open-in-codex']").waitFor();
   // 清掉搜尋：已經釘的排在最上面。
   await dialog.locator("input[type=search]").fill("");
   assert.equal(await dialog.locator(".pin-manager-body h3").first().textContent(), "已經釘的");
