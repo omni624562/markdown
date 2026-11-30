@@ -185,7 +185,8 @@ test("工作項目的一組篩選：格式整理、Sprint 的記法、比較設�
   assert.ok(sameShortcut(a, { ...a, name: "別的名字" }));
   assert.ok(!sameShortcut(a, { ...a, view: "v9" }));
   assert.ok(!sameShortcut(a, { workItem: 1, kind: "Bug", title: "標題" }));
-  assert.ok(sameViewSettings(a, { ...a, view: "v9", name: "別的名字" }));
+  const renamed: ViewShortcut = { ...a, view: "v9", name: "別的名字" };
+  assert.ok(sameViewSettings(a, renamed));
   assert.ok(!sameViewSettings(a, { ...a, sprint: [] }));
   assert.ok(!sameViewSettings(a, { ...a, arrange: "kind" }));
   assert.ok(!sameViewSettings(a, { ...a, filter: { ...a.filter, kinds: [] } }));
