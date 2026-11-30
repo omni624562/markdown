@@ -1211,6 +1211,13 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 }
 .toast button.primary { padding: 4px 12px; background: var(--accent); color: #ffffff; }
 .toast button.primary:hover { filter: brightness(1.1); }
+/* 有進度的通知（讀取很大的檔案）：訊息與百分比一行，下面是進度條，再下面是按鈕。 */
+.toast-progress { flex-direction: column; align-items: stretch; gap: 8px; width: min(420px, calc(100vw - 32px)); }
+.toast-progress-head { display: flex; gap: 12px; align-items: baseline; }
+.toast-progress-head > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast-progress-percent { flex: none; font-variant-numeric: tabular-nums; }
+.toast-progress progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.toast-progress-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .toast.leaving { animation: toast-out 0.15s ease-in forwards; }
 @keyframes toast-in { from { opacity: 0; transform: translateX(16px); } }
 @keyframes toast-out { to { opacity: 0; transform: translateX(16px); } }

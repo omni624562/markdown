@@ -13,6 +13,7 @@ import { dirname, rebase, basename, isInside } from "../paths.ts";
 import { isImageName, isPdfName, officeKind } from "../kinds.ts";
 import { showOffice } from "./office-view.ts";
 import { showPdf } from "./pdf-view.ts";
+import { localForViewing } from "./big-file.ts";
 import { fileLink } from "../file-link.ts";
 import { imageMarkdown } from "../image-markdown.ts";
 import { insertAtCursor } from "./image-paste.ts";
@@ -28,7 +29,7 @@ import { icon } from "../ui/icons.ts";
 import { HOSTKEY_DECLINED, SshDialog, jumpPasswordHost } from "../ui/ssh-dialog.ts";
 import { TagsPanel } from "../ui/tags-panel.ts";
 import { TasksPanel } from "../ui/tasks-panel.ts";
-import { announce, toast } from "../ui/toast.ts";
+import { announce, progressToast, toast } from "../ui/toast.ts";
 import { WebDavDialog } from "../ui/webdav-dialog.ts";
 import { WorkspaceIndex, type OpenDoc, type IndexedDoc } from "../workspace-index.ts";
 import { refreshTitlePins } from "./title-pins.ts";
@@ -677,21 +678,27 @@ export async function openPath(path: string, line?: number, column?: number): Pr
   // PDF、Word、Excel、PowerPoint、郵件：在分頁裡唯讀檢視。遠端資料夾（WebDAV、SSH）裡的先下載到暫存資料夾。
   if ((isPdfName(path) || officeKind(path)) && desktop) {
     const d = desktop;
-    let local = path;
-    const opts: { label?: string; linkable?: boolean; openExternally?: () => Promise<void> } = {};
+    let shown = path;
+    const opts: { label?: string; linkable?: boolean; openExternally?: () => Promise<void>; local?: string } = {};
     if (isRemote(path)) {
       // 同一份遠端檔案這次開過就用下載好的那一份（切換分頁、再點一次不重新下載）。
       let got = remoteViewed.get(path);
       if (!got) {
-        const progress = toast(t("正在下載「{name}」…", { name: basename(path) }), { duration: 60000 });
+        const progress = progressToast(t("正在下載「{name}」…", { name: basename(path) }));
         got = d.davViewFile(path).finally(() => progress.dismiss());
         remoteViewed.set(path, got);
         got.catch(() => remoteViewed.delete(path));
       }
-      local = await got;
+      const local = (shown = await got);
       Object.assign(opts, { label: displayPath(dirname(path)), linkable: false, openExternally: () => d.openWithDefault(local) });
+    } else {
+      // 本機、網路磁碟上的大檔案：先複製到本機的暫存資料夾（顯示進度，可以取消或改用預設的程式開啟；
+      // 很大的先問），分頁讀那一份；分頁的 key、標頭、連結仍然是原本的路徑。小檔案照舊直接開。
+      const local = await localForViewing(path);
+      if (local === null) return;
+      if (local !== path) opts.local = local;
     }
-    return isPdfName(path) ? showPdf(local, opts) : showOffice(local, opts);
+    return isPdfName(path) ? showPdf(shown, opts) : showOffice(shown, opts);
   }
   const existing = app.tabForPath(path);
   if (existing) app.activate(existing);

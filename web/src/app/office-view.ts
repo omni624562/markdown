@@ -29,6 +29,11 @@ export interface OfficeOptions {
   openExternally?(): Promise<void>;
   /** 可以插入相對路徑的連結（本機檔案）；附件沒有可以連的路徑。 */
   linkable?: boolean;
+  /**
+   * 實際讀取的本機路徑：大檔案先複製到暫存資料夾的那一份（見 app/big-file.ts）。
+   * 分頁的 key、標頭上的位置、連結、「用預設的程式開啟」仍然用原本的路徑。
+   */
+  local?: string;
 }
 
 const NAMES: Record<OfficeKind, string> = { word: "Word", excel: "Excel", powerpoint: "PowerPoint", mail: "Outlook" };
@@ -213,7 +218,7 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
   const load = () => {
     let hit = rendered.get(key);
     if (!hit) {
-      hit = d.readOffice(path).then((data) => render(kind, data));
+      hit = d.readOffice(opts.local ?? path).then((data) => render(kind, data));
       rendered.set(key, hit);
       hit.catch(() => rendered.delete(key));
     }
@@ -240,7 +245,7 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
       if (kind === "word") {
         bar.append(
           barButton("file-pen-line", t("轉成 Markdown 編輯"), "office-view-convert", async () => {
-            const data = await d.readOffice(path);
+            const data = await d.readOffice(opts.local ?? path);
             const { importDocxData } = await import("./activity-bar.ts");
             await importDocxData(name, data, null);
           }),

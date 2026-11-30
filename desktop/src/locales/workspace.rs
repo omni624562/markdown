@@ -5,6 +5,7 @@ pub static EN: &[(&str, &str)] = &[
     ("一次最多檢查 {n} 個路徑", "At most {n} paths can be checked at a time."),
     ("正在檢查其他連結，請稍後再試", "Other links are still being checked. Try again later."),
     ("請輸入名稱", "Enter a name."),
+    ("已取消", "Cancelled"),
     ("名稱不能包含「{c}」", "Names can't contain \"{c}\"."),
     ("名稱不能以「.」結尾", "Names can't end with \".\"."),
     ("開啟資料夾", "Open Folder"),

@@ -26,7 +26,7 @@ pub const SCHEME: &str = "mdimg";
 /// 單張圖片最大多大。
 const MAX_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
 /// PDF 最大多大（掃描檔可能比圖片大很多）。
-const MAX_PDF_BYTES: u64 = 256 * 1024 * 1024;
+pub(crate) const MAX_PDF_BYTES: u64 = 256 * 1024 * 1024;
 const PDF: &str = "application/pdf";
 /// 最多記住幾個已開啟檔案的資料夾（太多時忘掉最舊的）。
 const MAX_ROOTS: usize = 200;

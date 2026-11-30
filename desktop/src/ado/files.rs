@@ -161,7 +161,7 @@ fn mark_downloaded(path: &Path) {
 }
 
 /// 附件存到磁碟用的檔名：拿掉路徑與 Windows 不能用的字元，太長時截短；空的時候用「附件」。
-pub(super) fn safe_file_name(name: &str) -> String {
+pub fn safe_file_name(name: &str) -> String {
     let cleaned: String = name
         .chars()
         .map(|c| {

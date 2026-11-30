@@ -955,7 +955,7 @@ pub async fn open_with_default(app: AppHandle, path: String) -> Result<(), Strin
 }
 
 /// 可以交給預設程式開啟的檔案：PDF 與 Office 文件，而且位置符合 [`reveal_target`] 的規則。
-fn open_target(
+pub(crate) fn open_target(
     root: Option<&Path>,
     path: &Path,
     opened: impl Fn(&Path) -> bool,
@@ -969,10 +969,11 @@ fn open_target(
 }
 
 /// 分頁裡檢視的 Office 文件最大多大。
-const MAX_OFFICE_BYTES: u64 = 100 * 1024 * 1024;
+pub(crate) const MAX_OFFICE_BYTES: u64 = 100 * 1024 * 1024;
 
 /// 讀取 Office 文件（.docx、.xlsx、.pptx）的內容，給分頁唯讀檢視。只讀目前資料夾裡、開過的檔案
-/// （和 [`open_with_default`] 一樣的規則），或剛下載到暫存資料夾的工作項目附件。
+/// （和 [`open_with_default`] 一樣的規則），剛下載到暫存資料夾的工作項目附件，
+/// 或大檔案先複製到暫存資料夾的那一份（見 `view_copy`）。
 #[tauri::command]
 pub async fn read_office(app: AppHandle, path: String) -> Result<tauri::ipc::Response, String> {
     crate::io::blocking(move || {
@@ -980,12 +981,13 @@ pub async fn read_office(app: AppHandle, path: String) -> Result<tauri::ipc::Res
         if !is_office(path) {
             return Err(tr!("只能讀取 Word、Excel、PowerPoint 文件與 Outlook 郵件"));
         }
-        let target = if crate::ado::is_downloaded_attachment(path) {
-            path.to_path_buf()
-        } else {
-            let root = app.state::<Workspace>().root();
-            reveal_target(root.as_deref(), path, |p| crate::files::may_reopen(&app, p))?
-        };
+        let target =
+            if crate::ado::is_downloaded_attachment(path) || crate::view_copy::is_copy(path) {
+                path.to_path_buf()
+            } else {
+                let root = app.state::<Workspace>().root();
+                reveal_target(root.as_deref(), path, |p| crate::files::may_reopen(&app, p))?
+            };
         let bytes = crate::files::read_capped(&target, MAX_OFFICE_BYTES)
             .map_err(|e| {
                 crate::io::describe(&e, &tr!("無法讀取「{name}」", name = display_name(&target)))
