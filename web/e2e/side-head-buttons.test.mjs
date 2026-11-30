@@ -65,7 +65,7 @@ test("窄視窗：抽屜裡標題列的按鈕一直顯示", async () => {
   await page.locator("#files-head").waitFor();
   await page.setViewportSize({ width: 600, height: 800 });
   await page.waitForFunction(() => document.querySelector(".workspace").classList.contains("narrow"));
-  if (!(await page.locator("#sidebar").isVisible())) await page.locator(".nav-toggle").first().click();
+  if (!(await page.locator("#sidebar").isVisible())) await page.locator("[data-command='toggle-outline']").first().click();
   await page.locator("#tree-new-file").waitFor();
   await page.mouse.move(560, 700);
   for (const id of ["tree-new-file", "tree-new-folder", "tree-refresh"]) await assertVisible(page, `#${id}`);

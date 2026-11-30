@@ -2,7 +2,7 @@
  * 標題列中間的搜尋框（app/title-search.ts）：按一下和 Ctrl+P 一樣打開快速開啟（開在視窗最上面）；
  * 搜尋框下面「也可以：」列出開頭的符號（# 工作項目、> 指令、? 問助理），按一下就填入；
  * 有輸入時分區列出檔案、工作項目、Wiki 與最後的「問助理：…」；`>` 找指令、`?` 問助理。
- * 框裡的字依能找的東西而定；窄視窗時填滿 ◧ 與 ◨ 之間。
+ * 框裡的字依能找的東西而定；窄視窗時填滿 ☰ 與右上角的按鈕之間。
  * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
  */
 import assert from "node:assert/strict";
@@ -60,7 +60,7 @@ test("寬視窗：搜尋框在標題列正中間，按一下打開快速開啟�
   const topbar = await box(page, ".topbar");
   assert.ok(Math.abs((b.left + b.right) / 2 - 720) <= 1, `在視窗正中間 ${JSON.stringify(b)}`);
   assert.ok(b.top > topbar.top && b.bottom < topbar.bottom, "在標題列裡");
-  for (const sel of [".topbar > .nav-toggle", ".top-actions"]) {
+  for (const sel of [".top-actions [data-command='toggle-outline']", ".top-actions"]) {
     const o = await box(page, sel);
     assert.ok(o.right <= b.left || o.left >= b.right, `沒有蓋到 ${sel}`);
   }
@@ -173,7 +173,7 @@ test("框裡的字依能找的東西：助理沒開時不寫「問助理」，�
   await context.close();
 });
 
-test("網頁版：搜尋框寫「搜尋分頁或指令」；窄視窗時填滿 ◧ 與 ◨ 之間，不蓋到按鈕", async () => {
+test("網頁版：搜尋框寫「搜尋分頁或指令」；窄視窗時填滿 ☰ 與右上角的按鈕之間，不蓋到按鈕", async () => {
   const web = await open();
   assert.equal(await web.page.locator("#title-search .title-search-text").textContent(), "搜尋分頁或指令");
   await web.page.click("#title-search");
@@ -186,7 +186,7 @@ test("網頁版：搜尋框寫「搜尋分頁或指令」；窄視窗時填滿 �
   await page.setViewportSize({ width: 600, height: 700 });
   await page.waitForFunction(() => document.querySelector(".workspace").classList.contains("narrow"));
   const b = await box(page, "#title-search");
-  const left = await box(page, ".topbar > .nav-toggle");
+  const left = await box(page, "#main-menu");
   const right = await box(page, ".top-actions");
   assert.ok(b.left >= left.right && b.right <= right.left, JSON.stringify({ b, left, right }));
   assert.ok(b.right - b.left > 150, `夠寬 ${JSON.stringify(b)}`);

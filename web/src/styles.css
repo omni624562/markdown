@@ -150,10 +150,10 @@ kbd {
   background: var(--topbar-bg);
 }
 /*
- * 左上角：主選單（☰）在圖示列的正上方、寬度和圖示列對齊，旁邊是左側欄開關（◧）；右上角是右側欄開關（◨）。
+ * 左上角：主選單（☰）在圖示列的正上方、寬度和圖示列對齊；右上角是左、右側欄的開關（◧ ◨，排在一起，見 .top-actions）。
  * 窄視窗時 ◧ 打開側邊欄的抽屜。
  */
-.nav-menu, .nav-toggle {
+.nav-menu {
   display: grid;
   flex: none;
   place-items: center;
@@ -164,11 +164,9 @@ kbd {
   color: var(--chrome-icon);
   cursor: pointer;
 }
-.nav-menu .icon, .nav-toggle .icon { padding: 5px; box-sizing: content-box; border-radius: 6px; transition: background 0.12s, color 0.12s; }
-.nav-menu:hover .icon, .nav-toggle:hover .icon, .nav-menu[aria-expanded="true"] .icon { background: var(--active-line); color: var(--fg); }
-.nav-menu:focus-visible, .nav-toggle:focus-visible { outline-offset: -6px; }
-.nav-toggle { width: 34px; }
-.nav-toggle[aria-pressed="true"] { color: var(--fg); }
+.nav-menu .icon { padding: 5px; box-sizing: content-box; border-radius: 6px; transition: background 0.12s, color 0.12s; }
+.nav-menu:hover .icon, .nav-menu[aria-expanded="true"] .icon { background: var(--active-line); color: var(--fg); }
+.nav-menu:focus-visible { outline-offset: -6px; }
 /*
  * 標題列中間的搜尋框（app/title-search.ts）：在視窗正中間（不隨左右的按鈕偏移），寬度跟著視窗、最寬 600px
  * （和打開後的快速開啟一樣寬），左右至少留 200px 給 ☰ ◧ 與 ◨、視窗按鈕。窄視窗時改成填滿 ◧ 和 ◨ 之間。
@@ -201,8 +199,6 @@ kbd {
 .title-search-keys:empty { display: none; }
 /* ---- Windows 桌面版的標題列按鈕 ---- */
 .window-controls { display: flex; flex: none; align-self: stretch; }
-/* 右上角沒有右側欄開關時，視窗按鈕自己靠右。 */
-.top-actions[hidden] + .window-controls { margin-left: auto; }
 .window-btn {
   display: grid;
   place-items: center;
@@ -1249,7 +1245,7 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
   :root { --editor-font-size: 16px; } /* iOS 字級低於 16px 會在聚焦時自動放大 */
   .split-only { display: none !important; }
   .top-actions { padding: 0 6px; }
-  .nav-menu, .nav-toggle { width: 44px; border-right: 0; }
+  .nav-menu { width: 44px; border-right: 0; }
   .title-search { position: static; flex: 1 1 auto; align-self: center; width: auto; min-width: 0; margin: 0 4px; transform: none; }
   .title-search-keys { display: none; }
   /* 手機只顯示目前的分頁（用側邊抽屜或 Ctrl+P 切換其他文件）。 */

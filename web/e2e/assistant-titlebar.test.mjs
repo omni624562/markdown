@@ -39,7 +39,7 @@ const geometry = (page) =>
       corner: document.elementFromPoint(innerWidth - 1, 1) === close,
       actions: box(".top-actions"),
       rightToggle: box(".top-actions [data-command='toggle-outline-right']"),
-      leftToggle: box(".topbar > .nav-toggle"),
+      leftToggle: box(".top-actions [data-command='toggle-outline']"),
       controls: box(".window-controls"),
       sideHead: box("#panel-files > .side-head"),
       sidebar: box(".sidebar"),
@@ -74,7 +74,7 @@ const sameRow = (...boxes) => {
   }
 };
 
-test("寬視窗：標題列只有 ☰ ◧ 與 ◨、視窗按鈕；側邊欄、文件分頁、右側欄的標題列在同一列；收起右側欄後 ◨ 還在原位", async () => {
+test("寬視窗：標題列只有 ☰ 與 ◧ ◨、視窗按鈕；側邊欄、文件分頁、右側欄的標題列在同一列；收起右側欄後 ◨ 還在原位", async () => {
   const { page, context, errors } = await open({ desktop: desktop() });
   await start(page);
   // 只有助理一個分頁、還沒打開過：右側欄收著，右上角只有開關。
@@ -85,9 +85,9 @@ test("寬視窗：標題列只有 ☰ ◧ 與 ◨、視窗按鈕；側邊欄、�
   const g = await geometry(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/wide-open.png` });
   assert.equal(g.corner, true, "視窗關閉鈕在視窗最右上角");
-  // 標題列：☰、◧ 在左上角，◨ 緊貼視窗按鈕左邊，都在標題列裡；文件分頁不在標題列。
+  // 標題列：☰ 在左上角；◧ ◨ 排在一起，◨ 緊貼視窗按鈕左邊，都在標題列裡；文件分頁不在標題列。
   assert.deepEqual([g.navMenu.left, g.navMenu.top], [0, 0]);
-  assert.ok(g.leftToggle.left >= g.navMenu.right - 1 && g.leftToggle.left - g.navMenu.right <= 4, `◧ 緊接在 ☰ 右邊：${JSON.stringify([g.navMenu, g.leftToggle])}`);
+  assert.ok(g.leftToggle.right <= g.rightToggle.left && g.rightToggle.left - g.leftToggle.right <= 8, `◧ 緊接在 ◨ 左邊：${JSON.stringify([g.leftToggle, g.rightToggle])}`);
   assert.ok(Math.abs(g.rightToggle.right - g.controls.left) <= 4, `◨ 緊貼視窗按鈕：${JSON.stringify([g.rightToggle, g.controls])}`);
   for (const b of [g.navMenu, g.leftToggle, g.rightToggle, g.controls]) assert.ok(b.top >= g.topbar.top && b.bottom <= g.topbar.bottom, JSON.stringify([b, g.topbar]));
   assert.ok(g.tabBar.top >= g.topbar.bottom - 1, "文件分頁在標題列下面");
@@ -110,7 +110,7 @@ test("寬視窗：標題列只有 ☰ ◧ 與 ◨、視窗按鈕；側邊欄、�
   assert.deepEqual(c.rightToggle, g.rightToggle, "◨ 還在原位");
   assert.ok(c.tabBar.right > g.tabBar.right, "文件分頁拿回空間");
   // ◧ 收起側邊欄：◧ 不動，文件分頁從圖示列右邊開始，還是和右側欄的分頁列同一列。
-  await page.locator(".topbar > .nav-toggle").click();
+  await page.locator(".top-actions [data-command='toggle-outline']").click();
   await page.waitForFunction(() => document.querySelector(".workspace").classList.contains("outline-hidden"));
   const h = await geometry(page);
   assert.deepEqual(h.leftToggle, g.leftToggle, "◧ 還在原位");
@@ -120,11 +120,12 @@ test("寬視窗：標題列只有 ☰ ◧ 與 ◨、視窗按鈕；側邊欄、�
   await context.close();
 });
 
-test("右側欄沒東西可放（助理的設定關閉、大綱在左邊）時，右上角沒有那塊", async () => {
+test("右側欄沒東西可放（助理的設定關閉、大綱在左邊）時，右上角只剩 ◧，緊貼視窗按鈕", async () => {
   const { page, context, errors } = await open({ desktop: { ...desktop(), load_settings: JSON.stringify({ outlineRight: false }) } });
   await start(page);
-  assert.equal(await page.locator(".top-actions").isVisible(), false);
   const g = await geometry(page);
+  assert.equal(g.rightToggle, null, "沒有 ◨");
+  assert.ok(g.leftToggle && Math.abs(g.leftToggle.right - g.controls.left) <= 4, `◧ 緊貼視窗按鈕：${JSON.stringify([g.leftToggle, g.controls])}`);
   assert.equal(g.corner, true);
   assert.deepEqual(errors, []);
   await context.close();

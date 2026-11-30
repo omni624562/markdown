@@ -21,7 +21,7 @@ const box = (page, sel) =>
     return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) };
   }, sel);
 
-test("寬視窗：☰ 在最左上角、和圖示列同寬；◧ 在標題列裡、緊接在 ☰ 右邊，收起或打開都在原位；圖示列從「檔案」開始", async () => {
+test("寬視窗：☰ 在最左上角、和圖示列同寬；◧ 在標題列的右上角，收起或打開都在原位；圖示列從「檔案」開始", async () => {
   const { page, context, errors } = await open({ desktop: DESKTOP });
   await page.locator("#files-head").waitFor();
   const menu = await box(page, "#main-menu");
@@ -32,16 +32,19 @@ test("寬視窗：☰ 在最左上角、和圖示列同寬；◧ 在標題列裡
   assert.equal(await page.locator(".top-actions #main-menu").count(), 0, "右上角不再有選單");
   assert.equal(await page.locator(".activity-bar .nav-toggle, .activity-bar [data-command='toggle-outline']").count(), 0, "圖示列裡沒有側邊欄開關");
 
-  const toggle = page.locator(".topbar > .nav-toggle");
-  const at = await box(page, ".topbar > .nav-toggle");
-  assert.ok(at.left >= menu.right - 1 && at.left - menu.right <= 4 && at.top >= topbar.top && at.bottom <= topbar.bottom, `◧ 在標題列裡、☰ 右邊 ${JSON.stringify({ at, menu, topbar })}`);
+  const toggle = page.locator(".top-actions [data-command='toggle-outline']");
+  const at = await box(page, ".top-actions [data-command='toggle-outline']");
+  assert.ok(at.left > topbar.right - 200 && at.right <= topbar.right && at.top >= topbar.top && at.bottom <= topbar.bottom, `◧ 在標題列的右上角 ${JSON.stringify({ at, menu, topbar })}`);
+  // ☰ 右邊到搜尋框之間空著（按住可以拖曳視窗）。
+  const search = await box(page, "#title-search");
+  assert.ok(search.left - menu.right > 100, JSON.stringify({ search, menu }));
   const firstTab = await box(page, "#side-tab-files");
   assert.ok(firstTab.top >= topbar.bottom && firstTab.top - bar.top <= 12, `圖示列最上面是「檔案」 ${JSON.stringify({ firstTab, bar })}`);
   assert.equal(await toggle.getAttribute("aria-pressed"), "true");
   await toggle.click();
   await page.waitForFunction(() => document.querySelector(".workspace").classList.contains("outline-hidden"));
   assert.equal(await toggle.getAttribute("aria-pressed"), "false");
-  assert.deepEqual(await box(page, ".topbar > .nav-toggle"), at, "收起側邊欄後開關還在原位");
+  assert.deepEqual(await box(page, ".top-actions [data-command='toggle-outline']"), at, "收起側邊欄後開關還在原位");
   await toggle.click();
   await page.waitForFunction(() => !document.querySelector(".workspace").classList.contains("outline-hidden"));
 
@@ -56,16 +59,16 @@ test("寬視窗：☰ 在最左上角、和圖示列同寬；◧ 在標題列裡
   await context.close();
 });
 
-test("窄視窗：☰ ◧ 一樣在左上角，◧ 打開側邊欄抽屜", async () => {
+test("窄視窗：☰ 在左上角、◧ 在右上角，◧ 打開側邊欄抽屜", async () => {
   const { page, context, errors } = await open({ desktop: DESKTOP });
   await page.locator("#files-head").waitFor();
   await page.setViewportSize({ width: 600, height: 800 });
   await page.waitForFunction(() => document.querySelector(".workspace").classList.contains("narrow"));
-  const toggle = await box(page, ".topbar > .nav-toggle");
+  const toggle = await box(page, ".top-actions [data-command='toggle-outline']");
   const menu = await box(page, "#main-menu");
   assert.deepEqual([menu.left, menu.top], [0, 0], JSON.stringify(menu));
-  assert.ok(toggle.left >= menu.right - 1 && toggle.left < 120, JSON.stringify({ toggle, menu }));
-  await page.click(".topbar > .nav-toggle");
+  assert.ok(toggle.left > 400 && toggle.right <= 600, JSON.stringify({ toggle, menu }));
+  await page.click(".top-actions [data-command='toggle-outline']");
   await page.waitForFunction(() => !document.querySelector(".workspace").classList.contains("outline-hidden"));
   assert.equal(await page.locator(".sidebar").isVisible(), true, "抽屜打開");
   assert.deepEqual(errors, []);

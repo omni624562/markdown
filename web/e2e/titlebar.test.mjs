@@ -21,8 +21,8 @@ async function setup() {
   await page.locator(".cm-content").focus();
   await page.keyboard.insertText("# 筆記");
   await page.locator("#tab-bar .tab").first().waitFor();
-  if ((await page.locator(".topbar > .nav-toggle").getAttribute("aria-pressed")) !== "true") await page.click(".topbar > .nav-toggle");
-  await page.locator('.topbar > .nav-toggle[aria-pressed="true"]').waitFor();
+  if ((await page.locator(".top-actions [data-command='toggle-outline']").getAttribute("aria-pressed")) !== "true") await page.click(".top-actions [data-command='toggle-outline']");
+  await page.locator('.top-actions [data-command="toggle-outline"][aria-pressed="true"]').waitFor();
   if (!(await page.locator("#panel-files").isVisible())) await page.click("#side-tab-files");
   // 有開專案時圖示列最上面才有專案方塊；假的原生端沒有專案，直接顯示出來看會不會藏起來。
   await page.evaluate(() => (document.querySelector("#activity-project").hidden = false));
@@ -65,7 +65,7 @@ test("三欄的標題列在標題列下面、同一列；☰ 和圖示列對齊�
   assert.equal(await page.evaluate(() => !!document.querySelector("#activity-project").getClientRects().length), false, "其他面板也不放專案方塊");
   assert.equal(await iconTop(), before, "換面板時圖示不跳動");
   // 收起側邊欄也一樣。
-  await page.click(".topbar > .nav-toggle");
+  await page.click(".top-actions [data-command='toggle-outline']");
   await page.waitForFunction(() => document.querySelector(".workspace").classList.contains("outline-hidden"));
   assert.equal(await iconTop(), before, "收起側邊欄時圖示不跳動");
   assert.deepEqual(errors, []);
@@ -79,8 +79,8 @@ test("◧ 和 ◨ 開著時樣子一樣；◨ 緊貼視窗按鈕，收起右側�
   const look = await page.evaluate(() => {
     const css = (sel) => getComputedStyle(document.querySelector(sel));
     return {
-      leftColor: css(".topbar > .nav-toggle").color,
-      leftBg: css(".topbar > .nav-toggle .icon").backgroundColor,
+      leftColor: css(".top-actions [data-command='toggle-outline']").color,
+      leftBg: css(".top-actions [data-command='toggle-outline'] .icon").backgroundColor,
       rightColor: css('.top-actions [data-command="toggle-outline-right"]').color,
       rightBg: css('.top-actions [data-command="toggle-outline-right"]').backgroundColor,
     };
@@ -114,8 +114,8 @@ test("標題列的空白按住可以拖曳視窗；按 ☰、◧、中間的搜�
   await page.mouse.up();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "window_control" && c.args?.action === "drag"));
   const n = await drags();
-  await page.click(".topbar > .nav-toggle");
-  await page.click(".topbar > .nav-toggle");
+  await page.click(".top-actions [data-command='toggle-outline']");
+  await page.click(".top-actions [data-command='toggle-outline']");
   await page.click("#title-search");
   await page.locator("dialog.palette[open]").waitFor();
   await page.keyboard.press("Escape");
