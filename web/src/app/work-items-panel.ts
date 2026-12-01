@@ -107,6 +107,8 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
     void workItemsPanel?.refresh();
   };
   const pairs = (values: string[]): [string, string][] => values.map((v) => [v, v]);
+  /** 「人」的選單裡，「我的成員」平常列出幾位（另外加「全部成員」那一項）。 */
+  const MEMBERS_SHOWN = 6;
 
   // 人：指派給我、我建立的、所有人、「我的成員」（設定裡常看的幾個人，全部或其中一位），或指定某個人（輸入名字）。
   const f = app.workItemFilter;
@@ -145,6 +147,15 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
   });
   // 整排篩選用同一種下拉選單：人是單選（點了就套用），其他可以複選（選單關上時套用），
   // 都不勾或全部勾都等於不限。
+  /** 打開「我的成員」的名單；關上後名單變了就照新的名單篩選。 */
+  const openMembers = () =>
+    void manageMembers([...people.options].map((o) => o.value), (from, to) => {
+      // 正在看的那一位改了名字：條件跟著改，重新查一次。
+      if (!f.people.length && f.person === from) {
+        f.person = to;
+        renamed = true;
+      }
+    }).then(() => syncMembers());
   const person = new MultiSelect({
     label: t("人"),
     all: t("所有人"),
@@ -152,25 +163,22 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
     // 按鈕上寫清楚是整組成員（選單裡那一項叫「全部成員」）。
     summary: ([v]) => (v === "members" ? t("我的成員（{n} 人）", { n: members().length }) : v?.startsWith("member:") ? v.slice(7) : null),
     rich: (v) => {
-      // 「我的成員」這一組上面有組名；增修刪的入口「管理成員…」就在這一組的最後，不藏在別組下面。
+      // 「我的成員」這一組上面有組名，增修刪的入口是組名右邊的按鈕（人再多也在同一個地方）；還沒有名單時是一個選項。
       if (v === "members") return { name: t("全部成員"), aside: t("{n} 人", { n: members().length }), group: t("我的成員") };
       if (v.startsWith("member:")) return { name: v.slice(7), group: t("我的成員") };
       if (v === "assigned:" || v === "created:") return { name: v === "assigned:" ? t("指派給…") : t("建立者是…"), group: t("其他人") };
-      if (v === "manage") return { name: members().length ? t("新增、修改、移除成員…") : t("建立我的成員…"), group: t("我的成員") };
+      if (v === "manage") return { name: t("建立我的成員…"), group: t("我的成員") };
       return null;
     },
+    // 成員多的時候只列前幾位（選著的一定列出），其餘按「顯示其他 N 位」展開；打字找時全部都找。
+    fold: { group: t("我的成員"), keep: MEMBERS_SHOWN + 1, count: false, more: (n) => t("顯示其他 {n} 位", { n }) },
+    groupAction: (g) => (g === t("我的成員") && members().length ? { label: t("新增、修改、移除成員…"), icon: "pencil", run: openMembers } : null),
     onChange: ([v]) => {
       clearTimeout(timer);
       if (v === "manage") {
-        // 不是條件：打開名單的對話框，選單回到原本那一項；關上後名單變了就照新的名單篩選。
+        // 不是條件：選單回到原本那一項，打開名單的對話框。
         person.value = [personChoice()];
-        void manageMembers([...people.options].map((o) => o.value), (from, to) => {
-          // 正在看的那一位改了名字：條件跟著改，重新查一次。
-          if (!f.people.length && f.person === from) {
-            f.person = to;
-            renamed = true;
-          }
-        }).then(() => syncMembers());
+        openMembers();
         return;
       }
       name.hidden = !/^(assigned|created):$/.test(v);
@@ -191,7 +199,7 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
       ["any", t("所有人")],
       ...(members().length ? ([["members", t("全部成員")]] as [string, string][]) : []),
       ...members().map((m): [string, string] => [`member:${m}`, m]),
-      ["manage", members().length ? t("新增、修改、移除成員…") : t("建立我的成員…")],
+      ...(members().length ? [] : ([["manage", t("建立我的成員…")]] as [string, string][])),
       ["assigned:", t("指派給…")],
       ["created:", t("建立者是…")],
     ]);

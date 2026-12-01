@@ -31,6 +31,11 @@ const ready = async (page) => {
   await page.click("#side-tab-workitems");
   await page.locator("#workitems-host .workitem", { hasText: "登入頁面跑版" }).first().waitFor();
 };
+/** 「我的成員」組名右邊的按鈕。 */
+const manage = async (page) => {
+  await personButton(page).click();
+  await page.locator(".multi-select-pop:popover-open").getByRole("button", { name: "新增、修改、移除成員…" }).click();
+};
 const pick = async (page, name) => {
   await personButton(page).click();
   await page.locator(".multi-select-pop:not([hidden])").getByText(name, { exact: true }).click();
@@ -79,7 +84,7 @@ test("已經有名單：直接選其中一位，不用打名字；名單改了�
   await pick(page, "全部成員");
   await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_work_items").at(-1)?.args.filter?.people?.length === 2);
   // 管理名單：移除一位、加一位（建議名單裡有團隊成員）。
-  await pick(page, "新增、修改、移除成員…");
+  await manage(page);
   const dialog = page.locator("dialog.members-dialog[open]");
   await dialog.getByRole("button", { name: "移除「李大同」" }).click();
   await dialog.locator(".members-add input").fill("林小美");
@@ -94,37 +99,64 @@ test("已經有名單：直接選其中一位，不用打名字；名單改了�
   await context.close();
 });
 
-test("增修刪的入口在「我的成員」這一組裡；名單裡的名字可以直接改，正在看的那一位跟著改", async () => {
-  const { page, context, errors } = await open({ desktop: desktop({ adoMembers: ["李大同", "陳大文"] }), viewport: { width: 900, height: 520 } });
+test("增修刪的入口在「我的成員」組名的右邊，人再多也在同一個地方；多的成員收起來，選單不會越來越長", async () => {
+  const many = ["李大同", "陳大文", ...Array.from({ length: 28 }, (_, i) => `成員${String(i + 1).padStart(2, "0")}`)];
+  const { page, context, errors } = await open({ desktop: desktop({ adoMembers: many }), viewport: { width: 900, height: 520 } });
   await ready(page);
   await personButton(page).click();
-  const pop = page.locator(".multi-select-pop:not([hidden])").filter({ hasText: "全部成員" });
-  const lines = (await pop.innerText()).split("\n").map((l) => l.trim()).filter(Boolean);
-  const at = (text) => lines.indexOf(text);
-  assert.ok(at("我的成員") < at("新增、修改、移除成員…") && at("新增、修改、移除成員…") < at("其他人"), `入口要在「我的成員」那一組：${lines.join("｜")}`);
-  // 矮的視窗也點得到最後一項。
-  const box = await pop.getByText("建立者是…", { exact: true }).boundingBox();
-  assert.ok(box && box.y + box.height <= 520);
-  await page.keyboard.press("Escape");
+  const pop = page.locator(".multi-select-pop:popover-open");
+  // 按鈕和組名同一行；選單裡沒有另一個意思一樣的選項。
+  const head = pop.locator(".multi-select-group", { hasText: "我的成員" });
+  assert.equal(await head.getByRole("button", { name: "新增、修改、移除成員…" }).count(), 1);
+  assert.equal(await pop.getByText("新增、修改、移除成員…").count(), 0);
+  // 只列「全部成員」和前 6 位，其餘收起來。
+  const shown = await pop.locator(".multi-select-item:visible").allInnerTexts();
+  assert.equal(shown.filter((x) => /^成員\d/.test(x.trim())).length, 4);
+  assert.equal(await pop.locator(".multi-select-more").textContent(), "顯示其他 24 位");
+  // 矮的視窗：整個選單在視窗內，最後一項選得到。
+  const box = await pop.boundingBox();
+  assert.ok(box && box.y >= 0 && box.y + box.height <= 520, JSON.stringify(box));
+  await pop.getByText("建立者是…", { exact: true }).scrollIntoViewIfNeeded();
+  assert.equal(await pop.getByText("建立者是…", { exact: true }).isVisible(), true);
+  // 打字找：收起來的也找得到。
+  await pop.locator(".multi-select-search").fill("成員20");
+  assert.equal(await pop.locator(".multi-select-item:visible", { hasText: "成員20" }).count(), 1);
+  await pop.locator(".multi-select-search").fill("");
+  // 展開後全部列出；選了收起來的那一位，下次打開它還是列著。
+  await pop.locator(".multi-select-more").click();
+  await pop.getByText("成員28", { exact: true }).click();
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_work_items").at(-1)?.args.filter?.person === "成員28");
+  await page.locator("#workitems-host .workitems-filters .multi-select").filter({ hasText: "成員28" }).first().click();
+  assert.equal(await pop.locator(".multi-select-item:visible", { hasText: "成員28" }).count(), 1);
+  await pop.getByRole("button", { name: "新增、修改、移除成員…" }).click();
+  assert.equal(await page.locator("dialog.members-dialog[open]").isVisible(), true);
+  assert.equal(await pop.count(), 0, "按了選單關上");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
 
+test("名單裡的名字可以直接改，正在看的那一位跟著改", async () => {
+  const { page, context, errors } = await open({ desktop: desktop({ adoMembers: ["李大同", "陳大文"] }) });
+  await ready(page);
   await pick(page, "陳大文");
   await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_work_items").at(-1)?.args.filter?.person === "陳大文");
-  await pick(page, "新增、修改、移除成員…");
+  await manage(page);
   const dialog = page.locator("dialog.members-dialog[open]");
-  const row = dialog.getByRole("textbox", { name: "修改「陳大文」的名字" });
+  const row = () => dialog.getByRole("textbox", { name: "修改「陳大文」的名字" });
+  const names = () => dialog.locator(".members-list li input").evaluateAll((els) => els.map((e) => e.value));
   // 改成已經有的名字：不接受，還原。
-  await row.fill("李大同");
-  await row.press("Enter");
+  await row().fill("李大同");
+  await row().press("Enter");
   assert.equal(await dialog.locator(".members-note").textContent(), "「李大同」已經在名單裡。");
-  assert.deepEqual(await dialog.locator(".members-list li input").evaluateAll((els) => els.map((e) => e.value)), ["李大同", "陳大文"]);
+  assert.deepEqual(await names(), ["李大同", "陳大文"]);
   // Esc：不改，對話框還開著。
-  await dialog.getByRole("textbox", { name: "修改「陳大文」的名字" }).fill("打錯了");
-  await dialog.getByRole("textbox", { name: "修改「陳大文」的名字" }).press("Escape");
+  await row().fill("打錯了");
+  await row().press("Escape");
   assert.equal(await dialog.isVisible(), true);
-  assert.deepEqual(await dialog.locator(".members-list li input").evaluateAll((els) => els.map((e) => e.value)), ["李大同", "陳大文"]);
+  assert.deepEqual(await names(), ["李大同", "陳大文"]);
   // 真的改名：名單、正在用的條件、按鈕上的字都跟著改，並重新查。
-  await dialog.getByRole("textbox", { name: "修改「陳大文」的名字" }).fill("陳小文");
-  await dialog.getByRole("textbox", { name: "修改「陳大文」的名字" }).press("Enter");
+  await row().fill("陳小文");
+  await row().press("Enter");
   assert.equal(await dialog.locator(".members-note").textContent(), "已經把「陳大文」改成「陳小文」。");
   await dialog.getByRole("button", { name: "完成" }).click();
   await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_work_items").at(-1)?.args.filter?.person === "陳小文");
