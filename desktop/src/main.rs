@@ -46,6 +46,7 @@ mod notify;
 mod office_text;
 mod offline;
 mod pdf;
+mod pointer;
 mod projects;
 mod secrets;
 mod settings;

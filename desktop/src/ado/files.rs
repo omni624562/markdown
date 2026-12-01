@@ -416,6 +416,7 @@ pub async fn ado_attachment_save(
     if !attachment_url(&url, &a.url) {
         return Err(tr!("只能讀取 Azure DevOps 伺服器上的附件"));
     }
+    crate::pointer::reveal();
     let picked = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .set_title(tr!("另存附件"))

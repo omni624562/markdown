@@ -56,6 +56,7 @@ pub async fn pick_project_parent(
     window: Window,
     parents: State<'_, ProjectParents>,
 ) -> Result<Option<String>, String> {
+    crate::pointer::reveal();
     let mut dialog = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .set_title(tr!("選擇新專案要放在哪個資料夾"));
