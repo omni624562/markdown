@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULTS, sanitize } from "./settings.ts";
+import { ACTIVITY_LIMIT, DEFAULTS, sanitize } from "./settings.ts";
 
 test("缺少的欄位使用預設值", () => {
   const { settings, problems } = sanitize({ math: false });
@@ -75,12 +75,31 @@ test("左側圖示列：只接受合法的 id，去掉重複", () => {
   assert.deepEqual(sanitize({ activityCommands: "x" }).settings.activityCommands, DEFAULTS.activityCommands);
 });
 
-test("檔案面板上方釘的按鈕：預設沒有，只接受合法的 id", () => {
-  assert.deepEqual(sanitize({}).settings.filesHeadCommands, []);
-  const { settings, problems } = sanitize({ filesHeadCommands: ["open-in-codex", 3, "open-in-codex", "open-in-claude"] });
-  assert.deepEqual(settings.filesHeadCommands, ["open-in-codex", "open-in-claude"]);
-  assert.equal(problems, 1);
-  assert.deepEqual(sanitize({ filesHeadCommands: "x" }).settings.filesHeadCommands, []);
+test("舊版釘在檔案面板上方的指令（filesHeadCommands）：搬到標題列，接在後面、不重複、不超過上限，之後不再寫出", () => {
+  // 只釘在檔案面板上方：全部搬到標題列，順序照舊。
+  const only = sanitize({ filesHeadCommands: ["open-in-codex", "open-in-claude"] });
+  assert.deepEqual(only.settings.activityCommands, ["open-in-codex", "open-in-claude"]);
+  assert.equal(only.problems, 0, "舊的鍵不算設定檔有問題");
+  // 兩邊都有：接在標題列原本的後面，兩邊都釘了的不重複。
+  const both = sanitize({ activityCommands: ["git-history", "open-in-codex"], filesHeadCommands: ["open-in-codex", "new-project", "open-in-claude"] });
+  assert.deepEqual(both.settings.activityCommands, ["git-history", "open-in-codex", "new-project", "open-in-claude"]);
+  assert.equal(both.problems, 0);
+  // 不合法的 id、不是陣列的值：略過，不影響標題列原本釘的。
+  assert.deepEqual(sanitize({ activityCommands: ["find"], filesHeadCommands: ["open-in-codex", 3, "<script>", "open-in-codex"] }).settings.activityCommands, ["find", "open-in-codex"]);
+  assert.deepEqual(sanitize({ activityCommands: ["find"], filesHeadCommands: "x" }).settings.activityCommands, ["find"]);
+  assert.deepEqual(sanitize({ filesHeadCommands: [] }).settings.activityCommands, []);
+  // 標題列快滿了：搬得進去的先搬，總數不超過上限；原本釘的一個都不少。
+  const bar = Array.from({ length: ACTIVITY_LIMIT - 1 }, (_, i) => `cmd-${i}`);
+  const full = sanitize({ activityCommands: bar, filesHeadCommands: ["open-in-codex", "open-in-claude"] }).settings.activityCommands;
+  assert.deepEqual(full, [...bar, "open-in-codex"]);
+  assert.equal(full.length, ACTIVITY_LIMIT);
+  // 設定裡不再有這個鍵：存檔寫出的內容沒有它；搬過的結果再讀一次也一樣。
+  assert.equal("filesHeadCommands" in both.settings, false);
+  assert.equal("filesHeadCommands" in DEFAULTS, false);
+  assert.doesNotMatch(JSON.stringify(both.settings), /filesHeadCommands/);
+  assert.deepEqual(sanitize(JSON.parse(JSON.stringify(both.settings))).settings.activityCommands, both.settings.activityCommands);
+  // 還沒存檔之前舊的鍵還在檔案裡：再讀一次（搬過的加上舊的鍵）結果不變。
+  assert.deepEqual(sanitize({ ...both.settings, filesHeadCommands: ["open-in-codex", "new-project", "open-in-claude"] }).settings.activityCommands, both.settings.activityCommands);
 });
 
 test("左側圖示列預設精簡：待辦總覽、標籤收起來；存過「全部顯示」的照舊", () => {

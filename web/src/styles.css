@@ -676,8 +676,6 @@ kbd {
 .side-actions .btn { width: 26px; min-height: 26px; height: 26px; color: var(--muted); }
 .side-actions .btn:hover { color: var(--fg); border-color: transparent; }
 .side-actions .btn .icon { width: 16px; height: 16px; }
-/* 檔案面板上方釘上去的按鈕（app/pin-commands.ts）：在最右邊，和新增檔案等按鈕之間一條細線。 */
-.side-actions .head-pin-sep { flex: none; align-self: center; width: 1px; height: 16px; margin: 0 3px; background: var(--border); }
 .side-body { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 12px; }
 .side-empty { margin: 4px 6px; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .side-empty p { margin: 0 0 12px; }
@@ -1081,7 +1079,7 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 .menu kbd { flex: none; margin-left: 12px; }
 /* 名稱右邊的狀態（例如下載儲存庫的「還沒登入」，見 app/repo-sources.ts）。 */
 .menu-note { flex: none; margin-left: 12px; color: var(--muted); font-size: 12px; }
-/* 能釘的指令：滑鼠移上去（或焦點在上面）時右邊出現圖釘，按了展開釘選的子選單；已經釘了的一直顯示（見 menu.ts）。 */
+/* 能釘的指令：滑鼠移上去（或焦點在上面）時右邊出現圖釘，按一下釘到標題列、再按一下取消；已經釘了的一直顯示（見 menu.ts）。 */
 .menu button .menu-pin {
   display: inline-flex;
   flex: none;
@@ -1094,10 +1092,10 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
   color: var(--muted);
   opacity: 0;
 }
-.menu button:hover .menu-pin, .menu button:focus-visible .menu-pin, .menu button .menu-pin.pinned, .menu button .menu-pin.open { opacity: 1; }
+.menu button:hover .menu-pin, .menu button:focus-visible .menu-pin, .menu button .menu-pin.pinned { opacity: 1; }
 .menu button .menu-pin .icon { width: 14px; height: 14px; color: inherit; }
 .menu button .menu-pin.pinned { color: var(--accent); }
-.menu button .menu-pin:hover, .menu button .menu-pin.open { background: var(--menu-open); color: var(--fg); }
+.menu button .menu-pin:hover { background: var(--menu-open); color: var(--fg); }
 
 /* ---- 指令面板 ---- */
 .palette {
@@ -4072,7 +4070,7 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .pin-manager-body h3 { margin: 14px 0 4px; color: var(--muted); font-size: 12.5px; }
 .pin-manager-body table { width: 100%; border-collapse: collapse; font-size: 13.5px; table-layout: fixed; }
 .pin-manager-body td { padding: 3px 0; border-bottom: 1px solid var(--border); }
-.pin-manager-body td:nth-child(2), .pin-manager-body td:nth-child(3) { width: 132px; text-align: center; white-space: nowrap; }
+.pin-manager-body td:nth-child(2) { width: 132px; text-align: center; white-space: nowrap; }
 .pin-manager-name { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .pin-manager-name .icon { flex: none; width: 16px; height: 16px; color: var(--muted); }
 .pin-manager-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
