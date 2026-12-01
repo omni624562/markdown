@@ -174,7 +174,7 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
           root.hidePopover();
           void commands?.run(cmd.id);
         });
-        // 釘到標題列（有圖示的指令才能釘）：滑鼠移到項目上時右邊出現圖釘，按一下（或按 →）就釘上去，再按一下取消；
+        // 釘到標題列（有圖示的指令才能釘）：滑鼠移到項目上時右邊出現圖釘，按一下就釘上去，再按一下取消（→ 不拿來釘：找子選單時順手按到會誤釘）；
         // 已經釘了的圖釘一直顯示。按右鍵也可以。單選的項目（例如明暗）右邊是打勾，不放圖釘（按右鍵或用「釘選常用指令…」）。
         if (cmd.icon && commandPins) {
           const pins = commandPins;
@@ -184,13 +184,12 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
             const mark = () => {
               const on = pins.pinned(cmd.id);
               pin.classList.toggle("pinned", on);
-              pin.title = on ? t("從標題列移除（也可以按 →）") : t("釘到標題列（也可以按 →）");
+              pin.title = on ? t("從標題列移除") : t("釘到標題列");
             };
             mark();
             pin.setAttribute("aria-hidden", "true");
             pin.append(icon("pin"));
             item.append(pin);
-            item.setAttribute("aria-keyshortcuts", "ArrowRight");
             const toggle = (e: Event) => {
               // 不要執行指令本身；選單留著，看得到圖釘變了（滿了釘不上去時不變）。
               e.preventDefault();
@@ -199,9 +198,6 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
               mark();
             };
             pin.addEventListener("click", toggle);
-            item.addEventListener("keydown", (e) => {
-              if (e.key === "ArrowRight") toggle(e);
-            });
           }
           item.addEventListener("contextmenu", (e) => {
             e.preventDefault();

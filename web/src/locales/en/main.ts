@@ -817,8 +817,6 @@ export const main: Record<string, Translation> = {
   "指令": "Command",
   "標題列（{n}）": "Title bar ({n})",
   "已經釘的": "Pinned",
-  "從標題列移除（也可以按 →）": "Remove from the title bar (or press →)",
-  "釘到標題列（也可以按 →）": "Pin to the title bar (or press →)",
   "已把「{name}」從標題列移除。": "Removed \"{name}\" from the title bar.",
   "在 Codex 開啟「{name}」": "Open \"{name}\" in Codex",
   "在 Claude Code 開啟「{name}」": "Open \"{name}\" in Claude Code",

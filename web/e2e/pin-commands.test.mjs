@@ -148,7 +148,7 @@ async function closeMainMenu(page) {
   await page.locator("#main-menu-popover").waitFor({ state: "hidden" });
 }
 
-test("選單項目右邊的圖釘：滑鼠移上去才出現，按一下直接釘到標題列（不會執行指令、沒有子選單、選單還開著），再按一下取消；釘了之後圖釘一直顯示；鍵盤按 → 也一樣", async () => {
+test("選單項目右邊的圖釘：滑鼠移上去才出現，按一下直接釘到標題列（不會執行指令、沒有子選單、選單還開著），再按一下取消；釘了之後圖釘一直顯示；鍵盤按 → 不會誤釘", async () => {
   const { page, context, errors } = await open({ desktop: DESKTOP });
   await openProject(page);
   let sub = await projectMenu(page);
@@ -159,7 +159,7 @@ test("選單項目右邊的圖釘：滑鼠移上去才出現，按一下直接�
   assert.equal(await pin.evaluate((el) => getComputedStyle(el).opacity), "0");
   await item.hover();
   await page.waitForFunction((el) => getComputedStyle(el).opacity === "1", await pin.elementHandle());
-  assert.equal(await pin.getAttribute("title"), "釘到標題列（也可以按 →）");
+  assert.equal(await pin.getAttribute("title"), "釘到標題列");
   // 滑鼠停在圖釘上不會展開什麼，也不會釘上去；按一下才釘。
   await pin.hover();
   await page.waitForTimeout(400);
@@ -172,13 +172,13 @@ test("選單項目右邊的圖釘：滑鼠移上去才出現，按一下直接�
   assert.equal(await page.locator("#pin-menu-anchor-popover").count(), 0);
   assert.equal(await sub.isVisible(), true);
   assert.equal(await pin.evaluate((el) => el.classList.contains("pinned")), true);
-  assert.equal(await pin.getAttribute("title"), "從標題列移除（也可以按 →）");
+  assert.equal(await pin.getAttribute("title"), "從標題列移除");
   assert.deepEqual((await saved(page)).activityCommands, ["open-in-codex"]);
   // 再按一下：取消釘選。
   await pin.click();
   await button.waitFor({ state: "detached" });
   assert.equal(await pin.evaluate((el) => el.classList.contains("pinned")), false);
-  assert.equal(await pin.getAttribute("title"), "釘到標題列（也可以按 →）");
+  assert.equal(await pin.getAttribute("title"), "釘到標題列");
   assert.equal(await sub.isVisible(), true);
   assert.deepEqual((await saved(page)).activityCommands, []);
   await pin.click();
@@ -192,16 +192,12 @@ test("選單項目右邊的圖釘：滑鼠移上去才出現，按一下直接�
   const pinned = again.locator(".menu-pin.pinned");
   await sub.locator(":scope > button", { hasText: "專案總覽" }).hover();
   assert.equal(await pinned.evaluate((el) => getComputedStyle(el).opacity), "1");
-  // 鍵盤：焦點在項目上按 → 取消釘選，再按一次釘回去；焦點留在項目上，選單還開著，不會執行指令。
+  // 鍵盤：焦點在項目上按 →（找子選單時順手會按）不會動到釘選，也不會執行指令。
   await again.focus();
   await page.keyboard.press("ArrowRight");
-  await button.waitFor({ state: "detached" });
-  assert.equal(await again.locator(".menu-pin").evaluate((el) => el.classList.contains("pinned")), false);
-  assert.equal(await page.evaluate(() => document.activeElement?.textContent?.startsWith("在 Codex 開啟這個專案")), true);
-  assert.equal(await sub.isVisible(), true);
-  await page.keyboard.press("ArrowRight");
-  await button.waitFor();
+  await page.waitForTimeout(200);
   assert.equal(await again.locator(".menu-pin").evaluate((el) => el.classList.contains("pinned")), true);
+  assert.equal(await button.count(), 1);
   assert.equal(await page.locator(".pin-submenu").count(), 0);
   assert.equal((await calls(page)).filter((c) => c.cmd === "project_open_codex").length, 0, "按 → 不會執行指令");
   await closeMainMenu(page);
