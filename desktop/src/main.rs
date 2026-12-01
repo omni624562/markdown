@@ -638,12 +638,17 @@ fn main() {
         .expect("無法啟動應用程式") // i18n-ignore：程式錯誤，不是介面文字
         .run(|app, event| {
             if let RunEvent::Exit = event {
-                // 關閉 app 時，終端機裡的程式（含 Claude Code、Codex）一併結束。
-                app.state::<ai::term::Terminals>().kill_all();
-                ai::mcp::mcp_stop(app.state());
-                window_state::save(app);
+                before_exit(app);
             }
         });
+}
+
+/// 程式結束前：終端機裡的程式（含 Claude Code、Codex）一併結束，存下視窗的大小與位置。
+/// 更新後重新啟動不經過一般的結束流程，也會呼叫這裡（見 `update::update_restart`）。
+pub fn before_exit(app: &AppHandle) {
+    app.state::<ai::term::Terminals>().kill_all();
+    ai::mcp::mcp_stop(app.state());
+    window_state::save(app);
 }
 
 #[cfg(test)]

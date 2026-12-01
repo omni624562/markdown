@@ -676,15 +676,53 @@ fn random_suffix() -> Result<String, String> {
     Ok(hex(&bytes))
 }
 
-/// 重新啟動以套用更新。
+/// 重新啟動時帶給新程式的參數：照原本的，但拿掉開機自動啟動用的 `--tray`。
+/// 帶著它的話，開機自動啟動的那一次更新完重新啟動，新的程式又會直接縮在系統匣，看起來像沒有打開。
+fn restart_args(args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
+    args.into_iter()
+        .filter(|a| a != crate::login::TRAY_ARG)
+        .collect()
+}
+
+/// 重新啟動以套用更新。使用者按了「重新啟動」，新的程式一定把視窗打開。
 #[tauri::command]
 pub fn update_restart(app: AppHandle) {
-    app.restart();
+    use tauri::Manager;
+    let mut env = app.env();
+    env.args_os = restart_args(env.args_os);
+    // 不經過一般的結束流程（直接換成新的程式），所以結束前該做的事在這裡做：
+    // 終端機裡的程式一併結束、存下視窗的大小與位置；再放掉「只開一個」的鎖，新的程式才不會以為舊的還在。
+    crate::before_exit(&app);
+    app.cleanup_before_exit();
+    tauri::process::restart(&env);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restarts_with_the_window_shown_even_when_started_at_login() {
+        let args = |a: &[&str]| a.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();
+        // 開機自動啟動的（帶 `--tray`）：重新啟動時不帶，視窗才會打開；程式路徑與其他參數照舊。
+        assert_eq!(
+            restart_args(args(&["C:\\Users\\me\\omarker.exe", "--tray"])),
+            args(&["C:\\Users\\me\\omarker.exe"])
+        );
+        assert_eq!(
+            restart_args(args(&["omarker.exe", "--tray", "C:\\Users\\me\\筆記.md"])),
+            args(&["omarker.exe", "C:\\Users\\me\\筆記.md"])
+        );
+        assert_eq!(
+            restart_args(args(&["omarker.exe", "C:\\Users\\me\\筆記.md"])),
+            args(&["omarker.exe", "C:\\Users\\me\\筆記.md"])
+        );
+        // 重新啟動後的程式看到的參數不再是「開機自動啟動」。
+        assert!(!crate::login::started_in_tray(restart_args(args(&[
+            "omarker.exe",
+            "--tray"
+        ]))));
+    }
 
     #[test]
     fn replaces_the_program_and_keeps_it_on_failure() {
