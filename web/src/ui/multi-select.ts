@@ -12,6 +12,7 @@
 
 import { wasOpenOnPress } from "./popover-toggle.ts";
 import { t } from "../i18n.ts";
+import { icon } from "./icons.ts";
 import { choiceSummary, normalizeChoice } from "../multi-choice.ts";
 import { containWheel } from "./contain-wheel.ts";
 import { placeMenu } from "./menu-place.ts";
@@ -37,7 +38,9 @@ export interface MultiSelectOptions {
    */
   rich?: (value: string) => RichItem | null;
   /** 這一組平常只列前 `keep` 個（勾著的一定列出），下面「顯示更早的 N 個」展開；打字找時全部都找。 */
-  fold?: { group: string; keep: number };
+  fold?: { group: string; keep: number; /** 展開那一行的文字（預設「顯示更早的 N 個」）。 */ more?: (n: number) => string; /** 組名旁邊不寫總數（選項裡已經寫了）。 */ count?: false };
+  /** 組名右邊的按鈕（例如「我的成員」的管理）：不管這一組多長，都在同一個地方。按了選單會關上。 */
+  groupAction?: (group: string) => { label: string; icon: string; run: () => void } | null;
   /** 按鈕上的文字另外決定（例如狀態勾了所有還沒結束的，寫「進行中」）；回傳 null 時照一般的寫法。 */
   summary?(values: string[]): string | null;
 }
@@ -291,10 +294,25 @@ export class MultiSelect {
         const head = document.createElement("div");
         head.className = "multi-select-group";
         head.textContent = g;
-        if (fold?.group === g) {
+        if (fold?.group === g && fold.count !== false) {
           const n = document.createElement("span");
           n.textContent = String(count(g));
           head.append(n);
+        }
+        const action = this.#o.groupAction?.(g);
+        if (action) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "multi-select-group-action";
+          b.title = action.label;
+          b.setAttribute("aria-label", action.label);
+          b.append(icon(action.icon));
+          b.addEventListener("click", (e) => {
+            e.preventDefault();
+            this.#pop.hidePopover();
+            action.run();
+          });
+          head.append(b);
         }
         row.before(head);
       } else if (!g && prev) row.classList.add("multi-select-sep");
@@ -312,7 +330,7 @@ export class MultiSelect {
     const more = document.createElement("button");
     more.type = "button";
     more.className = "multi-select-more";
-    more.textContent = t("顯示更早的 {n} 個", { n: folded.length });
+    more.textContent = fold!.more?.(folded.length) ?? t("顯示更早的 {n} 個", { n: folded.length });
     more.addEventListener("click", (e) => {
       e.preventDefault();
       for (const r of folded) r.classList.remove("folded");

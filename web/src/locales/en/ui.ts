@@ -1240,6 +1240,7 @@ export const ui: Record<string, Translation> = {
   "Sprint 讀取中…": "Loading sprints…",
   "目前與之後": "Current and upcoming",
   "顯示更早的 {n} 個": "Show {n} earlier",
+  "顯示其他 {n} 位": "Show {n} more",
   "{team} 的 Sprint": "Sprints of {team}",
   "已設定，存在 Windows 認證管理員": "Set up; stored in Windows Credential Manager",
   "按「上網查」的那一題才搜尋（每次約 US$0.01）；也會讀問題裡的網址": "Searches only when you click \"Web search\" (about US$0.01 each); also reads URLs in your question",
