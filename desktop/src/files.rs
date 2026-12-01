@@ -399,6 +399,7 @@ pub async fn open_file(
     window: Window,
     trust: State<'_, Trust>,
 ) -> Result<Option<OpenedFile>, String> {
+    crate::pointer::reveal();
     let picked = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .set_title(tr!("開啟檔案"))
@@ -630,6 +631,7 @@ pub async fn export_binary(
         .iter()
         .map(|e| e.trim_start_matches('.'))
         .collect();
+    crate::pointer::reveal();
     let dialog = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .set_title(tr!("匯出"))
@@ -688,6 +690,7 @@ pub async fn import_docx(
     known: State<'_, KnownFiles>,
     trust: State<'_, Trust>,
 ) -> Result<Option<DocxImport>, String> {
+    crate::pointer::reveal();
     let picked = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .set_title(tr!("匯入 Word 文件"))
@@ -826,6 +829,7 @@ pub async fn save_file(
         .iter()
         .map(|e| e.trim_start_matches('.'))
         .collect();
+    crate::pointer::reveal();
     let dialog = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .set_title(tr!("另存新檔"))

@@ -36,6 +36,7 @@ pub async fn pick_pdf_path(
     directory: Option<String>,
     target: State<'_, PdfTarget>,
 ) -> Result<Option<String>, String> {
+    crate::pointer::reveal();
     let dialog = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .set_title(tr!("匯出 PDF"))

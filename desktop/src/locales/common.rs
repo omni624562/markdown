@@ -37,6 +37,11 @@ pub static EN: &[(&str, &str)] = &[
     ("無法讀取", "Couldn't read"),
     ("無法讀取資料夾", "Couldn't read the folder"),
     ("無法重新命名", "Couldn't rename"),
+    (
+        "只能重新命名目前開啟的資料夾裡的檔案，或你在 oMarker 開啟過的檔案",
+        "You can only rename files in the open folder, or files you opened in oMarker",
+    ),
+    ("只能重新命名檔案", "Only files can be renamed"),
     ("無法建立「{name}」", "Couldn't create \"{name}\""),
     ("無法建立 assets 資料夾", "Couldn't create the assets folder"),
     ("無法儲存圖片", "Couldn't save the image"),

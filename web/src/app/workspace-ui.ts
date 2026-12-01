@@ -755,7 +755,8 @@ export async function renameEntry(entry: Entry, name: string): Promise<void> {
   }
   const parent = dirname(entry.path);
   // 改名前記下各文件的連結，改名後才知道哪些要更新。
-  const local = !isRemote(entry.path) && !!app.workspaceRoot;
+  // 不在開啟的資料夾裡的檔案（自己另外開的）：資料夾裡的文件不會連到它，不用查連結、也不用更新檔案樹。
+  const local = !isRemote(entry.path) && !!app.workspaceRoot && isInside(entry.path, app.workspaceRoot.path);
   const before = local ? await indexedDocs().catch(() => []) : [];
   app.fileListCache ??= local && app.workspaceRoot ? await d.listFiles(app.workspaceRoot.path).catch(() => []) : app.fileListCache;
   const filesBefore = markdownFiles(app.fileListCache ?? []);
@@ -773,11 +774,11 @@ export async function renameEntry(entry: Entry, name: string): Promise<void> {
   // 左側圖示列上的檔案捷徑也換到新路徑。
   renameFileShortcuts(entry.path, to);
   refreshCometGuards();
-  app.fileListCache = null;
+  if (isRemote(entry.path) || local) app.fileListCache = null;
   app.persistSession();
   renderSaveState();
   app.renderTabs();
-  await app.fileTree?.refresh([parent]);
+  if (isRemote(entry.path) || local) await app.fileTree?.refresh([parent]);
   if (local && (entry.isDir || /\.(md|markdown)$/i.test(entry.path))) await updateLinksAfterRename(entry.path, to, before, filesBefore);
 }
 
@@ -839,9 +840,11 @@ export function fileSaved<H extends { path?: string | null } | null>(before: str
 }
 
 export function canRenameFile(path: string | null): boolean {
-  if (desktop && path && app.workspaceRoot && isInside(path, app.workspaceRoot.path)) return true;
+  // 桌面版：存成檔案的文件都可以改（目前開啟的資料夾裡的，或自己開過的其他檔案；原生端會再確認）。
+  // 遠端資料夾的檔案只有在開著的那個遠端資料夾裡才能改。
+  if (desktop && path && (!isRemote(path) || (app.workspaceRoot && isInside(path, app.workspaceRoot.path)))) return true;
   if (!desktop) toast(t("網頁版無法重新命名已經存成檔案的文件；可以用「另存新檔」存成新的名稱。"));
-  else toast(t("「{name}」不在目前開啟的資料夾裡，無法重新命名；可以用「另存新檔」存成新的名稱。", { name: basename(path ?? "") }));
+  else toast(t("「{name}」不在目前開啟的遠端資料夾裡，無法重新命名；可以用「另存新檔」存成新的名稱。", { name: basename(path ?? "") }));
   return false;
 }
 

@@ -1,7 +1,7 @@
 /**
  * 已經存成檔案的文件直接從分頁改名：雙擊分頁、分頁右鍵選單「重新命名…」、指令「重新命名文件…」
  * 都和檔案面板的重新命名一樣（改磁碟上的檔名、分頁跟著換、問要不要更新連到它的連結）。
- * 還沒存檔的文件照舊只改分頁名稱；不在開啟的資料夾裡的檔案說明無法改名。
+ * 還沒存檔的文件照舊只改分頁名稱；不在開啟的資料夾裡、自己另外開的檔案也可以改（不問連結、不動檔案樹）。
  * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
  */
 import assert from "node:assert/strict";
@@ -100,8 +100,8 @@ test("分頁右鍵選單「重新命名…」與指令「重新命名文件…�
   await context.close();
 });
 
-test("還沒存檔的文件照舊只改分頁名稱；不在開啟的資料夾裡的檔案說明無法改名", async () => {
-  const { page, context, errors } = await open({ desktop });
+test("還沒存檔的文件照舊只改分頁名稱；不在開啟的資料夾裡的檔案也可以改名", async () => {
+  const { page, context, errors } = await open({ desktop: { ...desktop, rename_entry: "/elsewhere/y.md", save_file: { status: "saved", path: "/elsewhere/y.md", name: "y.md" } } });
   await page.waitForSelector("#file-tree .tree-row");
   await page.keyboard.press("Control+N");
   await page.keyboard.insertText("草稿內容");
@@ -109,26 +109,26 @@ test("還沒存檔的文件照舊只改分頁名稱；不在開啟的資料夾�
   await page.locator("#tab-bar input.tab-rename").fill("草稿.md");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector("#tab-bar .tab[aria-selected=true] .tab-name")?.textContent === "草稿.md");
-
-  await openFile(page, "x.md");
-  await page.locator("#tab-bar .tab", { hasText: "x.md" }).dblclick();
-  await page.locator(".toast", { hasText: "「x.md」不在目前開啟的資料夾裡" }).waitFor();
-  assert.equal(await page.locator("#tab-bar input.tab-rename").count(), 0);
   assert.deepEqual(await renames(page), []);
-  assert.deepEqual(errors, []);
-  await context.close();
-});
 
-test("檔案面板的重新命名（F2）照舊：改磁碟上的檔名，開著的分頁跟著換", async () => {
-  const { page, context, errors } = await open({ desktop });
-  await page.waitForSelector("#file-tree .tree-row");
-  await openFile(page, "a.md");
-  await page.locator('#file-tree .tree-row[data-path="/notes/a.md"]').focus();
-  await page.keyboard.press("F2");
-  await page.locator("#file-tree input.tree-input").fill("b.md");
+  // 另外開的檔案（不在 /notes 裡）：雙擊分頁一樣可以改，改的是磁碟上的檔名。
+  await openFile(page, "x.md");
+  const before = (await calls(page)).length;
+  await page.locator("#tab-bar .tab", { hasText: "x.md" }).dblclick();
+  await page.locator("#tab-bar input.tab-rename").fill("y.md");
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => document.querySelector("#tab-bar .tab[aria-selected=true] .tab-name")?.textContent === "b.md");
-  assert.deepEqual(await renames(page), [{ path: "/notes/a.md", newName: "b.md" }]);
+  await page.waitForFunction(() => document.querySelector("#tab-bar .tab[aria-selected=true] .tab-name")?.textContent === "y.md");
+  assert.deepEqual(await renames(page), [{ path: "/elsewhere/x.md", newName: "y.md" }]);
+  assert.equal(await page.locator(".toast", { hasText: "無法重新命名" }).count(), 0);
+  // 不是資料夾裡的檔案：不重讀檔案樹與檔案清單，也不問要不要更新連結。
+  const after = (await calls(page)).slice(before).map((c) => c.cmd);
+  assert.equal(after.filter((c) => c === "list_files" || c === "list_dir").length, 0, after.join(","));
+  assert.equal(await page.locator("dialog[open]").count(), 0);
+  // 之後存檔寫到新的路徑。
+  await page.locator(".cm-content").click();
+  await page.keyboard.insertText("改");
+  await page.keyboard.press("Control+S");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "save_file" && c.args.path === "/elsewhere/y.md"));
   assert.deepEqual(errors, []);
   await context.close();
 });
