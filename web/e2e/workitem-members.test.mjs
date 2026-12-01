@@ -46,12 +46,12 @@ test("還沒有名單：選單最後是「建立我的成員…」，加了人�
   const dialog = page.locator("dialog.members-dialog[open]");
   await dialog.waitFor();
   // 輸入名字按 Enter 加入；重複的不加。
-  const input = dialog.locator("input");
+  const input = dialog.locator(".members-add input");
   for (const name of ["李大同", "陳大文", "李大同"]) {
     await input.fill(name);
     await input.press("Enter");
   }
-  assert.deepEqual(await dialog.locator(".members-list li span").allTextContents(), ["李大同", "陳大文"]);
+  assert.deepEqual(await dialog.locator(".members-list li input").evaluateAll((els) => els.map((e) => e.value)), ["李大同", "陳大文"]);
   assert.equal(await dialog.locator(".members-note").textContent(), "「李大同」已經在名單裡。");
   await dialog.getByRole("button", { name: "完成" }).click();
   await dialog.waitFor({ state: "hidden" });
@@ -79,17 +79,57 @@ test("已經有名單：直接選其中一位，不用打名字；名單改了�
   await pick(page, "全部成員");
   await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_work_items").at(-1)?.args.filter?.people?.length === 2);
   // 管理名單：移除一位、加一位（建議名單裡有團隊成員）。
-  await pick(page, "管理成員…");
+  await pick(page, "新增、修改、移除成員…");
   const dialog = page.locator("dialog.members-dialog[open]");
   await dialog.getByRole("button", { name: "移除「李大同」" }).click();
-  await dialog.locator("input").fill("林小美");
-  await dialog.locator("input").press("Enter");
+  await dialog.locator(".members-add input").fill("林小美");
+  await dialog.locator(".members-add input").press("Enter");
   assert.deepEqual(await dialog.locator("#members-suggestions option").evaluateAll((os) => os.map((o) => o.value)), ["王小明", "李大同"]);
   await dialog.getByRole("button", { name: "完成" }).click();
   await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_work_items").at(-1)?.args.filter?.people?.join() === "陳大文,林小美");
   f = await lastFilter(page);
   assert.deepEqual(f.people, ["陳大文", "林小美"]);
   assert.equal(await personButton(page).textContent(), "我的成員（2 人）");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("增修刪的入口在「我的成員」這一組裡；名單裡的名字可以直接改，正在看的那一位跟著改", async () => {
+  const { page, context, errors } = await open({ desktop: desktop({ adoMembers: ["李大同", "陳大文"] }), viewport: { width: 900, height: 520 } });
+  await ready(page);
+  await personButton(page).click();
+  const pop = page.locator(".multi-select-pop:not([hidden])").filter({ hasText: "全部成員" });
+  const lines = (await pop.innerText()).split("\n").map((l) => l.trim()).filter(Boolean);
+  const at = (text) => lines.indexOf(text);
+  assert.ok(at("我的成員") < at("新增、修改、移除成員…") && at("新增、修改、移除成員…") < at("其他人"), `入口要在「我的成員」那一組：${lines.join("｜")}`);
+  // 矮的視窗也點得到最後一項。
+  const box = await pop.getByText("建立者是…", { exact: true }).boundingBox();
+  assert.ok(box && box.y + box.height <= 520);
+  await page.keyboard.press("Escape");
+
+  await pick(page, "陳大文");
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_work_items").at(-1)?.args.filter?.person === "陳大文");
+  await pick(page, "新增、修改、移除成員…");
+  const dialog = page.locator("dialog.members-dialog[open]");
+  const row = dialog.getByRole("textbox", { name: "修改「陳大文」的名字" });
+  // 改成已經有的名字：不接受，還原。
+  await row.fill("李大同");
+  await row.press("Enter");
+  assert.equal(await dialog.locator(".members-note").textContent(), "「李大同」已經在名單裡。");
+  assert.deepEqual(await dialog.locator(".members-list li input").evaluateAll((els) => els.map((e) => e.value)), ["李大同", "陳大文"]);
+  // Esc：不改，對話框還開著。
+  await dialog.getByRole("textbox", { name: "修改「陳大文」的名字" }).fill("打錯了");
+  await dialog.getByRole("textbox", { name: "修改「陳大文」的名字" }).press("Escape");
+  assert.equal(await dialog.isVisible(), true);
+  assert.deepEqual(await dialog.locator(".members-list li input").evaluateAll((els) => els.map((e) => e.value)), ["李大同", "陳大文"]);
+  // 真的改名：名單、正在用的條件、按鈕上的字都跟著改，並重新查。
+  await dialog.getByRole("textbox", { name: "修改「陳大文」的名字" }).fill("陳小文");
+  await dialog.getByRole("textbox", { name: "修改「陳大文」的名字" }).press("Enter");
+  assert.equal(await dialog.locator(".members-note").textContent(), "已經把「陳大文」改成「陳小文」。");
+  await dialog.getByRole("button", { name: "完成" }).click();
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_work_items").at(-1)?.args.filter?.person === "陳小文");
+  assert.equal(await page.locator("#workitems-host .workitems-filters .multi-select").filter({ hasText: "陳小文" }).count(), 1);
+  assert.equal(await page.locator("#workitems-host .workitems-person").isVisible(), false);
   assert.deepEqual(errors, []);
   await context.close();
 });

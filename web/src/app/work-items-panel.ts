@@ -152,11 +152,11 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
     // 按鈕上寫清楚是整組成員（選單裡那一項叫「全部成員」）。
     summary: ([v]) => (v === "members" ? t("我的成員（{n} 人）", { n: members().length }) : v?.startsWith("member:") ? v.slice(7) : null),
     rich: (v) => {
-      // 「我的成員」這一組上面有組名；最後的「管理成員…」另外一組。
+      // 「我的成員」這一組上面有組名；增修刪的入口「管理成員…」就在這一組的最後，不藏在別組下面。
       if (v === "members") return { name: t("全部成員"), aside: t("{n} 人", { n: members().length }), group: t("我的成員") };
       if (v.startsWith("member:")) return { name: v.slice(7), group: t("我的成員") };
       if (v === "assigned:" || v === "created:") return { name: v === "assigned:" ? t("指派給…") : t("建立者是…"), group: t("其他人") };
-      if (v === "manage") return { name: members().length ? t("管理成員…") : t("建立我的成員…"), group: t("其他人") };
+      if (v === "manage") return { name: members().length ? t("新增、修改、移除成員…") : t("建立我的成員…"), group: t("我的成員") };
       return null;
     },
     onChange: ([v]) => {
@@ -164,7 +164,13 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
       if (v === "manage") {
         // 不是條件：打開名單的對話框，選單回到原本那一項；關上後名單變了就照新的名單篩選。
         person.value = [personChoice()];
-        void manageMembers([...people.options].map((o) => o.value)).then(() => syncMembers());
+        void manageMembers([...people.options].map((o) => o.value), (from, to) => {
+          // 正在看的那一位改了名字：條件跟著改，重新查一次。
+          if (!f.people.length && f.person === from) {
+            f.person = to;
+            renamed = true;
+          }
+        }).then(() => syncMembers());
         return;
       }
       name.hidden = !/^(assigned|created):$/.test(v);
@@ -185,13 +191,14 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
       ["any", t("所有人")],
       ...(members().length ? ([["members", t("全部成員")]] as [string, string][]) : []),
       ...members().map((m): [string, string] => [`member:${m}`, m]),
+      ["manage", members().length ? t("新增、修改、移除成員…") : t("建立我的成員…")],
       ["assigned:", t("指派給…")],
       ["created:", t("建立者是…")],
-      ["manage", members().length ? t("管理成員…") : t("建立我的成員…")],
     ]);
   personOptions();
   person.value = [personValue];
   /** 名單改了：選單跟著換；正在看「全部成員」時照新的名單重新篩選（名單清空就回到所有人）。 */
+  let renamed = false;
   const syncMembers = () => {
     personOptions();
     const list = members();
@@ -205,7 +212,9 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
       person.value = [choice];
       name.hidden = !/^(assigned|created):$/.test(choice);
       if (!name.hidden) name.value = f.person;
-      renderState();
+      if (renamed) changed();
+      else renderState();
+      renamed = false;
     }
   };
   app.settings.subscribe((_, keys) => {
