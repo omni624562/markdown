@@ -10,6 +10,7 @@
  * 換掉了頂層節點（標題、每一天包成一段），預覽下次更新時會整個重建，所以每次都是從原本的結構開始。
  */
 import { t } from "../i18n.ts";
+import { keepTitleBrackets } from "../title-wrap.ts";
 import { shortcutHue, shortcutInitial } from "../wiki-shortcuts.ts";
 import { kindKey } from "../work-item-colors.ts";
 import { splitWorkItemTitle } from "./work-item-look.ts";
@@ -50,6 +51,7 @@ function header(body: HTMLElement): void {
     head.append(row);
     h1.textContent = parts.title;
   }
+  keepTitleBrackets(h1);
   head.append(h1);
   const summary = head.nextElementSibling;
   if (summary?.tagName === "P") {

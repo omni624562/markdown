@@ -13,6 +13,7 @@
 import { timeAgo } from "../history-label.ts";
 import { t } from "../i18n.ts";
 import { stateTone } from "../issue-doc.ts";
+import { keepTitleBrackets } from "../title-wrap.ts";
 import { shortcutHue, shortcutInitial } from "../wiki-shortcuts.ts";
 import { kindKey } from "../work-item-colors.ts";
 import { icon } from "./icons.ts";
@@ -203,6 +204,7 @@ function decorateFields(body: HTMLElement): void {
     hero.append(kindRow);
     h1.textContent = parts.title;
   }
+  keepTitleBrackets(h1);
   h1.dataset.field = "title";
   hero.append(h1);
 
