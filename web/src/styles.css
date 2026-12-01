@@ -3762,6 +3762,10 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-pane.issue-page-hero.issue-title-away .issue-head .issue-title::before { content: "›"; margin-right: 4px; color: var(--subtle); font-weight: 400; }
 .issue-pane.issue-title-away .issue-head .issue-title { cursor: pointer; }
 .issue-body > h1.page-hero { margin-top: 0; }
+/* 項目上方的大標題（工作項目、Wiki 頁面、修改紀錄）折成兩行時，兩行的長度盡量平均；
+   短的括號內容（title-wrap.ts 包起來的 `.title-keep`）整個留在同一行：比整行還寬時（很窄的並排）才在裡面換行，不會撐破版面。 */
+.issue-body .ado-hero h1, .issue-body > h1.page-hero, .issue-body .wih-head h1 { overflow-wrap: anywhere; text-wrap: balance; }
+.issue-body h1 .title-keep { display: inline-block; max-width: 100%; }
 .issue-actions .btn-primary { margin-right: 4px; }
 /* 內容的動作和檢視的動作（並排、找字、重新整理、關閉）中間的分隔線。 */
 .issue-actions-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
