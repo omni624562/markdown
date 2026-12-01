@@ -4652,6 +4652,22 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 
 /* 工作項目清單上方：指派給你的有幾個新的或有更新・只看這些・全部標示為看過（見 app/work-items-panel.ts）。 */
 /* 「有 N 個新的或有更新」：說明一行，下面一行是動作；不管側邊欄多寬都是這樣，拉寬拉窄不會跳來跳去。 */
+/*
+ * 清單是空的時候的說明（ui/issues-panel.ts 的 `emptyHint`；工作項目列出目前套用的條件與放寬的按鈕，見 app/work-item-empty-hint.ts）。
+ * 側邊欄很窄時標籤與按鈕換行、長的名稱在標籤裡斷行，不會撐出水平捲軸；視窗很矮時這一區自己捲動。
+ */
+.side-body.workitems > .workitems-empty { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.workitems-empty[hidden] { display: none; }
+.workitems-empty.updating { opacity: 0.6; }
+.workitems-relax { margin: 2px 0 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 12.5px; }
+.workitems-relax-lead { margin: 0 0 6px; color: var(--muted); }
+.workitems-relax-list { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 10px; padding: 0; list-style: none; }
+.workitems-relax-list li { max-width: 100%; padding: 2px 8px; border-radius: 10px; background: var(--active-line); overflow-wrap: anywhere; }
+.workitems-relax-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.workitems-relax-actions .btn { max-width: 100%; border-color: var(--border-strong); font-size: 12.5px; height: auto; min-height: 28px; padding: 3px 10px; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.workitems-relax-all { max-width: 100%; padding: 4px 2px; border: 0; border-radius: 4px; background: none; color: var(--accent); font: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.workitems-relax-all:hover { text-decoration: underline; }
+.workitems-relax-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .workitems-unseen { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; margin: 0 0 8px; padding: 6px 10px; border-radius: var(--radius); background: var(--accent-soft); font-size: 12.5px; }
 .workitems-unseen[hidden] { display: none; }
 .workitems-unseen > span { flex: 1 0 100%; }

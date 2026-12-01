@@ -67,6 +67,11 @@ export interface IssuesHandlers<T extends IssueSummary> {
   list(search: string, update: () => void): Promise<T[]>;
   /** 按「重試」時先忘掉剛讀到的結果（一定向伺服器讀）。 */
   forget?(): void;
+  /**
+   * 讀到的清單是空的時候，狀態列那一行字下面另外顯示的內容（例如目前套用了哪些條件、放寬的按鈕）；
+   * 不用顯示時回傳 null。讀取失敗時不會呼叫。
+   */
+  emptyHint?(search: string): HTMLElement | null;
   /** 在主要區域開啟內容。 */
   view(item: T): void;
   /** 狀態列文字：`count` 是結果數量，`search` 是搜尋文字（空白表示預設清單）。 */
@@ -160,6 +165,8 @@ export class IssuesPanel<T extends IssueSummary> {
   #input: HTMLInputElement;
   #status: HTMLElement;
   #list: HTMLUListElement;
+  /** 清單是空的時候的說明（`emptyHint`），在清單上面；平常藏著。 */
+  #empty: HTMLElement;
   #seq = 0;
   /** 目前在主要區域開著的項目（清單上標示出來）。 */
   #current: number | null = null;
@@ -281,6 +288,9 @@ export class IssuesPanel<T extends IssueSummary> {
     this.#list.className = "workitems-list";
     // 清單自己捲動（上面的搜尋與篩選固定不動）；捲下去時上緣出現分隔線。
     this.#list.addEventListener("scroll", () => this.#list.classList.toggle("scrolled", this.#list.scrollTop > 0), { passive: true });
+    this.#empty = document.createElement("div");
+    this.#empty.className = "workitems-empty";
+    this.#empty.hidden = true;
     handlers.placeSearch?.(this.#input);
     // 清單上按 Esc：取消選取。
     this.#list.addEventListener("keydown", (e) => {
@@ -290,7 +300,19 @@ export class IssuesPanel<T extends IssueSummary> {
         this.clearSelection();
       }
     });
-    el.append(...(handlers.placeSearch ? [] : [this.#input]), ...(handlers.filters ? [handlers.filters] : []), statusRow, ...(this.#bulkBar ? [this.#bulkBar] : []), this.#list);
+    el.append(...(handlers.placeSearch ? [] : [this.#input]), ...(handlers.filters ? [handlers.filters] : []), statusRow, ...(this.#bulkBar ? [this.#bulkBar] : []), this.#empty, this.#list);
+  }
+
+  /**
+   * 換掉清單是空的時候的說明（null 是拿掉）。鍵盤焦點原本在裡面的按鈕上時（按了放寬的按鈕，重新讀完）：
+   * 移到新的說明的第一個按鈕，沒有說明了就移到清單的第一項或搜尋框，不要掉到頁面最上面。
+   */
+  #showEmpty(hint: HTMLElement | null): void {
+    const focused = this.#empty.contains(document.activeElement);
+    this.#empty.classList.remove("updating");
+    this.#empty.replaceChildren(...(hint ? [hint] : []));
+    this.#empty.hidden = !hint;
+    if (focused) (this.#empty.querySelector<HTMLElement>("button") ?? this.#list.querySelector<HTMLElement>(".workitem") ?? this.#input).focus();
   }
 
   /** 「選取」按鈕與選了之後出現的「已選 N 項・一起改…・取消選取」。 */
@@ -403,6 +425,7 @@ export class IssuesPanel<T extends IssueSummary> {
     this.#loaded = false;
     this.#seq++;
     this.#list.replaceChildren();
+    this.#showEmpty(null);
     this.#status.textContent = "";
     this.#status.title = "";
   }
@@ -419,6 +442,8 @@ export class IssuesPanel<T extends IssueSummary> {
         this.#status.textContent = t("讀取中…");
         this.#status.title = "";
       }
+      // 空清單的說明先留著（淡一點），讀完再換：按了裡面的按鈕，鍵盤焦點不會中途不見。
+      this.#empty.classList.add("updating");
     }
     try {
       const items = await this.#h.list(search, () => {
@@ -440,6 +465,7 @@ export class IssuesPanel<T extends IssueSummary> {
       });
       this.#items = items;
       this.#render();
+      this.#showEmpty(items.length ? null : (this.#h.emptyHint?.(search) ?? null));
     } catch (e) {
       if (seq !== this.#seq) return;
       this.#status.classList.remove("updating");
@@ -448,6 +474,7 @@ export class IssuesPanel<T extends IssueSummary> {
       this.#failed = true;
       showLoadError(this.#status, e, () => void this.refresh());
       this.#list.replaceChildren();
+      this.#showEmpty(null);
     }
   }
 
