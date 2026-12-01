@@ -46,6 +46,7 @@ import { moveWikiPage } from "./wiki-move.ts";
 import { bulkEditWorkItems } from "./work-item-bulk.ts";
 import { manageMembers } from "./work-item-members.ts";
 import { initWorkItemViews, openViewShortcut, viewDragging, viewShortcutShown } from "./work-item-views.ts";
+import { workItemEmptyHint } from "./work-item-empty-hint.ts";
 import { markTitleViews, renderTitlePins } from "./title-pins.ts";
 import { drawFileShortcut, fileShortcut, fileShortcutShown, initFileShortcuts, openFileShortcut, syncFileShortcuts } from "./file-shortcuts.ts";
 import { basename } from "../paths.ts";
@@ -439,6 +440,31 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
     refreshStates();
     changed();
   };
+  /** 整組換掉條件：篩選列上每個選單跟著顯示新的值，存起來並重新查。`touched`：Sprint 算手動選的（不自動換回本週）。 */
+  const setAll = (filter: Omit<AdoWorkItemFilter, "iterations">, iterations: readonly string[], touched: boolean) => {
+    clearTimeout(timer);
+    Object.assign(f, {
+      ...filter,
+      people: [...filter.people],
+      states: [...filter.states],
+      kinds: [...filter.kinds],
+      projects: [...filter.projects],
+      areas: [...filter.areas],
+      iterations: [...iterations],
+    });
+    const choice = personChoice();
+    person.value = [choice];
+    name.hidden = !/^(assigned|created):$/.test(choice);
+    name.value = name.hidden ? "" : f.person;
+    kind.value = f.kinds;
+    project.value = f.projects;
+    area.value = f.areas;
+    sprintTouched = touched;
+    loadScope();
+    loadSprints();
+    refreshStates();
+    changed();
+  };
   // 左側圖示列上的「一組篩選」捷徑（app/work-item-views.ts）：讀出目前的條件、套用存起來的那一組。
   workItemFilterView = {
     capture: () => {
@@ -451,31 +477,11 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
         sprint: only && follows ? "current" : only ? [...iterations] : [],
       };
     },
-    apply: ({ filter, sprint: wanted }) => {
-      clearTimeout(timer);
-      Object.assign(f, {
-        ...filter,
-        people: [...filter.people],
-        states: [...filter.states],
-        kinds: [...filter.kinds],
-        projects: [...filter.projects],
-        areas: [...filter.areas],
-        iterations: wanted === "current" ? [] : [...wanted],
-      });
-      const choice = personChoice();
-      person.value = [choice];
-      name.hidden = !/^(assigned|created):$/.test(choice);
-      name.value = name.hidden ? "" : f.person;
-      kind.value = f.kinds;
-      project.value = f.projects;
-      area.value = f.areas;
-      // 指定了 Sprint（或所有 Sprint）：當成手動選的，不自動換回本週。
-      sprintTouched = wanted !== "current";
-      loadScope();
-      loadSprints();
-      refreshStates();
-      changed();
-    },
+    // 指定了 Sprint（或所有 Sprint）：當成手動選的，不自動換回本週。
+    apply: ({ filter, sprint: wanted }) => setAll(filter, wanted === "current" ? [] : wanted, wanted !== "current"),
+    // 放寬其中幾項：Sprint 沒有要改時照原樣（還跟著本週的繼續跟著），要改時算手動選的。
+    relax: (part) => setAll({ ...f, ...part }, part.iterations ?? f.iterations, part.iterations ? true : sprintTouched),
+    reset: () => resetAll(),
   };
   // 專案在最上面一整列（區域、狀態都看選的專案），右邊是清掉全部條件的 ×；下面是人與區域（輸入名字的框在這列下面）、
   // 類型與狀態，最後是搜尋框。
@@ -492,7 +498,14 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
 }
 
 /** 篩選列提供給「一組篩選」捷徑用的：目前的條件與套用（篩選列建立後才有）。 */
-export let workItemFilterView: { capture(): Pick<ViewSettings, "filter" | "sprint">; apply(v: Pick<ViewSettings, "filter" | "sprint">): void } | null = null;
+export let workItemFilterView: {
+  capture(): Pick<ViewSettings, "filter" | "sprint">;
+  apply(v: Pick<ViewSettings, "filter" | "sprint">): void;
+  /** 放寬其中幾項條件（清單是空的時候的捷徑，見 work-item-empty-hint.ts）：其他條件不動。 */
+  relax(part: Partial<AdoWorkItemFilter>): void;
+  /** 清掉全部條件，回到預設（和篩選列的 × 一樣）。 */
+  reset(): void;
+} | null = null;
 
 /** 「依上層項目分組」：每個工作項目的上層（null 是沒有）與讀到的上層項目；讀過的不再讀。 */
 const workItemParentOf = new Map<number, number | null>();
@@ -1070,6 +1083,8 @@ export function initWorkItemsPanel(): void {
           return keepFreshness(found, found.map(workItemRow));
         },
         forget: () => forgetListCopies("wi-"),
+        // 查不到東西：列出目前套用的條件與放寬的捷徑。「只看這些」是另一份清單（不看篩選），不用。
+        emptyHint: (search) => (onlyUnseen && !search ? null : workItemEmptyHint(search)),
         view: (item) => showWorkItem(item),
         // 選了好幾個一起改狀態、指派、優先順序、Sprint，或一起加留言。
         bulk: { run: (items) => bulkEditWorkItems(items, () => workItemsPanel?.clearSelection()) },

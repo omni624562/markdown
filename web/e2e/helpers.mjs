@@ -3,7 +3,8 @@
  *
  * 不啟動伺服器：攔截瀏覽器的請求，直接回應 dist/ 裡的檔案；其他網址一律擋掉（也確認不會連到外部）。
  * `open({ desktop })` 會在頁面載入前放一個假的 Tauri 介面（`window.__TAURI__`），用來測試桌面版才有的畫面：
- * 原生指令的回應由 `desktop` 決定（也可以用 `{ $by: 參數名稱, values }` 依參數回應、`{ $delay: 毫秒, value }` 慢一點回應、
+ * 原生指令的回應由 `desktop` 決定（也可以用 `{ $by: 參數名稱, values }` 依參數回應，參數名稱可以用「.」往裡面取，
+ * 例如 `filter.iterations`；陣列用逗號接起來當鍵，空陣列是空字串、`{ $delay: 毫秒, value }` 慢一點回應、
  * `{ $error: 訊息 }` 回應失敗），呼叫過的指令與參數記在 `window.__fake.calls`，
  * 測試可以用 `window.__fake.emit(事件, 內容)` 模擬原生端送來的事件。
  * 終端機頁面（`open({ desktop, page: "terminal.html" })`）不收聽事件，原生端的資料只從它交給 `term_ready` 的
@@ -86,7 +87,13 @@ function fakeTauri(respond) {
         // `{ $base64: "…" }`：回傳二進位內容（ArrayBuffer，例如讀取 Word 檔）。
         const bytes = (v) => (v && typeof v === "object" && "$base64" in v ? Uint8Array.from(atob(v.$base64), (c) => c.charCodeAt(0)).buffer : v);
         // `{ $by: "id", values: { 42: … } }`：依參數決定回應（例如依工作項目編號）。
-        if (next && typeof next === "object" && "$by" in next) return bytes(next.values[String(args?.[next.$by])] ?? null);
+        // `$by: "filter.iterations"`：往參數裡面取（依篩選條件的其中一項回應）。
+        if (next && typeof next === "object" && "$by" in next) {
+          const arg = String(next.$by)
+            .split(".")
+            .reduce((v, k) => v?.[k], args);
+          return bytes(next.values[String(arg)] ?? null);
+        }
         if (next && typeof next === "object" && "$base64" in next) return bytes(next);
         // `{ $delay: 毫秒, value }`：慢一點才回應（模擬伺服器很慢）；`{ $error: 訊息 }`：失敗（模擬連不上）。
         if (next && typeof next === "object" && "$delay" in next) {
