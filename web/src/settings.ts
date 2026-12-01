@@ -181,10 +181,11 @@ export interface Settings {
   activityOrder: string[];
   /** 左側圖示列：隱藏的面板圖示。 */
   activityHidden: string[];
-  /** 標題列左邊釘選的指令按鈕（指令的 id），例如「Git：顯示歷史」。鍵名沿用舊版（原本釘在左側圖示列）。 */
+  /**
+   * 標題列左邊釘選的指令按鈕（指令的 id），例如「Git：顯示歷史」。鍵名沿用舊版（原本釘在左側圖示列）。
+   * 舊版還可以釘在「檔案」面板上方（`filesHeadCommands`）：那個位置拿掉了，讀到時搬到這裡（接在後面），之後不再寫出。
+   */
   activityCommands: string[];
-  /** 「檔案」面板上方（專案名稱旁邊）釘上去的指令按鈕（指令的 id），例如「在 Codex 開啟這個專案」。 */
-  filesHeadCommands: string[];
   /** 自訂的快速鍵：指令 id → 快速鍵（`Mod-Shift-p`）；空字串是拿掉這個指令的快速鍵。沒列到的用內建的。 */
   keybindings: Record<string, string>;
 }
@@ -271,19 +272,16 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   activityHidden: ["tasks", "tags"],
   // 預設不釘指令：Git 歷史在原始碼控制面板的標題列與「⋯」→ Git 選單都有，不用再多一個圖示。
   activityCommands: [],
-  filesHeadCommands: [],
   keybindings: {},
 });
 
 /** 標題列最多釘幾個指令按鈕。 */
 export const ACTIVITY_LIMIT = 20;
-/** 「檔案」面板上方最多釘幾個按鈕（再多專案名稱就沒位置了）。 */
-export const FILES_HEAD_LIMIT = 3;
 
 /** 圖示列設定的 id（面板或指令）：只接受英數字與連字號。 */
-function idList(v: unknown, limit = ACTIVITY_LIMIT): string[] | null {
+function idList(v: unknown): string[] | null {
   if (!Array.isArray(v)) return null;
-  return [...new Set(v.filter((x): x is string => typeof x === "string" && /^[a-z0-9-]{1,60}$/.test(x)))].slice(0, limit);
+  return [...new Set(v.filter((x): x is string => typeof x === "string" && /^[a-z0-9-]{1,60}$/.test(x)))].slice(0, ACTIVITY_LIMIT);
 }
 
 /** 「我的成員」最多幾個人、名字最長幾個字。 */
@@ -346,7 +344,6 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
     activityOrder: [],
     activityHidden: [...DEFAULTS.activityHidden],
     activityCommands: [...DEFAULTS.activityCommands],
-    filesHeadCommands: [...DEFAULTS.filesHeadCommands],
     workItemColors: {},
     adoMembers: [],
     keybindings: {},
@@ -506,14 +503,18 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
     if (typeof v === "string" && v.length <= TEMPLATE_LIMITS.name) out.dailyTemplate = v.trim();
     else problems++;
   }
-  for (const key of ["activityOrder", "activityHidden", "activityCommands", "filesHeadCommands"] as const) {
+  for (const key of ["activityOrder", "activityHidden", "activityCommands"] as const) {
     if (!(key in input)) continue;
-    const list = idList(input[key], key === "filesHeadCommands" ? FILES_HEAD_LIMIT : ACTIVITY_LIMIT);
+    const list = idList(input[key]);
     if (list) {
       out[key] = list;
       if (list.length !== (input[key] as unknown[]).length) problems++;
     } else problems++;
   }
+  // 舊版釘在「檔案」面板上方的指令（`filesHeadCommands`）：搬到標題列，接在已經釘的後面（不重複、不超過上限）。
+  // 這個鍵不在 Settings 裡，下次存檔就不會再寫出；還沒存之前每次讀取都照樣搬，結果一樣。
+  const fromFilesHead = idList(input.filesHeadCommands);
+  if (fromFilesHead?.length) out.activityCommands = [...new Set([...out.activityCommands, ...fromFilesHead])].slice(0, ACTIVITY_LIMIT);
   if ("adoMembers" in input) {
     const list = memberList(input.adoMembers);
     if (list) out.adoMembers = list;

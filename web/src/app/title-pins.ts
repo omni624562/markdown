@@ -8,7 +8,8 @@
  * - 可以用的寬度是「☰」右緣到搜尋框左緣（搜尋框在視窗正中間）；放不下的收進最右邊的「⋯」，點了列出其餘的指令。
  *   視窗寬度改變、釘選變動、指令能不能用改變時重新計算。
  * - 窄視窗時整排藏起來（樣式表），搜尋框優先；指令仍然可以從「☰」、指令面板執行。
- * - 指令用不到時（`when()` 回傳 false，例如沒有 Git 儲存庫時的 Git 歷史）不顯示；一個都沒有時這一排不佔空間。
+ * - 指令用不到時（`when()` 回傳 false，例如沒有 Git 儲存庫時的 Git 歷史、沒開專案時的「在 Codex 開啟這個專案」）不顯示；
+ *   一個都沒有時這一排不佔空間。跟著專案的指令，提示寫出是哪個專案（「在 Codex 開啟「產品筆記」」）。
  * - 放不下時照畫面由左到右的順序，放不下的（指令、篩選捷徑都一樣）收進同一個「⋯」；正在看的那一組篩選被收進去時，
  *   「⋯」用強調色。
  * - 拖曳按鈕調整順序（指令、篩選捷徑各排各的）；按右鍵可以取消釘選（篩選捷徑：改名、更新、移除）。
@@ -21,7 +22,7 @@ import { type MenuEntry, setupMenu } from "../ui/menu.ts";
 import { floatingMenu } from "./activity-bar.ts";
 import { reportError } from "./git-actions.ts";
 import { HISTORY_COMMANDS, historyView, markHistoryButtons } from "./git-history.ts";
-import { pinEntries } from "./pin-commands.ts";
+import { pinEntry } from "./pin-commands.ts";
 import { app } from "./context.ts";
 import { commands } from "./commands.ts";
 import { SHORTCUT_DRAG_TYPE, type ViewShortcut, isViewShortcut, parseDraggedShortcut, reorderShortcuts } from "../wiki-shortcuts.ts";
@@ -53,6 +54,14 @@ const usable = (id: string) => {
   const cmd = commands.get(id);
   return !!cmd && (cmd.when?.() ?? true);
 };
+/** 按鈕的名稱與提示：跟著情境的說明（例如「在 Codex 開啟「產品筆記」」，換了專案跟著換），沒有就是指令的名稱。 */
+function label(b: HTMLElement): void {
+  const cmd = commands.get(b.dataset.command!);
+  if (!cmd) return;
+  const name = cmd.tip?.() ?? cmd.title;
+  b.setAttribute("aria-label", name);
+  b.title = app.withKeys(name, cmd.keys);
+}
 
 /** 執行釘選的指令；Git 歷史開著時再按一次是關閉。按鈕和「⋯」裡的項目結果一樣。 */
 function run(id: string): void {
@@ -118,7 +127,7 @@ function setup(): HTMLButtonElement {
     const open = () => {
       for (const x of ["title-pin-anchor", "title-pin-anchor-popover"]) document.getElementById(x)?.remove();
       if (view) floatingMenu("title-pin-anchor", viewShortcutMenu(view)).open(at);
-      else floatingMenu("title-pin-anchor", [...(id ? [...pinEntries(id), "-" as const] : []), "activity-add", "pin-manage"]).open(at);
+      else floatingMenu("title-pin-anchor", [...(id ? [pinEntry(id), "-" as const] : []), "activity-add", "pin-manage"]).open(at);
     };
     // Linux 在按下右鍵時就觸發 contextmenu：等放開再開，免得放開時被當成點在選單外。
     if (e.buttons & 2) window.addEventListener("pointerup", () => setTimeout(open), { once: true });
@@ -210,8 +219,9 @@ export function renderTitlePins(): void {
       b.className = "btn icon-only title-pin";
       b.dataset.command = id;
       b.dataset.keysFor = id;
-      b.title = app.withKeys(cmd.title, cmd.keys);
-      b.setAttribute("aria-label", cmd.title);
+      // 提示用 aria-label 當名稱（見 main.ts 的 keyHint）。
+      b.dataset.keysLabel = "aria";
+      label(b);
       b.draggable = true;
       b.append(icon(cmd.icon ?? "command"));
       b.addEventListener("click", () => run(id));
@@ -230,7 +240,10 @@ export function renderTitlePins(): void {
 
 /** 指令能不能用會隨著開啟的資料夾、Git 狀態改變（例如沒有 Git 儲存庫時不顯示 Git 歷史）。 */
 export function refreshTitlePins(): void {
-  for (const b of pins()) b.hidden = !usable(b.dataset.command!);
+  for (const b of pins()) {
+    b.hidden = !usable(b.dataset.command!);
+    label(b);
+  }
   layout();
 }
 

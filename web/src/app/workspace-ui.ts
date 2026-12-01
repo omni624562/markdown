@@ -39,7 +39,6 @@ import { searchPanel } from "./git-history.ts";
 import { gitPanel } from "./work-item-updates.ts";
 import { wikiPanel, workItemsPanel } from "./work-items-panel.ts";
 import type { Doc, SidePanel } from "../main.ts";
-import { renderFilesHeadPins } from "./pin-commands.ts";
 import { app } from "./context.ts";
 import { repoNoteEl } from "./repo-sources.ts";
 import { docName } from "./doc-names.ts";
@@ -587,7 +586,7 @@ export async function setWorkspace(folder: Folder | null): Promise<void> {
   else storage.remove("workspace");
   await app.renderProjectName();
   refreshCometGuards(); // 讀到專案清單後才知道是不是 COMET 專案：開著的設定檔跟著鎖上
-  renderFilesHeadPins(); // 跟著專案：提示裡的專案名稱、能不能用（例如遠端資料夾不能在 Codex 開啟）
+  refreshTitlePins(); // 讀到專案名稱之後再一次：釘在標題列的按鈕，提示裡的專案名稱跟著換（「在 Codex 開啟「產品筆記」」）
   await app.fileTree?.setRoot(folder?.path ?? null, folder?.name, folder ? loadProjectView(folder.path).expanded : []);
   app.treeActive = app.cur.fileHandle?.path ?? null;
   await app.fileTree?.setActive(app.treeActive);
