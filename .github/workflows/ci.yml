@@ -191,7 +191,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - run: node --test scripts/version.test.mjs scripts/sign-update.test.mjs scripts/branch-check.test.mjs scripts/prune-releases.test.mjs
+      - run: node --test scripts/version.test.mjs scripts/sign-update.test.mjs scripts/pack-update.test.mjs scripts/branch-check.test.mjs scripts/prune-releases.test.mjs
       # 分支規則（CLAUDE.md）：PR 合併到 main，而且不能把其他還沒合併的分支疊進來。
       # 事件裡的值（分支名稱等）一律經由環境變數傳進指令，不直接寫進 run:，避免被當成指令執行。
       - name: 檢查分支

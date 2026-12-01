@@ -286,14 +286,22 @@ jobs:
             --arg sha256 "$(sha256sum omarker.exe | cut -d' ' -f1)" \
             --argjson size "$(stat -c%s omarker.exe)" \
             '{build: $build, version: $version, commit: $commit, date: $date, notes: $notes, changes: $changes, url: $url, sha256: $sha256, size: $size}' \
-            > version.json
+            > plain.json
+          # 壓縮過的下載（omarker.exe.br，大約三分之一大）：新版程式下載它再解開，解開後要和上面的大小、檢查碼一樣；
+          # 舊版程式不認得 packed 這個欄位，照舊下載 omarker.exe。
+          packed="$(node scripts/pack-update.mjs omarker.exe)"
+          jq --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/latest/omarker.exe.br" --argjson size "$packed" \
+            '.packed = {url: $url, size: $size}' plain.json > version.json
       # 版本號 Release（v<版本號>）也附一份更新資訊，網址指向它自己的 omarker.exe（不會被之後的建置覆蓋），
       # 之後可以用「設為穩定版」（stable.yml）把這一版直接放到穩定版。
       - name: 產生這個版本號自己的更新資訊
         run: |
           version="$(node scripts/version.mjs)"
           mkdir -p tagged
-          jq --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/v${version}/omarker.exe" '.url = $url' \
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/v${version}"
+          # 這個版本號的 Release 已經在的時候（同一個版本號重新建置）不會覆蓋它，裡面可能沒有這次的壓縮檔，
+          # 程式解開後發現對不上會改下載原檔；所以這裡照常寫，不用另外判斷。
+          jq --arg url "$base/omarker.exe" --arg packed "$base/omarker.exe.br" '.url = $url | .packed.url = $packed' \
             version.json > tagged/version.json
       # 新金鑰一定要有，而且要和程式內建的公鑰是一對（對不上時這一步失敗，不會發佈）；
       # 舊金鑰還在時另外簽一次，讓還沒換金鑰的舊版本照常更新上來（見 scripts/sign-update.mjs）。
@@ -331,7 +339,7 @@ jobs:
           之後有新版時，程式會自動提示更新。"
           # 這個版本號第一次發佈：另外建立 v<版本號> 的 Release 保留下來（之後同版本號的建置不再覆蓋）。
           if ! gh release view "v${version}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "v${version}" omarker.exe tagged/version.json --repo "$GITHUB_REPOSITORY" \
+            gh release create "v${version}" omarker.exe omarker.exe.br tagged/version.json --repo "$GITHUB_REPOSITORY" \
               --target "$RELEASE_SHA" --title "v${version}（${today}）" --latest=false \
               --notes "${changes}
 
@@ -343,7 +351,7 @@ jobs:
 
           ${howto}"
           gh release delete latest --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
-          gh release create latest omarker.exe version.json --repo "$GITHUB_REPOSITORY" \
+          gh release create latest omarker.exe omarker.exe.br version.json --repo "$GITHUB_REPOSITORY" \
             --target "$RELEASE_SHA" --title "最新版 v${version}（${today}）" --notes "$notes" --latest
       # 版本號的 Release 與標籤只保留最近 3 個（最新版、穩定版與穩定版指向的那一版一定保留，見 scripts/prune-releases.mjs）。
       # 清理失敗不影響這次發佈；也可以在 Actions →「清理舊版本」手動執行。

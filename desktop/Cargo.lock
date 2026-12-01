@@ -3111,6 +3111,7 @@ dependencies = [
  "arboard",
  "axum",
  "base64 0.23.1",
+ "brotli-decompressor",
  "cfb",
  "chrono",
  "dunce",
