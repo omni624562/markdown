@@ -204,7 +204,9 @@ export class Updater {
   }
 
   async #offer(m: UpdateManifest): Promise<void> {
-    const size = `${(m.size / 1024 / 1024).toFixed(1)} MB`;
+    // 有壓縮過的下載時，實際下載的是它（原生端在它不能用時才下載原檔）。
+    const bytes = m.packed && m.packed.size > 0 && m.packed.size < m.size ? m.packed.size : m.size;
+    const size = `${(bytes / 1024 / 1024).toFixed(1)} MB`;
     const choice = await showRelease({
       title: t("有新版本 {version}", { version: m.version }),
       subtitle: [m.date && t("{date} 發佈", { date: m.date }), t("下載 {size}", { size }), t("更新時未存檔的內容會保留")]

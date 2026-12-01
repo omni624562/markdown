@@ -276,6 +276,8 @@ export interface UpdateManifest {
   url: string;
   sha256: string;
   size: number;
+  /** 壓縮過的下載（實際下載的大小；舊的更新資訊沒有）。 */
+  packed?: { url: string; size: number };
 }
 
 export interface GitChange {

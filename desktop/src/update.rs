@@ -98,6 +98,19 @@ pub struct Manifest {
     /// 新金鑰（`UPDATE_PUBLIC_KEY`）的 v2 簽章，這一版起只驗證這個。
     #[serde(default, rename = "signatureKey2")]
     signature_key2: String,
+    /// 壓縮過的執行檔（Brotli），下載量比較小；沒有、或用不了時下載 `url` 的原檔。
+    /// 不在簽章範圍內：解開之後的內容一樣要符合簽過的 `size` 與 `sha256`，換掉它拿不到任何好處。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    packed: Option<Packed>,
+}
+
+/// 壓縮過的執行檔在哪裡、多大。
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Packed {
+    url: String,
+    /// 壓縮檔的大小（位元組）：下載進度與更新視窗上的「下載多大」用。
+    size: u64,
 }
 
 impl Manifest {
@@ -136,6 +149,16 @@ impl Manifest {
     fn validate(&self) -> Result<(), String> {
         self.check_fields()?;
         self.verify_signature(UPDATE_PUBLIC_KEY)
+    }
+
+    /// 可以用的壓縮檔：網址在同一個下載位置、是 `.br`，而且真的比原檔小。不符合的當成沒有（下載原檔）。
+    fn usable_packed(&self) -> Option<&Packed> {
+        self.packed.as_ref().filter(|p| {
+            p.url.starts_with(DOWNLOAD_PREFIX)
+                && p.url.ends_with(".br")
+                && p.size > 0
+                && p.size < self.size
+        })
     }
 
     fn check_fields(&self) -> Result<(), String> {
@@ -378,19 +401,18 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// 下載到暫存檔（已經建立好的 `file`），邊下載邊算 SHA-256；大小或檢查碼不符就回報錯誤。
-fn download(
+/// 把 `reader` 的內容寫進暫存檔 `file`，邊寫邊算 SHA-256；大小或檢查碼和簽過的更新資訊不符就回報錯誤。
+/// 最多只寫 `m.size` 個位元組：內容比說好的長（例如解壓縮出來異常地大）就停下來。
+/// `tick` 每寫一段呼叫一次（回報進度用）。
+fn write_verified(
     m: &Manifest,
-    mut file: std::fs::File,
-    mut progress: impl FnMut(u64),
+    mut reader: impl Read,
+    file: &mut std::fs::File,
+    mut tick: impl FnMut(u64),
 ) -> Result<(), String> {
-    let mut reader = open(&m.url, None)
-        .map_err(|e| tr!("無法下載新版：{e}", e = e))?
-        .take(MAX_SIZE);
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 64 * 1024];
-    let mut downloaded = 0u64;
-    let mut last_emit = 0u64;
+    let mut written = 0u64;
     loop {
         let n = reader
             .read(&mut buf)
@@ -398,20 +420,20 @@ fn download(
         if n == 0 {
             break;
         }
+        written += n as u64;
+        if written > m.size {
+            break;
+        }
         hasher.update(&buf[..n]);
         file.write_all(&buf[..n])
             .map_err(|e| tr!("無法寫入暫存檔：{e}", e = e))?;
-        downloaded += n as u64;
-        if downloaded - last_emit >= 512 * 1024 {
-            last_emit = downloaded;
-            progress(downloaded);
-        }
+        tick(written);
     }
     file.sync_all().map_err(|e| e.to_string())?;
-    if downloaded != m.size {
+    if written != m.size {
         return Err(tr!(
             "下載的檔案大小不符（{downloaded} / {expected} 位元組）",
-            downloaded = downloaded,
+            downloaded = written,
             expected = m.size
         ));
     }
@@ -421,6 +443,87 @@ fn download(
         ));
     }
     Ok(())
+}
+
+/// 每隔多少位元組回報一次進度。
+const PROGRESS_STEP: u64 = 512 * 1024;
+
+/// 下載原檔到暫存檔；`progress` 是已經下載的位元組數。
+fn download(
+    m: &Manifest,
+    file: &mut std::fs::File,
+    mut progress: impl FnMut(u64),
+) -> Result<(), String> {
+    let reader = open(&m.url, None)
+        .map_err(|e| tr!("無法下載新版：{e}", e = e))?
+        .take(MAX_SIZE);
+    let mut last = 0u64;
+    write_verified(m, reader, file, |written| {
+        if written - last >= PROGRESS_STEP {
+            last = written;
+            progress(written);
+        }
+    })
+}
+
+/// 讀了多少位元組（壓縮檔下載了多少）。
+struct Counting<R> {
+    inner: R,
+    count: std::rc::Rc<std::cell::Cell<u64>>,
+}
+
+impl<R: Read> Read for Counting<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.count.set(self.count.get() + n as u64);
+        Ok(n)
+    }
+}
+
+/// 把 Brotli 壓縮的內容解開寫進暫存檔，解開後一樣要符合簽過的大小與檢查碼。
+/// `progress` 是已經讀了多少壓縮過的位元組。
+fn unpack(
+    m: &Manifest,
+    packed: impl Read,
+    file: &mut std::fs::File,
+    mut progress: impl FnMut(u64),
+) -> Result<(), String> {
+    let count = std::rc::Rc::new(std::cell::Cell::new(0u64));
+    let counting = Counting {
+        inner: packed,
+        count: count.clone(),
+    };
+    let decoder = brotli_decompressor::Decompressor::new(counting, 64 * 1024);
+    let mut last = 0u64;
+    write_verified(m, decoder, file, |_| {
+        let read = count.get();
+        if read - last >= PROGRESS_STEP {
+            last = read;
+            progress(read);
+        }
+    })
+}
+
+/// 下載壓縮過的執行檔並解開到暫存檔。
+fn download_packed(
+    m: &Manifest,
+    packed: &Packed,
+    file: &mut std::fs::File,
+    progress: impl FnMut(u64),
+) -> Result<(), String> {
+    let reader = open(&packed.url, None)
+        .map_err(|e| tr!("無法下載新版：{e}", e = e))?
+        // 壓縮檔比說好的大就不再讀下去。
+        .take(packed.size);
+    unpack(m, reader, file, progress)
+}
+
+/// 暫存檔清空、回到開頭（壓縮檔用不了，改下載原檔之前）。
+fn rewind(file: &mut std::fs::File) -> Result<(), String> {
+    use std::io::Seek;
+    file.set_len(0)
+        .and_then(|_| file.rewind())
+        .map_err(|e| tr!("無法寫入暫存檔：{e}", e = e))
 }
 
 /// 下載新版並取代目前的執行檔。完成後需要重新啟動才會生效。
@@ -444,7 +547,7 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
             tr!("沒有權限更新「{dir}」裡的執行檔。請把 oMarker 的執行檔放到自己的資料夾（例如桌面或文件），或改為手動下載新版。", dir = dir.display())
         };
         // 先確認能在執行檔旁邊寫入，避免下載完才發現沒有權限。
-        let file = match std::fs::OpenOptions::new()
+        let mut file = match std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&tmp)
@@ -455,11 +558,24 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
             }
             Err(e) => return Err(tr!("無法建立暫存檔：{e}", e = e)),
         };
-        let total = manifest.size;
-        let report = |downloaded| {
-            let _ = app.emit("update-progress", Progress { downloaded, total });
+        let report = |total: u64| {
+            let app = app.clone();
+            move |downloaded| {
+                let _ = app.emit("update-progress", Progress { downloaded, total });
+            }
         };
-        let result = download(&manifest, file, report).and_then(|_| {
+        // 有壓縮過的就下載那一份（下載量小很多）；下載或解開失敗、內容對不上時，改下載原檔。
+        let fetched = match manifest.usable_packed() {
+            Some(packed) => {
+                download_packed(&manifest, packed, &mut file, report(packed.size)).or_else(|_| {
+                    rewind(&mut file)?;
+                    download(&manifest, &mut file, report(manifest.size))
+                })
+            }
+            None => download(&manifest, &mut file, report(manifest.size)),
+        };
+        drop(file);
+        let result = fetched.and_then(|_| {
             replace_exe(&exe, &tmp).map_err(|e| {
                 if e.kind() == std::io::ErrorKind::PermissionDenied {
                     no_permission()
@@ -684,6 +800,7 @@ mod tests {
             signature: String::new(),
             signature_v2: String::new(),
             signature_key2: String::new(),
+            packed: None,
         }
     }
 
@@ -742,7 +859,7 @@ mod tests {
             url: serve_once(body.clone()),
             ..good.clone()
         };
-        download(&m, std::fs::File::create(&dest).unwrap(), |n| {
+        download(&m, &mut std::fs::File::create(&dest).unwrap(), |n| {
             reported.push(n)
         })
         .unwrap();
@@ -756,18 +873,157 @@ mod tests {
             sha256: "0".repeat(64),
             ..good.clone()
         };
-        assert!(download(&m, std::fs::File::create(&dest).unwrap(), |_| {})
-            .unwrap_err()
-            .contains("檢查碼不符"));
+        assert!(
+            download(&m, &mut std::fs::File::create(&dest).unwrap(), |_| {})
+                .unwrap_err()
+                .contains("檢查碼不符")
+        );
 
         let m = Manifest {
             url: serve_once(body[..1000].to_vec()),
             ..good
         };
-        assert!(download(&m, std::fs::File::create(&dest).unwrap(), |_| {})
+        assert!(
+            download(&m, &mut std::fs::File::create(&dest).unwrap(), |_| {})
+                .unwrap_err()
+                .contains("大小不符")
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// 測試用的內容（700 KB，有規律，壓縮後很小）。
+    fn packed_body() -> Vec<u8> {
+        (0..700 * 1024usize)
+            .map(|i| ((i * 7 + (i >> 8)) % 251) as u8)
+            .collect()
+    }
+
+    /// `packed_body()` 用 Brotli 壓縮後的內容（Node 的 `zlib.brotliCompressSync` 產生，發佈流程用同一個函式）。
+    #[rustfmt::skip]
+    const PACKED_BODY: &[u8] = &[91,255,239,10,255,170,192,182,129,89,31,152,148,59,246,216,103,163,134,157,214,103,236,43,247,149,251,198,181,61,148,123,3,39,12,206,75,109,246,201,193,121,33,180,249,34,7,231,149,208,230,139,28,156,151,66,155,125,18,75,57,113,171,168,127,14,230,48,100,200,237,96,18,100,41,247,57,192,173,63,106,242,120,252,142,41,118,84,14,251,87,168,108,133,69,191,189,139,232,52,236,31,4,31,159,217,50,157,2,112,170,19,87,227,241,87,166,216,81,57,236,223,166,38,143,199,143,48,38,224,174,206,151,132,188,230,38,245,116,122,192,169,78,92,141,199,127,152,45,211,121,49,229,130,194,183,229,86,72,208,189,180,153,175,0,121,205,77,234,233,108,128,187,58,95,143,112,217,72,134,110,125,52,22,13,63,107,151,59,34,65,247,210,102,190,58,20,190,45,247,71,165,30,172,98,191,189,134,72,102,144,119,235,147,176,104,248,89,187,220,3,201,208,173,207,207,180,93,162,211,176,127,150,202,86,88,244,219,155,137,100,6,121,183,62,19,171,216,111,111,39,70,20,46,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,197,0,109,187,28,246,132,211,58];
+
+    fn packed_manifest(body: &[u8]) -> Manifest {
+        Manifest {
+            sha256: hex(&Sha256::digest(body)),
+            size: body.len() as u64,
+            ..manifest()
+        }
+    }
+
+    fn temp_file(name: &str) -> (PathBuf, std::fs::File) {
+        let dir = std::env::temp_dir().join(format!("md-update-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(dir.join("new.exe"))
+            .unwrap();
+        (dir, file)
+    }
+
+    #[test]
+    fn unpacks_a_compressed_download_and_verifies_the_result() {
+        let body = packed_body();
+        let m = packed_manifest(&body);
+        let (dir, mut file) = temp_file("unpack");
+        unpack(&m, PACKED_BODY, &mut file, |_| {}).unwrap();
+        assert_eq!(std::fs::read(dir.join("new.exe")).unwrap(), body);
+
+        // 解開的內容和簽過的檢查碼不符：不接受。
+        let wrong = Manifest {
+            sha256: "0".repeat(64),
+            ..m.clone()
+        };
+        rewind(&mut file).unwrap();
+        assert!(unpack(&wrong, PACKED_BODY, &mut file, |_| {})
+            .unwrap_err()
+            .contains("檢查碼不符"));
+
+        // 解開後比說好的大（壓縮炸彈）：寫到說好的大小就停，不會把磁碟寫滿。
+        let small = Manifest {
+            size: 1000,
+            ..m.clone()
+        };
+        rewind(&mut file).unwrap();
+        assert!(unpack(&small, PACKED_BODY, &mut file, |_| {})
             .unwrap_err()
             .contains("大小不符"));
+        assert!(std::fs::metadata(dir.join("new.exe")).unwrap().len() <= 1000);
+
+        // 不是 Brotli、或只下載到一半：回報錯誤（呼叫端會改下載原檔）。
+        rewind(&mut file).unwrap();
+        assert!(unpack(&m, &b"not brotli at all"[..], &mut file, |_| {}).is_err());
+        rewind(&mut file).unwrap();
+        assert!(unpack(&m, &PACKED_BODY[..PACKED_BODY.len() / 2], &mut file, |_| {}).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn falls_back_to_the_plain_download_after_a_bad_packed_one() {
+        let body = packed_body();
+        let (dir, mut file) = temp_file("fallback");
+        let m = Manifest {
+            url: serve_once(body.clone()),
+            ..packed_manifest(&body)
+        };
+        let bad = Packed {
+            url: serve_once(b"garbage".to_vec()),
+            size: 7,
+        };
+        assert!(download_packed(&m, &bad, &mut file, |_| {}).is_err());
+        // 清空暫存檔再下載原檔：結果和只下載原檔一樣。
+        rewind(&mut file).unwrap();
+        download(&m, &mut file, |_| {}).unwrap();
+        assert_eq!(std::fs::read(dir.join("new.exe")).unwrap(), body);
+
+        // 壓縮檔正常時：下載量是壓縮檔的大小，進度回報的也是壓縮檔讀了多少。
+        let good = Packed {
+            url: serve_once(PACKED_BODY.to_vec()),
+            size: PACKED_BODY.len() as u64,
+        };
+        rewind(&mut file).unwrap();
+        download_packed(&m, &good, &mut file, |_| {}).unwrap();
+        assert_eq!(std::fs::read(dir.join("new.exe")).unwrap(), body);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn only_uses_a_packed_download_that_is_smaller_and_in_the_same_place() {
+        let base = Manifest {
+            size: 1000,
+            ..manifest()
+        };
+        let with = |url: &str, size: u64| Manifest {
+            packed: Some(Packed {
+                url: url.into(),
+                size,
+            }),
+            ..base.clone()
+        };
+        let ok = "https://github.com/omni624562/markdown/releases/download/latest/omarker.exe.br";
+        assert!(with(ok, 400).usable_packed().is_some());
+        assert!(base.usable_packed().is_none());
+        // 沒有比較小、大小是 0、不是 .br、不在 GitHub 的下載位置：都不用（下載原檔）。
+        assert!(with(ok, 1000).usable_packed().is_none());
+        assert!(with(ok, 0).usable_packed().is_none());
+        assert!(with(
+            "https://github.com/omni624562/markdown/releases/download/latest/omarker.exe",
+            400
+        )
+        .usable_packed()
+        .is_none());
+        assert!(with("https://example.test/omarker.exe.br", 400)
+            .usable_packed()
+            .is_none());
+        // 壓縮檔的資訊不影響簽章與其他欄位的檢查；舊格式（沒有 packed）照常讀取，寫出來也沒有這個欄位。
+        assert_eq!(with(ok, 400).signed_message_v2(), base.signed_message_v2());
+        let json = serde_json::to_string(&base).unwrap();
+        assert!(!json.contains("packed"));
+        let parsed: Manifest =
+            serde_json::from_str(&serde_json::to_string(&with(ok, 400)).unwrap()).unwrap();
+        assert_eq!(parsed.usable_packed().map(|p| p.size), Some(400));
     }
 
     /// 實際連到 GitHub（需要網路，預設不執行：`cargo test -- --ignored`）。
