@@ -822,8 +822,14 @@ pub async fn rename_entry(
 }
 
 fn rename_entry_now(app: &AppHandle, path: &str, new_name: &str) -> Result<String, String> {
-    let root = app.state::<Workspace>().require_root()?;
-    let (from, to) = rename_in(&root, Path::new(path), new_name)?;
+    let root = app.state::<Workspace>().root();
+    let known = app.state::<KnownFiles>();
+    let path = Path::new(path);
+    // 目前開啟的資料夾裡的照原本的規則；不在裡面的，只有使用者自己開過的檔案可以改名（見 rename_opened）。
+    let (from, to) = match root {
+        Some(root) if resolve_inside(&root, path).is_ok() => rename_in(&root, path, new_name)?,
+        _ => rename_opened(&known, path, new_name)?,
+    };
     app.state::<KnownFiles>().rename(&from, &to);
     crate::history::on_rename(app, &from, &to);
     app.state::<Trust>().rename(app, &from, &to);
@@ -847,6 +853,43 @@ fn rename_in(root: &Path, path: &Path, new_name: &str) -> Result<(PathBuf, PathB
     }
     fs::rename(&from, &to).map_err(|e| crate::io::describe(&e, &tr!("無法重新命名")))?;
     Ok((from, to))
+}
+
+/// 改名不在目前開啟的資料夾裡的檔案：只限使用者自己開過（或存過）的那個檔案，在原本的資料夾裡換個名稱。
+///
+/// - 一定要是 [`KnownFiles`] 裡的路徑（前端本來就可以寫入的檔案），不能拿來改任意路徑；資料夾不行。
+/// - 所在的資料夾和開啟時不同（被搬走、換成連結）就不動。
+/// - 名稱的規則和資料夾裡的一樣（[`validate_name`]、[`check_new_name`]）：不能含路徑，只能在文件、圖片、PDF 之間改，
+///   不能改成執行檔、捷徑，也不能動 `.git` 裡的東西。
+fn rename_opened(
+    known: &KnownFiles,
+    path: &Path,
+    new_name: &str,
+) -> Result<(PathBuf, PathBuf), String> {
+    if !known.contains(path) {
+        return Err(tr!(
+            "只能重新命名目前開啟的資料夾裡的檔案，或你在 oMarker 開啟過的檔案"
+        ));
+    }
+    known.check_moved(path)?;
+    if in_git_dir(path) {
+        return Err(git_locked());
+    }
+    // 連結也算檔案（改名的是連結本身）；資料夾不在這裡改。
+    let meta =
+        fs::symlink_metadata(path).map_err(|e| crate::io::describe(&e, &tr!("無法重新命名")))?;
+    if meta.is_dir() {
+        return Err(tr!("只能重新命名檔案"));
+    }
+    let name = validate_name(new_name)?;
+    check_new_name(path, name, false)?;
+    let to = path.parent().ok_or_else(|| tr!("路徑無效"))?.join(name);
+    let same_file = path.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase();
+    if to.exists() && !same_file {
+        return Err(tr!("「{name}」已經存在", name = display_name(&to)));
+    }
+    fs::rename(path, &to).map_err(|e| crate::io::describe(&e, &tr!("無法重新命名")))?;
+    Ok((path.to_path_buf(), to))
 }
 
 /// 把檔案或資料夾移到同一個專案裡的另一個資料夾（檔案樹拖曳）。已開啟的檔案會沿用原本的狀態。
@@ -1930,6 +1973,56 @@ mod tests {
         // 解析連結後的寫法（例如 Git 回報的路徑）也認得。
         let real = dunce::canonicalize(&dir).unwrap();
         assert!(resolve_inside(&dir, &real.join("README.md")).is_ok());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn renames_only_opened_files_outside_the_folder() {
+        let dir = temp_ws("opened");
+        let file = dir.join("README.md");
+        let known = KnownFiles::default();
+        // 沒開過的檔案：不能改。
+        assert!(rename_opened(&known, &file, "新名稱.md")
+            .unwrap_err()
+            .contains("開啟過的檔案"));
+        known.0.lock().insert(
+            file.clone(),
+            crate::files::FileState {
+                dir: crate::files::dir_id(&file),
+                ..Default::default()
+            },
+        );
+        // 名稱不能帶路徑、不能改成別的類型、不能蓋掉已經有的檔案。
+        assert!(rename_opened(&known, &file, "../外面.md").is_err());
+        assert!(rename_opened(&known, &file, "程式.exe")
+            .unwrap_err()
+            .contains("不能改成"));
+        fs::write(dir.join("已經有.md"), "x").unwrap();
+        assert!(rename_opened(&known, &file, "已經有.md")
+            .unwrap_err()
+            .contains("已經存在"));
+        assert!(file.exists());
+        // 可以改：留在原本的資料夾，內容不變。
+        let (from, to) = rename_opened(&known, &file, "新名稱.md").unwrap();
+        assert_eq!((from, to.clone()), (file.clone(), dir.join("新名稱.md")));
+        assert!(!file.exists());
+        assert_eq!(
+            fs::read_to_string(&to).unwrap(),
+            "# 標題\n\n季度報告的內容\n"
+        );
+        // 資料夾、.git 裡的東西不行（就算在清單裡）。
+        for p in [dir.join("第2章"), dir.join(".git").join("config")] {
+            let _ = fs::write(dir.join(".git").join("config"), "x");
+            known.0.lock().insert(
+                p.clone(),
+                crate::files::FileState {
+                    dir: crate::files::dir_id(&p),
+                    ..Default::default()
+                },
+            );
+            assert!(rename_opened(&known, &p, "改.md").is_err());
+            assert!(p.exists());
+        }
         fs::remove_dir_all(&dir).unwrap();
     }
 

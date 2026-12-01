@@ -66,8 +66,8 @@ export const main: Record<string, Translation> = {
     "The browser blocked storage, so drafts can't be saved automatically. Remember to save manually.",
   "網頁版無法重新命名已經存成檔案的文件；可以用「另存新檔」存成新的名稱。":
     "The web version can't rename a document that's saved as a file. Use Save As to save it under a new name.",
-  "「{name}」不在目前開啟的資料夾裡，無法重新命名；可以用「另存新檔」存成新的名稱。":
-    "\"{name}\" isn't in the open folder, so it can't be renamed. Use Save As to save it under a new name.",
+  "「{name}」不在目前開啟的遠端資料夾裡，無法重新命名；可以用「另存新檔」存成新的名稱。":
+    "\"{name}\" isn't in the open remote folder, so it can't be renamed. Use Save As to save it under a new name.",
   "切換專案（{keys}）": "Switch Project ({keys})",
   "開啟資料夾或切換專案": "Open a Folder or Switch Projects",
 
