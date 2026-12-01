@@ -456,6 +456,7 @@ pub async fn open_folder(
     workspace: State<'_, Workspace>,
     trust: State<'_, Trust>,
 ) -> Result<Option<FolderInfo>, String> {
+    crate::pointer::reveal();
     let picked = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .set_title(tr!("開啟資料夾"))

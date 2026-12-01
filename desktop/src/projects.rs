@@ -239,6 +239,7 @@ pub async fn project_relocate(
         return Err(tr!("這個資料夾不在專案清單中"));
     };
     let label = ProjectInfo::from(meta).label;
+    crate::pointer::reveal();
     let Some(picked) = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .set_title(tr!("重新指定「{label}」的位置", label = label))

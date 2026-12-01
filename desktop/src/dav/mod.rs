@@ -979,6 +979,7 @@ pub async fn dav_upload(
 pub async fn dav_download(path: String, dav: State<'_, Dav>) -> Result<Option<String>, String> {
     let (session, rel) = dav.resolve(&path)?;
     let name = name_of(&rel);
+    crate::pointer::reveal();
     let Some(dest) = rfd::AsyncFileDialog::new()
         .set_title(tr!("下載到電腦"))
         .set_file_name(&name)

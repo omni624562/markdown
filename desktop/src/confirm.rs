@@ -55,6 +55,7 @@ async fn ask(
     ok: String,
     check: Option<(String, bool)>,
 ) -> Option<bool> {
+    crate::pointer::reveal();
     // 視窗代號只是一個數字，轉成整數才能交給另一個執行緒。
     let parent = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
     // 對話框會一直等到使用者回答，放在另一個執行緒，不會卡住其他指令。
@@ -175,6 +176,7 @@ async fn ask(
     ok: String,
     check: Option<(String, bool)>,
 ) -> Option<bool> {
+    crate::pointer::reveal();
     let answer = rfd::AsyncMessageDialog::new()
         .set_parent(window)
         .set_level(rfd::MessageLevel::Warning)

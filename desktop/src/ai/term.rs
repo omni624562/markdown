@@ -499,6 +499,7 @@ async fn require_shell_consent(app: &AppHandle, window: &Window) -> Result<(), S
     if path.is_file() {
         return Ok(());
     }
+    crate::pointer::reveal();
     let answer = rfd::AsyncMessageDialog::new()
         .set_parent(window)
         .set_level(rfd::MessageLevel::Warning)

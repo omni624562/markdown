@@ -306,6 +306,7 @@ pub async fn ado_diagnostics_save(
         "oMarker-ADO-diagnostics-{}.json",
         chrono::Local::now().format("%Y%m%d-%H%M")
     );
+    crate::pointer::reveal();
     let picked = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .set_title(tr!("把診斷資料存檔"))

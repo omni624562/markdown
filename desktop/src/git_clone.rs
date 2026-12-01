@@ -21,6 +21,7 @@ pub(crate) async fn pick_clone_dest(
     if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\', ':']) {
         return Err(tr!("儲存庫名稱不正確"));
     }
+    crate::pointer::reveal();
     let mut dialog = rfd::AsyncFileDialog::new()
         .set_parent(window)
         .set_title(tr!("選擇要把「{name}」放在哪個資料夾", name = name));
