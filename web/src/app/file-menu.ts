@@ -13,6 +13,7 @@ import { t } from "../i18n.ts";
 import { samePath } from "../links.ts";
 import { basename } from "../paths.ts";
 import { type MenuEntry, setupMenu } from "../ui/menu.ts";
+import { comparableFile, openCompare } from "./assistant-compare.ts";
 import { app } from "./context.ts";
 import { compareWithHead, discardChanges, reportError } from "./git-actions.ts";
 import { menuEntries as shortcutEntries } from "./file-shortcuts.ts";
@@ -40,6 +41,8 @@ export function fileMenuEntries(path: string, place: FileMenuPlace): MenuEntry[]
         ...(place === "scm" ? [{ label: t("開啟"), icon: "file-text", run: () => void openPath(path).catch(reportError) }] : []),
         ...(modified ? [{ label: t("看改了哪些地方"), icon: "git-compare", run: () => void compareWithHead(path).catch(reportError) }] : []),
         ...(desktop ? [{ label: t("歷史（存檔版本、提交）…"), icon: "history", run: () => void showHistoryOf(path).catch(reportError) }] : []),
+        // 助理開著時：拿這個檔案和另一份文件比較（app/assistant-compare.ts；專案沒允許等原因在按下去時說明）。
+        ...(comparableFile(path) ? [{ label: t("助理：和另一份文件比較…"), icon: "sparkles", run: () => void openCompare({ path }).catch(reportError) }] : []),
       ];
   const find: MenuEntry[] = [
     ...(place === "scm" && !deleted

@@ -4889,6 +4889,29 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .batch-scope, .batch-cost { margin: 0; font-size: 13px; }
 .batch-scope.error { color: var(--danger, #dc2626); }
 .batch-cost:empty { display: none; }
+/* 助理：比較兩份文件的對話框（app/assistant-compare.ts）。上面是舊的版本、下面是新的版本，中間對調。 */
+.compare-dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; }
+.compare-dialog > p { margin-bottom: 14px; }
+.compare-form { display: grid; gap: 8px; }
+.compare-side { display: grid; gap: 4px; min-width: 0; }
+.compare-label { color: var(--fg); font-size: 13px; font-weight: 600; }
+.compare-doc { display: flex; gap: 8px; align-items: center; min-width: 0; min-height: 40px; padding: 4px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); color: var(--fg); font: 14px var(--font-ui); text-align: left; cursor: pointer; }
+.compare-doc:hover { border-color: var(--subtle); }
+.compare-doc:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.compare-doc svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.compare-doc.empty .compare-name { color: var(--muted); }
+/* 檔名很長時截掉（完整的路徑在滑鼠提示裡），所在的資料夾讓位給檔名。 */
+.compare-name { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compare-name.split { display: flex; }
+.compare-name-head { flex: 0 1 auto; min-width: 2em; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.compare-name-tail { flex: none; white-space: pre; }
+.compare-where { flex: 1 100 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.compare-swap { display: inline-flex; gap: 6px; align-items: center; justify-self: start; border-color: var(--border-strong); }
+.compare-swap svg { width: 14px; height: 14px; }
+.compare-dialog .compare-status { min-height: 1.6em; margin: 6px 0 0; color: var(--fg); font-size: 13px; line-height: 1.6; }
+.compare-status.error { color: var(--danger, #dc2626); }
+.compare-dialog .pdf-hint { margin: 0; }
+.compare-dialog .choice-actions { margin-top: 12px; }
 .usage-pop h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
 .usage-pop h4 { margin: 12px 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .usage-grid { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; }
