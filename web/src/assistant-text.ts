@@ -149,6 +149,14 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
     group: "write",
   },
   {
+    id: "bullets",
+    label: () => t("改成條列"),
+    prompt: () => t("請把選取的文字改成 Markdown 條列（- 開頭）：一點一個重點，用原文的用語，內容不要遺漏也不要編造。"),
+    needsSelection: true,
+    mode: "replace",
+    group: "write",
+  },
+  {
     id: "briefing",
     label: () => t("今日簡報"),
     prompt: () =>
@@ -267,6 +275,26 @@ export function briefingTasks(
       return `- [ ] ${x.text.trim()}（${meta.join("，")}）`; // i18n-ignore
     })
     .join("\n");
+}
+
+/** 選取文字的快速動作排在最前面的幾個（最常用的）；其他會取代選取文字的動作照原本的順序接在後面。 */
+const SELECTION_FIRST = ["rewrite", "translate", "concise", "bullets"];
+
+/**
+ * 選取文字的快速動作（編輯區浮動格式列的「助理」按鈕與右鍵選單用）：所有會取代選取文字的動作，
+ * 內建的在前（常用的排最前面），設定裡自訂的在後。結果一律是建議卡片，按「套用」才改文件。
+ */
+export function selectionActions(custom: readonly AssistantCustomAction[]): { builtin: AssistantAction[]; custom: AssistantAction[] } {
+  const replace = ASSISTANT_ACTIONS.filter((a) => a.mode === "replace");
+  const rank = (a: AssistantAction) => {
+    const i = SELECTION_FIRST.indexOf(a.id);
+    return i < 0 ? SELECTION_FIRST.length : i;
+  };
+  return {
+    // sort 是穩定的：不在名單裡的維持原本的順序。
+    builtin: [...replace].sort((a, b) => rank(a) - rank(b)),
+    custom: customActions(custom).filter((a) => a.mode === "replace"),
+  };
 }
 
 /** 設定裡的自訂動作。取代選取文字的動作需要先選取文字；其他的沒選取時用整份文件。 */

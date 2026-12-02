@@ -49,6 +49,7 @@ import { initAssistant } from "./assistant.ts";
 import { initAssistantButton } from "./assistant-button.ts";
 import { initPhone } from "./phone.ts";
 import { initBackgroundChecks } from "./background-checks.ts";
+import { assistantSelectionButton, assistantSelectionSubmenu } from "./assistant-selection.ts";
 import { app } from "./context.ts";
 import { exportName } from "./export-target.ts";
 import { commands } from "./commands.ts";
@@ -345,8 +346,10 @@ export function formatBubble(): HTMLElement {
   more.addEventListener("mousedown", (e) => e.preventDefault());
   more.addEventListener("click", () => moreFormatMenu.open(more.getBoundingClientRect()));
   bar.append(more);
+  // 助理（Claude API）的選取文字動作（開了助理才有），和終端機 AI 的快速動作排在一起。
+  const assistant = assistantSelectionButton();
   const aiButtons = ["ai-actions", "send-to-terminal-ai"].filter((id) => commands.get(id)?.when?.() ?? false);
-  if (aiButtons.length) bar.append(separator("format-sep"), ...aiButtons.map((id) => commandButton(id)));
+  if (assistant || aiButtons.length) bar.append(separator("format-sep"), ...(assistant ? [assistant] : []), ...aiButtons.map((id) => commandButton(id)));
   return bar;
 }
 
@@ -354,7 +357,7 @@ export function formatBubble(): HTMLElement {
  * 浮動選單（插入選單、更多格式、右鍵選單）：用一個看不見的定位按鈕決定選單出現的位置。
  * 按 Esc 或點外面關閉時，焦點回到編輯器。
  */
-export function floatingMenu(id: string, entries: MenuEntry[], onClose?: () => void): { open(at: DOMRect): void } {
+export function floatingMenu(id: string, entries: MenuEntry[] | (() => MenuEntry[]), onClose?: () => void): { open(at: DOMRect): void } {
   const anchor = document.createElement("button");
   anchor.type = "button";
   anchor.id = id;
@@ -740,7 +743,8 @@ export function initActivityBar(): void {
     "insert-wiki-link",
   ]);
   moreFormatMenu = floatingMenu("format-more-anchor", ["superscript", "subscript", "-", "clear-format", "insert-symbol"]);
-  contextMenu = floatingMenu("context-anchor", [
+  // 每次打開時才產生：助理的選取文字動作包含設定裡自訂的，可能改過。
+  contextMenu = floatingMenu("context-anchor", () => [
     "cut",
     "copy",
     "copy-rich",
@@ -785,6 +789,7 @@ export function initActivityBar(): void {
     "link",
     "insert-symbol",
     "-",
+    assistantSelectionSubmenu(),
     "ai-actions",
     "send-to-terminal-ai",
     "ado-create-from-selection",
