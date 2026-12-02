@@ -138,7 +138,10 @@ test("編輯區右鍵選單、指令面板也有入口；沒選取時送目前�
   await selectFirstLine(page);
   await page.locator(".cm-content .cm-line").first().click({ button: "right", position: { x: 30, y: 8 } });
   const menu = page.locator("#context-anchor-popover");
-  await menu.locator("button", { hasText: "助理：轉成工作項目草稿" }).click();
+  // 在「助理」子選單裡（和改寫、翻譯同一組），第一層不另外佔一項。
+  assert.equal(await menu.locator(":scope > button", { hasText: "轉成工作項目草稿" }).count(), 0);
+  await menu.locator(":scope > button.has-submenu", { hasText: "助理" }).click();
+  await menu.locator(".submenu:popover-open").getByText("轉成工作項目草稿", { exact: true }).click();
   await sent(page, 1);
   assert.ok((await sends(page))[0].request.messages[0].content.startsWith(`<selection>\n${SELECTED}\n</selection>`));
   await reply(page, ANSWER);

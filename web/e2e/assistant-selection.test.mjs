@@ -20,7 +20,8 @@ const desktop = (settings) => ({
 });
 // 已經確認過送出（assistantConfirmed），不必每個測試都按一次確認。
 const ON = { claudeApiEnabled: true, assistantProjects: [ROOT], assistantConfirmed: [ROOT] };
-const BUILTIN = ["改寫", "翻譯", "精簡", "改成條列", "整理成表格", "改成正式語氣", "改成口語"];
+// 最後一項不取代文字（回答是工作項目的草稿），放在分隔線後面。
+const BUILTIN = ["改寫", "翻譯", "精簡", "改成條列", "整理成表格", "改成正式語氣", "改成口語", "轉成工作項目草稿"];
 
 /** 開專案、開新文件、寫入 `text` 並全選（用鍵盤選取，浮動格式列才會出現）。 */
 async function selectAll(page, text) {
@@ -235,7 +236,7 @@ test("很矮的視窗、選取在視窗下緣：兩個入口的選單都留在�
   const lastSub = sub.locator(":scope > button").last();
   await lastSub.scrollIntoViewIfNeeded();
   assert.equal(await inViewport(page, lastSub), true);
-  assert.equal(await lastSub.textContent(), "改成口語");
+  assert.equal(await lastSub.textContent(), "轉成工作項目草稿");
   await lastSub.click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "assistant_send"));
   assert.match((await sends(page))[0].request.messages[0].content, /<selection>\n第 40 行：產品的待辦事項。\n<\/selection>/);
