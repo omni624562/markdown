@@ -56,6 +56,19 @@ export function syncMessage(date = new Date()): string {
 
 const baseName = (p: string) => p.slice(Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")) + 1);
 
+/** 提交說明欄位目前的情況（給欄位下面的工具列用）。 */
+export interface GitMessageContext {
+  status: GitStatus;
+  /** 勾選要提交的檔案。 */
+  picked: GitChange[];
+  /** 正在提交、拉取或推送。 */
+  busy: boolean;
+  /** 提交說明的欄位。 */
+  message: HTMLTextAreaElement;
+  /** 重畫面板（工具列要出現或消失時）。 */
+  redraw(): void;
+}
+
 export interface GitPanelHooks {
   /** 目前的工作區根目錄。 */
   root(): string | null;
@@ -81,6 +94,8 @@ export interface GitPanelHooks {
   publishAdo: (() => void) | null;
   /** 儲存庫狀態改變（更新活動列圖示的變更數）。沒有開啟資料夾時是 null。 */
   changed(status: GitStatus | null): void;
+  /** 提交說明欄位下面的工具列（「AI 草擬」，見 app/assistant-commit.ts）；不顯示時回傳 null。 */
+  messageTools?(ctx: GitMessageContext): HTMLElement | null;
 }
 
 /** 視窗在前面時，多久向遠端檢查一次有沒有新的提交。 */
@@ -466,7 +481,8 @@ export class GitPanel {
     );
 
     const hint = s.merging ? this.#mergeBox(changes) : this.#syncHint(s);
-    this.#host.replaceChildren(...(hint ? [hint] : []), branch, this.#message, actions, head, list, ...this.#unpushedList(s, root));
+    const tools = this.#hooks.messageTools?.({ status: s, picked, busy: this.#busy, message: this.#message, redraw: () => this.#render() }) ?? null;
+    this.#host.replaceChildren(...(hint ? [hint] : []), branch, this.#message, ...(tools ? [tools] : []), actions, head, list, ...this.#unpushedList(s, root));
   }
 
   /** 「還沒推送」：已經提交、還沒推送的檔案；修改過的點一下和遠端上的版本比較。 */

@@ -1,6 +1,7 @@
 /**
  * Git：合併衝突、分支、Pull Request。
  */
+import { commitDraftReady, runCommitDraft } from "./assistant-commit.ts";
 import { batchCommandReady, openBatchList, runBatchCommand } from "./assistant-batch.ts";
 import { ASSISTANT_ACTIONS } from "../assistant-text.ts";
 import { assistantEnabled, assistantOpen, openAssistantMore, runAssistantAction, toggleAssistant } from "./assistant.ts";
@@ -298,6 +299,14 @@ export function initGitActions(): void {
       icon: "sparkles",
       when: assistantEnabled,
       run: openBatchList,
+    },
+    {
+      id: "git-draft-message",
+      title: t("Git：用 AI 草擬提交說明"),
+      group: t("Git"),
+      icon: "sparkles",
+      when: commitDraftReady,
+      run: runCommitDraft,
     },
     {
       id: "assistant-custom",
