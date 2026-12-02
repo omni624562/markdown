@@ -1211,6 +1211,11 @@ export const ui: Record<string, Translation> = {
   "改成正式語氣": "Make Formal",
   "整理成表格": "Make a Table",
   "更多寫作動作": "More writing actions",
+  "改成條列": "Make a Bulleted List",
+  "請把選取的文字改成 Markdown 條列（- 開頭）：一點一個重點，用原文的用語，內容不要遺漏也不要編造。": "Turn the selected text into a Markdown bulleted list (lines starting with -): one point per item, keeping the original wording, without dropping or inventing anything.",
+  // app/assistant-selection.ts
+  "助理：處理選取的文字": "Assistant: work on the selected text",
+  "{label}（改寫、翻譯、精簡、改成條列…）": "{label} (rewrite, translate, shorten, make a list…)",
   // app/assistant-composer.ts
   "請看附上的檔案。": "Please look at the attached files.",
   "附加檔案、上網查、深入思考、寫作動作…": "Attach files, web search, deep thinking, writing actions…",
