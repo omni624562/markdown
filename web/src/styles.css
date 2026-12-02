@@ -3129,6 +3129,19 @@ input[type="checkbox"]:not(.switch):disabled { opacity: 0.5; cursor: not-allowed
 .git-message { padding: 8px 10px; border-radius: var(--ctl-radius); line-height: 1.5; }
 .git-actions .btn { min-height: 32px; border-radius: var(--ctl-radius); }
 .git-actions .btn:not(.btn-primary) { background: var(--bg); }
+/* 提交說明下面的「AI 草擬」（app/assistant-commit.ts）：按鈕一列，說明在下面佔整列；很長的說明最多四行，不撐破側邊欄。 */
+.git-draft { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; min-width: 0; margin: 6px 0 0; }
+.git-draft .git-draft-btn { flex: none; gap: 5px; min-height: 26px; padding: 0 9px; border-color: var(--border-strong); border-radius: var(--ctl-radius); background: var(--bg); font-size: 12.5px; white-space: nowrap; }
+.git-draft .git-draft-btn .icon { width: 14px; height: 14px; color: var(--accent); }
+.git-draft .git-draft-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.git-draft .git-draft-btn:disabled .icon { color: var(--muted); }
+.git-draft-note { display: flex; flex: 1 1 100%; gap: 5px; align-items: flex-start; min-width: 0; margin: 0 2px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.git-draft-note[hidden], .git-draft-action[hidden] { display: none; }
+.git-draft-note > span { display: -webkit-box; min-width: 0; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; }
+.git-draft-note.error { color: var(--danger); }
+.git-draft-note .icon { flex: none; width: 13px; height: 13px; margin-top: 2px; animation: git-spin 0.9s linear infinite; }
+.git-draft-action { flex: none; padding: 1px 4px; border: 0; border-radius: 4px; background: none; color: var(--accent); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.git-draft-action:hover { background: var(--active-line); }
 /* 文件內容裡的待辦勾選框：沿用上面的外觀，但大小跟著字級、位置和原本一樣 */
 .markdown-body .task-list-item input[type="checkbox"] { width: 1em; height: 1em; margin: 0 0.45em 0 -1.5em; vertical-align: -0.12em; }
 .markdown-body .task-list-item > input[type="checkbox"]:has(+ p) { margin-top: 0.45em; }
