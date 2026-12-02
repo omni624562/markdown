@@ -105,6 +105,17 @@ export function officeText(key: string | null): { name: string; text: string } |
   return (key && viewedText.get(key)) || null;
 }
 
+/**
+ * 專案裡 Word 文件的文字，不開分頁（助理比較兩份文件時用）：已經開著的分頁直接用讀好的，否則讀檔、照檢視時的方式轉成文字。
+ * 呼叫的人要先確認檔案在允許 AI 的專案資料夾裡。
+ */
+export async function wordText(path: string): Promise<string> {
+  const shown = viewedText.get(`office:${path}`);
+  if (shown) return shown.text;
+  if (!desktop || officeKind(path) !== "word") throw new Error(t("無法讀取「{name}」", { name: basename(path) }));
+  return plainText(await render("word", await desktop.readOffice(path)));
+}
+
 /** 讀好的內容換成純文字（Excel 每個工作表一段，儲存格用 Tab 分開）。 */
 function plainText(content: Content): string {
   if (content.kind === "excel") return content.sheets.map((s) => `[${s.name}]\n${sheetTsv(s)}`).join("\n\n");

@@ -3,6 +3,7 @@
  */
 import { commitDraftReady, runCommitDraft } from "./assistant-commit.ts";
 import { batchCommandReady, openBatchList, runBatchCommand } from "./assistant-batch.ts";
+import { compareReady, openCompare } from "./assistant-compare.ts";
 import { ASSISTANT_ACTIONS } from "../assistant-text.ts";
 import { assistantEnabled, assistantOpen, openAssistantMore, runAssistantAction, toggleAssistant } from "./assistant.ts";
 import type { Command } from "../commands.ts";
@@ -291,6 +292,14 @@ export function initGitActions(): void {
       icon: "sparkles",
       when: batchCommandReady,
       run: runBatchCommand,
+    },
+    {
+      id: "assistant-compare",
+      title: t("助理：比較兩份文件…"),
+      group: t("AI 與終端機"),
+      icon: "sparkles",
+      when: compareReady,
+      run: () => void openCompare(),
     },
     {
       id: "assistant-batches",

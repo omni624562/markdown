@@ -47,6 +47,7 @@ import { initChatGpt } from "./chatgpt.ts";
 import { initTableCopy } from "./table-copy.ts";
 import { initAssistant } from "./assistant.ts";
 import { initAssistantButton } from "./assistant-button.ts";
+import { compareReady, openCompare } from "./assistant-compare.ts";
 import { initPhone } from "./phone.ts";
 import { initBackgroundChecks } from "./background-checks.ts";
 import { assistantSelectionButton, assistantSelectionSubmenu } from "./assistant-selection.ts";
@@ -986,6 +987,14 @@ export function initActivityBar(): void {
         icon: "x",
         when: () => !app.menuItemTab() && !!app.paneDocs.side && [app.paneDocs.main, app.paneDocs.side].includes(app.menuTab()),
         run: () => closeSide(),
+      },
+      // 文件分頁：請助理拿它和另一份文件比較（助理開著時才列；app/assistant-compare.ts）。
+      "-",
+      {
+        label: t("助理：和另一份文件比較…"),
+        icon: "sparkles",
+        when: () => !app.menuItemTab() && compareReady(),
+        run: () => void openCompare({ tab: app.menuTab() }).catch(reportError),
       },
       // 顯示中的工作項目、Wiki 頁面的動作（新增子頁面、放到左側圖示列、複製成 Markdown、刪除、保留離線）。
       "-",

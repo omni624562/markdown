@@ -65,6 +65,8 @@ import { settingsDialog } from "./settings-ui.ts";
 import { viewedFile } from "../item-tabs.ts";
 import { isInside } from "../paths.ts";
 import { officeText } from "./office-view.ts";
+import { COMPARE_LIMIT, type CompareSide, compareAllowed, compareContent, comparePrompt } from "../assistant-compare.ts";
+import { openCompare } from "./assistant-compare.ts";
 import { workItemDraftCard } from "./assistant-workitem.ts";
 
 
@@ -91,6 +93,14 @@ interface Pending {
   action: AssistantAction | null;
   userBubble: HTMLElement;
   images: Attached[];
+  /** 比較兩份文件的那一題（重新產生時再送同樣的兩份）。 */
+  compare?: Compare;
+}
+
+/** 比較兩份文件：舊的與新的（見 app/assistant-compare.ts）。 */
+export interface Compare {
+  old: CompareSide;
+  next: CompareSide;
 }
 
 let panel: HTMLElement | null = null;
@@ -503,7 +513,7 @@ function offerRedo(p: Pending): void {
     if (!q) return;
     attached = q.images;
     renderChips();
-    void send(q.question, q.action);
+    void send(q.question, q.action, false, q.compare);
   }, t("重新產生"));
   redo.classList.add("assistant-redo");
   p.answer.querySelector(".assistant-tools")?.append(redo);
@@ -628,11 +638,11 @@ function suggestionCard(el: HTMLElement, p: Pending, text: string): void {
 }
 
 /** 第一次在這個專案送出：說明要送什麼、大約多少錢。 */
-async function confirmFirst(chars: number, model: ClaudeModel, withDoc = includeDoc): Promise<boolean> {
+async function confirmFirst(chars: number, model: ClaudeModel, withDoc = includeDoc, sent?: string): Promise<boolean> {
   // Android 版沒有專案資料夾：第一次送出問過一次就好。
   const root = app.workspaceRoot?.path ?? MOBILE_SCOPE;
   if (listed(app.settings.value.assistantConfirmed, root)) return true;
-  const what = [withDoc ? docName() : null, selection().text.trim() ? t("選取的文字") : null, t("你的問題")].filter(Boolean).join(t("、"));
+  const what = sent ?? [withDoc ? docName() : null, selection().text.trim() ? t("選取的文字") : null, t("你的問題")].filter(Boolean).join(t("、"));
   const choice = await choose(
     t("要把內容送到 Anthropic 嗎？"),
     t("這次會送出：{what}（約 {n} 字），估計費用約 {usd}。這個專案之後送出不會再問。", {
@@ -652,9 +662,10 @@ async function confirmFirst(chars: number, model: ClaudeModel, withDoc = include
 
 /**
  * 送出問題。`countOnly`：不送出，只問 Claude API 這一題準確的輸入 token 數與費用（內容一樣會送到 Anthropic，
- * 所以前面的檢查與第一次的確認都照舊）。
+ * 所以前面的檢查與第一次的確認都照舊）。`compare`：比較兩份文件，送出的是那兩份（不帶目前的文件、選取的文字、
+ * 專案的筆記、附件、之前的對話，也不上網），其他的檢查、確認、回答的顯示都和一般問答一樣。
  */
-async function send(question: string, action: AssistantAction | null = null, countOnly = false): Promise<void> {
+async function send(question: string, action: AssistantAction | null = null, countOnly = false, compare?: Compare): Promise<void> {
   if (!native || pending) return;
   // 還沒問過有沒有金鑰（面板剛建立）：先問清楚再決定能不能送。
   if (hasKey === null) await refreshStatus();
@@ -686,7 +697,9 @@ async function send(question: string, action: AssistantAction | null = null, cou
   let notes: NoteText[] | undefined;
   // 工作項目草稿：只送選取的文字（沒選取時送目前的文件），不接續對話、不附筆記與附件、不上網查。
   const draft = !!action?.workItem;
-  const project = askProject && mode === "answer" && !draft;
+  // 比較兩份文件也一樣只送那兩份。
+  const solo = draft || !!compare;
+  const project = askProject && mode === "answer" && !solo;
   if (project) {
     const docs = (await indexedDocs().catch(() => [])).filter((d) => d.path !== app.cur.fileHandle?.path);
     const texts = await indexedTexts(docs).catch(() => []);
@@ -711,8 +724,8 @@ async function send(question: string, action: AssistantAction | null = null, cou
     return;
   }
   const ctx = {
-    doc: (draft ? draftDoc : includeDoc && !action?.needsTasks) ? { name: docName(), text: viewed?.text ?? app.editor.text } : null,
-    selection: action?.needsTasks ? "" : sel.text,
+    doc: (draft ? draftDoc : includeDoc && !action?.needsTasks && !compare) ? { name: docName(), text: viewed?.text ?? app.editor.text } : null,
+    selection: action?.needsTasks || compare ? "" : sel.text,
     index,
     notes,
     tasks,
@@ -720,19 +733,20 @@ async function send(question: string, action: AssistantAction | null = null, cou
   // 一般問答：目前的文件送成可以標出處的區塊（回答會指出根據的是哪一段）；會改文件的動作照舊放在訊息裡。
   const citeDoc = mode === "answer" && !draft && ctx.doc?.text.trim() ? ctx.doc : null;
   // 問整個專案：筆記也送成可以標出處的區塊（一篇一個），按出處就能打開那篇、跳到那一段。
-  const content = userContent(question, { ...ctx, doc: citeDoc ? null : ctx.doc, notes: undefined });
+  const content = compare ? compareContent(compare.old, compare.next, question) : userContent(question, { ...ctx, doc: citeDoc ? null : ctx.doc, notes: undefined });
   const system = systemPrompt(mode, project);
   const model = app.settings.value.claudeModel;
-  // 工作項目草稿不帶附件：附上的圖片、PDF 留著，下一題再送。
-  const sendImages = draft ? [] : attached;
-  const sendPdfs = draft ? [] : pdfs;
+  // 工作項目草稿、比較兩份文件不帶附件：附上的圖片、PDF 留著，下一題再送。
+  const sendImages = solo ? [] : attached;
+  const sendPdfs = solo ? [] : pdfs;
   const images = sendImages.map(({ mediaType, data }) => ({ mediaType, data }));
   const documents = sendPdfs.map(({ mediaType, data }) => ({ mediaType, data }));
   const pdfChars = sendPdfs.reduce((n, p) => n + p.pages * PDF_PAGE_CHARS, 0);
   const noteChars = notes?.reduce((n, x) => n + x.text.length, 0) ?? 0;
-  if (!(await confirmFirst(content.length + (citeDoc?.text.length ?? 0) + noteChars + system.length + images.length * IMAGE_CHARS + pdfChars, model, draft ? draftDoc : includeDoc))) return;
-  // 會改文件的動作不接續之前的對話（只看這一次的內容）。
-  const messages = conversation(mode === "answer" && !draft ? history : [], content);
+  const sent = compare ? t("「{old}」和「{new}」兩份文件", { old: compare.old.name, new: compare.next.name }) : undefined;
+  if (!(await confirmFirst(content.length + (citeDoc?.text.length ?? 0) + noteChars + system.length + images.length * IMAGE_CHARS + pdfChars, model, draft ? draftDoc : includeDoc, sent))) return;
+  // 會改文件的動作、工作項目草稿、比較兩份文件不接續之前的對話（只看這一次的內容）。
+  const messages = conversation(mode === "answer" && !solo ? history : [], content);
   if (images.length) messages[messages.length - 1] = { ...messages[messages.length - 1], images };
   if (citeDoc) messages[messages.length - 1] = { ...messages[messages.length - 1], doc: citeDoc };
   if (notes?.length) {
@@ -742,16 +756,16 @@ async function send(question: string, action: AssistantAction | null = null, cou
   // PDF 附在這次對話的第一則訊息：之後接著問時前面的內容一樣，可以從快取讀取（比較便宜）。
   if (documents.length) messages[0] = { ...messages[0], images: [...documents, ...(messages[0].images ?? [])] };
   // 上網查只用在一般問答，而且設定裡要允許。
-  const web = webSearch && mode === "answer" && !draft && app.settings.value.claudeWebSearch;
+  const web = webSearch && mode === "answer" && !solo && app.settings.value.claudeWebSearch;
   // 讀問題裡的網址：只看使用者打的問題（不是文件內容），也只用在一般問答。
-  const webFetch = mode === "answer" && !draft && !skipFetch && app.settings.value.claudeWebSearch ? urlHosts(question) : [];
+  const webFetch = mode === "answer" && !solo && !skipFetch && app.settings.value.claudeWebSearch ? urlHosts(question) : [];
   const request = { model, system, messages, webSearch: web, webFetch, deep: deepThinking };
   if (countOnly) {
     await showCount(request);
     return;
   }
   countEl.hidden = true;
-  if (!draft) newPdfs = 0;
+  if (!solo) newPdfs = 0;
   const shown = action ? action.label() : question;
   const userBubble = bubble("user", shown);
   if (draft) {
@@ -775,7 +789,7 @@ async function send(question: string, action: AssistantAction | null = null, cou
     userBubble.append(thumb);
   }
   const sentImages = sendImages;
-  if (!draft) attached = [];
+  if (!solo) attached = [];
   renderChips();
   if (notes) {
     const s = document.createElement("small");
@@ -788,8 +802,9 @@ async function send(question: string, action: AssistantAction | null = null, cou
   answer.classList.add("loading");
   answer.textContent = t("思考中…");
   const id = nextId++;
-  pending = { id, answer, text: "", question, shown, sources: new Map(), cites: [], plain: "", action, userBubble, images: sentImages, mode, mermaid: !!action?.mermaid, range: { from: sel.from, to: sel.to, original: sel.text } };
-  input.value = "";
+  pending = { id, answer, text: "", question, shown, sources: new Map(), cites: [], plain: "", action, userBubble, images: sentImages, compare, mode, mermaid: !!action?.mermaid, range: { from: sel.from, to: sel.to, original: sel.text } };
+  // 比較是從對話框送出的：輸入框裡打到一半的問題留著。
+  if (!compare) input.value = "";
   setRunning(true);
   try {
     skipFetch = false;
@@ -1264,6 +1279,8 @@ function build(): HTMLElement {
     toggles: composerToggles,
     attach: () => fileInput.click(),
     count,
+    // 比較兩份文件要有專案資料夾（Android 版沒有）。
+    compare: isMobileApp ? undefined : () => openCompare(),
     manageActions: () => settingsDialog.open(t("Claude API 助理")),
   };
   const { plus, more } = initComposer(parts);
@@ -1402,6 +1419,63 @@ export function askAssistant(question: string): void {
   input.value = question.trim();
   // 第一次打開時要先知道有沒有金鑰，否則會被當成還沒設定而不送出。
   void refreshStatus().then(() => send(input.value));
+}
+
+/** 目前不能送出的原因（比較兩份文件的對話框用）；可以送出時是 null。還沒問過有沒有金鑰時先問。 */
+export async function assistantBlocked(): Promise<ReturnType<typeof blocked>> {
+  // 面板還沒建立時（從指令面板、選單開始比較）只問金鑰，不畫面板。
+  if (native && hasKey === null) {
+    if (panel) await refreshStatus();
+    else hasKey = await native.assistantKeyStatus().catch(() => false);
+  }
+  return blocked();
+}
+
+/** 目前的文件（編輯區裡的，或正在看的專案 Office 文件）：名稱、文字與檔案的路徑。 */
+export function assistantDoc(): { name: string; text: string; path: string | null } {
+  const viewed = viewedDoc();
+  if (viewed) return { ...viewed, path: viewedFile(issueView.shownKey!) };
+  return { name: tabName(app.active), text: app.editor.text, path: app.cur.fileHandle?.path ?? null };
+}
+
+/**
+ * 比較兩份文件（對話框按「比較」之後）：打開助理，走和一般問答同一條送出的路。
+ * 送出前再檢查一次：兩份都要是目前的文件或允許 AI 的專案資料夾裡的檔案、加起來不超過上限；
+ * 助理的總開關、專案允許、Azure DevOps／GitHub 的內容照 `send` 原本的檢查。不能送時說明原因，回傳 false。
+ */
+export async function sendCompare(compare: Compare): Promise<boolean> {
+  const b = await assistantBlocked();
+  if (b) {
+    toast(b.message, { tone: "error", action: b.action });
+    return false;
+  }
+  const outside = [compare.old, compare.next].find((side) => !compareAllowed(side, app.workspaceRoot?.path ?? null));
+  if (outside) {
+    toast(t("「{name}」不是允許 AI 的專案資料夾裡的檔案，不會送給 AI。", { name: outside.name }), { tone: "error" });
+    return false;
+  }
+  const chars = compare.old.text.length + compare.next.text.length;
+  if (chars > COMPARE_LIMIT) {
+    toast(t("兩份文件加起來約 {n} 字，超過一次能比較的上限（{max} 字），沒有送出。", { n: chars.toLocaleString(), max: COMPARE_LIMIT.toLocaleString() }), { tone: "error" });
+    return false;
+  }
+  if (pending) {
+    toast(t("助理還在回答上一題，等它答完（或按停止）再比較。"));
+    return false;
+  }
+  toggleAssistant(true);
+  if (!panel) return false;
+  const names = { old: compare.old.name, new: compare.next.name };
+  const action: AssistantAction = {
+    id: "compare",
+    label: () => t("比較「{old}」（舊的）和「{new}」（新的）", names),
+    prompt: comparePrompt,
+    needsSelection: false,
+    mode: "answer",
+    group: "write",
+  };
+  await send(action.prompt(), action, false, compare);
+  return true;
 }
 
 /** 常用動作（指令面板用）：打開側欄並執行。 */

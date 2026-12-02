@@ -30,7 +30,7 @@ test("助理輸入框：下緣只有「＋」與送出；常用動作在對話�
   // 目前的文件是預設打開的；上網查、深入思考沒打開，不佔位置。
   assert.deepEqual(await panel.locator(".assistant-chip").allTextContents(), ["行程"]);
   const suggest = panel.locator(".assistant-suggest");
-  assert.deepEqual(await suggest.locator("button").allTextContents(), ["摘要", "改寫", "翻譯", "審稿", "更多…"]);
+  assert.deepEqual(await suggest.locator("button").allTextContents(), ["摘要", "改寫", "翻譯", "審稿", "比較兩份文件…", "更多…"]);
 
   await panel.locator("#assistant-plus").click();
   const menu = page.locator("#assistant-plus-popover");
