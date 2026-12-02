@@ -11,6 +11,7 @@ import { askText } from "../ui/choice.ts";
 import { icon } from "../ui/icons.ts";
 import { announce, toast } from "../ui/toast.ts";
 import { assistantKeyChanged } from "./assistant.ts";
+import { commitDraftKeyChanged } from "./assistant-commit.ts";
 import { app } from "./context.ts";
 
 function row(id: string, label: string, hint: string | undefined, control: HTMLElement, status?: HTMLElement): HTMLElement {
@@ -177,6 +178,7 @@ export function assistantSettings(): { desc: string; content: HTMLElement[] } | 
     change.textContent = has ? t("更換…") : t("輸入金鑰…");
     remove.hidden = !has;
     assistantKeyChanged();
+    commitDraftKeyChanged();
   };
 
   const model = document.createElement("select");

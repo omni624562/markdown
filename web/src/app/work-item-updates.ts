@@ -1,6 +1,7 @@
 /**
  * 工作項目：標出上次看過之後有更新的，定時在背景檢查（圖示上顯示數量）。
  */
+import { commitDraftTools } from "./assistant-commit.ts";
 import { authProblem } from "../auth-errors.ts";
 import { setBounded } from "../bounded.ts";
 import { type AdoWorkItem, desktop } from "../desktop.ts";
@@ -259,6 +260,7 @@ export function initWorkItemUpdates(): void {
           history: () => void openGitHistory().catch(reportError),
           openAdo: app.ado ? () => void app.ado!.openRepo() : null,
           publishAdo: app.ado ? () => void publishToAdo() : null,
+          messageTools: commitDraftTools,
           changed: (status) => {
             // 提交、切換分支、拉取之後，開著的 Git 歷史跟著更新。
             const b = status?.branch;
