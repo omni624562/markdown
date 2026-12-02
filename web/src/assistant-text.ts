@@ -27,6 +27,11 @@ export interface AssistantAction {
   needsIndex?: boolean;
   /** 要附上專案裡還沒完成的待辦與今天的日期（今日簡報用），不送目前的文件。 */
   needsTasks?: boolean;
+  /**
+   * 回答是工作項目的草稿（第一行 `# 標題`，其餘是描述，見 workitem-draft.ts）：回答下面多一個「建立工作項目…」。
+   * 只送選取的文字（沒選取時送目前的文件），不接續之前的對話、不附專案的筆記、不上網查。
+   */
+  workItem?: boolean;
 }
 
 export const ASSISTANT_ACTIONS: AssistantAction[] = [
@@ -98,6 +103,18 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
     needsSelection: false,
     mode: "insert",
     group: "write",
+  },
+  {
+    id: "workitem",
+    label: () => t("轉成工作項目草稿"),
+    prompt: () =>
+      t(
+        "請把這段內容（會議紀錄、郵件或需求描述）整理成「一個」工作項目的草稿，格式固定：第一行是「# 」加上標題（一句話說明要做什麼，40 個字以內，不加句號）；空一行後依序是「## 背景」「## 要做的事」「## 驗收條件」三段，每段用條列。只根據內容寫，不要編造原文沒有的人名、日期、數字；內容裡有好幾件事時，整理成一個涵蓋它們的工作項目。除了草稿以外不要輸出任何說明或前言。",
+      ),
+    needsSelection: false,
+    mode: "answer",
+    group: "write",
+    workItem: true,
   },
   {
     id: "continue",

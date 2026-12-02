@@ -65,6 +65,7 @@ import { settingsDialog } from "./settings-ui.ts";
 import { viewedFile } from "../item-tabs.ts";
 import { isInside } from "../paths.ts";
 import { officeText } from "./office-view.ts";
+import { workItemDraftCard } from "./assistant-workitem.ts";
 
 
 interface Pending {
@@ -627,11 +628,11 @@ function suggestionCard(el: HTMLElement, p: Pending, text: string): void {
 }
 
 /** 第一次在這個專案送出：說明要送什麼、大約多少錢。 */
-async function confirmFirst(chars: number, model: ClaudeModel): Promise<boolean> {
+async function confirmFirst(chars: number, model: ClaudeModel, withDoc = includeDoc): Promise<boolean> {
   // Android 版沒有專案資料夾：第一次送出問過一次就好。
   const root = app.workspaceRoot?.path ?? MOBILE_SCOPE;
   if (listed(app.settings.value.assistantConfirmed, root)) return true;
-  const what = [includeDoc ? docName() : null, selection().text.trim() ? t("選取的文字") : null, t("你的問題")].filter(Boolean).join(t("、"));
+  const what = [withDoc ? docName() : null, selection().text.trim() ? t("選取的文字") : null, t("你的問題")].filter(Boolean).join(t("、"));
   const choice = await choose(
     t("要把內容送到 Anthropic 嗎？"),
     t("這次會送出：{what}（約 {n} 字），估計費用約 {usd}。這個專案之後送出不會再問。", {
@@ -683,7 +684,9 @@ async function send(question: string, action: AssistantAction | null = null, cou
   }
   // 問整個專案（一般問答才用）：挑出和問題相關的筆記。
   let notes: NoteText[] | undefined;
-  const project = askProject && mode === "answer";
+  // 工作項目草稿：只送選取的文字（沒選取時送目前的文件），不接續對話、不附筆記與附件、不上網查。
+  const draft = !!action?.workItem;
+  const project = askProject && mode === "answer" && !draft;
   if (project) {
     const docs = (await indexedDocs().catch(() => [])).filter((d) => d.path !== app.cur.fileHandle?.path);
     const texts = await indexedTexts(docs).catch(() => []);
@@ -702,26 +705,34 @@ async function send(question: string, action: AssistantAction | null = null, cou
     const docs = await indexedDocs().catch(() => []);
     tasks = { today: todayLabel(new Date()), list: briefingTasks(docs.map((d) => ({ rel: d.rel, tasks: d.info.tasks }))) };
   }
+  const draftDoc = draft && !sel.text.trim();
+  if (draft && !sel.text.trim() && !(includeDoc && (viewed?.text ?? app.editor.text).trim())) {
+    toast(t("請先選取要轉成工作項目的文字"));
+    return;
+  }
   const ctx = {
-    doc: includeDoc && !action?.needsTasks ? { name: docName(), text: viewed?.text ?? app.editor.text } : null,
+    doc: (draft ? draftDoc : includeDoc && !action?.needsTasks) ? { name: docName(), text: viewed?.text ?? app.editor.text } : null,
     selection: action?.needsTasks ? "" : sel.text,
     index,
     notes,
     tasks,
   };
   // 一般問答：目前的文件送成可以標出處的區塊（回答會指出根據的是哪一段）；會改文件的動作照舊放在訊息裡。
-  const citeDoc = mode === "answer" && ctx.doc?.text.trim() ? ctx.doc : null;
+  const citeDoc = mode === "answer" && !draft && ctx.doc?.text.trim() ? ctx.doc : null;
   // 問整個專案：筆記也送成可以標出處的區塊（一篇一個），按出處就能打開那篇、跳到那一段。
   const content = userContent(question, { ...ctx, doc: citeDoc ? null : ctx.doc, notes: undefined });
   const system = systemPrompt(mode, project);
   const model = app.settings.value.claudeModel;
-  const images = attached.map(({ mediaType, data }) => ({ mediaType, data }));
-  const documents = pdfs.map(({ mediaType, data }) => ({ mediaType, data }));
-  const pdfChars = pdfs.reduce((n, p) => n + p.pages * PDF_PAGE_CHARS, 0);
+  // 工作項目草稿不帶附件：附上的圖片、PDF 留著，下一題再送。
+  const sendImages = draft ? [] : attached;
+  const sendPdfs = draft ? [] : pdfs;
+  const images = sendImages.map(({ mediaType, data }) => ({ mediaType, data }));
+  const documents = sendPdfs.map(({ mediaType, data }) => ({ mediaType, data }));
+  const pdfChars = sendPdfs.reduce((n, p) => n + p.pages * PDF_PAGE_CHARS, 0);
   const noteChars = notes?.reduce((n, x) => n + x.text.length, 0) ?? 0;
-  if (!(await confirmFirst(content.length + (citeDoc?.text.length ?? 0) + noteChars + system.length + images.length * IMAGE_CHARS + pdfChars, model))) return;
+  if (!(await confirmFirst(content.length + (citeDoc?.text.length ?? 0) + noteChars + system.length + images.length * IMAGE_CHARS + pdfChars, model, draft ? draftDoc : includeDoc))) return;
   // 會改文件的動作不接續之前的對話（只看這一次的內容）。
-  const messages = conversation(mode === "answer" ? history : [], content);
+  const messages = conversation(mode === "answer" && !draft ? history : [], content);
   if (images.length) messages[messages.length - 1] = { ...messages[messages.length - 1], images };
   if (citeDoc) messages[messages.length - 1] = { ...messages[messages.length - 1], doc: citeDoc };
   if (notes?.length) {
@@ -731,33 +742,40 @@ async function send(question: string, action: AssistantAction | null = null, cou
   // PDF 附在這次對話的第一則訊息：之後接著問時前面的內容一樣，可以從快取讀取（比較便宜）。
   if (documents.length) messages[0] = { ...messages[0], images: [...documents, ...(messages[0].images ?? [])] };
   // 上網查只用在一般問答，而且設定裡要允許。
-  const web = webSearch && mode === "answer" && app.settings.value.claudeWebSearch;
+  const web = webSearch && mode === "answer" && !draft && app.settings.value.claudeWebSearch;
   // 讀問題裡的網址：只看使用者打的問題（不是文件內容），也只用在一般問答。
-  const webFetch = mode === "answer" && !skipFetch && app.settings.value.claudeWebSearch ? urlHosts(question) : [];
+  const webFetch = mode === "answer" && !draft && !skipFetch && app.settings.value.claudeWebSearch ? urlHosts(question) : [];
   const request = { model, system, messages, webSearch: web, webFetch, deep: deepThinking };
   if (countOnly) {
     await showCount(request);
     return;
   }
   countEl.hidden = true;
-  newPdfs = 0;
+  if (!draft) newPdfs = 0;
   const shown = action ? action.label() : question;
   const userBubble = bubble("user", shown);
-  for (const pdf of pdfs) {
+  if (draft) {
+    // 這個動作送出的範圍和平常不一樣，寫清楚。
+    const s = document.createElement("small");
+    s.className = "assistant-scope";
+    s.textContent = draftDoc ? t("只送出「{name}」的內容", { name: docName() }) : t("只送出選取的 {n} 個字", { n: sel.text.length });
+    userBubble.append(s);
+  }
+  for (const pdf of sendPdfs) {
     const s = document.createElement("small");
     s.className = "assistant-scope";
     s.textContent = t("附上 {name}", { name: pdf.name });
     userBubble.append(s);
   }
-  for (const img of attached) {
+  for (const img of sendImages) {
     const thumb = document.createElement("img");
     thumb.className = "assistant-thumb";
     thumb.src = img.url;
     thumb.alt = img.name;
     userBubble.append(thumb);
   }
-  const sentImages = attached;
-  attached = [];
+  const sentImages = sendImages;
+  if (!draft) attached = [];
   renderChips();
   if (notes) {
     const s = document.createElement("small");
@@ -849,6 +867,11 @@ function onRun(e: AssistantRunEvent): void {
     else if (p.mode === "answer" && p.text.trim()) {
       answerActions(p.answer, p.text);
       offerRedo(p);
+      if (p.action?.workItem) {
+        workItemDraftCard(p.answer, p.text);
+        // 卡片加在回答後面：捲到看得到「建立工作項目…」。
+        log.scrollTop = log.scrollHeight;
+      }
       history = [...history, { role: "user" as const, content: p.question }, { role: "assistant" as const, content: p.cites.length ? p.plain : p.text }].slice(-12);
     }
   }

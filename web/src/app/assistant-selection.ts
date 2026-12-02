@@ -6,7 +6,7 @@
  * 能不能送出照樣由助理自己判斷（設定的總開關、專案有沒有允許、Wiki／工作項目的內容不送）：
  * 助理沒開時兩個入口都不出現；開著但目前不能送時，助理面板會打開並說明原因，不會送出。
  */
-import { selectionActions } from "../assistant-text.ts";
+import { ASSISTANT_ACTIONS, selectionActions } from "../assistant-text.ts";
 import { t } from "../i18n.ts";
 import { icon } from "../ui/icons.ts";
 import type { MenuEntry } from "../ui/menu.ts";
@@ -31,7 +31,13 @@ function entries(): MenuEntry[] {
   const when = () => assistantSelectionAvailable() && hasSelection();
   const { builtin, custom } = selectionActions(app.settings.value.assistantActions);
   const item = (a: { id: string; label: () => string }): MenuEntry => ({ label: a.label(), when, run: () => runAssistantAction(a.id) });
-  return [...builtin.map(item), ...(custom.length ? (["-", { heading: t("自訂動作") }, ...custom.map(item)] satisfies MenuEntry[]) : [])];
+  // 「轉成工作項目草稿」不取代選取的文字（回答是草稿），但一樣是對選取的文字做的事：放在同一個選單，不另外佔一項。
+  const draft = ASSISTANT_ACTIONS.filter((x) => x.workItem).map(item);
+  return [
+    ...builtin.map(item),
+    ...(draft.length ? (["-", ...draft] satisfies MenuEntry[]) : []),
+    ...(custom.length ? (["-", { heading: t("自訂動作") }, ...custom.map(item)] satisfies MenuEntry[]) : []),
+  ];
 }
 
 /** 右鍵選單的「助理」子選單（沒有選取文字、助理沒開時整個不出現）。 */
