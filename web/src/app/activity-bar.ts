@@ -788,6 +788,7 @@ export function initActivityBar(): void {
     "ai-actions",
     "send-to-terminal-ai",
     "ado-create-from-selection",
+    "assistant-workitem",
     "-",
     "git-copy-link",
   ]);

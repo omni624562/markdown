@@ -13,7 +13,7 @@ export const BATCH_MAX_FILES = 100;
  * 改寫、翻譯這類「取代選取文字」的動作不行（沒有選取，也不該整批改原檔）。
  */
 export function batchActions(actions: readonly AssistantAction[]): AssistantAction[] {
-  return actions.filter((a) => a.mode === "answer" && !a.needsSelection && !a.needsIndex && !a.needsTasks && !a.mermaid);
+  return actions.filter((a) => a.mode === "answer" && !a.needsSelection && !a.needsIndex && !a.needsTasks && !a.mermaid && !a.workItem);
 }
 
 /** 結果檔名裡的那一段（`行程.<這一段>.md`）：動作的名稱拿掉檔名不能用的字元與句點。 */
