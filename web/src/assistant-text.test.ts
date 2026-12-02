@@ -5,6 +5,7 @@ import {
   conversation,
   briefingTasks,
   customActions,
+  selectionActions,
   pickNotes,
   queryTerms,
   projectIndex,
@@ -51,7 +52,7 @@ test("取代選取文字時只要新的內容", () => {
 
 test("取代選取文字的動作都要先選取；插入、回答的不用", () => {
   const need = ASSISTANT_ACTIONS.filter((a) => a.needsSelection).map((a) => a.id);
-  assert.deepEqual(need, ["rewrite", "translate", "table", "formal", "casual", "concise"]);
+  assert.deepEqual(need, ["rewrite", "translate", "table", "formal", "casual", "concise", "bullets"]);
   assert.ok(ASSISTANT_ACTIONS.every((a) => (a.mode === "replace") === a.needsSelection));
   assert.deepEqual(ASSISTANT_ACTIONS.filter((a) => a.mode === "insert").map((a) => a.id), ["diagram", "todos", "continue"]);
   // 下方按鈕只放原本五個，其他放在「寫作」選單。
@@ -224,4 +225,16 @@ test("回答整份包在 ```markdown 裡：拿掉外框；程式碼、其他語�
   const long = "整理好了，\n可以直接貼進文件裡用。\n\n```markdown\n" + note + "\n```\n\n日期請再確認。\n需要英文版再跟我說。";
   assert.equal(unwrapMarkdown(long), "整理好了，\n可以直接貼進文件裡用。\n\n" + note + "\n\n日期請再確認。\n需要英文版再跟我說。");
   assert.equal(unwrapMarkdown("沒有程式碼區塊"), "沒有程式碼區塊");
+});
+
+test("選取文字的快速動作：只有會取代選取文字的動作，常用的排最前面，自訂的保留原本的代號", () => {
+  const { builtin, custom } = selectionActions([
+    { name: "摘要成一句", prompt: "請摘要成一句話。", mode: "answer" },
+    { name: "改成敬語", prompt: "請把選取的文字改成敬語。", mode: "replace" },
+  ]);
+  assert.deepEqual(builtin.map((a) => a.id), ["rewrite", "translate", "concise", "bullets", "table", "formal", "casual"]);
+  assert.ok(builtin.every((a) => a.mode === "replace" && a.needsSelection));
+  // 代號是設定裡的順序（第二個），執行時才找得到同一個動作。
+  assert.deepEqual(custom.map((a) => [a.id, a.label()]), [["custom-1", "改成敬語"]]);
+  assert.deepEqual(selectionActions([]).custom, []);
 });

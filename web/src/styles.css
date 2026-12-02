@@ -4815,6 +4815,11 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .assistant-card { margin-top: 10px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
 .assistant-card h4 { margin: 0; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--surface); font-size: calc(var(--assistant-font, 13px) - 0.5px); }
 .assistant-card .assistant-actions { margin: 0; padding: 8px 10px; border-top: 1px solid var(--border); }
+/* 工作項目草稿：拆出來的標題，下面是說明與「建立工作項目…」。 */
+.assistant-workitem-title { margin: 0; padding: 8px 10px; font-weight: 600; overflow-wrap: anywhere; }
+.assistant-workitem-title small { display: block; color: var(--muted); font-weight: 400; }
+.assistant-workitem-title.missing { color: var(--muted); font-weight: 400; }
+.assistant-workitem .assistant-actions small { flex: 1 1 12em; }
 .assistant-diff { max-height: 260px; overflow: auto; padding: 6px 0; font: calc(var(--assistant-font, 13px) - 1px)/1.6 var(--font-code, monospace); white-space: pre-wrap; word-break: break-word; }
 .assistant-diff > div { padding: 0 10px; }
 .assistant-diff .del { background: light-dark(#fdecea, #3a1f1f); color: light-dark(#b42318, #fca5a5); }
