@@ -172,6 +172,21 @@ pub struct DueNotice {
     /// 目標日期有時刻時是當地的時刻（`22:00`）。
     #[serde(default)]
     pub time: Option<String>,
+    /// 「到期前多久」那一次：離到期還有幾分鐘。
+    #[serde(default)]
+    pub minutes: Option<i64>,
+}
+
+/// 「30 分鐘後」「5 小時後」「1 小時 30 分鐘後」。
+fn left_text(minutes: i64) -> String {
+    let m = minutes.max(1);
+    if m < 60 {
+        tr!("{n} 分鐘後", n = m)
+    } else if m % 60 == 0 {
+        tr!("{n} 小時後", n = m / 60)
+    } else {
+        tr!("{h} 小時 {m} 分鐘後", h = m / 60, m = m % 60)
+    }
 }
 
 /// 「今天到期」「今天 22:00 到期」「已過期 2 天」「明天到期」「3 天後到期」。
@@ -187,22 +202,29 @@ fn due_when(w: &DueNotice) -> String {
 }
 
 /// 到期提醒的標題與內文：一個時寫出什麼時候到期、類型與編號，好幾個合成一則、列出前三個標題。
-/// `soon` 是「到期前 1 小時」的那一次。
+/// `soon` 是「到期前多久」的那一次：標題寫還有多久（「5 小時後到期：部署到正式環境」）。
 pub fn due_notice_text(items: &[DueNotice], soon: bool) -> Option<(String, String)> {
     let first = items.first()?;
     if items.len() == 1 {
-        let when = if soon {
-            match first.time.as_deref() {
-                Some(time) => tr!("快到期了（{time}）", time = time),
-                None => tr!("快到期了"),
-            }
-        } else {
-            due_when(first)
-        };
+        if let (true, Some(minutes)) = (soon, first.minutes) {
+            return Some((
+                tr!(
+                    "{left}到期：{title}",
+                    left = left_text(minutes),
+                    title = first.title
+                ),
+                tr!(
+                    "{kind} {id}・{when}",
+                    kind = first.kind,
+                    id = first.id,
+                    when = due_when(first)
+                ),
+            ));
+        }
         return Some((
             tr!(
                 "{when}：{kind} {id}",
-                when = when,
+                when = due_when(first),
                 kind = first.kind,
                 id = first.id
             ),
@@ -212,8 +234,24 @@ pub fn due_notice_text(items: &[DueNotice], soon: bool) -> Option<(String, Strin
     let n = items.len();
     let today = items.iter().filter(|w| w.days == 0).count();
     let overdue = items.iter().filter(|w| w.days < 0).count();
+    // 「到期前多久」那一次：都是同一個時間就寫出來，不一樣時寫最快的那一個。
+    let lefts: Vec<i64> = items.iter().filter_map(|w| w.minutes).collect();
     let heading = if soon {
-        tr!("有 {n} 個工作項目在 1 小時內到期", n = n)
+        match (lefts.iter().min(), lefts.iter().max()) {
+            (Some(&min), Some(&max)) if min == max && lefts.len() == n => {
+                tr!(
+                    "有 {n} 個工作項目在 {left}到期",
+                    n = n,
+                    left = left_text(min)
+                )
+            }
+            (Some(&min), _) => tr!(
+                "有 {n} 個工作項目快到期了（最快 {left}）",
+                n = n,
+                left = left_text(min)
+            ),
+            _ => tr!("有 {n} 個工作項目即將到期", n = n),
+        }
     } else if today == n {
         tr!("今天有 {n} 個工作項目到期", n = n)
     } else if overdue == n {
@@ -222,12 +260,12 @@ pub fn due_notice_text(items: &[DueNotice], soon: bool) -> Option<(String, Strin
         if items.iter().all(|w| w.days == 1) {
             tr!("明天有 {n} 個工作項目到期", n = n)
         } else {
-            tr!("有 {n} 個工作項目快到期了", n = n)
+            tr!("有 {n} 個工作項目即將到期", n = n)
         }
     } else if today + overdue == n {
         tr!("有 {n} 個工作項目今天到期或已過期", n = n)
     } else {
-        tr!("有 {n} 個工作項目到期或快到期了", n = n)
+        tr!("有 {n} 個工作項目到期或即將到期", n = n)
     };
     let titles: Vec<String> = items
         .iter()
@@ -244,15 +282,21 @@ pub fn due_notice_text(items: &[DueNotice], soon: bool) -> Option<(String, Strin
 
 /// 目標日期到了（或快到）的提醒：好幾個合成一則。點一下回到 oMarker（`notification-due`）：
 /// 只有一個時打開那個工作項目，好幾個時打開通知清單（`0`）。
+/// `flash`（只有「到期前多久」那一次）：視窗不在最前面時讓工作列的圖示閃，點開視窗就停。
 #[tauri::command]
 pub async fn notify_due_items(
     app: AppHandle,
     items: Vec<DueNotice>,
     soon: Option<bool>,
+    flash: Option<bool>,
 ) -> Result<(), String> {
-    let Some((title, body)) = due_notice_text(&items, soon.unwrap_or(false)) else {
+    let soon = soon.unwrap_or(false);
+    let Some((title, body)) = due_notice_text(&items, soon) else {
         return Ok(());
     };
+    if soon && flash.unwrap_or(false) {
+        crate::tray::flash_taskbar(&app);
+    }
     let open = if items.len() == 1 { items[0].id } else { 0 };
     crate::io::blocking(move || imp::show(&app, &title, &body, "notification-due", open)).await
 }
@@ -317,6 +361,14 @@ mod tests {
             kind: "Task".into(),
             days,
             time: time.map(str::to_string),
+            minutes: None,
+        }
+    }
+
+    fn soon(id: u64, title: &str, time: &str, minutes: i64) -> DueNotice {
+        DueNotice {
+            minutes: Some(minutes),
+            ..due(id, title, 0, Some(time))
         }
     }
 
@@ -369,25 +421,82 @@ mod tests {
         );
         assert_eq!(
             due_notice_text(&[due(1, "甲", 0, None), due(2, "乙", 1, None)], false).map(|n| n.0),
-            Some("有 2 個工作項目到期或快到期了".into())
+            Some("有 2 個工作項目到期或即將到期".into())
         );
-        // 到期前 1 小時的那一次。
-        assert_eq!(
-            due_notice_text(&[due(7, "部署到正式環境", 0, Some("22:00"))], true),
-            Some(("快到期了（22:00）：Task 7".into(), "部署到正式環境".into()))
-        );
+        // 提前好幾個工作天：不是都在明天的寫「即將到期」。
         assert_eq!(
             due_notice_text(
                 &[
-                    due(1, "甲", 0, Some("22:00")),
-                    due(2, "乙", 0, Some("22:30"))
+                    due(1, "甲", 1, None),
+                    due(2, "乙", 4, None),
+                    due(3, "丙", 5, None)
                 ],
+                false
+            ),
+            Some(("有 3 個工作項目即將到期".into(), "甲、乙、丙".into()))
+        );
+        // 「到期前多久」的那一次：標題寫還有多久。
+        assert_eq!(
+            due_notice_text(&[soon(7, "部署到正式環境", "22:00", 300)], true),
+            Some((
+                "5 小時後到期：部署到正式環境".into(),
+                "Task 7・今天 22:00 到期".into()
+            ))
+        );
+        assert_eq!(
+            due_notice_text(&[soon(7, "部署到正式環境", "22:00", 30)], true).map(|n| n.0),
+            Some("30 分鐘後到期：部署到正式環境".into())
+        );
+        assert_eq!(
+            due_notice_text(&[soon(7, "部署到正式環境", "22:00", 60)], true).map(|n| n.0),
+            Some("1 小時後到期：部署到正式環境".into())
+        );
+        // 補發的（設定改長了、晚了一點才檢查）：寫實際還有多久。
+        assert_eq!(
+            due_notice_text(&[soon(7, "部署到正式環境", "22:00", 265)], true).map(|n| n.0),
+            Some("4 小時 25 分鐘後到期：部署到正式環境".into())
+        );
+        assert_eq!(
+            due_notice_text(&[soon(7, "部署到正式環境", "22:00", 0)], true).map(|n| n.0),
+            Some("1 分鐘後到期：部署到正式環境".into())
+        );
+        // 明天一早到期的（提前 12 小時）。
+        let tomorrow = DueNotice {
+            days: 1,
+            ..soon(8, "交接", "08:00", 720)
+        };
+        assert_eq!(
+            due_notice_text(&[tomorrow], true),
+            Some((
+                "12 小時後到期：交接".into(),
+                "Task 8・明天 08:00 到期".into()
+            ))
+        );
+        // 好幾張合成一則：同一個時間就寫出來，不一樣時寫最快的。
+        assert_eq!(
+            due_notice_text(
+                &[soon(1, "甲", "22:00", 300), soon(2, "乙", "22:00", 300)],
                 true
             ),
             Some((
-                "有 2 個工作項目在 1 小時內到期".into(),
-                "22:00 甲、22:30 乙".into()
+                "有 2 個工作項目在 5 小時後到期".into(),
+                "22:00 甲、22:00 乙".into()
             ))
+        );
+        assert_eq!(
+            due_notice_text(
+                &[soon(1, "甲", "22:00", 300), soon(2, "乙", "18:30", 90)],
+                true
+            ),
+            Some((
+                "有 2 個工作項目快到期了（最快 1 小時 30 分鐘後）".into(),
+                "22:00 甲、18:30 乙".into()
+            ))
+        );
+        // 沒帶還有多久（舊的前端）：照每天那一次的寫法。
+        assert_eq!(
+            due_notice_text(&[due(7, "部署到正式環境", 0, Some("22:00"))], true).map(|n| n.0),
+            Some("今天 22:00 到期：Task 7".into())
         );
     }
 
