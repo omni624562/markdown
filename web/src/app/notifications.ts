@@ -2,8 +2,10 @@
  * 標題列的「通知」鈴鐺與目標日期的提醒（桌面版、連上 Azure DevOps 之後才有；沒連線時和助理按鈕一樣藏起來）。
  *
  * - 鈴鐺：有沒看過的通知時顯示數字。點一下開清單（Popover，一律留在視窗內、太高時捲動），分組列出今天到期、已過期、
- *   即將到期的工作項目，以及新指派或有更新的工作項目、被改了的 Wiki 頁面（原本只有 Windows 通知的也收進來，
- *   保留最近 50 筆）。點一列就打開它並算已讀；到期的各有「不再提醒」；最下面是「通知設定…」。
+ *   即將到期的工作項目，以及新指派或有更新的工作項目、被改了的 Wiki 頁面（原本只有 Windows 通知的也收進來）。
+ *   點一列就打開它並算已讀；到期的各有「不再提醒」；最下面是「通知設定…」。
+ * - 新指派、有更新、Wiki 被改了的：同一張（同一頁）只列一列，寫出之後又有幾次，最新的在上面；已讀而且超過 7 天的清掉，
+ *   最多留 50 筆（規則在 notice-list.ts）。每一組先列 5 項，其餘收在「再顯示 n 項」，清單關掉就恢復收合。
  * - 目標日期（Target Date）的提醒：照背景檢查的頻率（app/background-checks.ts）一次查出「指派給我、還沒結束、
  *   目標日期快到或已過」的工作項目；從到期前幾個工作天（設定）起，每天過了設定的時刻發一則 Windows 通知（好幾個合成一則，
  *   同一張同一天只發一次，重開也不重發）；有時刻的在到期前多久（設定）再發一次，視窗不在最前面時讓工作列的圖示閃。
@@ -15,7 +17,6 @@
  */
 import {
   addDailySent,
-  addNotices,
   badgeText,
   classifyDue,
   dailyDelay,
@@ -26,8 +27,6 @@ import {
   dueReadKey,
   minutesLeft,
   nextSoonDelay,
-  type NoticeEntry,
-  parseNotices,
   queryBefore,
   soonFresh,
   soonKey,
@@ -35,6 +34,7 @@ import {
 } from "../due-reminders.ts";
 import { type AdoWorkItem, desktop } from "../desktop.ts";
 import { errorMessage } from "../error-log.ts";
+import { addNotices, collapse, NOTICE_SHOWN, noticeCount, type NoticeEntry, noticeKeys, noticeUnread, parseNotices, tidyNotices } from "../notice-list.ts";
 import { timeAgo } from "../history-label.ts";
 import { t } from "../i18n.ts";
 import * as storage from "../storage.ts";
@@ -76,8 +76,12 @@ let refetch = false;
 let dismissed = loadJson<Record<string, string>>("due-dismissed", {}, isObject);
 let sentDaily = loadJson<DailySent | null>("due-sent", null, (v) => isObject(v) && Array.isArray((v as DailySent).ids));
 let sentSoon = loadJson<string[]>("due-sent-soon", [], Array.isArray);
-let notices: NoticeEntry[] = parseNotices(storage.load("notices"));
 const read = new Set<string>(loadJson<string[]>("notices-read", [], Array.isArray));
+/** 新指派、有更新、Wiki 被改了：同一張只留一筆（舊版存的每一次各一筆在讀進來時合併），舊的已讀的清掉。 */
+let notices: NoticeEntry[] = tidyNotices(parseNotices(storage.load("notices")), read, new Date());
+if ((storage.load("notices") ?? "[]") !== JSON.stringify(notices)) storage.save("notices", JSON.stringify(notices));
+/** 清單裡展開了的組（「再顯示 n 項」）；清單關掉就恢復成收合。 */
+const expanded = new Set<string>();
 
 const bell = document.createElement("button");
 const badge = document.createElement("span");
@@ -103,6 +107,18 @@ function upcoming(now: Date): Due[] {
   return classifyDue(dueItems, now, { lead: 0, all: true, dismissed });
 }
 
+/** 列出來的通知（開著程式好幾天時，已讀而且超過 7 天的也不再列）。 */
+function current(now = new Date()): NoticeEntry[] {
+  return tidyNotices(notices, read, now);
+}
+
+/** 收進新的紀錄（同一張的併進原本那一筆）並存起來。 */
+function record(fresh: NoticeEntry[]): void {
+  notices = tidyNotices(addNotices(notices, fresh), read, new Date());
+  storage.save("notices", JSON.stringify(notices));
+  render();
+}
+
 function saveRead(): void {
   storage.save("notices-read", JSON.stringify([...read].slice(-500)));
 }
@@ -110,7 +126,8 @@ function saveRead(): void {
 /** 沒看過的各有幾則（照清單的分組）。 */
 function unreadGroups(now: Date): [string, number][] {
   const due = entries(now).filter((e) => !read.has(dueReadKey(e, now)));
-  const fresh = notices.filter((n) => !read.has(n.key));
+  // 同一張合成一筆：有一次沒讀就算 1。
+  const fresh = current(now).filter((n) => noticeUnread(n, read));
   const groups: [string, number][] = [
     [t("今天到期"), due.filter((e) => e.when === "today").length],
     [t("已過期"), due.filter((e) => e.when === "overdue").length],
@@ -240,28 +257,19 @@ export async function checkDue(fetch = true): Promise<void> {
 /** 新指派或有更新的工作項目（原本只跳 Windows 通知的）收進通知清單。 */
 export function recordWorkItemNotices(list: { w: AdoWorkItem; mark: "new" | "updated"; key: string }[]): void {
   const at = new Date().toISOString();
-  notices = addNotices(
-    notices,
-    list.map(({ w, mark, key }) => ({ key: `wi:${key}`, type: mark === "new" ? "assigned" : "updated", title: w.title, at: w.changed ?? at, id: w.id, kind: w.kind })),
-  );
-  storage.save("notices", JSON.stringify(notices));
-  render();
+  record(list.map(({ w, mark, key }) => ({ key: `wi:${key}`, type: mark === "new" ? "assigned" : "updated", title: w.title, at: w.changed ?? at, id: w.id, kind: w.kind })));
 }
 
 /** 開著的 Wiki 頁面被別人改了：收進通知清單。 */
 export function recordWikiNotices(list: { key: string; name: string; version: string; ref: ItemShortcut | null }[]): void {
   const at = new Date().toISOString();
-  notices = addNotices(
-    notices,
-    list.map((p) => ({ key: `wiki:${p.key}@${p.version}`, type: "wiki", title: p.name, at, tab: p.key, ref: p.ref })),
-  );
-  storage.save("notices", JSON.stringify(notices));
-  render();
+  record(list.map((p) => ({ key: `wiki:${p.key}@${p.version}`, type: "wiki", title: p.name, at, tab: p.key, ref: p.ref })));
 }
 
-function markRead(key: string): void {
-  if (read.has(key)) return;
-  read.add(key);
+function markRead(...keys: string[]): void {
+  const fresh = keys.filter((k) => !read.has(k));
+  if (!fresh.length) return;
+  for (const k of fresh) read.add(k);
   saveRead();
   render();
 }
@@ -269,7 +277,7 @@ function markRead(key: string): void {
 function markAllRead(): void {
   const now = new Date();
   for (const e of entries(now)) read.add(dueReadKey(e, now));
-  for (const n of notices) read.add(n.key);
+  for (const n of notices) for (const k of noticeKeys(n)) read.add(k);
   saveRead();
   render();
 }
@@ -284,8 +292,9 @@ function dismiss(e: Due): void {
   render();
 }
 
+/** 打開一則通知：這一張的每一次都算已讀。 */
 function openNotice(n: NoticeEntry): void {
-  markRead(n.key);
+  markRead(...noticeKeys(n));
   if (n.type !== "wiki") {
     if (n.id) void openWorkItemById(n.id);
     return;
@@ -345,13 +354,40 @@ function dueRow(e: Due, now: Date): HTMLElement {
   return item;
 }
 
+/** 「新指派給你」「新指派給你，之後有更新（2 次）」「有更新（3 次）」「被別人改了」。 */
+function noticeMark(n: NoticeEntry): string {
+  const count = noticeCount(n);
+  if (n.type === "assigned") return count > 1 ? t("新指派給你，之後有更新（{n} 次）", { n: count - 1 }) : t("新指派給你");
+  if (n.type === "updated") return count > 1 ? t("有更新（{n} 次）", { n: count }) : t("有更新");
+  return count > 1 ? t("被別人改了（{n} 次）", { n: count }) : t("被別人改了");
+}
+
 function noticeRow(n: NoticeEntry): HTMLElement {
   const ago = timeAgo(new Date(n.at).getTime() || Date.now());
   const what = n.type === "wiki" ? t("Wiki 頁面") : t("{kind} {id}", { kind: n.kind ?? "", id: n.id ?? "" });
-  const mark = n.type === "assigned" ? t("新指派給你") : n.type === "updated" ? t("有更新") : t("被別人改了");
-  const item = row(n.title, [what, mark, ago].join("・"), !read.has(n.key), () => openNotice(n));
+  const item = row(n.title, [what, noticeMark(n), ago].join("・"), noticeUnread(n, read), () => openNotice(n));
   if (n.id) item.dataset.id = String(n.id);
   return item;
+}
+
+/**
+ * 一組最下面的「再顯示 n 項」（`more`）或「收起」：按了重畫清單。展開後焦點移到第一個新出現的項目，
+ * 收起後留在「再顯示」上（用鍵盤也接得下去）。
+ */
+function moreButton(group: string, label: string, glyph: "chevron-down" | "chevron-up", more: boolean): HTMLElement {
+  const b = el("button", "notif-more");
+  b.type = "button";
+  b.id = `notif-more-${group}`;
+  b.setAttribute("aria-expanded", String(!more));
+  b.append(el("span", "", label), icon(glyph));
+  b.addEventListener("click", () => {
+    if (more) expanded.add(group);
+    else expanded.delete(group);
+    fill();
+    const target = more ? box.querySelectorAll<HTMLElement>(`[data-group="${group}"] .notif-open`)[NOTICE_SHOWN] : box.querySelector<HTMLElement>(`#notif-more-${group}`);
+    target?.focus();
+  });
+  return b;
 }
 
 /** 重畫清單的內容。 */
@@ -369,7 +405,7 @@ function fill(): void {
   head.append(el("strong", "", t("通知")), all);
 
   const body = el("div", "notif-body");
-  const list = entries(now);
+  // 每一組先列 5 項，其餘收在「再顯示 n 項」；組名的數字是全部的數量。
   const group = (id: string, title: string, rows: HTMLElement[]) => {
     if (!rows.length) return;
     const section = el("section", "notif-group");
@@ -377,15 +413,20 @@ function fill(): void {
     const h = el("div", "menu-head", t("{title}（{n}）", { title, n: rows.length }));
     h.setAttribute("role", "heading");
     h.setAttribute("aria-level", "3");
-    section.append(h, ...rows);
+    const { shown, hidden } = collapse(rows, expanded.has(id));
+    section.append(h, ...shown);
+    if (hidden) section.append(moreButton(id, t("再顯示 {n} 項", { n: hidden }), "chevron-down", true));
+    else if (rows.length > NOTICE_SHOWN) section.append(moreButton(id, t("收起"), "chevron-up", false));
     body.append(section);
   };
+  const list = entries(now);
   const of = (when: Due["when"]) => list.filter((e) => e.when === when).map((e) => dueRow(e, now));
   group("today", t("今天到期"), of("today"));
   group("overdue", t("已過期"), of("overdue"));
   group("next", t("即將到期"), of("next"));
-  group("assigned", t("新指派或有更新"), notices.filter((n) => n.type !== "wiki").map(noticeRow));
-  group("wiki", t("開著的 Wiki 頁面被改了"), notices.filter((n) => n.type === "wiki").map(noticeRow));
+  const log = current(now);
+  group("assigned", t("新指派或有更新"), log.filter((n) => n.type !== "wiki").map(noticeRow));
+  group("wiki", t("開著的 Wiki 頁面被改了"), log.filter((n) => n.type === "wiki").map(noticeRow));
 
   const status: HTMLElement[] = [];
   // 查詢失敗：寫出原因與「重試」；下面仍然是上次查到的內容。
@@ -483,7 +524,11 @@ export function initNotifications(): void {
   box.addEventListener("beforetoggle", (e) => {
     const opening = (e as ToggleEvent).newState === "open";
     bell.setAttribute("aria-expanded", String(opening));
-    if (!opening) return;
+    // 關掉之後再打開：每一組都恢復成收合。
+    if (!opening) {
+      expanded.clear();
+      return;
+    }
     fill();
     // 開啟後才量得到大小，定位好之前先不顯示。
     box.style.visibility = "hidden";

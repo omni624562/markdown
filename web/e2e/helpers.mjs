@@ -68,6 +68,10 @@ function fakeTauri(respond) {
     emit(event, payload) {
       for (const fn of listeners.get(event) ?? []) fn({ payload });
     },
+    /** 換掉某個指令之後的回應（例如背景檢查的下一次多了一張新指派的工作項目）。 */
+    respond(cmd, ...values) {
+      queues.set(cmd, values);
+    },
     /** 收聽過的事件名稱。 */
     listened: () => [...listeners.keys()],
     channel(event, payload) {

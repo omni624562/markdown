@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   addDailySent,
-  addNotices,
   badgeText,
   classifyDue,
   dailyDelay,
@@ -15,12 +14,10 @@ import {
   minutesOf,
   nextSoonDelay,
   nextWorkday,
-  parseNotices,
   queryBefore,
   soonFresh,
   withinLead,
   workdayAhead,
-  type NoticeEntry,
 } from "./due-reminders.ts";
 
 /** 在指定的時區執行（Date 的當地時間跟著換）。 */
@@ -291,17 +288,11 @@ test("不提前、明天一早到期：進到「到期前多久」的時間裡�
   });
 });
 
-test("鈴鐺：數字、每天的已讀識別、保留最近的通知", () => {
+test("鈴鐺：數字、每天的已讀識別", () => {
   assert.deepEqual([0, 1, 99, 100].map(badgeText), ["", "1", "99", "99+"]);
   taipei(() => {
     const [e] = classifyDue([item(5, "2026-12-01T16:00:00Z")], new Date("2026-12-03T02:00:00Z"), { lead: 1 });
     assert.equal(dueReadKey(e, new Date("2026-12-03T02:00:00Z")), "due:5:2026-12-03");
     assert.equal(dueReadKey(e, new Date("2026-12-04T02:00:00Z")), "due:5:2026-12-04");
   });
-  const n = (key: string, title = key): NoticeEntry => ({ key, type: "assigned", title, at: "2026-12-03T00:00:00Z", id: 1, kind: "Task" });
-  const log = addNotices([n("a"), n("b")], [n("c"), n("a", "新的")]);
-  assert.deepEqual(log.map((e) => `${e.key}:${e.title}`), ["c:c", "a:新的", "b:b"]);
-  assert.equal(addNotices(log, [n("d")], 2).length, 2);
-  assert.deepEqual(parseNotices(JSON.stringify([n("a"), { key: 1 }, null, { key: "x", title: "y", type: "別的" }])).map((e) => e.key), ["a"]);
-  assert.deepEqual(parseNotices("壞掉"), []);
 });

@@ -247,6 +247,15 @@ test("很矮的視窗、很多項目、很長的標題：清單留在視窗內�
   const r = await inside();
   assert.equal(r.scrollable, true, "太高時可以捲動");
   assert.equal(r.wide, false, "很長的標題截掉，不會撐出橫向捲軸");
+  // 先列 5 項，其餘收在「再顯示 35 項」：捲到它、點得到（沒被下面的「通知設定…」蓋住）。
+  assert.equal(await popover(page).locator(".notif-item").count(), 5);
+  assert.equal(await popover(page).locator('[data-group="today"] .menu-head').textContent(), "今天到期（40）");
+  const more = popover(page).locator("#notif-more-today");
+  assert.equal((await more.textContent()).trim(), "再顯示 35 項");
+  await more.scrollIntoViewIfNeeded();
+  await more.click();
+  await page.waitForFunction(() => document.querySelectorAll("#notifications-popover .notif-item").length === 40);
+  await inside();
   const last = popover(page).locator(".notif-item").last();
   await last.scrollIntoViewIfNeeded();
   // 最後一項沒有被固定在下面的「通知設定…」蓋住，點得到。
@@ -728,7 +737,8 @@ test("工作項目面板：今天到期與已過期的在列上標出來（有�
 
 test("現有的「新指派給你」與 Wiki 頁面被改了的通知也收進清單，點了打開", async () => {
   const WIKI = { id: "w1", name: "Contoso.wiki", project: "Contoso", projectId: "p1", code: false, repositoryId: "r1", mappedPath: "/", version: "wikiMaster", webUrl: "https://ado.test/c/Contoso/_wiki/wikis/Contoso.wiki" };
-  const mine = [item(301, "新的工作", null), item(302, "另一個新的", null)];
+  // 最近才指派的（已讀而且超過 7 天的會被清掉，見 notice-list.test.mjs）。
+  const mine = [item(301, "新的工作", null, { changed: "2026-12-02T09:00:00Z" }), item(302, "另一個新的", null, { changed: "2026-12-02T08:00:00Z" })];
   const { page, context, errors } = await open({
     desktop: desktop({
       ado_work_items: [mine],
