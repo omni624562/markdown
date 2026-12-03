@@ -3834,7 +3834,10 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-find-count { min-width: 56px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .issue-find-count.issue-find-none { color: var(--danger); }
 .issue-scroll { flex: 1; min-height: 0; overflow: auto; }
-.issue-body { padding-top: 24px; padding-bottom: 80px; }
+/* 工作項目、Wiki 等檢視的內容：欄寬與左右的留白在這裡明確指定，不只靠共用的 `.markdown-body`
+   （有使用者的環境裡那一條沒有生效，內容貼著分頁左緣、佔滿整個寬度；原因還不清楚）。 */
+.issue-pane .issue-body { box-sizing: border-box; max-width: var(--preview-width, 820px); margin-inline: auto; padding: 24px 32px 80px; }
+@media (max-width: 720px) { .issue-pane .issue-body { padding-inline: 16px; } }
 /* 圖片分頁（app/image-view.ts）：圖置中、不超出寬度，點一下放大；下面一行小字是尺寸。 */
 .issue-body.image-view { text-align: center; }
 .issue-body.image-view img { max-width: 100%; max-height: calc(100vh - 220px); cursor: zoom-in; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-raised, var(--surface)); }
