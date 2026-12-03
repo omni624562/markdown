@@ -287,6 +287,10 @@ kbd {
 .notif-popover .notif-mute span { flex: none; }
 .notif-popover .notif-mute .icon { width: 14px; height: 14px; }
 .notif-popover .notif-mute:hover, .notif-popover .notif-mute:focus-visible { color: var(--fg); }
+/* 一組最下面的「再顯示 n 項」「收起」：和列對齊的小字按鈕。 */
+.notif-popover .notif-more { gap: 4px; justify-content: flex-start; width: 100%; min-height: 28px; padding: 0 8px 0 23px; color: var(--accent); font-size: 12px; }
+.notif-popover .notif-more span { flex: none; }
+.notif-popover .notif-more .icon { width: 14px; height: 14px; color: inherit; }
 .notif-foot { position: sticky; bottom: 0; padding: 4px; border-top: 1px solid var(--border); background: var(--surface-raised); }
 /* 右上角那一塊的開關永遠在最右邊（緊鄰視窗按鈕）。 */
 .top-actions > [data-command="toggle-outline-right"] { margin-left: auto; }

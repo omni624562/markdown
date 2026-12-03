@@ -37,6 +37,16 @@ export let workItemSeen: SeenMap | null = (() => {
     return null;
   }
 })();
+/**
+ * 「指派給你」的清單記過了沒（`1`／`0`）：還沒記過時，第一次讀到的指派給你的項目都當成看過，不是新指派的
+ * （先開了一張工作項目、先看了搜尋結果，`workItemSeen` 就有了，不能拿它當「記過了」）。
+ * 舊版沒有這一項：已經有記錄的當成記過了（照舊標示新的）。
+ */
+let mineBaseline = (() => {
+  const v = storage.load("workitem-seen-mine") ?? (workItemSeen ? "1" : "0");
+  storage.save("workitem-seen-mine", v);
+  return v === "1";
+})();
 /** 讀過的工作項目（開啟時找得到最後更新時間）。 */
 const knownWorkItems = new Map<number, AdoWorkItem>();
 
@@ -51,8 +61,12 @@ export function noteWorkItems(items: AdoWorkItem[], mine: boolean): void {
   for (const w of items) setBounded(knownWorkItems, w.id, w, app.CACHE_MAX);
   // 先換成新的清單：存檔時要留住指派給你的項目。
   if (mine) app.pollItems = items;
-  const { seen, changed } = remember(workItemSeen, items, mine);
+  const { seen, changed } = remember(workItemSeen, items, mine, !workItemSeen || (mine && !mineBaseline));
   if (changed) saveSeen(seen);
+  if (mine && !mineBaseline) {
+    mineBaseline = true;
+    storage.save("workitem-seen-mine", "1");
+  }
   renderAdoBadge();
 }
 

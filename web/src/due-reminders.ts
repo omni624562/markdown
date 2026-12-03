@@ -198,47 +198,7 @@ export function dailyDelay(now: Date, at: string): number | null {
 /** 鈴鐺上算「沒看過」的識別：過期的每天算一次新的。 */
 export const dueReadKey = (e: DueEntry, now: Date): string => `due:${e.item.id}:${localDay(now)}`;
 
-/** 通知清單裡保留的一筆（新指派、有更新的工作項目，或被改了的 Wiki 頁面）。 */
-export interface NoticeEntry {
-  /** 識別（同一件事只記一次）。 */
-  key: string;
-  type: "assigned" | "updated" | "wiki";
-  title: string;
-  /** 記下來的時間（ISO）。 */
-  at: string;
-  /** 工作項目的編號與類型。 */
-  id?: number;
-  kind?: string;
-  /** Wiki 頁面：分頁的識別與重新開啟的方式。 */
-  tab?: string;
-  ref?: unknown;
-}
-
-export const NOTICE_MAX = 50;
-
-/** 新的放最前面；同一件事（同一個識別）只留新的那一筆；最多留 `max` 筆。 */
-export function addNotices(log: readonly NoticeEntry[], fresh: readonly NoticeEntry[], max = NOTICE_MAX): NoticeEntry[] {
-  const keys = new Set(fresh.map((f) => f.key));
-  return [...fresh, ...log.filter((e) => !keys.has(e.key))].slice(0, max);
-}
-
 /** 鈴鐺上的數字：沒有時是空字串，超過 99 是 `99+`。 */
 export function badgeText(n: number): string {
   return n <= 0 ? "" : n > 99 ? "99+" : String(n);
-}
-
-/** 存下來的通知清單（格式不對的略過）。 */
-export function parseNotices(raw: string | null): NoticeEntry[] {
-  try {
-    const v = JSON.parse(raw ?? "[]") as unknown;
-    if (!Array.isArray(v)) return [];
-    return v
-      .filter(
-        (e): e is NoticeEntry =>
-          !!e && typeof e === "object" && typeof (e as NoticeEntry).key === "string" && typeof (e as NoticeEntry).title === "string" && ["assigned", "updated", "wiki"].includes((e as NoticeEntry).type),
-      )
-      .slice(0, NOTICE_MAX);
-  } catch {
-    return [];
-  }
 }
