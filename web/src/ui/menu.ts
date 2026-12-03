@@ -130,6 +130,14 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
   button.setAttribute("aria-haspopup", "menu");
   button.setAttribute("aria-expanded", "false");
   button.popoverTargetElement = root;
+  // 同名的按鈕後來又建了一次（例如另一個工作項目的分頁），會把這個選單從畫面上拿掉；切回來按的時候放回去，
+  // 不然按了沒有反應。按鈕的動作（打開選單）在 click 的監聽之後才執行，所以來得及。
+  button.addEventListener("click", () => {
+    if (root.isConnected) return;
+    for (const other of document.querySelectorAll(`div#${CSS.escape(root.id)}`)) other.remove();
+    document.body.append(root);
+    button.popoverTargetElement = root;
+  });
 
   /** 建立一層選單的項目；子選單放在這一層裡面，Popover 才會當成巢狀（開子選單時不會關掉上一層）。 */
   const fill = (menu: HTMLElement, list: MenuEntry[], parent?: string): void => {
