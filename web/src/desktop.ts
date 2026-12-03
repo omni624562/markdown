@@ -410,6 +410,10 @@ export interface AdoWorkItemDetail extends AdoWorkItem {
   startDate?: string | null;
   finishDate?: string | null;
   targetDate?: string | null;
+  /** 規劃：活動（例如 Development）、原始估計（小時）、整合的組建；這個類型沒有或沒有填時沒有。剩餘、已完成工時在上面。 */
+  activity?: string | null;
+  originalEstimate?: number | null;
+  integrationBuild?: string | null;
   tags: string[];
   /** 說明（HTML）。 */
   description: string | null;

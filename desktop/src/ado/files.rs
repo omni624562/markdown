@@ -571,6 +571,11 @@ pub(super) fn detail_of(base: &str, v: &Value) -> Option<WorkItemDetail> {
         start_date: text(super::workitems::START_DATE),
         finish_date: text(super::workitems::FINISH_DATE),
         target_date: text(super::workitems::TARGET_DATE),
+        activity: text(super::workitems::ACTIVITY),
+        original_estimate: field(v, super::workitems::ORIGINAL_ESTIMATE)
+            .and_then(Value::as_f64)
+            .filter(|h| h.is_finite()),
+        integration_build: text(super::workitems::INTEGRATION_BUILD),
         tags: field_str(v, "System.Tags")
             .split(';')
             .map(str::trim)

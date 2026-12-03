@@ -143,3 +143,12 @@ test("說明、重現步驟、留言裡的標題往下降，不會和段落標�
   assert.match(md, /## 工作項目說明\n\n#### 背景\n\n說明\n\n#### 做法\n\n步驟\n\n## 重現步驟/);
   assert.match(md, /### 李大同\n\n#### 結論\n\n可以/);
 });
+
+test("規劃的欄位（活動、工時、整合的組建）有值才列在欄位表，工時是完整的數字", () => {
+  const md = workItemMarkdown({ ...item, activity: "Development", originalEstimate: 4, completed: 1.560278, remaining: 0, integrationBuild: "20261203.4" });
+  for (const row of ["| 活動 | Development |", "| 原始估計 | 4 小時 |", "| 已完成工時 | 1.560278 小時 |", "| 剩餘工時 | 0 小時 |", "| 整合的組建 | 20261203.4 |"]) {
+    assert.ok(md.includes(row), row);
+  }
+  const bare = workItemMarkdown({ ...item, activity: " ", originalEstimate: null, integrationBuild: null });
+  assert.doesNotMatch(bare, /活動|原始估計|工時|組建/);
+});

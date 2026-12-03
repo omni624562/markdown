@@ -22,6 +22,7 @@ import { forgetListCopies, offlineRefs } from "./offline-copies.ts";
 import { workItemSeen } from "./work-item-updates.ts";
 import { workItemsPanel, barShortcuts, toggleWorkItemShortcut } from "./work-items-panel.ts";
 import { setAttachTarget, uploadAttachments } from "./work-item-attach.ts";
+import { readPlan, renderPlan } from "./work-item-plan.ts";
 import { enhanceWorkItem, lazy, type Loaded, type WorkItemEditHooks } from "./work-item-edit.ts";
 import { editableRelations } from "./work-item-links-edit.ts";
 import { deleteWorkItem } from "./work-item-delete.ts";
@@ -206,6 +207,8 @@ export function showWorkItem(item: AdoWorkItem): void {
         save: (href) => saveAttachment(href),
         thumb: (href) => desktop!.adoImage(href),
       });
+      // 規劃的欄位在欄位表裡：表格被整理掉之前先讀出來。
+      const plan = readPlan(body);
       decorateWorkItem(body, {
         seenAt,
         folded: foldedSections(),
@@ -229,6 +232,7 @@ export function showWorkItem(item: AdoWorkItem): void {
           { kind: "attachments" as const, title: t("附件（{n}）", { n: 0 }) },
         ],
       });
+      if (plan) renderPlan(body, plan);
       editing.enhance(body);
       // 說明、留言裡的「#編號」：換成工作項目連結。
       linkWorkItemRefs(body);

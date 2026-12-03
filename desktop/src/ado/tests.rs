@@ -1657,6 +1657,48 @@ fn deletes_work_items_to_the_recycle_bin_only() {
 }
 
 #[test]
+fn work_item_detail_reads_planning_fields() {
+    let v = json!({"id": 1002, "rev": 7, "fields": {
+        "System.Title": "串接登入 API", "System.State": "Closed", "System.WorkItemType": "Task",
+        "System.TeamProject": "產品",
+        "Microsoft.VSTS.Common.Activity": "Development",
+        "Microsoft.VSTS.Scheduling.OriginalEstimate": 4,
+        "Microsoft.VSTS.Scheduling.CompletedWork": 1.560278,
+        "Microsoft.VSTS.Scheduling.RemainingWork": 0,
+        "Microsoft.VSTS.Build.IntegrationBuild": "20261203.4"
+    }});
+    let d = detail_of("https://ado.test/c", &v).unwrap();
+    assert_eq!(d.activity.as_deref(), Some("Development"));
+    assert_eq!(d.original_estimate, Some(4.0));
+    assert_eq!(d.integration_build.as_deref(), Some("20261203.4"));
+    // 剩餘、已完成工時和清單共用同一個欄位；0 也是有填。
+    assert_eq!(
+        (d.item.remaining, d.item.completed),
+        (Some(0.0), Some(1.560278))
+    );
+    let out = serde_json::to_value(&d).unwrap();
+    assert_eq!(out["activity"], "Development");
+    assert_eq!(out["originalEstimate"], 4.0);
+    assert_eq!(out["completed"], 1.560278);
+    assert_eq!(out["remaining"], 0.0);
+    assert_eq!(out["integrationBuild"], "20261203.4");
+    // 這個類型沒有這些欄位（例如 Epic）、沒有填或是空白：都是 null，前端不顯示。
+    let bare = json!({"id": 201, "fields": {
+        "System.Title": "登入與註冊", "System.WorkItemType": "Epic", "System.TeamProject": "產品",
+        "Microsoft.VSTS.Common.Activity": " ", "Microsoft.VSTS.Build.IntegrationBuild": ""
+    }});
+    let d = detail_of("https://ado.test/c", &bare).unwrap();
+    assert_eq!(
+        (d.activity, d.original_estimate, d.integration_build),
+        (None, None, None)
+    );
+    assert_eq!((d.item.remaining, d.item.completed), (None, None));
+    let out = serde_json::to_value(detail_of("https://ado.test/c", &bare).unwrap()).unwrap();
+    assert!(out["activity"].is_null() && out["originalEstimate"].is_null());
+    assert!(out["integrationBuild"].is_null());
+}
+
+#[test]
 fn work_items_carry_hours_when_the_process_has_them() {
     let v = json!({"id": 1002, "fields": {
         "System.Title": "串接登入 API", "System.State": "Active", "System.WorkItemType": "Task",
