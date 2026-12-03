@@ -1,6 +1,7 @@
 /**
  * 側邊欄的 Azure DevOps 面板：工作項目、Wiki，以及釘在上方的捷徑。
  */
+import { dueLabel, dueMark } from "../due-reminders.ts";
 import { leaves, progressOf } from "../work-item-progress.ts";
 import { progressBar, progressByHours, progressNumbers, progressTooltip, setProgressByHours } from "../ui/progress-bar.ts";
 import { workItemLink } from "../ado-text.ts";
@@ -55,6 +56,7 @@ import { commands } from "./commands.ts";
 import { createWikiPage } from "./ado-files.ts";
 import { groupItems, showWorkItem } from "./work-item-actions.ts";
 import { issueView, showWikiPage } from "./wiki-edit.ts";
+import { notificationsAccountChanged } from "./notifications.ts";
 import { noteWorkItems, pollWorkItems, renderAdoBadge, workItemSeen } from "./work-item-updates.ts";
 import { panelAvailable, panelUnavailable, showPanel, wikiPlacedRight } from "./workspace-ui.ts";
 import { reportError } from "./git-actions.ts";
@@ -744,8 +746,11 @@ function groupByAreaAndParent(items: (AdoWorkItem & IssueSummary)[], desc: boole
 
 /** 清單上的一列：上面一行是類型、編號、指派對象與更新日期，狀態在右邊（`kind`、`state` 由清單上色）。 */
 function workItemRow(w: AdoWorkItem): AdoWorkItem & IssueSummary {
+  // 今天到期、已過期的（還沒結束的）在小字旁邊標出來，不靠通知也看得到。
+  const due = dueMark(w, new Date());
   return {
     ...w,
+    ...(due ? { due: { label: dueLabel(due), tone: due.when === "overdue" ? ("overdue" as const) : ("today" as const), title: t("目標日期 {date}", { date: [shortDate(w.targetDate), due.time].filter(Boolean).join(" ") }) } } : {}),
     meta: [`${w.kind} ${w.id}`, app.showAssignee() ? w.assignedTo : "", shortDate(w.changed)].filter(Boolean).join("・"),
   };
 }
@@ -984,6 +989,7 @@ export function renderAdoTab(): void {
   // Wiki 放在右側的：連線或中斷時放上去或拿下來。
   app.applyLayout();
   void pingAdo();
+  notificationsAccountChanged();
   if (app.ado?.account) void pollWorkItems();
   else {
     app.pollItems = [];

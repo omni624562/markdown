@@ -26,6 +26,7 @@ import { issueView } from "./wiki-edit.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { refreshTitlePins } from "./title-pins.ts";
 import { settingsDialog } from "./settings-ui.ts";
+import { recordWorkItemNotices } from "./notifications.ts";
 
 
 export let workItemSeen: SeenMap | null = (() => {
@@ -158,6 +159,8 @@ function notifyNewWorkItems(): void {
   if (!fresh.length) return;
   for (const f of fresh) notifiedWorkItems.add(f.key);
   storage.save("wi-notified", JSON.stringify([...notifiedWorkItems].slice(-300)));
+  // 標題列的鈴鐺裡也列出來（正在用 oMarker 時不跳 Windows 通知，那裡看得到）。
+  recordWorkItemNotices(fresh);
   // 正在用 oMarker 時，側邊欄圖示上的數字就夠了。
   if (!document.hidden && document.hasFocus()) return;
   const items = fresh.map(({ w, mark }) => ({ id: w.id, title: w.title, kind: w.kind, updated: mark === "updated" }));

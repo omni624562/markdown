@@ -21,6 +21,8 @@ export interface IssueSummary {
   /** 小字後面另外標的一段（例如依區域分組時，項目所在的子區域「監控」）與它的滑鼠提示（沒給時是 `note`）。 */
   note?: string;
   noteTitle?: string;
+  /** 目標日期到了的標記（「今天到期」「過期 2 天」），有顏色；`title` 是滑鼠提示。 */
+  due?: { label: string; tone: "today" | "overdue"; title: string };
 }
 
 /** 清單的一組（分組時有標題）。 */
@@ -648,6 +650,7 @@ export class IssuesPanel<T extends IssueSummary> {
     top.className = "workitem-meta";
     top.append(Object.assign(document.createElement("span"), { className: "workitem-meta-text", textContent: item.meta }));
     if (item.note) top.append(Object.assign(document.createElement("span"), { className: "workitem-note", textContent: item.note, title: item.noteTitle ?? item.note }));
+    if (item.due) top.append(Object.assign(document.createElement("span"), { className: `workitem-due ${item.due.tone}`, textContent: item.due.label, title: item.due.title }));
     if (item.state) {
       const state = document.createElement("span");
       state.className = "workitem-state";

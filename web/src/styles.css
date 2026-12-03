@@ -169,7 +169,8 @@ kbd {
 .nav-menu:focus-visible { outline-offset: -6px; }
 /*
  * 標題列中間的搜尋框（app/title-search.ts）：在視窗正中間（不隨左右的按鈕偏移），寬度跟著視窗、最寬 600px
- * （和打開後的快速開啟一樣寬），左右至少留 200px 給 ☰ ◧ 與 ◨、視窗按鈕。窄視窗時改成填滿 ◧ 和 ◨ 之間。
+ * （和打開後的快速開啟一樣寬），左右至少留 200px 給 ☰ ◧ 與 ◨、視窗按鈕；右邊的按鈕比較多（通知、助理、視窗按鈕）時
+ * 留的是實際的寬度（--title-side，app/title-search.ts 量的）。窄視窗時改成填滿 ◧ 和 ◨ 之間。
  * 字靠左、緊接在放大鏡後面，打開後的搜尋列（.palette-search）在同一個位置。
  */
 .title-search {
@@ -180,7 +181,7 @@ kbd {
   gap: 8px;
   align-items: center;
   box-sizing: border-box;
-  width: clamp(180px, calc(100vw - 400px), 600px);
+  width: clamp(140px, calc(100vw - 2 * var(--title-side, 200px)), 600px);
   height: 26px;
   padding: 0 4px 0 10px;
   transform: translate(-50%, -50%);
@@ -257,6 +258,32 @@ kbd {
 .top-actions .top-assistant[aria-pressed="true"] { color: var(--accent); }
 .top-actions .btn.icon-only[aria-pressed="true"] { background: transparent; color: var(--fg); }
 .top-actions .btn.icon-only[aria-pressed="true"]:hover { background: var(--surface); }
+/* 通知鈴鐺（app/notifications.ts）：有沒看過的通知時右上角顯示數字。 */
+.top-actions .top-bell { position: relative; }
+.top-bell-badge { position: absolute; top: 1px; right: -2px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); font: 600 10px/15px var(--font-ui); text-align: center; pointer-events: none; }
+.top-bell-badge[hidden] { display: none; }
+/* 通知清單：寬度固定（窄視窗時縮到視窗內），高度由 menu-place 限制，超過就整個捲動；標題與「通知設定…」固定在上下。 */
+.menu.notif-popover { width: min(380px, calc(100vw - 16px)); max-width: none; padding: 0; }
+.notif-head { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 8px 6px 14px; border-bottom: 1px solid var(--border); background: var(--surface-raised); }
+.notif-popover .notif-all { width: auto; min-height: 28px; padding: 0 8px; color: var(--accent); font-size: 12.5px; }
+.notif-popover .notif-all:disabled { color: var(--muted); cursor: default; background: transparent; }
+.notif-body { padding: 4px; }
+.notif-status, .notif-empty { padding: 10px 14px; color: var(--muted); font-size: 12.5px; }
+.notif-empty { padding: 22px 14px; text-align: center; }
+.notif-item { display: flex; gap: 2px; align-items: stretch; }
+.notif-popover .notif-open { flex: 1 1 auto; gap: 8px; align-items: flex-start; width: auto; min-width: 0; min-height: 0; padding: 6px 8px; }
+.notif-dot { flex: none !important; width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: transparent; }
+.notif-item.unread .notif-dot { background: var(--accent); }
+.notif-text { display: flex; flex-direction: column; min-width: 0; }
+.notif-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.notif-item.unread .notif-title { font-weight: 600; }
+.notif-meta { overflow: hidden; color: var(--muted); font-size: 11.5px; white-space: nowrap; text-overflow: ellipsis; }
+.notif-item[data-due="overdue"] .notif-meta { color: var(--danger); }
+.notif-popover .notif-mute { flex: none; gap: 4px; width: auto; min-height: 0; padding: 0 8px; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.notif-popover .notif-mute span { flex: none; }
+.notif-popover .notif-mute .icon { width: 14px; height: 14px; }
+.notif-popover .notif-mute:hover, .notif-popover .notif-mute:focus-visible { color: var(--fg); }
+.notif-foot { position: sticky; bottom: 0; padding: 4px; border-top: 1px solid var(--border); background: var(--surface-raised); }
 /* 右上角那一塊的開關永遠在最右邊（緊鄰視窗按鈕）。 */
 .top-actions > [data-command="toggle-outline-right"] { margin-left: auto; }
 /* 右側欄的分頁列（app/right-tabs.ts）：右側欄自己的第一列（寬視窗、抽屜都一樣）。 */
@@ -2736,6 +2763,10 @@ button.git-info:disabled { cursor: default; }
 .workitem-meta:has(> .workitem-note) { flex-wrap: nowrap; }
 .workitem-meta:has(> .workitem-note) > .workitem-meta-text, .workitem-meta:has(> .workitem-note) > .workitem-state { flex: none; }
 .workitem-meta > .workitem-note { flex: 0 1 auto; }
+/* 目標日期到了的標記（今天到期、過期幾天；見 due-reminders.ts）：今天橘色、過期紅色。 */
+.workitem-due { flex: none; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--due-color) 14%, transparent); color: var(--due-color); font-weight: 600; white-space: nowrap; }
+.workitem-due.today { --due-color: light-dark(#b25e00, #e5a550); }
+.workitem-due.overdue { --due-color: var(--danger); }
 /* 狀態放在小字右邊，圓點顏色和工作項目內容上方的狀態一樣。 */
 .workitem-state { margin-left: auto; white-space: nowrap; }
 .workitem-state .ado-state-dot { width: 7px; height: 7px; margin-right: 4px; vertical-align: 0; }

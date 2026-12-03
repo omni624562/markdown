@@ -397,6 +397,8 @@ export interface AdoWorkItem {
   /** 剩餘、已完成工時（小時；Task 才有，流程範本沒有這些欄位時沒有）。 */
   remaining?: number | null;
   completed?: number | null;
+  /** 目標日期（Target Date，ISO 8601）；沒有填、流程範本沒有，或更新前存下的離線副本沒有。 */
+  targetDate?: string | null;
 }
 
 export interface AdoWorkItemDetail extends AdoWorkItem {
@@ -1435,6 +1437,13 @@ function bridge(core: TauriCore, event: TauriEvent) {
     updateRestart: () => core.invoke<void>("update_restart"),
     /** 「新指派給你」的系統通知（Windows）。 */
     notifyWorkItems: (items: { id: number; title: string; kind: string; updated?: boolean }[]) => core.invoke<void>("notify_work_items", { items }),
+    /** 指派給我、還沒結束、目標日期在 `before`（`YYYY-MM-DD`）以前的工作項目（到期提醒用，一次查出來）。 */
+    adoWorkItemsDue: (before: string) => core.invoke<AdoWorkItem[]>("ado_work_items_due", { before }),
+    /** 目標日期到了的系統通知（好幾個合成一則）；`soon` 是到期前 1 小時那一次。點一下送出 `notification-due`。 */
+    notifyDueItems: (items: { id: number; title: string; kind: string; days: number; time: string | null }[], soon = false) =>
+      core.invoke<void>("notify_due_items", { items, soon }),
+    /** 點了到期的通知：`id` 是要打開的工作項目（0 是打開通知清單）。 */
+    onNotificationDue: (fn: (id: number) => void) => event.listen<number>("notification-due", (e) => fn(e.payload)),
     /** 有新版本時的系統通知；點一下送出 `notification-update`。 */
     notifyAppUpdate: (version: string) => core.invoke<void>("notify_app_update", { version }),
     onNotificationUpdate: (fn: () => void) => event.listen("notification-update", () => fn()),

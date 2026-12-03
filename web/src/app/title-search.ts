@@ -53,6 +53,18 @@ export function initTitleSearch(): void {
   box.querySelector(".title-search-keys")!.textContent = keys;
   if (keys) box.setAttribute("aria-keyshortcuts", keys.replace("Ctrl", "Control").replace("⌘", "Meta+"));
   box.addEventListener("click", () => quickOpen.open());
+  // 右邊的按鈕（通知、助理、側邊欄開關、視窗按鈕）比預留的 200px 寬時，搜尋框跟著縮（還是在正中間），不蓋到按鈕。
+  const actions = document.querySelector<HTMLElement>(".top-actions");
+  if (actions && typeof ResizeObserver !== "undefined") {
+    const reserve = () => {
+      const side = Math.ceil(window.innerWidth - actions.getBoundingClientRect().left) + 8;
+      document.documentElement.style.setProperty("--title-side", `${Math.max(200, side)}px`);
+    };
+    new ResizeObserver(reserve).observe(actions);
+    // 視窗按鈕後來才放上去：按鈕那一塊的位置跟著變。
+    if (actions.parentElement) new MutationObserver(reserve).observe(actions.parentElement, { childList: true });
+    window.addEventListener("resize", reserve);
+  }
 
   addQuickMode({
     // 注音輸入法開著時打出來的是全形的符號，也算。

@@ -7,6 +7,7 @@ import {
   type Settings,
   type SettingsStore,
   termCheckLabel,
+  DUE_TIMES,
 } from "../settings.ts";
 import { desktop } from "../desktop.ts";
 import { fontStack, installedFonts } from "../fonts.ts";
@@ -58,6 +59,7 @@ const SELECT_OPTIONS: Partial<Record<keyof Settings, [string, string][]>> = {
     ["30", t("每 30 分鐘")],
     ["60", t("每小時")],
   ],
+  dueNotifyAt: DUE_TIMES.map((v): [string, string] => [v, v === "09:00" ? t("{time}（預設）", { time: v }) : v]),
   previewWidth: [
     ["narrow", t("窄")],
     ["medium", t("中")],
@@ -1367,6 +1369,21 @@ export class SettingsDialog {
       t("oMarker 在背景、縮小或在系統匣時，有新的工作項目指派給你、或你的工作項目被別人改了，就跳出 Windows 通知，點一下就開啟它"),
       () => this.#control("adoNotify"),
     );
+    // 目標日期的提醒（app/notifications.ts）：關掉時底下三項用不到，一起藏起來。
+    const dueRow = this.#row(
+      "dueNotify",
+      t("目標日期到了提醒我"),
+      t("指派給你、還沒結束的工作項目，目標日期（Target Date）當天提醒；已過期的每天提醒一次。列在標題列的鈴鐺裡，也跳出 Windows 通知（好幾個合成一則）"),
+      () => this.#control("dueNotify"),
+    );
+    const dueAtRow = this.#row("dueNotifyAt", t("每天幾點之後提醒"), t("過了這個時間才發當天的提醒；oMarker 比較晚才開的話，開了之後第一次檢查時發"), () => this.#control("dueNotifyAt"));
+    const dueBeforeRow = this.#row("dueNotifyBefore", t("前一個工作天也提醒"), t("例如週一到期的在週五提醒（工作天只看週一到週五，不含假日）"), () => this.#control("dueNotifyBefore"));
+    const dueHourRow = this.#row(
+      "dueNotifyHourBefore",
+      t("有時刻的在 1 小時前再提醒一次"),
+      t("目標日期有填時刻的（例如 22:00 的部署），到期前 1 小時再跳一次通知；可能晚幾分鐘"),
+      () => this.#control("dueNotifyHourBefore"),
+    );
     const viewNamesRow = this.#row(
       "viewShortcutNames",
       t("標題列上的篩選捷徑：正在看的那一組顯示完整名稱"),
@@ -1441,6 +1458,8 @@ export class SettingsDialog {
       urlRow.hidden = patRow.hidden = !asking;
       // 上面兩列藏起來時，帳號是第一列，不需要分隔線。
       statusRow.style.borderTop = asking ? "" : "0";
+      dueRow.hidden = !a;
+      dueAtRow.hidden = dueBeforeRow.hidden = dueHourRow.hidden = !a || !this.#store.value.dueNotify;
       notifyRow.hidden = viewNamesRow.hidden = checkRow.hidden = diagnoseRow.hidden = colors.row.hidden = colors.grid.hidden = !a;
       for (const r of defaults.rows) r.hidden = !a;
       colors.account(a?.url ?? null);
@@ -1458,10 +1477,14 @@ export class SettingsDialog {
       this.#hideEmptyGroups();
     };
     refresh();
+    this.#store.subscribe((_s, changed) => {
+      if (changed.includes("dueNotify")) refresh();
+    });
     section.append(
       ...this.#group(t("連線"), [urlRow, patRow, statusRow, checkRow, results, diagnoseRow]),
       // 沒連線時這一組都藏起來，連小標題一起（見 #hideEmptyGroups）。
-      ...this.#group(t("工作項目"), [notifyRow, viewNamesRow, colors.row, colors.grid]),
+      ...this.#group(t("通知"), [notifyRow, dueRow, dueAtRow, dueBeforeRow, dueHourRow]),
+      ...this.#group(t("工作項目"), [viewNamesRow, colors.row, colors.grid]),
       ...this.#group(t("COMET 設定"), defaults.rows),
     );
     return { section, refresh };

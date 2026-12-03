@@ -15,6 +15,8 @@ export type BackgroundCheck = (typeof BACKGROUND_CHECKS)[number];
 /** 檢查 oMarker 新版本的間隔（小時）：新版本不急，比工作項目久得多。 */
 export const UPDATE_CHECKS = ["12", "24", "168"] as const;
 export type UpdateCheck = (typeof UPDATE_CHECKS)[number];
+/** 目標日期的提醒每天幾點之後發（每半小時一格）。 */
+export const DUE_TIMES: readonly string[] = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 import { cleanFolder } from "./daily-notes.ts";
 import { TEMPLATE_LIMITS, type Template } from "./templates.ts";
 import { sanitizeKindColors } from "./work-item-colors.ts";
@@ -72,6 +74,14 @@ export interface Settings {
   autoSave: boolean;
   /** 新指派給我、或我的工作項目有更新：oMarker 在背景時跳出系統通知。 */
   adoNotify: boolean;
+  /** 指派給我的工作項目，目標日期（Target Date）到了就提醒（今天到期、已過期；通知清單與 Windows 通知）。 */
+  dueNotify: boolean;
+  /** 每天幾點之後才發目標日期的提醒（`09:00`）。 */
+  dueNotifyAt: string;
+  /** 目標日期的前一個工作天也提醒（週一到期的在週五提醒）。 */
+  dueNotifyBefore: boolean;
+  /** 目標日期有時刻的（例如 22:00），到期前 1 小時再提醒一次。 */
+  dueNotifyHourBefore: boolean;
   /** 桌面版：按關閉時縮到系統匣，繼續在背景檢查工作項目與新版本（要結束從系統匣的選單）。預設開啟。 */
   closeToTray: boolean;
   /** 桌面版：登入 Windows 時自動啟動 oMarker（縮在系統匣，在背景檢查）。預設關閉。 */
@@ -216,6 +226,10 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   autoSymbols: true,
   autoSave: true,
   adoNotify: true,
+  dueNotify: true,
+  dueNotifyAt: "09:00",
+  dueNotifyBefore: true,
+  dueNotifyHourBefore: true,
   closeToTray: true,
   launchAtLogin: false,
   backgroundCheck: "10",
@@ -368,6 +382,14 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   bool("autoSymbols");
   bool("autoSave");
   bool("adoNotify");
+  bool("dueNotify");
+  bool("dueNotifyBefore");
+  bool("dueNotifyHourBefore");
+  if ("dueNotifyAt" in input) {
+    const v = String(input.dueNotifyAt);
+    if (DUE_TIMES.includes(v)) out.dueNotifyAt = v;
+    else problems++;
+  }
   bool("viewShortcutNames");
   bool("closeToTray");
   bool("launchAtLogin");

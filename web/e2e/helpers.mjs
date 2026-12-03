@@ -121,13 +121,41 @@ function fakeTauri(respond) {
 }
 
 /**
+ * 把 `new Date()`、`Date.now()` 固定在一個時間（其餘照舊）。不用 Playwright 的 clock：它在 sandbox 的 iframe 裡會留下錯誤訊息。
+ * 撥過的時間記在 localStorage，重新載入之後還是那個時間。
+ */
+function fixedNow(start) {
+  const Real = Date;
+  const KEY = "__e2e-now";
+  let now = Number(localStorage.getItem(KEY)) || start;
+  function Fixed(...args) {
+    if (!new.target) return new Real(now).toString();
+    return args.length ? new Real(...args) : new Real(now);
+  }
+  Fixed.prototype = Real.prototype;
+  Fixed.now = () => now;
+  Fixed.parse = Real.parse;
+  Fixed.UTC = Real.UTC;
+  window.Date = Fixed;
+  window.__setNow = (ms) => {
+    now = ms;
+    localStorage.setItem(KEY, String(ms));
+  };
+}
+
+/** 把頁面裡的「現在」撥到 `time`（要先用 `open({ now })` 開）。 */
+export const setNow = (page, time) => page.evaluate((ms) => window.__setNow(ms), new Date(time).getTime());
+
+/**
  * 開一個新頁面；回傳頁面、頁面上的錯誤，以及被擋下的外部請求。
  * `desktop` 是假原生端的回應（指令名稱 → 回傳值，或依序回傳的陣列）；不給就是網頁版。
  * `page: "terminal.html"` 開終端機的頁面（桌面版的終端機 webview），等 `ready` 選到的元素出現。
  */
-export async function open({ desktop, android, settings, viewport = { width: 1280, height: 800 }, page: path = "index.html", ready = ".cm-editor .cm-content", timezoneId } = {}) {
+export async function open({ desktop, android, settings, viewport = { width: 1280, height: 800 }, page: path = "index.html", ready = ".cm-editor .cm-content", timezoneId, now } = {}) {
   // `timezoneId`：測試和時區有關的顯示（例如工作項目的日期）時固定時區。
   const context = await browser.newContext({ viewport, locale: "zh-TW", ...(timezoneId ? { timezoneId } : {}) });
+  // `now`：把頁面裡的「現在」固定在這個時間（計時器照常走）；之後用 `setNow(page, 時間)` 往後撥（例如到期提醒）。
+  if (now) await context.addInitScript(fixedNow, new Date(now).getTime());
   // 網頁版、Android 版的設定存在瀏覽器裡：先放好。
   if (settings) await context.addInitScript((s) => localStorage.setItem("md-editor:settings", JSON.stringify(s)), settings);
   // Android 版：有 `window.__TAURI__`，但原生端只有助理等少數指令（見 platform.ts）。
