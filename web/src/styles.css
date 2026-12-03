@@ -3013,6 +3013,25 @@ button.git-info:disabled { cursor: default; }
 .lightbox-bar { display: flex; gap: 8px; align-items: center; margin-top: 12px; color: #eee; font: 13px var(--font-ui); }
 .lightbox-bar button { padding: 4px 12px; border: 1px solid rgb(255 255 255 / 40%); border-radius: 6px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
 .lightbox-bar button:hover { background: rgb(255 255 255 / 12%); }
+/* 一組好幾張：左右換上一張、下一張，下面是第幾張與縮圖。圖片讓出下面那一排的高度。 */
+.lightbox.gallery img { max-width: calc(100vw - 150px); max-height: calc(100vh - 150px); }
+.lightbox.gallery.actual-size img { max-width: none; max-height: none; }
+.lightbox-status { margin: 0; color: #ddd; font: 13px var(--font-ui); }
+.lightbox-count { color: #bbb; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lightbox-name { max-width: min(60vw, 520px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lightbox-bar { max-width: calc(100vw - 24px); }
+.lightbox-bar button { flex: none; }
+.lightbox-nav { position: fixed; top: 50%; display: flex; align-items: center; justify-content: center; width: 44px; height: 64px; margin-top: -60px; padding: 0; border: 1px solid rgb(255 255 255 / 40%); border-radius: 8px; background: rgb(0 0 0 / 45%); color: #fff; cursor: pointer; }
+.lightbox-nav:hover { background: rgb(255 255 255 / 16%); }
+.lightbox-nav svg { width: 26px; height: 26px; }
+.lightbox-prev { left: 14px; }
+.lightbox-next { right: 14px; }
+.lightbox-thumbs { display: flex; flex: none; gap: 8px; max-width: calc(100vw - 24px); margin-top: 10px; padding: 3px; overflow-x: auto; }
+.lightbox-thumb { display: flex; flex: none; align-items: center; justify-content: center; width: 64px; height: 42px; padding: 0; overflow: hidden; border: 2px solid transparent; border-radius: 5px; background: rgb(255 255 255 / 18%); color: #ddd; font: 12px var(--font-ui); cursor: pointer; opacity: 0.6; }
+.lightbox-thumb:hover { opacity: 0.9; }
+.lightbox-thumb[aria-current="true"] { border-color: var(--accent); opacity: 1; }
+.lightbox.gallery .lightbox-thumb img { width: 100%; max-width: none; height: 100%; max-height: none; object-fit: cover; cursor: pointer; }
+.lightbox.actual-size .lightbox-bar, .lightbox.actual-size .lightbox-thumbs { position: sticky; left: 0; }
 
 /* 摺疊：箭頭平常隱藏，滑鼠移到左邊才出現；摺起來的一直顯示。 */
 .cm-foldGutter .cm-gutterElement { padding: 0 2px; cursor: pointer; }
