@@ -523,6 +523,8 @@ fn main() {
             ado::ado_iterations,
             notify::notify_work_items,
             notify::notify_wiki_pages,
+            notify::notify_due_items,
+            ado::ado_work_items_due,
             ado::ado_work_item_create,
             ado::ado_work_item_delete,
             ado::ado_wiki_save,

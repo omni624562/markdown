@@ -23,6 +23,9 @@ pub struct WorkItem {
     pub(super) remaining: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) completed: Option<f64>,
+    /// 目標日期（Target Date，ISO 8601）：清單上的「今天到期」「過期 2 天」與到期提醒用；沒有填或流程範本沒有時是空的。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) target_date: Option<String>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -193,10 +196,11 @@ pub(super) const INTEGRATION_BUILD: &str = "Microsoft.VSTS.Build.IntegrationBuil
 
 /// 讀清單時要的欄位，從多到少：流程範本沒有某個欄位時伺服器整個回錯誤（例如 Scrum 沒有已完成工時、
 /// Basic 沒有工時），就改用下一組。
-pub(super) fn field_sets() -> [String; 4] {
+pub(super) fn field_sets() -> [String; 5] {
     [
-        format!("{FIELDS},{PRIORITY},{REMAINING},{COMPLETED}"),
-        format!("{FIELDS},{PRIORITY},{REMAINING}"),
+        format!("{FIELDS},{PRIORITY},{TARGET_DATE},{REMAINING},{COMPLETED}"),
+        format!("{FIELDS},{PRIORITY},{TARGET_DATE},{REMAINING}"),
+        format!("{FIELDS},{PRIORITY},{TARGET_DATE}"),
         format!("{FIELDS},{PRIORITY}"),
         FIELDS.to_string(),
     ]
@@ -448,6 +452,10 @@ pub(super) fn item_of(base: &str, v: &Value) -> Option<WorkItem> {
         area: Some(field_str(v, "System.AreaPath")).filter(|a| !a.trim().is_empty()),
         remaining: field(v, REMAINING).and_then(Value::as_f64),
         completed: field(v, COMPLETED).and_then(Value::as_f64),
+        target_date: field(v, TARGET_DATE)
+            .and_then(Value::as_str)
+            .filter(|d| !d.trim().is_empty())
+            .map(str::to_string),
     })
 }
 
@@ -517,6 +525,61 @@ pub async fn ado_work_items(
             return Ok(vec![]);
         }
         fetch_work_items(&base, &pat, &ids)
+    })
+    .await
+}
+
+/// 到期提醒的查詢：指派給我、還沒結束（和清單的「還沒結束」同一組狀態）、有目標日期、目標日期在 `before`
+/// （`YYYY-MM-DD`）以前的工作項目，目標日期早的在前面。`before` 不是日期時回傳 None。
+///
+/// WIQL 的日期只比到「天」，而且用的是伺服器（或帳號設定）的時區：前端傳來的 `before` 已經多留了緩衝，
+/// 讀回來之後再用電腦的當地日期精確地分今天、明天、過期。
+pub(super) fn due_wiql(before: &str) -> Option<String> {
+    let b = before.as_bytes();
+    let date = b.len() == 10
+        && b.iter().enumerate().all(|(i, c)| match i {
+            4 | 7 => *c == b'-',
+            _ => c.is_ascii_digit(),
+        });
+    if !date {
+        return None;
+    }
+    let mut cond = conditions("", &WorkItemFilter::default(), &[], "");
+    cond.push(format!("[{TARGET_DATE}] <> ''"));
+    cond.push(format!("[{TARGET_DATE}] <= {}", wiql_string(before)));
+    Some(format!(
+        "SELECT [System.Id] FROM WorkItems WHERE {} ORDER BY [{TARGET_DATE}] ASC",
+        cond.join(" AND ")
+    ))
+}
+
+/// 目標日期到了或快到的工作項目（指派給我、還沒結束；最多 200 個）：一次查出來，不一張一張讀。
+#[tauri::command]
+pub async fn ado_work_items_due(app: AppHandle, before: String) -> Result<Vec<WorkItem>, String> {
+    let (a, pat) = require(&app)?;
+    let query = due_wiql(before.trim()).ok_or_else(|| tr!("日期格式不對"))?;
+    crate::io::blocking_for(TIMEOUT, move || {
+        let res = post(
+            &a.url,
+            &pat,
+            "/_apis/wit/wiql?$top=200",
+            &serde_json::json!({ "query": query }),
+            &tr!("查詢工作項目"),
+        )?;
+        let ids: Vec<u64> = res
+            .get("workItems")
+            .and_then(Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter_map(|w| w.get("id").and_then(Value::as_u64))
+                    .take(200)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        fetch_work_items(&a.url, &pat, &ids)
     })
     .await
 }

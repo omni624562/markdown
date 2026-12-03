@@ -49,6 +49,7 @@ impl Feature {
         } else if command.starts_with("ado_")
             || command == "notify_work_items"
             || command == "notify_wiki_pages"
+            || command == "notify_due_items"
         {
             Some(Feature::Ado)
         } else if command.starts_with("dav_") || command.starts_with("ssh_") {

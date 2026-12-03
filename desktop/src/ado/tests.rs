@@ -1718,7 +1718,44 @@ fn work_items_carry_hours_when_the_process_has_them() {
     let sets = field_sets();
     assert!(sets[0].contains(REMAINING) && sets[0].contains(COMPLETED));
     assert!(sets[1].contains(REMAINING) && !sets[1].contains(COMPLETED));
-    assert_eq!(sets[3], FIELDS);
+    assert_eq!(sets[4], FIELDS);
+    // 目標日期排在工時前面：沒有工時的流程範本（Scrum、Basic）也讀得到目標日期。
+    assert!(sets[2].contains(TARGET_DATE) && !sets[2].contains(REMAINING));
+    assert!(!sets[3].contains(TARGET_DATE));
+}
+
+#[test]
+fn work_items_carry_the_target_date() {
+    let v = json!({"id": 7, "fields": {
+        "System.Title": "部署到正式環境", "System.State": "Active", "System.WorkItemType": "Task",
+        "System.TeamProject": "產品", "Microsoft.VSTS.Scheduling.TargetDate": "2026-12-04T14:00:00Z"
+    }});
+    let w = item_of("https://ado.test/c", &v).unwrap();
+    assert_eq!(w.target_date.as_deref(), Some("2026-12-04T14:00:00Z"));
+    assert_eq!(
+        serde_json::to_value(&w).unwrap()["targetDate"],
+        "2026-12-04T14:00:00Z"
+    );
+    let bare = json!({"id": 8, "fields": {"System.Title": "寫文件", "System.TeamProject": "產品"}});
+    let out = serde_json::to_value(item_of("https://ado.test/c", &bare).unwrap()).unwrap();
+    assert!(out.get("targetDate").is_none());
+}
+
+#[test]
+fn builds_the_due_query() {
+    let q = due_wiql("2026-12-08").unwrap();
+    // 只查指派給我、還沒結束的（和清單同一組「結束」狀態），有目標日期、在指定的日期以前。
+    assert!(q.contains("[System.AssignedTo] = @Me"));
+    assert!(q.contains("[System.State] NOT IN ('Closed', 'Done', 'Removed'"));
+    assert!(q.contains("'已關閉'"));
+    assert!(q.contains("[Microsoft.VSTS.Scheduling.TargetDate] <> ''"));
+    assert!(q.contains("[Microsoft.VSTS.Scheduling.TargetDate] <= '2026-12-08'"));
+    assert!(q.ends_with("ORDER BY [Microsoft.VSTS.Scheduling.TargetDate] ASC"));
+    assert!(!q.contains("CreatedBy"));
+    // 不是日期的不查（也不會被塞進別的條件）。
+    assert_eq!(due_wiql("2026-12-08' OR 1=1"), None);
+    assert_eq!(due_wiql("2026-12-8"), None);
+    assert_eq!(due_wiql(""), None);
 }
 
 #[test]

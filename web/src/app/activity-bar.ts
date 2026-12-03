@@ -50,6 +50,7 @@ import { initAssistantButton } from "./assistant-button.ts";
 import { compareReady, openCompare } from "./assistant-compare.ts";
 import { initPhone } from "./phone.ts";
 import { initBackgroundChecks } from "./background-checks.ts";
+import { initNotifications } from "./notifications.ts";
 import { assistantSelectionButton, assistantSelectionSubmenu } from "./assistant-selection.ts";
 import { app } from "./context.ts";
 import { exportName } from "./export-target.ts";
@@ -710,6 +711,7 @@ export function initActivityBar(): void {
   initTableCopy();
   initAssistant();
   initAssistantButton();
+  initNotifications();
   initPhone();
   initBackgroundChecks();
   headingMenu = formatMenuButton("fmt-heading", t("標題"), "heading", ["h1", "h2", "h3"]);

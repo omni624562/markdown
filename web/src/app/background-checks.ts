@@ -6,13 +6,15 @@
  * - 每台電腦的時間錯開一點（間隔的 ±10%），很多人一起用時不會同一刻一起問伺服器。
  * - 切回視窗時另外馬上檢查工作項目（見 work-item-updates.ts），不必等下一次。
  * - Wiki 分頁只問頁面的版本（不讀內容），被別人改了才通知；切到那一頁時才重讀。
+ * - 目標日期到了的工作項目也在這裡一起查（app/notifications.ts）：一次查詢，不另外輪詢。
  * - 系統匣選單的「立即檢查」：全部馬上檢查。
  */
 import { nextDelay } from "../background-schedule.ts";
 import { desktop } from "../desktop.ts";
 import { app } from "./context.ts";
 import { reportError } from "./git-actions.ts";
-import { itemTabs, selectItem, shownItem } from "./item-tabs.ts";
+import { type ItemTab, itemTabs, selectItem, shownItem } from "./item-tabs.ts";
+import { checkDue, recordWikiNotices } from "./notifications.ts";
 import { forgetListCopies } from "./offline-copies.ts";
 import { issueView } from "./wiki-edit.ts";
 import { pollWorkItems } from "./work-item-updates.ts";
@@ -27,16 +29,18 @@ let lastWikiTab: string | null = null;
 /** 開著的 Wiki 分頁（這次執行裡讀過的）有沒有被別人改了；oMarker 在背景時跳出通知。 */
 export async function checkWikiTabs(): Promise<void> {
   if (!desktop || !app.ado?.account) return;
-  const changed: { id: string; name: string }[] = [];
+  const changed: { id: string; name: string; key: string; version: string; ref: ItemTab["ref"] }[] = [];
   for (const tab of itemTabs.filter((x) => x.origin === "wiki")) {
     const source = tab === shownItem ? issueView.source : tab.state?.source;
     if (!source?.newerVersion) continue;
     const version = await source.newerVersion().catch(() => null);
     if (!version || notifiedWiki.has(`${tab.key}@${version}`)) continue;
     notifiedWiki.add(`${tab.key}@${version}`);
-    changed.push({ id: tab.id, name: tab.name });
+    changed.push({ id: tab.id, name: tab.name, key: tab.key, version, ref: tab.ref });
   }
   if (!changed.length || !app.settings.value.adoNotify) return;
+  // 標題列的鈴鐺裡也列出來（正在用 oMarker 時只有那裡看得到）。
+  recordWikiNotices(changed);
   // 正在用 oMarker 時不跳通知：切到那一頁就會讀到新的內容。
   if (!document.hidden && document.hasFocus()) return;
   lastWikiTab = changed[0].id;
@@ -48,6 +52,8 @@ function checkAll(now: boolean): void {
   if (now) forgetListCopies("wi-");
   void pollWorkItems();
   void checkWikiTabs();
+  // 目標日期的提醒（app/notifications.ts）：同一個頻率，一次查出來。
+  void checkDue();
   void app.updater?.backgroundCheck(now);
 }
 
