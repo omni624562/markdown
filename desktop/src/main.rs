@@ -38,6 +38,7 @@ mod history;
 mod image_protocol;
 mod images;
 mod io;
+mod jumplist;
 mod lexical;
 mod locales;
 mod login;
@@ -189,6 +190,11 @@ async fn resolve_target(app: &AppHandle, path: PathBuf) -> Result<StartupTarget,
 /// 已經開著編輯器時再開一次 exe（例如在檔案總管雙擊另一個 .md）：
 /// 不開新視窗，把路徑交給原本的視窗開成新分頁。
 fn on_second_instance(app: &AppHandle, args: Vec<String>, cwd: String) {
+    // 工作列右鍵選單上點了一則通知（jumplist.rs）：交給開著的這一個打開它。
+    if let Some(key) = jumplist::notice_arg(&args) {
+        tray::open_notice(app, key);
+        return;
+    }
     tray::show_main(app);
     let Some(path) = path_arg(
         args.into_iter().skip(1).map(OsString::from),
@@ -379,6 +385,7 @@ fn main() {
             std::thread::spawn(zip_view::remove_leftovers);
             create_main_window(app)?;
             tray::create(app.handle())?;
+            jumplist::clear_on_start();
             if CUSTOM_TITLE_BAR {
                 if let Some(window) = app.get_window("main") {
                     // 拿掉標題列後仍保留視窗陰影與可拖曳調整大小的邊框。

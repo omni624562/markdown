@@ -3154,6 +3154,7 @@ dependencies = [
  "webkit2gtk",
  "webview2-com",
  "which",
+ "windows",
  "windows-core",
  "windows-native-keyring-store",
  "windows-sys 0.61.2",

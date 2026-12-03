@@ -1023,6 +1023,12 @@ export const main: Record<string, Translation> = {
   "新指派給你": "Newly assigned to you",
   "有更新": "Updated",
   "被別人改了": "Changed by someone else",
+  "新指派": "Newly assigned",
+  "新指派，之後有更新（{n} 次）": ["Newly assigned, updated {n} time since", "Newly assigned, updated {n} times since"],
+  "{when}：{title}": "{when}: {title}",
+  "工作列圖示的右鍵選單列出通知": "List notifications in the taskbar icon's right-click menu",
+  "在工作列的 oMarker 圖示上按右鍵，最上面列出沒看過的通知（最多 10 則），點一下就打開。這份清單由 Windows 保存，關掉時清掉；系統匣選單的「通知」不受影響":
+    "Right-click the oMarker icon on the taskbar to see unread notifications at the top (up to 10) and click one to open it. Windows keeps this list; turning this off clears it. The \"Notifications\" item in the tray menu isn't affected.",
   "新指派給你，之後有更新（{n} 次）": ["Newly assigned to you, updated {n} time since", "Newly assigned to you, updated {n} times since"],
   "有更新（{n} 次）": ["Updated {n} time", "Updated {n} times"],
   "被別人改了（{n} 次）": ["Changed by someone else {n} time", "Changed by someone else {n} times"],
