@@ -60,6 +60,8 @@ mod webview_settings;
 mod window_state;
 mod winhttp;
 mod workspace;
+mod zip_read;
+mod zip_view;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -355,6 +357,7 @@ fn main() {
         .manage(pdf::PdfTarget::default())
         .manage(image_protocol::ImageRoots::default())
         .manage(view_copy::ViewCopies::default())
+        .manage(zip_view::ZipViews::default())
         .manage(window_state::Remembered::default())
         .manage(dropped::Dropped::default())
         .register_asynchronous_uri_scheme_protocol(
@@ -371,6 +374,7 @@ fn main() {
             history::maintain(app.handle());
             std::thread::spawn(update::remove_leftovers);
             std::thread::spawn(view_copy::remove_leftovers);
+            std::thread::spawn(zip_view::remove_leftovers);
             create_main_window(app)?;
             tray::create(app.handle())?;
             if CUSTOM_TITLE_BAR {
@@ -493,6 +497,17 @@ fn main() {
             ado::ado_attachment_view,
             ado::ado_repo_file_view,
             ado::view_temp_file,
+            ado::ado_zip_attachment,
+            ado::ado_zip_repo_file,
+            zip_view::zip_open_file,
+            zip_view::zip_open_data,
+            zip_view::zip_open_nested,
+            zip_view::zip_list,
+            zip_view::zip_text,
+            zip_view::zip_image,
+            zip_view::zip_view_file,
+            zip_view::zip_save_entry,
+            zip_view::zip_extract_all,
             workspace::read_office,
             view_copy::view_prepare,
             view_copy::view_copy,

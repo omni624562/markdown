@@ -26,6 +26,11 @@ export interface PdfOptions {
    * 分頁的 key、標頭上的位置、連結、「用預設的程式開啟」仍然用原本的路徑。
    */
   local?: string;
+  /**
+   * 壓縮檔裡的檔案（app/zip-view.ts）：只在 oMarker 裡看，不交給預設的程式。「用預設的程式開啟」換成
+   * 「另存到電腦…」（`saveAs`；沒給時不顯示按鈕）。
+   */
+  contained?: { saveAs?(): Promise<void> };
 }
 
 function whereLabel(path: string): string {
@@ -57,10 +62,17 @@ export function showPdf(path: string, opts: PdfOptions = {}): Promise<void> {
       bar.className = "pdf-view-bar";
       const external = document.createElement("button");
       external.type = "button";
-      external.className = "pdf-view-external";
-      external.append(icon("external-link"), document.createTextNode(t("用預設的程式開啟")));
-      external.addEventListener("click", () => void openExternally().catch(reportError));
-      bar.append(external);
+      const saveAs = opts.contained?.saveAs;
+      if (opts.contained) {
+        external.className = "pdf-view-save";
+        external.append(icon("download"), document.createTextNode(t("另存到電腦…")));
+        if (saveAs) external.addEventListener("click", () => void saveAs().catch(reportError));
+      } else {
+        external.className = "pdf-view-external";
+        external.append(icon("external-link"), document.createTextNode(t("用預設的程式開啟")));
+        external.addEventListener("click", () => void openExternally().catch(reportError));
+      }
+      if (!opts.contained || saveAs) bar.append(external);
       const frame = document.createElement("iframe");
       frame.className = "pdf-view-frame";
       frame.title = name;

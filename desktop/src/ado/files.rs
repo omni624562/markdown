@@ -116,9 +116,10 @@ const ATTACHMENT_LIMIT: u64 = 200 * 1024 * 1024;
 /// （.rdp、.msc、.library-ms、有巨集的 Office 檔…），列不完。
 /// .doc、.xls、.ppt 可以有巨集，但檔案會標上「從網際網路下載」（見 [`mark_downloaded`]），
 /// Office 會先用受保護的檢視開啟。前端 `web/src/attachments.ts` 的 `OPENABLE` 要一起改。
+/// ZIP 不在裡面：改在 oMarker 的分頁裡列出內容（`ado_zip_attachment`），不交給檔案總管。
 const OPENABLE: &[&str] = &[
     "pdf", "png", "jpg", "jpeg", "gif", "bmp", "webp", "txt", "md", "csv", "log", "json", "docx",
-    "xlsx", "pptx", "doc", "xls", "ppt", "zip", "msg",
+    "xlsx", "pptx", "doc", "xls", "ppt", "msg",
 ];
 
 /// 附件檔名照 Windows 的方式看到的副檔名（小寫）：結尾的點和空白會被去掉（`a.exe.` 就是 `a.exe`），
@@ -147,7 +148,7 @@ const ZONE_IDENTIFIER: &str = "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=about:inter
 /// 把下載的附件標上「從網際網路下載」（Mark of the Web）：寫入檔案的 `Zone.Identifier` 資料流，
 /// Windows 的 SmartScreen、Office 的受保護的檢視才會把它當成外來的檔案。
 /// 寫不進去（例如 FAT32 隨身碟、不支援資料流的網路磁碟）時略過，不影響開啟或存檔。其他平台不做事。
-fn mark_downloaded(path: &Path) {
+pub(crate) fn mark_downloaded(path: &Path) {
     #[cfg(windows)]
     {
         let mut stream = path.as_os_str().to_owned();
@@ -259,11 +260,108 @@ async fn download_to_temp(
     .await
 }
 
+/// ZIP 壓縮檔邊下載邊寫到 `dest`（不整個放進記憶體）；超過 `zip_view::MAX_ZIP_BYTES` 就停。
+/// 不跟隨轉址，權杖不會被送到別的地方。
+fn download_zip(url: &str, pat: &str, dest: &Path) -> Result<(), String> {
+    let what = tr!("下載附件");
+    let mut res = crate::update::agent()
+        .get(url)
+        .config()
+        .max_redirects(0)
+        .build()
+        .header("Authorization", &basic(pat))
+        .call()
+        .map_err(|e| match e {
+            ureq::Error::StatusCode(404) => tr!(
+                "{what}失敗：伺服器上找不到這個附件（可能已經刪除）",
+                what = what
+            ),
+            ureq::Error::StatusCode(401 | 403) => tr!("{what}失敗：沒有權限", what = what),
+            e => tr!("{what}失敗：{e}", what = what, e = e),
+        })?;
+    let mime = res
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    // 權杖不對時，雲端版會回傳登入網頁。
+    if mime.starts_with("text/html") {
+        return Err(tr!(
+            "{what}失敗：伺服器的回應不是預期的格式，請確認網址與個人存取權杖",
+            what = what
+        ));
+    }
+    let mut out =
+        fs::File::create(dest).map_err(|e| crate::io::describe(&e, &tr!("無法寫入檔案")))?;
+    let mut body = res
+        .body_mut()
+        .with_config()
+        .limit(crate::zip_view::MAX_ZIP_BYTES)
+        .reader();
+    std::io::copy(&mut body, &mut out)
+        .map(|_| ())
+        .map_err(|e| tr!("{what}失敗：{e}", what = what, e = e))
+}
+
+/// 列出工作項目的 ZIP 附件裡有哪些檔案：下載到暫存資料夾（`omarker-zip`，不會交給預設的程式開啟），
+/// 回傳之後用來指定這個壓縮檔的編號（見 `zip_view`）。只讀取連線中那台伺服器上的附件網址。
+#[tauri::command]
+pub async fn ado_zip_attachment(
+    app: AppHandle,
+    url: String,
+    name: String,
+) -> Result<crate::zip_view::ZipOpened, String> {
+    let (a, pat) = require(&app)?;
+    if !attachment_url(&url, &a.url) {
+        return Err(tr!("只能讀取 Azure DevOps 伺服器上的附件"));
+    }
+    crate::io::blocking_for(Duration::from_secs(300), move || {
+        crate::zip_view::store(&app, &name, 1, |dest| download_zip(&url, &pat, dest))
+    })
+    .await
+}
+
+/// 列出儲存庫裡的 ZIP 檔（例如 Wiki 的附件 `/.attachments/測試報告.zip`）裡有哪些檔案。
+#[tauri::command]
+pub async fn ado_zip_repo_file(
+    app: AppHandle,
+    project_id: String,
+    repository_id: String,
+    path: String,
+    version: Option<String>,
+) -> Result<crate::zip_view::ZipOpened, String> {
+    let (a, pat) = require(&app)?;
+    let name = path.rsplit('/').next().unwrap_or_default().to_string();
+    crate::io::blocking_for(Duration::from_secs(300), move || {
+        let mut url = format!(
+            "{}/{}/_apis/git/repositories/{}/items?path={}&download=true&api-version={API_VERSION}",
+            a.url,
+            encode_segment(&project_id),
+            encode_segment(&repository_id),
+            encode_segment(&path)
+        );
+        if let Some(v) = version.filter(|v| !v.is_empty()) {
+            url.push_str(&format!(
+                "&versionDescriptor.version={}",
+                encode_segment(&v)
+            ));
+        }
+        crate::zip_view::store(&app, &name, 1, |dest| download_zip(&url, &pat, dest))
+    })
+    .await
+}
+
 /// 下載的內容寫進暫存資料夾（每次一個亂數命名的資料夾）並標上「從網際網路下載」。
 fn write_temp(file: &str, bytes: Vec<u8>) -> Result<std::path::PathBuf, String> {
+    write_temp_in(&attachments_dir(), file, bytes)
+}
+
+/// 同 [`write_temp`]，放在指定的暫存資料夾 `base` 底下。
+fn write_temp_in(base: &Path, file: &str, bytes: Vec<u8>) -> Result<std::path::PathBuf, String> {
     let mut rand = [0u8; 8];
     getrandom::fill(&mut rand).map_err(|e| e.to_string())?;
-    let dir = attachments_dir().join(format!("{:016x}", u64::from_le_bytes(rand)));
+    let dir = base.join(format!("{:016x}", u64::from_le_bytes(rand)));
     fs::create_dir_all(&dir).map_err(|e| crate::io::describe(&e, &tr!("無法建立暫存資料夾")))?;
     let path = dir.join(file);
     fs::write(&path, bytes).map_err(|e| crate::io::describe(&e, &tr!("無法寫入檔案")))?;
@@ -288,8 +386,15 @@ pub fn save_for_viewing(name: &str, bytes: Vec<u8>) -> Result<std::path::PathBuf
 
 /// 前端手上的檔案內容（郵件裡的附件；`data` 是 Base64）寫進暫存資料夾給分頁檢視：
 /// 只接受 PDF 與 Office 文件、郵件，一樣標上「從網際網路下載」，回傳檔案位置。
+/// `isolated`：這封郵件是從 ZIP 壓縮檔裡開的，附件放到壓縮檔的暫存資料夾（`omarker-zip`），
+/// 和壓縮檔裡的其他檔案一樣只能在分頁裡看，不能交給預設的程式開啟。
 #[tauri::command]
-pub async fn view_temp_file(app: AppHandle, name: String, data: String) -> Result<String, String> {
+pub async fn view_temp_file(
+    app: AppHandle,
+    name: String,
+    data: String,
+    isolated: Option<bool>,
+) -> Result<String, String> {
     use base64::Engine;
     let file = safe_file_name(&name);
     let viewable = |n: &str| {
@@ -308,7 +413,11 @@ pub async fn view_temp_file(app: AppHandle, name: String, data: String) -> Resul
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(data.as_bytes())
             .map_err(|_| tr!("檔案內容無效"))?;
-        write_temp(&file, bytes)
+        if isolated == Some(true) {
+            write_temp_in(&crate::zip_view::temp_base(), &file, bytes)
+        } else {
+            write_temp(&file, bytes)
+        }
     })
     .await?;
     if let Some(dir) = saved.parent() {

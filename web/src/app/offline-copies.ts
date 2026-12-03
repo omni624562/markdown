@@ -115,6 +115,8 @@ export function initOfflineCopies(): void {
   issueOffline = desktop
     ? {
         save(source, markdown) {
+          // 壓縮檔的內容（清單、裡面的文字檔）不存成離線副本：只在這次開著的時候看。
+          if (/^zip(text)?:|[\\/]omarker-zip[\\/]/.test(source.key)) return;
           const kept = isKept(source.key);
           void desktop!.offlinePut(`page:${source.key}`, pageCopy(markdown), kept).catch(() => {});
           if (kept) saveKept(keptPages.map((p) => (p.key === source.key ? { ...p, savedAt: Date.now() } : p)));

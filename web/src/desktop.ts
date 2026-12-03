@@ -7,6 +7,7 @@ import type { UsageHistory } from "./usage-summary.ts";
 import type { DocInfo } from "./doc-index.ts";
 import type { FileRef } from "./links.ts";
 import type { FolderListing } from "./folder-list.ts";
+import type { ZipExtracted, ZipListing, ZipOpened } from "./zip-list.ts";
 import { adoOnline } from "./ado-online.ts";
 import { t } from "./i18n.ts";
 import type { WikiPageInfo } from "./wiki-coedit.ts";
@@ -1317,7 +1318,31 @@ function bridge(core: TauriCore, event: TauriEvent) {
     onViewCopyProgress: (fn: (p: { id: string; done: number; total: number }) => void) =>
       event.listen<{ id: string; done: number; total: number }>("view-copy-progress", (e) => fn(e.payload)),
     /** 手上的檔案內容（郵件裡的附件、遠端資料夾下載的檔案；Base64）寫到暫存資料夾給分頁檢視；回傳檔案位置。 */
-    viewTempFile: (name: string, data: string) => core.invoke<string>("view_temp_file", { name, data }),
+    /** `isolated`：這封郵件是從 ZIP 壓縮檔裡開的，附件放到壓縮檔的暫存資料夾（只能在分頁裡看，不能交給預設的程式）。 */
+    viewTempFile: (name: string, data: string, isolated = false) => core.invoke<string>("view_temp_file", isolated ? { name, data, isolated } : { name, data }),
+    /**
+     * ZIP 壓縮檔的內容（desktop/src/zip_view.rs）：先開啟（回傳編號），再用編號列出資料夾、讀裡面的檔案。
+     * 開啟：工作項目的附件、儲存庫裡的檔案（Wiki 的附件）、專案或附件資料夾裡的檔案、手上的內容（郵件的附件；Base64）、
+     * 壓縮檔裡的壓縮檔。解出來的檔案只在 oMarker 裡看，原生端不會交給預設的程式開啟。
+     */
+    adoZipAttachment: (url: string, name: string) => core.invoke<ZipOpened>("ado_zip_attachment", { url, name }),
+    adoZipRepoFile: (project: string, repo: string, path: string, version: string | null) =>
+      core.invoke<ZipOpened>("ado_zip_repo_file", { projectId: project, repositoryId: repo, path, version }),
+    zipOpenFile: (path: string) => core.invoke<ZipOpened>("zip_open_file", { path }),
+    zipOpenData: (name: string, data: string) => core.invoke<ZipOpened>("zip_open_data", { name, data }),
+    zipOpenNested: (id: string, index: number) => core.invoke<ZipOpened>("zip_open_nested", { id, index }),
+    /** 列出壓縮檔裡的一個資料夾（`dir` 用 `/` 分隔，最上層是空字串）。 */
+    zipList: (id: string, dir: string) => core.invoke<ZipListing>("zip_list", { id, dir }),
+    /** 壓縮檔裡的文字檔（最多 2 MB）。 */
+    zipText: (id: string, index: number) => core.invoke<string>("zip_text", { id, index }),
+    /** 壓縮檔裡的圖片，回傳 data: 網址。 */
+    zipImage: (id: string, index: number) => core.invoke<string>("zip_image", { id, index }),
+    /** 壓縮檔裡的 PDF、Office 文件、郵件解到暫存資料夾給分頁檢視；回傳檔案位置。 */
+    zipViewFile: (id: string, index: number) => core.invoke<string>("zip_view_file", { id, index }),
+    /** 「另存到電腦…」：跳出存檔對話框；按取消時回傳 null。 */
+    zipSaveEntry: (id: string, index: number) => core.invoke<string | null>("zip_save_entry", { id, index }),
+    /** 「全部解壓縮到資料夾…」：用系統的對話框選資料夾；按取消時回傳 null。 */
+    zipExtractAll: (id: string) => core.invoke<ZipExtracted | null>("zip_extract_all", { id }),
     /** 儲存庫裡的 PDF、Office 文件、郵件（例如 Wiki 的附件）下載到暫存資料夾給分頁檢視；回傳檔案位置。 */
     adoRepoFileView: (project: string, repo: string, path: string, version: string | null) =>
       core.invoke<string>("ado_repo_file_view", { projectId: project, repositoryId: repo, path, version }),

@@ -1112,7 +1112,6 @@ fn only_allowed_attachment_types_open_directly() {
         "簡報.pptx",
         "舊版.doc",
         "舊版.XLS",
-        "原始檔.zip",
         "x.pdf.",
         "x.pdf. . ",
         "x.exe.pdf",
@@ -1120,6 +1119,8 @@ fn only_allowed_attachment_types_open_directly() {
         assert!(opens_directly(name), "{name} 應該可以直接開啟");
     }
     for name in [
+        // ZIP 改在 oMarker 的分頁裡列出內容（見 zip_view），不再交給預設的程式（檔案總管）。
+        "原始檔.zip",
         // 會自己執行、安裝或交給其他程式解讀的類型（原本的封鎖清單漏掉的也一樣）。
         "setup.EXE",
         "run.bat. ",

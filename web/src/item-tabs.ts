@@ -106,12 +106,15 @@ function firstOf(items: readonly ItemPlacing[], after: string | null): number {
 export const FILE_ORIGINS = ["image", "pdf", "office"] as const;
 export type FileOrigin = (typeof FILE_ORIGINS)[number];
 
-/** 檢視本機檔案的分頁 key（`pdf:C:\…\a.pdf`）裡的路徑；不是這種分頁、或是下載到暫存資料夾的附件時回傳 null。 */
+/**
+ * 檢視本機檔案的分頁 key（`pdf:C:\…\a.pdf`）裡的路徑；不是這種分頁、或是下載到暫存資料夾的附件、
+ * 從 ZIP 壓縮檔解到暫存資料夾的檔案（`omarker-zip`）時回傳 null：這些分頁不還原，內容也不送給 AI。
+ */
 export function viewedFile(key: string): string | null {
   const at = key.indexOf(":");
   const path = key.slice(at + 1);
   if (at < 0 || !(FILE_ORIGINS as readonly string[]).includes(key.slice(0, at))) return null;
-  return isShortcutFile(path) && !/[\\/]omarker-attachments[\\/]/i.test(path) ? path : null;
+  return isShortcutFile(path) && !/[\\/]omarker-(attachments|zip)[\\/]/i.test(path) ? path : null;
 }
 
 /** 存下來、下次開啟時還原的分頁（工作項目、Wiki 頁面，以及檢視本機檔案的分頁；其他的不知道怎麼重新開啟）。 */
