@@ -14,6 +14,10 @@ pub static EN: &[(&str, &str)] = &[
         "Couldn't set oMarker to start when you sign in.",
     ),
     ("立即檢查", "Check now"),
+    ("通知", "Notifications"),
+    ("通知（{n}）", "Notifications ({n})"),
+    ("oMarker — {n} 個通知", "oMarker — {n} notifications"),
+    ("oMarker — {n} 個通知：{summary}", "oMarker — {n} notifications: {summary}"),
     ("結束", "Quit"),
     ("找不到這個版本", "Couldn't find this version."),
     (

@@ -1439,10 +1439,18 @@ function bridge(core: TauriCore, event: TauriEvent) {
     notifyWorkItems: (items: { id: number; title: string; kind: string; updated?: boolean }[]) => core.invoke<void>("notify_work_items", { items }),
     /** 指派給我、還沒結束、目標日期在 `before`（`YYYY-MM-DD`）以前的工作項目（到期提醒用，一次查出來）。 */
     adoWorkItemsDue: (before: string) => core.invoke<AdoWorkItem[]>("ado_work_items_due", { before }),
-    /** 目標日期到了的系統通知（好幾個合成一則）；`soon` 是到期前 1 小時那一次。點一下送出 `notification-due`。 */
-    notifyDueItems: (items: { id: number; title: string; kind: string; days: number; time: string | null }[], soon = false) =>
-      core.invoke<void>("notify_due_items", { items, soon }),
-    /** 點了到期的通知：`id` 是要打開的工作項目（0 是打開通知清單）。 */
+    /**
+     * 目標日期到了的系統通知（好幾個合成一則）。`soon` 是「到期前多久」那一次：每一張帶著還有幾分鐘（`minutes`），
+     * `flash` 時視窗不在最前面就讓工作列的圖示閃。點一下送出 `notification-due`。
+     */
+    notifyDueItems: (items: { id: number; title: string; kind: string; days: number; time: string | null; minutes?: number }[], soon = false, flash = false) =>
+      core.invoke<void>("notify_due_items", { items, soon, flash }),
+    /**
+     * 沒看過的通知有幾則（和鈴鐺上的數字一樣）：畫在工作列的圖示上、系統匣的圖示加紅點，`summary` 寫在系統匣的提示文字裡
+     * （「今天到期 2、已過期 1」）。0 就拿掉。
+     */
+    setNoticeBadge: (count: number, summary: string) => core.invoke<void>("set_notice_badge", { count, summary }),
+    /** 點了到期的通知、系統匣的「通知」：`id` 是要打開的工作項目（0 是打開通知清單）。 */
     onNotificationDue: (fn: (id: number) => void) => event.listen<number>("notification-due", (e) => fn(e.payload)),
     /** 有新版本時的系統通知；點一下送出 `notification-update`。 */
     notifyAppUpdate: (version: string) => core.invoke<void>("notify_app_update", { version }),

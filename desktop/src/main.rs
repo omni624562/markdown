@@ -16,6 +16,7 @@ mod ado;
 mod ai;
 mod ai_apps;
 mod assistant;
+mod badge;
 mod chatgpt;
 mod comet;
 mod confirm;
@@ -524,6 +525,7 @@ fn main() {
             notify::notify_work_items,
             notify::notify_wiki_pages,
             notify::notify_due_items,
+            badge::set_notice_badge,
             ado::ado_work_items_due,
             ado::ado_work_item_create,
             ado::ado_work_item_delete,

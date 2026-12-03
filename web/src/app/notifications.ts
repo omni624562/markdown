@@ -2,11 +2,14 @@
  * 標題列的「通知」鈴鐺與目標日期的提醒（桌面版、連上 Azure DevOps 之後才有；沒連線時和助理按鈕一樣藏起來）。
  *
  * - 鈴鐺：有沒看過的通知時顯示數字。點一下開清單（Popover，一律留在視窗內、太高時捲動），分組列出今天到期、已過期、
- *   下一個工作天到期的工作項目，以及新指派或有更新的工作項目、被改了的 Wiki 頁面（原本只有 Windows 通知的也收進來，
+ *   即將到期的工作項目，以及新指派或有更新的工作項目、被改了的 Wiki 頁面（原本只有 Windows 通知的也收進來，
  *   保留最近 50 筆）。點一列就打開它並算已讀；到期的各有「不再提醒」；最下面是「通知設定…」。
  * - 目標日期（Target Date）的提醒：照背景檢查的頻率（app/background-checks.ts）一次查出「指派給我、還沒結束、
- *   目標日期快到或已過」的工作項目；每天過了設定的時刻發一則 Windows 通知（好幾個合成一則，同一張同一天只發一次，
- *   重開也不重發）；有時刻的在到期前 1 小時再發一次。到那個時刻的計時器用查到的清單在本機排，不多問伺服器。
+ *   目標日期快到或已過」的工作項目；從到期前幾個工作天（設定）起，每天過了設定的時刻發一則 Windows 通知（好幾個合成一則，
+ *   同一張同一天只發一次，重開也不重發）；有時刻的在到期前多久（設定）再發一次，視窗不在最前面時讓工作列的圖示閃。
+ *   到那個時刻的計時器用查到的清單在本機排，不多問伺服器。
+ * - 沒看過的數字變了就告訴原生端（工作列圖示上的數字、系統匣的紅點與提示文字）：縮小、縮到系統匣時也看得到。
+ * - 查詢失敗時清單最上面寫出原因與「重試」（仍顯示上次查到的），不會無聲無息。
  * - 判斷的規則（哪一天、工作天、什麼時候發）都在 due-reminders.ts。
  * - 這些工作項目只留在這台電腦（清單與通知），不會送給助理。
  */
@@ -21,17 +24,17 @@ import {
   type DueEntry,
   dueLabel,
   dueReadKey,
-  localDay,
+  minutesLeft,
   nextSoonDelay,
-  nextWorkday,
-  addDays,
   type NoticeEntry,
   parseNotices,
   queryBefore,
   soonFresh,
   soonKey,
+  withinLead,
 } from "../due-reminders.ts";
 import { type AdoWorkItem, desktop } from "../desktop.ts";
+import { errorMessage } from "../error-log.ts";
 import { timeAgo } from "../history-label.ts";
 import { t } from "../i18n.ts";
 import * as storage from "../storage.ts";
@@ -65,6 +68,10 @@ let dueItems: AdoWorkItem[] = loadJson<AdoWorkItem[]>("due-items", [], Array.isA
 let dueLoaded = false;
 let dueLoading = false;
 let lastFetch = 0;
+/** 最後一次查詢失敗的原因；查成功就清掉。 */
+let dueError: string | null = null;
+/** 查詢中又有人要查。 */
+let refetch = false;
 /** 按了「不再提醒」的：編號 → 當時的目標日期。 */
 let dismissed = loadJson<Record<string, string>>("due-dismissed", {}, isObject);
 let sentDaily = loadJson<DailySent | null>("due-sent", null, (v) => isObject(v) && Array.isArray((v as DailySent).ids));
@@ -80,23 +87,63 @@ let timer = 0;
 const available = () => !!desktop && !!app.ado?.account;
 const dueOn = () => app.settings.value.dueNotify;
 
+/** 提前幾個工作天開始提醒。 */
+const lead = () => Number(app.settings.value.dueNotifyLead);
+/** 有時刻的在到期前多久再提醒一次（毫秒）；0 是不提醒。 */
+const soonMs = () => Number(app.settings.value.dueNotifySoon) * 60_000;
+
+/** 列在鈴鐺裡的：提前幾個工作天以內的，加上已經進到「到期前多久」的。 */
 function entries(now = new Date()): Due[] {
   if (!dueOn()) return [];
-  return classifyDue(dueItems, now, { before: app.settings.value.dueNotifyBefore, dismissed });
+  return classifyDue(dueItems, now, { lead: lead(), soonMs: soonMs(), dismissed });
+}
+
+/** 還沒到期的全部（排「到期前多久」的計時器用）。 */
+function upcoming(now: Date): Due[] {
+  return classifyDue(dueItems, now, { lead: 0, all: true, dismissed });
 }
 
 function saveRead(): void {
   storage.save("notices-read", JSON.stringify([...read].slice(-500)));
 }
 
+/** 沒看過的各有幾則（照清單的分組）。 */
+function unreadGroups(now: Date): [string, number][] {
+  const due = entries(now).filter((e) => !read.has(dueReadKey(e, now)));
+  const fresh = notices.filter((n) => !read.has(n.key));
+  const groups: [string, number][] = [
+    [t("今天到期"), due.filter((e) => e.when === "today").length],
+    [t("已過期"), due.filter((e) => e.when === "overdue").length],
+    [t("即將到期"), due.filter((e) => e.when === "next").length],
+    [t("新指派或有更新"), fresh.filter((n) => n.type !== "wiki").length],
+    [t("Wiki 頁面被改了"), fresh.filter((n) => n.type === "wiki").length],
+  ];
+  return groups.filter(([, n]) => n > 0);
+}
+
 function unreadCount(now = new Date()): number {
-  return entries(now).filter((e) => !read.has(dueReadKey(e, now))).length + notices.filter((n) => !read.has(n.key)).length;
+  return unreadGroups(now).reduce((sum, [, n]) => sum + n, 0);
+}
+
+/** 上次告訴原生端的（數字與摘要都沒變就不再呼叫）；原生端一開始是 0。 */
+let badgeSent = "0|";
+
+/** 工作列圖示上的數字、系統匣的紅點與提示文字（「今天到期 2、已過期 1」）：縮小或縮到系統匣時也看得到。 */
+function syncBadge(groups: [string, number][]): void {
+  const count = groups.reduce((sum, [, n]) => sum + n, 0);
+  const summary = groups.map(([label, n]) => `${label} ${n}`).join(t("、"));
+  const key = `${count}|${summary}`;
+  if (key === badgeSent) return;
+  badgeSent = key;
+  void desktop?.setNoticeBadge(count, summary).catch(() => {});
 }
 
 /** 鈴鐺上的數字與提示。 */
 function renderBell(): void {
   bell.hidden = !available();
-  const n = bell.hidden ? 0 : unreadCount();
+  const groups = bell.hidden ? [] : unreadGroups(new Date());
+  const n = groups.reduce((sum, [, c]) => sum + c, 0);
+  syncBadge(groups);
   badge.textContent = badgeText(n);
   badge.hidden = !n;
   const label = t("通知");
@@ -109,40 +156,40 @@ function render(): void {
   if (box.matches(":popover-open")) fill();
 }
 
-/** 發 Windows 通知（好幾個合成一則）。 */
-function send(list: Due[], soon: boolean): void {
-  const items = list.map((e) => ({ id: e.item.id, title: e.item.title, kind: e.item.kind, days: e.days, time: e.time }));
-  void desktop?.notifyDueItems(items, soon).catch(() => {});
+/** 發 Windows 通知（好幾個合成一則）。`soon` 是「到期前多久」那一次：寫出還有多久，設定要閃時讓工作列的圖示閃。 */
+function send(list: Due[], soon: boolean, now: Date): void {
+  const items = list.map((e) => ({ id: e.item.id, title: e.item.title, kind: e.item.kind, days: e.days, time: e.time, ...(soon ? { minutes: minutesLeft(e, now) } : {}) }));
+  void desktop?.notifyDueItems(items, soon, soon && app.settings.value.dueNotifyFlash).catch(() => {});
 }
 
-/** 該發的提醒：每天那一次（過了設定的時刻）與到期前 1 小時那一次。用手上的清單，不問伺服器。 */
+/** 該發的提醒：每天那一次（過了設定的時刻）與「到期前多久」那一次。用手上的清單，不問伺服器。 */
 function remind(): void {
   if (!available() || !dueOn()) return;
   const now = new Date();
   const list = entries(now);
-  const daily = dailyFresh(list, now, app.settings.value.dueNotifyAt, sentDaily);
+  // 每天那一次只發「提前幾個工作天」以內的（因為快到期才列進來的，由下面那一次提醒）。
+  const daily = dailyFresh(list.filter((e) => withinLead(e, now, lead())), now, app.settings.value.dueNotifyAt, sentDaily);
   if (daily.length) {
     sentDaily = addDailySent(sentDaily, now, daily.map((e) => e.item.id));
     storage.save("due-sent", JSON.stringify(sentDaily));
-    send(daily, false);
+    send(daily, false, now);
   }
-  if (app.settings.value.dueNotifyHourBefore) {
-    // 每天那一次剛好也在這 1 小時內（例如 9:30 到期、9:00 提醒）：已經寫在那一則裡，不再多發一則。
-    const soon = soonFresh(list, now, sentSoon);
-    if (soon.length) {
-      sentSoon = [...sentSoon, ...soon.map(soonKey)].slice(-200);
-      storage.save("due-sent-soon", JSON.stringify(sentSoon));
-      const fresh = soon.filter((e) => !daily.includes(e));
-      if (fresh.length) send(fresh, true);
-    }
+  // 設定改長了、那個時刻已經過了但還沒到期的，這裡補發一次（同一個目標日期只發一次）。
+  const soon = soonFresh(list, now, sentSoon, soonMs());
+  if (soon.length) {
+    sentSoon = [...sentSoon, ...soon.map(soonKey)].slice(-200);
+    storage.save("due-sent-soon", JSON.stringify(sentSoon));
+    // 每天那一次剛好也在這段時間內（例如 9:30 到期、9:00 提醒）：已經寫在那一則裡，不再多發一則。
+    const fresh = soon.filter((e) => !daily.includes(e));
+    if (fresh.length) send(fresh, true, now);
   }
-  schedule(now, list);
+  schedule(now);
 }
 
-/** 排到下一個該提醒的時刻（今天設定的時刻、下一個到期前 1 小時）：到了用手上的清單提醒。 */
-function schedule(now: Date, list: Due[]): void {
+/** 排到下一個該提醒的時刻（今天設定的時刻、下一個「到期前多久」）：到了用手上的清單提醒。 */
+function schedule(now: Date): void {
   clearTimeout(timer);
-  const waits = [dailyDelay(now, app.settings.value.dueNotifyAt), app.settings.value.dueNotifyHourBefore ? nextSoonDelay(list, now, sentSoon) : null].filter((w): w is number => w !== null);
+  const waits = [dailyDelay(now, app.settings.value.dueNotifyAt), nextSoonDelay(upcoming(now), now, sentSoon, soonMs())].filter((w): w is number => w !== null);
   if (!waits.length) return;
   timer = window.setTimeout(() => {
     remind();
@@ -160,21 +207,30 @@ export async function checkDue(fetch = true): Promise<void> {
     clearTimeout(timer);
     return render();
   }
-  // 正在查：查完會一起算。
-  if (dueLoading) return;
+  // 正在查：查完會一起算；這時又要查的（例如提前的天數剛改了），查完再查一次。
+  if (dueLoading) {
+    refetch ||= fetch;
+    return;
+  }
   if (fetch) {
     lastFetch = Date.now();
     dueLoading = true;
     render();
     try {
-      const got = await desktop!.adoWorkItemsDue(queryBefore(new Date()));
+      const got = await desktop!.adoWorkItemsDue(queryBefore(new Date(), lead()));
       dueItems = Array.isArray(got) ? got : [];
       dueLoaded = true;
+      dueError = null;
       storage.save("due-items", JSON.stringify(dueItems));
-    } catch {
-      // 連不上：先用上次查到的，下次再查。
+    } catch (e) {
+      // 連不上：先用上次查到的，下次再查；原因寫在清單最上面（不跳 Windows 通知）。
+      dueError = errorMessage(e) || t("連不上伺服器");
     } finally {
       dueLoading = false;
+    }
+    if (refetch) {
+      refetch = false;
+      return checkDue();
     }
   }
   remind();
@@ -302,6 +358,8 @@ function noticeRow(n: NoticeEntry): HTMLElement {
 function fill(): void {
   const now = new Date();
   const keep = box.scrollTop;
+  // 重畫之後焦點留在原來的按鈕上（按了「重試」、「全部標示為已讀」）。
+  const focused = box.contains(document.activeElement) ? document.activeElement?.id : "";
   const head = el("div", "notif-head");
   const all = el("button", "notif-all", t("全部標示為已讀"));
   all.type = "button";
@@ -323,17 +381,34 @@ function fill(): void {
     body.append(section);
   };
   const of = (when: Due["when"]) => list.filter((e) => e.when === when).map((e) => dueRow(e, now));
-  const today = localDay(now);
   group("today", t("今天到期"), of("today"));
   group("overdue", t("已過期"), of("overdue"));
-  group("next", nextWorkday(today) === addDays(today, 1) ? t("明天到期") : t("下一個工作天以前到期"), of("next"));
+  group("next", t("即將到期"), of("next"));
   group("assigned", t("新指派或有更新"), notices.filter((n) => n.type !== "wiki").map(noticeRow));
   group("wiki", t("開著的 Wiki 頁面被改了"), notices.filter((n) => n.type === "wiki").map(noticeRow));
 
   const status: HTMLElement[] = [];
+  // 查詢失敗：寫出原因與「重試」；下面仍然是上次查到的內容。
+  if (dueError && dueOn()) {
+    const row = el("div", "notif-error");
+    row.id = "notif-error";
+    row.setAttribute("role", "status");
+    const message = t("查不到到期的工作項目：{error}", { error: dueError });
+    const text = el("span", "notif-error-text", message);
+    text.title = message;
+    const retry = el("button", "btn notif-retry", dueLoading ? t("讀取中…") : t("重試"));
+    retry.type = "button";
+    retry.id = "notif-retry";
+    retry.disabled = dueLoading;
+    retry.addEventListener("click", () => void checkDue());
+    row.append(icon("circle-alert"), text, retry);
+    status.push(row);
+  }
   // 讀取中：先顯示上次查到的，上面說明還在讀。
-  if (dueLoading && !dueLoaded) status.push(el("div", "notif-status", t("讀取中…")));
-  if (!body.childElementCount && !(dueLoading && !dueLoaded)) {
+  const failed = status.length > 0;
+  if (dueLoading && !dueLoaded && !failed) status.push(el("div", "notif-status", t("讀取中…")));
+  // 查不到時不寫「目前沒有通知」：不知道有沒有。
+  if (!body.childElementCount && !(dueLoading && !dueLoaded) && !failed) {
     const off = !dueOn() && !app.settings.value.adoNotify;
     status.push(el("div", "notif-empty", off ? t("通知都關掉了；可以在下面的「通知設定…」打開") : t("目前沒有通知")));
   }
@@ -358,6 +433,7 @@ function fill(): void {
   foot.append(settings);
   box.replaceChildren(head, ...status, body, foot);
   box.scrollTop = keep;
+  if (focused) (box.querySelector<HTMLElement>(`#${focused}:not(:disabled)`) ?? box.querySelector<HTMLElement>(".notif-open, #notif-settings"))?.focus();
 }
 
 /** 放在鈴鐺下面，一律留在視窗內；太高時限制高度、裡面捲動。 */
@@ -436,8 +512,10 @@ export function initNotifications(): void {
   });
   app.settings.subscribe((_s, changed) => {
     // 設定改了馬上生效：打開提醒時查一次，其餘用手上的清單重新算。
+    // 提前的天數改了要重新查（查到哪一天跟著變）。
     if (changed.includes("dueNotify")) void checkDue(dueOn());
-    else if (changed.some((k) => k === "dueNotifyAt" || k === "dueNotifyBefore" || k === "dueNotifyHourBefore")) void checkDue(false);
+    else if (changed.includes("dueNotifyLead")) void checkDue();
+    else if (changed.includes("dueNotifyAt") || changed.includes("dueNotifySoon")) void checkDue(false);
     else if (changed.includes("adoNotify")) render();
   });
   void desktop.onNotificationDue((id) => {

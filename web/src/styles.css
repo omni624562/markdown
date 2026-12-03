@@ -270,6 +270,10 @@ kbd {
 .notif-body { padding: 4px; }
 .notif-status, .notif-empty { padding: 10px 14px; color: var(--muted); font-size: 12.5px; }
 .notif-empty { padding: 22px 14px; text-align: center; }
+.notif-error { display: flex; gap: 8px; align-items: center; padding: 8px 8px 8px 14px; border-bottom: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); background: var(--danger-soft); font-size: 12.5px; }
+.notif-error > .icon { flex: none; width: 16px; height: 16px; color: var(--danger); }
+.notif-error-text { flex: 1 1 auto; min-width: 0; display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.notif-popover .notif-retry { flex: none; width: auto; min-height: 26px; padding: 0 10px; white-space: nowrap; }
 .notif-item { display: flex; gap: 2px; align-items: stretch; }
 .notif-popover .notif-open { flex: 1 1 auto; gap: 8px; align-items: flex-start; width: auto; min-width: 0; min-height: 0; padding: 6px 8px; }
 .notif-dot { flex: none !important; width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: transparent; }

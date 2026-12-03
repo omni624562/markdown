@@ -153,6 +153,8 @@ mod tests {
     const ALWAYS: &[&str] = &[
         "startup_target",
         "notify_app_update",
+        // 沒看過的通知數（工作列與系統匣）：Azure DevOps 關掉之後還要能清成 0。
+        "set_notice_badge",
         "set_launch_at_login",
         "probe_path",
         "open_external",

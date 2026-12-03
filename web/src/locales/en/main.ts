@@ -1027,7 +1027,6 @@ export const main: Record<string, Translation> = {
   "今天到期": "Due today",
   "已過期": "Overdue",
   "明天到期": "Due tomorrow",
-  "下一個工作天以前到期": "Due by the next working day",
   "新指派或有更新": "Newly assigned or updated",
   "開著的 Wiki 頁面被改了": "Open Wiki pages that changed",
   "通知都關掉了；可以在下面的「通知設定…」打開": "Notifications are turned off. Turn them on in \"Notification Settings…\" below.",
@@ -1045,9 +1044,23 @@ export const main: Record<string, Translation> = {
   "每天幾點之後提醒": "Remind me each day after",
   "過了這個時間才發當天的提醒；oMarker 比較晚才開的話，開了之後第一次檢查時發":
     "The day's reminder is sent after this time. If oMarker is opened later, it's sent at the first check after opening.",
-  "前一個工作天也提醒": "Also remind me one working day before",
-  "例如週一到期的在週五提醒（工作天只看週一到週五，不含假日）": "For example, items due Monday are announced on Friday (working days are Monday to Friday; holidays aren't considered).",
-  "有時刻的在 1 小時前再提醒一次": "Remind me again 1 hour before items with a time",
-  "目標日期有填時刻的（例如 22:00 的部署），到期前 1 小時再跳一次通知；可能晚幾分鐘":
-    "Items whose target date includes a time (for example a 22:00 deployment) get another notification 1 hour before. It may arrive a few minutes late.",
+  "提前幾個工作天開始提醒": "Start reminding this many working days ahead",
+  "從到期前這麼多個工作天起列在鈴鐺裡，每天提醒一次，直到到期。例如選「1 個工作天」，週一到期的從週五開始提醒（工作天只看週一到週五，不含假日）":
+    "From this many working days before the target date, the item is listed under the bell and you're reminded once a day until it's due. For example, with \"1 working day\", items due Monday are announced from Friday (working days are Monday to Friday; holidays aren't considered).",
+  "不提前": "On the day only",
+  "1 個工作天（預設）": "1 working day (default)",
+  "{n} 個工作天": "{n} working days",
+  "有時刻的，提前多久再提醒一次": "For items with a time, remind me again this long before",
+  "目標日期有填時刻的，到期前這麼久再跳一次通知（可能晚幾分鐘）。例如 22:00 的部署要在下班前核完：選「5 小時」就在 17:00 提醒":
+    "Items whose target date includes a time get another notification this long before they're due (it may arrive a few minutes late). For example, to approve a 22:00 deployment before you leave work, choose \"5 h\" to be reminded at 17:00.",
+  "不提醒": "Don't remind",
+  "{n} 分鐘": "{n} min",
+  "1 小時（預設）": "1 h (default)",
+  "到期前的提醒讓工作列圖示閃一下": "Flash the taskbar icon for the reminder before the due time",
+  "上面那一次提醒發出時，oMarker 不在最前面就讓工作列上的圖示閃幾下、亮著，點開視窗就停；每天早上那一次不閃":
+    "When the reminder above is sent and oMarker isn't in front, its taskbar icon flashes a few times and stays highlighted until you open the window. The daily morning reminder doesn't flash.",
+  "即將到期": "Due soon",
+  "Wiki 頁面被改了": "Wiki pages changed",
+  "連不上伺服器": "Couldn't reach the server",
+  "查不到到期的工作項目：{error}": "Couldn't check for due work items: {error}",
 };

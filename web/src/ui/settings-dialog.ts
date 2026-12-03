@@ -7,6 +7,8 @@ import {
   type Settings,
   type SettingsStore,
   termCheckLabel,
+  DUE_LEADS,
+  DUE_SOONS,
   DUE_TIMES,
 } from "../settings.ts";
 import { desktop } from "../desktop.ts";
@@ -60,6 +62,11 @@ const SELECT_OPTIONS: Partial<Record<keyof Settings, [string, string][]>> = {
     ["60", t("每小時")],
   ],
   dueNotifyAt: DUE_TIMES.map((v): [string, string] => [v, v === "09:00" ? t("{time}（預設）", { time: v }) : v]),
+  dueNotifyLead: DUE_LEADS.map((v): [string, string] => [v, v === "0" ? t("不提前") : v === "1" ? t("1 個工作天（預設）") : t("{n} 個工作天", { n: v })]),
+  dueNotifySoon: DUE_SOONS.map((v): [string, string] => {
+    const n = Number(v);
+    return [v, n === 0 ? t("不提醒") : n < 60 ? t("{n} 分鐘", { n }) : n === 60 ? t("1 小時（預設）") : t("{n} 小時", { n: n / 60 })];
+  }),
   previewWidth: [
     ["narrow", t("窄")],
     ["medium", t("中")],
@@ -1369,7 +1376,7 @@ export class SettingsDialog {
       t("oMarker 在背景、縮小或在系統匣時，有新的工作項目指派給你、或你的工作項目被別人改了，就跳出 Windows 通知，點一下就開啟它"),
       () => this.#control("adoNotify"),
     );
-    // 目標日期的提醒（app/notifications.ts）：關掉時底下三項用不到，一起藏起來。
+    // 目標日期的提醒（app/notifications.ts）：關掉時底下幾項用不到，一起藏起來。
     const dueRow = this.#row(
       "dueNotify",
       t("目標日期到了提醒我"),
@@ -1377,12 +1384,24 @@ export class SettingsDialog {
       () => this.#control("dueNotify"),
     );
     const dueAtRow = this.#row("dueNotifyAt", t("每天幾點之後提醒"), t("過了這個時間才發當天的提醒；oMarker 比較晚才開的話，開了之後第一次檢查時發"), () => this.#control("dueNotifyAt"));
-    const dueBeforeRow = this.#row("dueNotifyBefore", t("前一個工作天也提醒"), t("例如週一到期的在週五提醒（工作天只看週一到週五，不含假日）"), () => this.#control("dueNotifyBefore"));
-    const dueHourRow = this.#row(
-      "dueNotifyHourBefore",
-      t("有時刻的在 1 小時前再提醒一次"),
-      t("目標日期有填時刻的（例如 22:00 的部署），到期前 1 小時再跳一次通知；可能晚幾分鐘"),
-      () => this.#control("dueNotifyHourBefore"),
+    const dueLeadRow = this.#row(
+      "dueNotifyLead",
+      t("提前幾個工作天開始提醒"),
+      t("從到期前這麼多個工作天起列在鈴鐺裡，每天提醒一次，直到到期。例如選「1 個工作天」，週一到期的從週五開始提醒（工作天只看週一到週五，不含假日）"),
+      () => this.#control("dueNotifyLead"),
+    );
+    const dueSoonRow = this.#row(
+      "dueNotifySoon",
+      t("有時刻的，提前多久再提醒一次"),
+      t("目標日期有填時刻的，到期前這麼久再跳一次通知（可能晚幾分鐘）。例如 22:00 的部署要在下班前核完：選「5 小時」就在 17:00 提醒"),
+      () => this.#control("dueNotifySoon"),
+    );
+    // 「不提醒」時沒有那一則，這個開關用不到。
+    const dueFlashRow = this.#row(
+      "dueNotifyFlash",
+      t("到期前的提醒讓工作列圖示閃一下"),
+      t("上面那一次提醒發出時，oMarker 不在最前面就讓工作列上的圖示閃幾下、亮著，點開視窗就停；每天早上那一次不閃"),
+      () => this.#control("dueNotifyFlash"),
     );
     const viewNamesRow = this.#row(
       "viewShortcutNames",
@@ -1459,7 +1478,8 @@ export class SettingsDialog {
       // 上面兩列藏起來時，帳號是第一列，不需要分隔線。
       statusRow.style.borderTop = asking ? "" : "0";
       dueRow.hidden = !a;
-      dueAtRow.hidden = dueBeforeRow.hidden = dueHourRow.hidden = !a || !this.#store.value.dueNotify;
+      dueAtRow.hidden = dueLeadRow.hidden = dueSoonRow.hidden = !a || !this.#store.value.dueNotify;
+      dueFlashRow.hidden = dueSoonRow.hidden || this.#store.value.dueNotifySoon === "0";
       notifyRow.hidden = viewNamesRow.hidden = checkRow.hidden = diagnoseRow.hidden = colors.row.hidden = colors.grid.hidden = !a;
       for (const r of defaults.rows) r.hidden = !a;
       colors.account(a?.url ?? null);
@@ -1478,12 +1498,12 @@ export class SettingsDialog {
     };
     refresh();
     this.#store.subscribe((_s, changed) => {
-      if (changed.includes("dueNotify")) refresh();
+      if (changed.includes("dueNotify") || changed.includes("dueNotifySoon")) refresh();
     });
     section.append(
       ...this.#group(t("連線"), [urlRow, patRow, statusRow, checkRow, results, diagnoseRow]),
       // 沒連線時這一組都藏起來，連小標題一起（見 #hideEmptyGroups）。
-      ...this.#group(t("通知"), [notifyRow, dueRow, dueAtRow, dueBeforeRow, dueHourRow]),
+      ...this.#group(t("通知"), [notifyRow, dueRow, dueAtRow, dueLeadRow, dueSoonRow, dueFlashRow]),
       ...this.#group(t("工作項目"), [viewNamesRow, colors.row, colors.grid]),
       ...this.#group(t("COMET 設定"), defaults.rows),
     );
