@@ -1147,11 +1147,21 @@ export function initWorkItemsPanel(): void {
     // 等瀏覽器取完拖曳的畫面再改版面。
     requestAnimationFrame(() => renderBarShortcuts());
   });
-  document.addEventListener("dragend", () => {
+  const endShortcutDrag = () => {
     if (!shortcutDragging) return;
     shortcutDragging = false;
     renderBarShortcuts();
+  };
+  document.addEventListener("dragend", endShortcutDrag);
+  // 有些拖曳不會有 dragend：拖的那一列在拖曳途中被重畫掉了（清單自己更新）、從別的視窗拖進來又拖出去、按 Esc 取消。
+  // 放置區就會一直留在圖示列上。拖曳中不會有滑鼠移動的事件，所以收到「沒有按著按鍵的滑鼠移動」、
+  // 按下滑鼠、放下東西、視窗失去焦點，都表示拖曳已經結束。
+  document.addEventListener("drop", () => setTimeout(endShortcutDrag), true);
+  document.addEventListener("mousemove", (e) => {
+    if (shortcutDragging && e.buttons === 0) endShortcutDrag();
   });
+  document.addEventListener("pointerdown", endShortcutDrag, true);
+  window.addEventListener("blur", endShortcutDrag);
   activityBar = app.$(".activity-bar");
   activityBar.addEventListener("dragenter", shortcutDragOver);
   activityBar.addEventListener("dragover", shortcutDragOver);
