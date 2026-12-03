@@ -11,6 +11,9 @@ import type { MenuEntry } from "./menu.ts";
 import { logError } from "../error-log.ts";
 
 /** 內容從哪裡來：標頭用顏色、圖示與文字標示（看得出不是本機的檔案）。 */
+/** 內容區平常的類別；各種檢視（PDF、圖片、Office）自己再加，換檢視時還原成這個。 */
+const BODY_CLASS = "markdown-body issue-body";
+
 export interface IssueOrigin {
   kind: "ado" | "wiki" | "repo" | "image" | "pdf" | "office";
   icon: string;
@@ -215,7 +218,7 @@ export class IssueView {
    * 最近幾個分頁畫好的畫面（內容、標頭的類型標籤、`render` 回傳的東西）：切換回來時直接換上，
    * 不用重畫 Markdown、流程圖與圖片（分頁多、內容長時切換才不會卡）。內容有變才重畫。
    */
-  #dom = new Map<string, { md: string; nodes: Node[]; meta: Node[]; data: unknown }>();
+  #dom = new Map<string, { md: string; nodes: Node[]; meta: Node[]; data: unknown; cls: string }>();
   #rendered: unknown = undefined;
   /**
    * 這次執行裡讀到過內容的來源：切換分頁回來時先問 `unchanged`（工作項目一次要讀好幾個請求，
@@ -388,7 +391,7 @@ export class IssueView {
     // 視窗或側邊欄的寬度改變時，標頭的類型標籤重新對齊標題。
     new ResizeObserver(() => this.#scheduleHeroHead()).observe(this.#scroll);
     this.#body = document.createElement("article");
-    this.#body.className = "markdown-body issue-body";
+    this.#body.className = BODY_CLASS;
     this.#stale = document.createElement("p");
     this.#stale.className = "issue-status issue-stale";
     this.#stale.hidden = true;
@@ -685,6 +688,7 @@ export class IssueView {
       loading = document.createElement("p");
       loading.className = "issue-status";
       loading.textContent = t("讀取中…");
+      this.#body.className = BODY_CLASS;
       this.#body.replaceChildren(loading);
     }
     try {
@@ -770,7 +774,7 @@ export class IssueView {
     const key = this.#source?.key;
     if (!key || !this.#markdown || !this.#body.firstChild) return;
     this.#dom.delete(key);
-    this.#dom.set(key, { md: this.#markdown, nodes: [...this.#body.childNodes], meta: [...this.#meta.childNodes], data: this.#rendered });
+    this.#dom.set(key, { md: this.#markdown, nodes: [...this.#body.childNodes], meta: [...this.#meta.childNodes], data: this.#rendered, cls: this.#body.className });
     if (this.#dom.size > DOM_LIMIT) this.#dom.delete(this.#dom.keys().next().value!);
     this.#body.replaceChildren();
     this.#meta.replaceChildren();
@@ -787,6 +791,8 @@ export class IssueView {
     this.#h.detached?.();
     this.#markdown = md;
     this.#rendered = kept.data;
+    // 內容區的類別跟著畫面一起換回來（PDF 是滿版的、工作項目不是）。
+    this.#body.className = kept.cls;
     this.#body.replaceChildren(...kept.nodes);
     this.#meta.replaceChildren(...kept.meta);
     this.#h.restored?.(this.#body, kept.data);
@@ -829,6 +835,9 @@ export class IssueView {
 
   #decorate(): void {
     // 畫面調整（留言工具等）出錯時內容照常顯示，不要被當成「讀取失敗」整個藏起來。
+    // 內容區是共用的：上一個檢視加在上面的類別（PDF 的滿版、圖片的置中、Office 的樣式）要先拿掉，
+    // 否則看過 PDF 之後回到工作項目，內容會一直貼著分頁邊緣、佔滿整個寬度。
+    this.#body.className = BODY_CLASS;
     try {
       this.#source?.decorate?.(this.#body);
     } catch (e) {
