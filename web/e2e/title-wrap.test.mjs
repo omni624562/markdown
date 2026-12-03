@@ -168,3 +168,31 @@ test("Wiki 頁面的大標題（補上的頁名、內容自己的大標題）也
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("大標題折行時第一行寫滿才換行，不平均分成幾行", async () => {
+  const title = "12月04日 22:00 部署單 #0001-04 " + "共用基礎平台的帳號查詢服務資料庫連線調整作業".repeat(2);
+  const { page, context } = await open({ viewport: { width: 1100, height: 700 }, desktop: { ...desktop, ado_work_item: { ...ITEM, title } } });
+  try {
+    await page.keyboard.press("Control+P");
+    await page.locator("dialog[open] input").first().fill("#42");
+    await page.locator("dialog[open] [role=option]").first().waitFor();
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".ado-hero h1");
+    const m = await page.evaluate(() => {
+      const h1 = document.querySelector(".ado-hero h1");
+      const range = document.createRange();
+      range.selectNodeContents(h1);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+      const top = Math.min(...rects.map((r) => Math.round(r.top)));
+      const first = rects.filter((r) => Math.round(r.top) === top);
+      const lines = new Set(rects.map((r) => Math.round(r.top))).size;
+      const size = parseFloat(getComputedStyle(h1).fontSize);
+      return { lines, gap: h1.getBoundingClientRect().right - Math.max(...first.map((r) => r.right)), size };
+    });
+    assert.ok(m.lines >= 2, JSON.stringify(m));
+    // 第一行右邊剩下的空間放不下再兩個字。
+    assert.ok(m.gap < m.size * 2, JSON.stringify(m));
+  } finally {
+    await context.close();
+  }
+});
