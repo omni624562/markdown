@@ -420,13 +420,40 @@ fn set_overlay(app: &AppHandle, count: u32) {
     }
 }
 
-/// 主視窗換到縮放比例不同的螢幕（或螢幕的縮放比例改了）時，用新的大小重畫工作列圖示上的數字。
+/// 重畫工作列圖示上的數字之前要等多久：關到系統匣再打開時，工作列按鈕是視窗出現之後才由 Windows 另外建立的，
+/// 太早設定會落在舊的（已經拿掉的）按鈕上，所以馬上設一次，隔一下再補一次。
+const REAPPLY_DELAY: std::time::Duration = std::time::Duration::from_millis(600);
+
+/// 這個視窗事件之後要不要重畫工作列圖示上的數字：換了縮放比例（換螢幕）時用新的比例畫；
+/// 視窗拿到焦點時（從系統匣、通知打開，或縮小後還原）照目前的比例補畫，因為關到系統匣時工作列按鈕連同數字一起被拿掉了。
+pub fn redraw_scale(event: &WindowEvent, current: impl FnOnce() -> f64) -> Option<f64> {
+    match event {
+        WindowEvent::ScaleFactorChanged { scale_factor, .. } => Some(*scale_factor),
+        WindowEvent::Focused(true) => Some(current()),
+        _ => None,
+    }
+}
+
+/// 主視窗的事件：換到縮放比例不同的螢幕時用新的大小重畫工作列圖示上的數字；重新出現、拿到焦點時補畫。
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
-    if let WindowEvent::ScaleFactorChanged { scale_factor, .. } = event {
-        let count = LAST_COUNT.load(Ordering::Relaxed);
-        if count > 0 {
-            apply(window, count, *scale_factor);
-        }
+    let count = LAST_COUNT.load(Ordering::Relaxed);
+    if count == 0 {
+        return;
+    }
+    let Some(scale) = redraw_scale(event, || window.scale_factor().unwrap_or(1.0)) else {
+        return;
+    };
+    apply(window, count, scale);
+    if matches!(event, WindowEvent::Focused(true)) {
+        let window = window.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(REAPPLY_DELAY);
+            // 這段時間裡數字變了（例如全部標示為已讀）就照新的；已經是 0 時 set_notice_badge 那邊清過了。
+            let count = LAST_COUNT.load(Ordering::Relaxed);
+            if count > 0 {
+                apply(&window, count, window.scale_factor().unwrap_or(1.0));
+            }
+        });
     }
 }
 
@@ -783,5 +810,22 @@ mod tests {
         let cut = clean_summary(&long);
         assert_eq!(cut.chars().count(), 80);
         assert!(cut.ends_with('…'));
+    }
+
+    #[test]
+    fn redraws_when_the_window_comes_back() {
+        // 從系統匣打開、還原時：照視窗目前的比例補畫。
+        assert_eq!(
+            redraw_scale(&WindowEvent::Focused(true), || 1.25),
+            Some(1.25)
+        );
+        assert_eq!(redraw_scale(&WindowEvent::Focused(false), || 1.0), None);
+        assert_eq!(
+            redraw_scale(
+                &WindowEvent::Moved(tauri::PhysicalPosition::new(0, 0)),
+                || 1.0
+            ),
+            None
+        );
     }
 }
