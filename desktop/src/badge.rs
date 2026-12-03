@@ -119,8 +119,9 @@ impl Mask {
     /// 由 32 位元的點陣圖（BGRA，白字畫在黑底上）取亮度當遮罩：取三個顏色裡最亮的，邊緣萬一帶了彩色也不會變淡。
     #[cfg_attr(not(windows), allow(dead_code))]
     pub fn from_bgra(width: u32, height: u32, bgra: &[u8]) -> Mask {
-        let data = bgra
-            .chunks_exact(4)
+        let (pixels, _) = bgra.as_chunks::<4>();
+        let data = pixels
+            .iter()
             .take((width * height) as usize)
             .map(|p| p[0].max(p[1]).max(p[2]))
             .collect();
