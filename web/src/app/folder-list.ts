@@ -7,6 +7,7 @@ import { desktop } from "../desktop.ts";
 import { type FolderEntry, type FolderListing, ENTRY_HREF, entryOf, folderName, listingMarkdown } from "../folder-list.ts";
 import { t } from "../i18n.ts";
 import { isImageName, isPdfName, officeKind } from "../kinds.ts";
+import { isZipName } from "../zip-list.ts";
 import { icon } from "../ui/icons.ts";
 import type { IssueSource } from "../ui/issue-view.ts";
 import { toast } from "../ui/toast.ts";
@@ -24,10 +25,11 @@ export interface FolderSection {
   decorate(body: HTMLElement): void;
 }
 
-function entryIcon(e: FolderEntry): string {
+export function entryIcon(e: FolderEntry): string {
   if (e.isDir) return "folder";
   if (isImageName(e.name)) return "image";
   if (officeKind(e.name) === "mail") return "mail";
+  if (isZipName(e.name)) return "file-archive";
   return isPdfName(e.name) || officeKind(e.name) ? "file-text" : "file";
 }
 
@@ -47,15 +49,17 @@ function open(target: FolderEntry | "up", listing: FolderListing): void {
     .catch(reportError);
 }
 
-/** 清單上的連結前面加圖示，表格標上樣式用的類別。 */
-function decorate(body: HTMLElement, listing: FolderListing | null): void {
+/**
+ * 清單上的連結前面加圖示，表格標上樣式用的類別（壓縮檔的內容清單 app/zip-view.ts 也用這一套）。
+ * `actions`：小小的動作連結（「重試」「在檔案總管開啟」…）與各自的圖示。
+ */
+export function decorateEntries(body: HTMLElement, listing: FolderListing | null, actions: Record<string, string>): void {
   for (const a of body.querySelectorAll<HTMLAnchorElement>(`a[href^="${ENTRY_HREF}"]`)) {
     const href = a.getAttribute("href") ?? "";
     if (a.querySelector(".icon")) continue;
-    // 「重試」「在檔案總管開啟」：小小的動作連結。
-    if (href === RETRY || href === EXPLORER) {
+    if (actions[href]) {
       a.classList.add("folder-action");
-      a.prepend(icon(href === RETRY ? "refresh-cw" : "folder-open"));
+      a.prepend(icon(actions[href]));
       continue;
     }
     const target = listing ? entryOf(href, listing) : null;
@@ -64,6 +68,10 @@ function decorate(body: HTMLElement, listing: FolderListing | null): void {
     a.prepend(icon(target === "up" ? "arrow-up" : entryIcon(target)));
     a.closest("table")?.classList.add("folder-list");
   }
+}
+
+function decorate(body: HTMLElement, listing: FolderListing | null): void {
+  decorateEntries(body, listing, { [RETRY]: "refresh-cw", [EXPLORER]: "folder-open" });
 }
 
 const RETRY = `${ENTRY_HREF}retry`;

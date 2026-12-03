@@ -12,6 +12,8 @@ import { toast } from "../ui/toast.ts";
 import { flattenPages, imageRepoPath, resolvePageLink } from "../wiki-text.ts";
 import { wikiPageTree } from "./ado-links.ts";
 import { isViewerDoc } from "../kinds.ts";
+import { isZipName } from "../zip-list.ts";
+import { showRepoZip } from "./zip-view.ts";
 import { showImage, showRepoFile, viewRepoDoc } from "./ado-files.ts";
 import { reportError } from "./git-actions.ts";
 import { wikiPanel } from "./work-items-panel.ts";
@@ -51,6 +53,11 @@ export function followWikiLink(wiki: AdoWiki, current: string, href: string): bo
   // Wiki 裡的 PDF、Office 文件、郵件（通常是 `/.attachments/…`）：下載後在分頁裡檢視。
   if (image && isViewerDoc(imageName) && desktop) {
     viewRepoDoc(wiki.projectId, wiki.repositoryId, image, wiki.version ?? null, decoded(imageName));
+    return true;
+  }
+  // Wiki 裡的 ZIP（通常是 `/.attachments/…`）：開一個分頁列出裡面的檔案。
+  if (image && isZipName(imageName) && desktop) {
+    showRepoZip(wiki.projectId, wiki.repositoryId, image, wiki.version ?? null, decoded(imageName));
     return true;
   }
   // 左側面板顯示的就是這個 Wiki：直接用它的頁面樹（最新的）。

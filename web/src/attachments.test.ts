@@ -9,7 +9,12 @@ test("附件的類型：文字檔在 oMarker 看、圖片放大檢視、允許�
   assert.equal(attachmentKind("報表.xlsx"), "open");
   assert.equal(attachmentKind("規格.pdf"), "open");
   assert.equal(attachmentKind("舊版.DOC"), "open");
-  assert.equal(attachmentKind("原始檔.zip"), "open");
+  assert.equal(attachmentKind("原始檔.zip"), "zip");
+  assert.equal(attachmentKind("測試報告.ZIP"), "zip");
+  // 只做 zip：7z、rar 照舊只能另存；檔名動過手腳的不當成 zip。
+  assert.equal(attachmentKind("封存.7z"), "save");
+  assert.equal(attachmentKind("封存.rar"), "save");
+  assert.equal(attachmentKind("報告.zip:惡意.exe"), "save");
   assert.equal(attachmentKind("setup.exe"), "save");
   assert.equal(attachmentKind("install.msi"), "save");
   // 原本的封鎖清單漏掉的類型、沒有副檔名的檔案：一律只能另存。

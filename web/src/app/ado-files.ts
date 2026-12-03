@@ -6,7 +6,7 @@ import { desktop, type AdoWiki } from "../desktop.ts";
 import { timeAgo } from "../history-label.ts";
 import { t, currentLang } from "../i18n.ts";
 import type { PreviewPlugin } from "../preview.ts";
-import { fenceLanguage, isMarkdownName, isReadableFileName, parseImageLink, parseRepoFileLink, parseViewerLink, repoFileUrl, resolveRepoPath, type RepoFileLink } from "../repo-links.ts";
+import { fenceLanguage, isMarkdownName, isReadableFileName, parseImageLink, parseRepoFileLink, parseViewerLink, parseZipLink, repoFileUrl, resolveRepoPath, type RepoFileLink } from "../repo-links.ts";
 import { saveDraft } from "../session.ts";
 import * as storage from "../storage.ts";
 import { choose } from "../ui/choice.ts";
@@ -29,6 +29,7 @@ import { backlinkWarning } from "./wiki-backlinks.ts";
 import { showPdf } from "./pdf-view.ts";
 import { showOffice } from "./office-view.ts";
 import { officeKind } from "../kinds.ts";
+import { showAttachmentZip, showRepoZip } from "./zip-view.ts";
 
 
 export const repoImagesPlugin: PreviewPlugin = {
@@ -56,7 +57,7 @@ export const repoImagesPlugin: PreviewPlugin = {
 
 /**
  * 工作項目的附件（連到連線中伺服器上的附件時回傳 true）：文字檔開成唯讀分頁，圖片放大檢視，
- * PDF、Office 文件、ZIP 等允許清單裡的類型下載後用預設的程式開啟；其他檔案為了安全只能另存新檔。
+ * ZIP 開一個分頁列出裡面的檔案，PDF、Office 文件在分頁裡檢視；其他檔案為了安全只能另存新檔。
  */
 export function openAttachment(href: string): boolean {
   const base = app.ado?.account?.url;
@@ -67,6 +68,8 @@ export function openAttachment(href: string): boolean {
     showRepoFile({ kind: "attachment", url: link.url, name: link.name });
   } else if (kind === "image") {
     showImage(link.name, desktop!.adoImage(link.url));
+  } else if (kind === "zip") {
+    showAttachmentZip(href, saveAttachment);
   } else if (kind === "save") {
     toast(t("「{name}」為了安全不直接開啟：直接開啟的只有 PDF、圖片、文字檔、ZIP、Word、Excel、PowerPoint 文件與 Outlook 郵件。需要的話請用「另存新檔」，確認來源可信再開啟。", { name: link.name }), {
       tone: "error",
@@ -146,6 +149,11 @@ export function openRepoFileLink(href: string): boolean {
         openGallery(items, at);
       })
       .catch(reportError);
+    return true;
+  }
+  const zip = parseZipLink(href, base);
+  if (zip) {
+    showRepoZip(zip.project, zip.repo, zip.path, zip.version, zip.name);
     return true;
   }
   const doc = parseViewerLink(href, base);

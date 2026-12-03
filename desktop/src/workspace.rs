@@ -109,6 +109,13 @@ pub fn is_office(path: &Path) -> bool {
     })
 }
 
+/// ZIP 壓縮檔：檔案樹會列出，點了在分頁裡列出裡面的檔案（見 `zip_view`）。只做 .zip，不做 7z、rar。
+pub fn is_zip(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+}
+
 /// 檔案樹列出的檔案：文件與圖片（[`is_doc_or_image`]）、PDF（[`is_pdf`]）和 Office 文件（[`is_office`]）。
 /// 搜尋、待辦與標籤的索引、監看仍只看文件（[`is_doc`]）。
 pub fn is_listed(path: &Path) -> bool {
@@ -399,7 +406,8 @@ fn list_children(dir: &Path) -> Vec<Entry> {
         .filter(|e| e.depth() == 1)
         .filter_map(|e| {
             let is_dir = e.file_type()?.is_dir();
-            (is_dir || is_listed(e.path())).then(|| Entry {
+            // ZIP 只列在檔案樹上（點了看裡面的內容），改名等規則仍只看 `is_listed`。
+            (is_dir || is_listed(e.path()) || is_zip(e.path())).then(|| Entry {
                 name: e.file_name().to_string_lossy().into_owned(),
                 path: path_string(e.path()),
                 is_dir,
@@ -973,6 +981,12 @@ fn reveal_now(app: &AppHandle, path: &str) -> Result<(), String> {
 #[tauri::command]
 pub async fn open_with_default(app: AppHandle, path: String) -> Result<(), String> {
     crate::io::blocking(move || {
+        // 從 ZIP 壓縮檔解出來的暫存檔只在 oMarker 裡看，一律不交給預設的程式。
+        if crate::zip_view::never_open_externally(Path::new(&path)) {
+            return Err(tr!(
+                "壓縮檔裡的檔案只能在 oMarker 裡檢視；要用其他程式開啟，請先另存到電腦"
+            ));
+        }
         let root = app.state::<Workspace>().root();
         // 剛下載到暫存資料夾的附件（已經標上「從網際網路下載」）也可以交給預設的程式。
         let downloaded = crate::ado::is_downloaded_attachment(Path::new(&path))
@@ -1012,6 +1026,23 @@ pub(crate) fn open_target(
     reveal_target(root, path, opened)
 }
 
+/// 可以在分頁裡列出內容的 ZIP 壓縮檔：副檔名是 .zip，位置符合 [`reveal_target`] 的規則
+/// （目前資料夾裡的，或 `opened`：使用者開過的、附件寫的資料夾底下的）。
+pub(crate) fn zip_target(
+    root: Option<&Path>,
+    path: &Path,
+    opened: impl Fn(&Path) -> bool,
+) -> Result<PathBuf, String> {
+    if !is_zip(path) {
+        return Err(tr!("只能列出 ZIP 壓縮檔的內容"));
+    }
+    let target = reveal_target(root, path, opened)?;
+    if !target.is_file() {
+        return Err(tr!("找不到這個檔案或資料夾（可能已被移動或刪除）"));
+    }
+    Ok(target)
+}
+
 /// 分頁裡檢視的 Office 文件最大多大。
 pub(crate) const MAX_OFFICE_BYTES: u64 = 100 * 1024 * 1024;
 
@@ -1025,13 +1056,15 @@ pub async fn read_office(app: AppHandle, path: String) -> Result<tauri::ipc::Res
         if !is_office(path) {
             return Err(tr!("只能讀取 Word、Excel、PowerPoint 文件與 Outlook 郵件"));
         }
-        let target =
-            if crate::ado::is_downloaded_attachment(path) || crate::view_copy::is_copy(path) {
-                path.to_path_buf()
-            } else {
-                let root = app.state::<Workspace>().root();
-                reveal_target(root.as_deref(), path, |p| crate::files::may_reopen(&app, p))?
-            };
+        let target = if crate::ado::is_downloaded_attachment(path)
+            || crate::view_copy::is_copy(path)
+            || crate::zip_view::is_extracted(path)
+        {
+            path.to_path_buf()
+        } else {
+            let root = app.state::<Workspace>().root();
+            reveal_target(root.as_deref(), path, |p| crate::files::may_reopen(&app, p))?
+        };
         let bytes = crate::files::read_capped(&target, MAX_OFFICE_BYTES)
             .map_err(|e| {
                 crate::io::describe(&e, &tr!("無法讀取「{name}」", name = display_name(&target)))
@@ -1672,6 +1705,36 @@ mod tests {
         }
         assert!(is_pdf(Path::new("C:\\Users\\me\\報告.PDF")));
         assert!(!is_pdf(Path::new("報告.pdf.exe")));
+    }
+
+    #[test]
+    fn zip_files_are_listed_and_opened_by_the_same_rules_as_reveal() {
+        let dir = temp_ws("zip-target");
+        let zip = dir.join("測試報告.zip");
+        fs::write(&zip, "PK").unwrap();
+        fs::write(dir.join("封存.7z"), "7z").unwrap();
+        // 檔案樹列出 .zip（不列 7z、rar）；改名等規則仍然不把它當文件。
+        let names: Vec<String> = list_children(&dir).into_iter().map(|e| e.name).collect();
+        assert!(names.contains(&"測試報告.zip".to_string()), "{names:?}");
+        assert!(!names.contains(&"封存.7z".to_string()), "{names:?}");
+        assert!(is_zip(Path::new("壓測報告.ZIP")) && !is_zip(Path::new("報告.zip.exe")));
+        assert!(!is_listed(&zip));
+        // 資料夾裡的可以列出內容；不是 .zip、資料夾外沒開過的、不存在的、資料夾都不行。
+        assert_eq!(zip_target(Some(&dir), &zip, |_| false), Ok(zip.clone()));
+        assert!(zip_target(Some(&dir), &dir.join("封存.7z"), |_| true).is_err());
+        assert!(zip_target(Some(&dir), &dir.join("README.md"), |_| true).is_err());
+        let outside =
+            std::env::temp_dir().join(format!("md-ws-zip-out-{}.zip", std::process::id()));
+        fs::write(&outside, "PK").unwrap();
+        assert!(zip_target(Some(&dir), &outside, |_| false).is_err());
+        assert!(zip_target(None, &outside, |_| false).is_err());
+        // 開過的（例如附件寫的資料夾底下的）可以。
+        assert_eq!(zip_target(None, &outside, |_| true), Ok(outside.clone()));
+        assert!(zip_target(Some(&dir), &dir.join("沒有.zip"), |_| true).is_err());
+        fs::create_dir_all(dir.join("資料夾.zip")).unwrap();
+        assert!(zip_target(Some(&dir), &dir.join("資料夾.zip"), |_| true).is_err());
+        let _ = fs::remove_file(&outside);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

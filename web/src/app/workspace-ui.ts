@@ -13,6 +13,8 @@ import { dirname, rebase, basename, isInside } from "../paths.ts";
 import { isImageName, isPdfName, officeKind } from "../kinds.ts";
 import { showOffice } from "./office-view.ts";
 import { showPdf } from "./pdf-view.ts";
+import { isZipName } from "../zip-list.ts";
+import { showLocalZip } from "./zip-view.ts";
 import { localForViewing } from "./big-file.ts";
 import { fileLink } from "../file-link.ts";
 import { imageMarkdown } from "../image-markdown.ts";
@@ -699,6 +701,8 @@ export async function openPath(path: string, line?: number, column?: number): Pr
     }
     return isPdfName(path) ? showPdf(shown, opts) : showOffice(shown, opts);
   }
+  // ZIP 壓縮檔：開一個分頁列出裡面的檔案（遠端資料夾裡的不支援）。
+  if (isZipName(path) && desktop && !isRemote(path)) return showLocalZip(path);
   const existing = app.tabForPath(path);
   if (existing) app.activate(existing);
   else if (desktop) app.openOpenedFile(fromDesktop(await desktop.reopenFile(path)));

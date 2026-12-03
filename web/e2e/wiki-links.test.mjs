@@ -294,3 +294,35 @@ test("Wiki 頁面裡連到 PDF 附件（/.attachments/…、儲存庫的網址�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("Wiki 頁面裡連到 ZIP 附件（/.attachments/…、儲存庫的網址）：開一個分頁列出裡面的檔案，不開瀏覽器", async () => {
+  const DOCS = ["# 報告", "", "- [測試報告](/.attachments/測試報告.zip)", "- [壓測報告](http://ado/c/Contoso/_apis/git/repositories/r1/items?path=%2F.attachments%2F壓測報告.zip)", ""].join("\n");
+  const entry = (name, index) => ({ name, path: name, isDir: false, size: 2048, modified: Date.now(), index });
+  const listing = (name, entries) => ({ name, path: "", parent: null, entries, more: false, files: entries.length, skipped: 0, depth: 1 });
+  const { page: p, context, errors } = await open({
+    desktop: {
+      ...desktop,
+      ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/IRIS專區/COBALT": page(DOCS) } },
+      ado_zip_repo_file: { $by: "path", values: { "/.attachments/測試報告.zip": { id: "z1", name: "測試報告.zip" }, "/.attachments/壓測報告.zip": { id: "z2", name: "壓測報告.zip" } } },
+      zip_list: { $by: "id", values: { z1: listing("測試報告.zip", [entry("SIT 報告.docx", 0)]), z2: listing("壓測報告.zip", [entry("第一輪結果.txt", 0)]) } },
+    },
+  });
+  await p.click("#side-tab-wiki");
+  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/IRIS專區"]') }).locator(".wiki-toggle").first().click();
+  await p.click('#wiki-host .wiki-page[data-path="/IRIS專區/COBALT"]');
+  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "報告");
+  await clickLink(p, "測試報告");
+  await p.locator(".issue-body table.folder-list a.folder-entry", { hasText: "SIT 報告.docx" }).waitFor();
+  assert.equal(await p.locator("#tab-bar .tab[aria-selected=true] .tab-name").textContent(), "測試報告.zip");
+  // 回到頁面，再點寫成儲存庫網址的那一個。
+  await p.keyboard.press("Alt+ArrowLeft");
+  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "報告");
+  await clickLink(p, "壓測報告");
+  await p.locator(".issue-body table.folder-list a.folder-entry", { hasText: "第一輪結果.txt" }).waitFor();
+  const asked = (await calls(p)).filter((c) => c.cmd === "ado_zip_repo_file").map((c) => c.args.path);
+  assert.deepEqual(asked, ["/.attachments/測試報告.zip", "/.attachments/壓測報告.zip"]);
+  assert.deepEqual(await externals(p), []);
+  assert.equal(await p.locator(".toast", { hasText: "找不到連結的頁面" }).count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

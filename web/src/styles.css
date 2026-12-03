@@ -5278,7 +5278,7 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 /* PDF 分頁（app/pdf-view.ts）：內建的 PDF 檢視器填滿內容區。 */
 .pdf-view { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 70vh; padding: 0 !important; max-width: none !important; }
 .pdf-view-bar { display: flex; justify-content: flex-end; }
-.pdf-view-external { display: inline-flex; align-items: center; gap: 6px; }
+.pdf-view-external, .pdf-view-save { display: inline-flex; align-items: center; gap: 6px; }
 .pdf-view-frame { flex: 1; width: 100%; min-height: 70vh; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
 
 /* Office 文件的分頁（app/office-view.ts）。 */
@@ -5321,6 +5321,18 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .issue-body a.folder-entry { display: block; color: var(--fg); text-decoration: none; overflow-wrap: anywhere; }
 .issue-body a.folder-entry .icon { display: inline-block; width: 16px; height: 16px; margin-right: 8px; color: var(--muted); vertical-align: -3px; }
 .issue-body a.folder-entry:hover { color: var(--accent); }
+
+/* ---- ZIP 壓縮檔的內容清單（app/zip-view.ts）：同一張表格，每個檔案多一個「另存到電腦…」 ---- */
+.issue-body table.zip-list .zip-save-col { padding-left: 0; padding-right: 4px; }
+.issue-body .zip-save { display: inline-flex; align-items: center; padding: 4px; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
+.issue-body .zip-save .icon { width: 15px; height: 15px; }
+.issue-body .zip-save:hover, .issue-body .zip-save:focus-visible { background: var(--accent-soft); color: var(--accent); }
+.issue-body a.folder-entry.zip-unviewable { color: var(--muted); }
+/* 窄的時候不顯示修改日期，檔名才有地方放。 */
+.issue-body:has(table.zip-list) { container-type: inline-size; }
+@container (max-width: 520px) {
+  .issue-body table.zip-list th:nth-child(2), .issue-body table.zip-list td:nth-child(2) { display: none; }
+}
 
 /* ---- 工作項目篩選的「我的成員」（app/work-item-members.ts） ---- */
 .members-dialog { width: min(440px, calc(100vw - 32px)); }
