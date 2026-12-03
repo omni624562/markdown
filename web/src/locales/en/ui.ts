@@ -1009,6 +1009,12 @@ export const ui: Record<string, Translation> = {
   "價值類別": "Value Area",
   "解決原因": "Resolved Reason",
   "原始估計": "Original Estimate",
+  // work-item-plan.ts
+  "規劃": "Planning",
+  "活動": "Activity",
+  "整合的組建": "Integrated in Build",
+  "{n} 小時": "{n} h",
+  "原始估計的 {n}%": "{n}% of the original estimate",
   "故事點數": "Story Points",
   "工作量": "Effort",
   "開始日期": "Start Date",

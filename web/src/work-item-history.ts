@@ -38,6 +38,8 @@ const FIELD_NAMES: Record<string, string> = {
   "Microsoft.VSTS.Common.Priority": t("優先順序"),
   "Microsoft.VSTS.Common.Severity": t("嚴重性"),
   "Microsoft.VSTS.Common.ValueArea": t("價值類別"),
+  "Microsoft.VSTS.Common.Activity": t("活動"),
+  "Microsoft.VSTS.Build.IntegrationBuild": t("整合的組建"),
   "Microsoft.VSTS.Common.AcceptanceCriteria": t("驗收條件"),
   "Microsoft.VSTS.Common.ResolvedReason": t("解決原因"),
   "Microsoft.VSTS.Scheduling.RemainingWork": t("剩餘工時"),

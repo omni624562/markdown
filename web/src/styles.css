@@ -3859,6 +3859,14 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-body .ado-fact .icon { width: 13px; height: 13px; color: var(--muted); }
 .issue-body .ado-fact-muted, .issue-body .ado-fact.ado-fact-muted { color: var(--muted); }
 .issue-body .ado-fact-avatar { --hue: 210; display: grid; flex: none; place-items: center; width: 18px; height: 18px; margin-left: -4px; border-radius: 50%; background: light-dark(hsl(var(--hue) 55% 42%), hsl(var(--hue) 45% 38%)); color: #fff; font-size: 11px; font-weight: 600; line-height: 1; }
+/* 「規劃」一排（活動、原始估計、已完成、剩餘工時、整合的組建；app/work-item-plan.ts）：比上面的小標籤淡一點，
+   欄位名稱在前、值在後；很長的值截掉（滑鼠提示是完整的），窄的並排也不會撐破。 */
+.issue-body .ado-plan { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; margin: 0 0 8px; }
+.issue-body .ado-plan-title { flex: none; margin-right: 2px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.issue-body .ado-plan .ado-plan-item { min-width: 0; background: none; }
+.issue-body .ado-plan-label { flex: none; color: var(--muted); font-size: 12px; }
+.issue-body .ado-plan-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.issue-body .ado-plan-ratio { flex: none; font-size: 12px; }
 .issue-body .ado-hero-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; color: var(--muted); font-size: 13px; }
 .issue-body .ado-hero-meta > span { display: inline-flex; gap: 4px; align-items: center; min-width: 0; }
 .issue-body .ado-hero-meta .icon { width: 13px; height: 13px; }

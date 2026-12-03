@@ -39,6 +39,11 @@ pub struct WorkItemDetail {
     pub(super) start_date: Option<String>,
     pub(super) finish_date: Option<String>,
     pub(super) target_date: Option<String>,
+    /// 規劃資訊（網頁右側「Planning」那一區）：活動（例如 Development）、原始估計（小時）、整合的組建。
+    /// 剩餘、已完成工時在 `item` 裡。這個類型沒有這些欄位或沒有填時是 None。
+    pub(super) activity: Option<String>,
+    pub(super) original_estimate: Option<f64>,
+    pub(super) integration_build: Option<String>,
     pub(super) tags: Vec<String>,
     /// 說明（HTML，前端轉成 Markdown 顯示）。
     pub(super) description: Option<String>,
@@ -182,6 +187,9 @@ pub(super) const START_DATE: &str = "Microsoft.VSTS.Scheduling.StartDate";
 pub(super) const FINISH_DATE: &str = "Microsoft.VSTS.Scheduling.FinishDate";
 pub(super) const TARGET_DATE: &str = "Microsoft.VSTS.Scheduling.TargetDate";
 pub(super) const COMPLETED: &str = "Microsoft.VSTS.Scheduling.CompletedWork";
+pub(super) const ORIGINAL_ESTIMATE: &str = "Microsoft.VSTS.Scheduling.OriginalEstimate";
+pub(super) const ACTIVITY: &str = "Microsoft.VSTS.Common.Activity";
+pub(super) const INTEGRATION_BUILD: &str = "Microsoft.VSTS.Build.IntegrationBuild";
 
 /// 讀清單時要的欄位，從多到少：流程範本沒有某個欄位時伺服器整個回錯誤（例如 Scrum 沒有已完成工時、
 /// Basic 沒有工時），就改用下一組。
