@@ -11,6 +11,7 @@
  *   同一張同一天只發一次，重開也不重發）；有時刻的在到期前多久（設定）再發一次，視窗不在最前面時讓工作列的圖示閃。
  *   到那個時刻的計時器用查到的清單在本機排，不多問伺服器。
  * - 沒看過的數字變了就告訴原生端（工作列圖示上的數字、系統匣的紅點與提示文字）：縮小、縮到系統匣時也看得到。
+ *   沒看過的前 10 則也一起送過去，列在系統匣選單的「通知」子選單與工作列圖示的右鍵選單（設定可關），點了直接打開。
  * - 查詢失敗時清單最上面寫出原因與「重試」（仍顯示上次查到的），不會無聲無息。
  * - 判斷的規則（哪一天、工作天、什麼時候發）都在 due-reminders.ts。
  * - 這些工作項目只留在這台電腦（清單與通知），不會送給助理。
@@ -32,7 +33,7 @@ import {
   soonKey,
   withinLead,
 } from "../due-reminders.ts";
-import { type AdoWorkItem, desktop } from "../desktop.ts";
+import { type AdoWorkItem, desktop, type NoticeMenuItem } from "../desktop.ts";
 import { errorMessage } from "../error-log.ts";
 import { addNotices, collapse, NOTICE_SHOWN, noticeCount, type NoticeEntry, noticeKeys, noticeUnread, parseNotices, tidyNotices } from "../notice-list.ts";
 import { timeAgo } from "../history-label.ts";
@@ -123,44 +124,67 @@ function saveRead(): void {
   storage.save("notices-read", JSON.stringify([...read].slice(-500)));
 }
 
-/** 沒看過的各有幾則（照清單的分組）。 */
-function unreadGroups(now: Date): [string, number][] {
+/** 系統匣選單、工作列右鍵選單最多列幾則（其餘寫「還有 n 則…」）。 */
+export const NOTICE_MENU_MAX = 10;
+
+/** 選單上那一行的開頭：「新指派」「有更新（2 次）」「被別人改了」。 */
+function menuMark(n: NoticeEntry): string {
+  const count = noticeCount(n);
+  if (n.type === "assigned") return count > 1 ? t("新指派，之後有更新（{n} 次）", { n: count - 1 }) : t("新指派");
+  return noticeMark(n);
+}
+
+/**
+ * 沒看過的通知：各組有幾則（照清單的分組），以及一則一則（順序和清單一樣，給系統匣與工作列的選單）。
+ * 到期的那一則的識別是 `due:編號`，其他的是通知紀錄的識別。
+ */
+function unread(now: Date): { groups: [string, number][]; items: NoticeMenuItem[] } {
   const due = entries(now).filter((e) => !read.has(dueReadKey(e, now)));
   // 同一張合成一筆：有一次沒讀就算 1。
   const fresh = current(now).filter((n) => noticeUnread(n, read));
-  const groups: [string, number][] = [
-    [t("今天到期"), due.filter((e) => e.when === "today").length],
-    [t("已過期"), due.filter((e) => e.when === "overdue").length],
-    [t("即將到期"), due.filter((e) => e.when === "next").length],
-    [t("新指派或有更新"), fresh.filter((n) => n.type !== "wiki").length],
-    [t("Wiki 頁面被改了"), fresh.filter((n) => n.type === "wiki").length],
-  ];
-  return groups.filter(([, n]) => n > 0);
+  const dueGroup = (when: Due["when"], group: string): NoticeMenuItem[] =>
+    due.filter((e) => e.when === when).map((e) => ({ key: `due:${e.item.id}`, label: t("{when}：{title}", { when: dueLabel(e), title: e.item.title }), group }));
+  const noticeGroup = (list: NoticeEntry[], group: string): NoticeMenuItem[] =>
+    list.map((n) => ({ key: n.key, label: t("{when}：{title}", { when: menuMark(n), title: n.title }), group }));
+  const lists = [
+    dueGroup("today", t("今天到期")),
+    dueGroup("overdue", t("已過期")),
+    dueGroup("next", t("即將到期")),
+    noticeGroup(fresh.filter((n) => n.type !== "wiki"), t("新指派或有更新")),
+    noticeGroup(fresh.filter((n) => n.type === "wiki"), t("Wiki 頁面被改了")),
+  ].filter((list) => list.length > 0);
+  return { groups: lists.map((list) => [list[0].group, list.length]), items: lists.flat() };
 }
 
 function unreadCount(now = new Date()): number {
-  return unreadGroups(now).reduce((sum, [, n]) => sum + n, 0);
+  return unread(now).groups.reduce((sum, [, n]) => sum + n, 0);
 }
 
-/** 上次告訴原生端的（數字與摘要都沒變就不再呼叫）；原生端一開始是 0。 */
-let badgeSent = "0|";
+/** 上次告訴原生端的（數字、摘要、選單上的幾則都沒變就不再呼叫）；原生端一開始是 0，沒有通知時不必呼叫。 */
+let badgeSent = "";
 
-/** 工作列圖示上的數字、系統匣的紅點與提示文字（「今天到期 2、已過期 1」）：縮小或縮到系統匣時也看得到。 */
-function syncBadge(groups: [string, number][]): void {
+/**
+ * 工作列圖示上的數字、系統匣的紅點與提示文字（「今天到期 2、已過期 1」）、選單上的前幾則：縮小或縮到系統匣時也看得到、點得到。
+ */
+function syncBadge({ groups, items }: { groups: [string, number][]; items: NoticeMenuItem[] }): void {
   const count = groups.reduce((sum, [, n]) => sum + n, 0);
   const summary = groups.map(([label, n]) => `${label} ${n}`).join(t("、"));
-  const key = `${count}|${summary}`;
+  const list = items.slice(0, NOTICE_MENU_MAX);
+  const jump = app.settings.value.noticeJumpList;
+  const key = JSON.stringify([count, summary, list, jump]);
   if (key === badgeSent) return;
+  const first = !badgeSent;
   badgeSent = key;
-  void desktop?.setNoticeBadge(count, summary).catch(() => {});
+  if (first && !count) return;
+  void desktop?.setNoticeBadge(count, summary, list, jump).catch(() => {});
 }
 
 /** 鈴鐺上的數字與提示。 */
 function renderBell(): void {
   bell.hidden = !available();
-  const groups = bell.hidden ? [] : unreadGroups(new Date());
-  const n = groups.reduce((sum, [, c]) => sum + c, 0);
-  syncBadge(groups);
+  const list = bell.hidden ? { groups: [], items: [] } : unread(new Date());
+  const n = list.groups.reduce((sum, [, c]) => sum + c, 0);
+  syncBadge(list);
   badge.textContent = badgeText(n);
   badge.hidden = !n;
   const label = t("通知");
@@ -290,6 +314,21 @@ function dismiss(e: Due): void {
   dismissed = Object.fromEntries(Object.entries(dismissed).filter(([id]) => known.has(id)));
   storage.save("due-dismissed", JSON.stringify(dismissed));
   render();
+}
+
+/** 系統匣選單、工作列右鍵選單上點了一則（`unread` 給的識別）：和在清單上點一樣；已經不在了就打開清單。 */
+function openMenuNotice(key: string): void {
+  const now = new Date();
+  if (key.startsWith("due:")) {
+    const id = Number(key.slice(4));
+    const e = entries(now).find((x) => x.item.id === id);
+    if (e) markRead(dueReadKey(e, now));
+    if (id) void openWorkItemById(id);
+    return;
+  }
+  const n = current(now).find((x) => noticeKeys(x).includes(key));
+  if (n) openNotice(n);
+  else openNotifications();
 }
 
 /** 打開一則通知：這一張的每一次都算已讀。 */
@@ -561,7 +600,7 @@ export function initNotifications(): void {
     if (changed.includes("dueNotify")) void checkDue(dueOn());
     else if (changed.includes("dueNotifyLead")) void checkDue();
     else if (changed.includes("dueNotifyAt") || changed.includes("dueNotifySoon")) void checkDue(false);
-    else if (changed.includes("adoNotify")) render();
+    else if (changed.includes("adoNotify") || changed.includes("noticeJumpList")) render();
   });
   void desktop.onNotificationDue((id) => {
     if (id) {
@@ -571,6 +610,8 @@ export function initNotifications(): void {
       void openWorkItemById(id);
     } else openNotifications();
   });
+  void desktop.onNoticeOpen(openMenuNotice);
+  void desktop.onNoticeReadAll(markAllRead);
   // 切回視窗：時間可能過了設定的時刻（電腦睡眠醒來），用手上的清單看一次。
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) void checkDue(false);

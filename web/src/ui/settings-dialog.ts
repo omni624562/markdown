@@ -1403,6 +1403,12 @@ export class SettingsDialog {
       t("上面那一次提醒發出時，oMarker 不在最前面就讓工作列上的圖示閃幾下、亮著，點開視窗就停；每天早上那一次不閃"),
       () => this.#control("dueNotifyFlash"),
     );
+    const jumpRow = this.#row(
+      "noticeJumpList",
+      t("工作列圖示的右鍵選單列出通知"),
+      t("在工作列的 oMarker 圖示上按右鍵，最上面列出沒看過的通知（最多 10 則），點一下就打開。這份清單由 Windows 保存，關掉時清掉；系統匣選單的「通知」不受影響"),
+      () => this.#control("noticeJumpList"),
+    );
     const viewNamesRow = this.#row(
       "viewShortcutNames",
       t("標題列上的篩選捷徑：正在看的那一組顯示完整名稱"),
@@ -1480,7 +1486,7 @@ export class SettingsDialog {
       dueRow.hidden = !a;
       dueAtRow.hidden = dueLeadRow.hidden = dueSoonRow.hidden = !a || !this.#store.value.dueNotify;
       dueFlashRow.hidden = dueSoonRow.hidden || this.#store.value.dueNotifySoon === "0";
-      notifyRow.hidden = viewNamesRow.hidden = checkRow.hidden = diagnoseRow.hidden = colors.row.hidden = colors.grid.hidden = !a;
+      notifyRow.hidden = jumpRow.hidden = viewNamesRow.hidden = checkRow.hidden = diagnoseRow.hidden = colors.row.hidden = colors.grid.hidden = !a;
       for (const r of defaults.rows) r.hidden = !a;
       colors.account(a?.url ?? null);
       defaults.account(a?.url ?? null);
@@ -1503,7 +1509,7 @@ export class SettingsDialog {
     section.append(
       ...this.#group(t("連線"), [urlRow, patRow, statusRow, checkRow, results, diagnoseRow]),
       // 沒連線時這一組都藏起來，連小標題一起（見 #hideEmptyGroups）。
-      ...this.#group(t("通知"), [notifyRow, dueRow, dueAtRow, dueLeadRow, dueSoonRow, dueFlashRow]),
+      ...this.#group(t("通知"), [notifyRow, dueRow, dueAtRow, dueLeadRow, dueSoonRow, dueFlashRow, jumpRow]),
       ...this.#group(t("工作項目"), [viewNamesRow, colors.row, colors.grid]),
       ...this.#group(t("COMET 設定"), defaults.rows),
     );
