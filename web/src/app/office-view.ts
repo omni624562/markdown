@@ -78,17 +78,28 @@ async function render(kind: OfficeKind, data: ArrayBuffer): Promise<Content> {
 
 const IMAGE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp" };
 
-/** 點郵件裡的附件：圖片放大檢視；PDF、Office 文件、郵件存到暫存資料夾後開成檢視分頁。 */
-async function openMailAttachment(a: MailAttachment, mail: string): Promise<void> {
+const extOf = (name: string) => name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+/** 這麼大以內的圖片附件一開始就準備好（縮圖馬上看得到）；更大的換到那一張才讀。 */
+const EAGER_IMAGE_BYTES = 2 * 1024 * 1024;
+
+/**
+ * 點郵件裡的附件：圖片放大檢視（同一封郵件的圖片附件是一組，可以換上一張、下一張）；
+ * PDF、Office 文件、郵件存到暫存資料夾後開成檢視分頁。
+ */
+async function openMailAttachment(a: MailAttachment, mail: string, all: readonly MailAttachment[] = [a]): Promise<void> {
   const d = desktop;
   if (!d) return;
-  const data = bytesToBase64(a.content());
-  const ext = a.name.slice(a.name.lastIndexOf(".") + 1).toLowerCase();
-  if (IMAGE_TYPES[ext]) {
-    const { openLightbox } = await import("../ui/lightbox.ts");
-    openLightbox(`data:${IMAGE_TYPES[ext]};base64,${data}`, a.name);
+  if (IMAGE_TYPES[extOf(a.name)]) {
+    const { openGallery } = await import("../ui/lightbox.ts");
+    const images = all.filter((x) => IMAGE_TYPES[extOf(x.name)]);
+    const url = (x: MailAttachment) => `data:${IMAGE_TYPES[extOf(x.name)]};base64,${bytesToBase64(x.content())}`;
+    openGallery(
+      images.map((x) => ({ name: x.name, src: x === a || (x.size || 0) <= EAGER_IMAGE_BYTES ? url(x) : () => Promise.resolve(url(x)) })),
+      Math.max(0, images.indexOf(a)),
+    );
     return;
   }
+  const data = bytesToBase64(a.content());
   const path = await d.viewTempFile(a.name, data);
   const opts = { label: t("「{name}」的附件", { name: mail }), linkable: false, openExternally: () => d.openWithDefault(path) };
   await (isPdfName(a.name) ? (await import("./pdf-view.ts")).showPdf(path, opts) : showOffice(path, opts));
@@ -145,7 +156,7 @@ function show(content: Content, box: HTMLElement, name: string): void {
           b.className = "office-mail-open";
           b.title = t("開啟「{name}」", { name: a.name });
           b.append(icon("paperclip"), document.createTextNode(text));
-          b.addEventListener("click", () => void openMailAttachment(a, name).catch(reportError));
+          b.addEventListener("click", () => void openMailAttachment(a, name, content.attachments).catch(reportError));
           li.append(b);
         } else {
           li.title = t("這種附件要用預設的程式開啟郵件才能取出");

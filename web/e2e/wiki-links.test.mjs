@@ -179,6 +179,55 @@ test("網址只寫頁面編號、頁面樹裡又沒有編號（有些伺服器�
   await context.close();
 });
 
+test("同一頁有好幾個連到圖片附件的連結：是一組，可以換上一張、下一張；換到那一張才向伺服器讀", async () => {
+  const px = (b) => `data:image/png;base64,${b}`;
+  const A = px("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+  const B = px("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+  const C = px("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+  const at = (id, name) => `https://ado.test/c/_apis/wit/attachments/${id}?fileName=${name}`;
+  const SHOTS = [
+    "# 測試截圖",
+    "",
+    `- [登入頁](${at("a1", "login.png")})`,
+    `- [規格](${at("d9", "spec.pdf")})`,
+    `- [首頁](${at("b2", "home.png")})`,
+    `- [設定](${at("c3", "settings.png")})`,
+    "",
+  ].join("\n");
+  const { page: p, context, errors } = await open({
+    desktop: {
+      ...desktop,
+      ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/IRIS專區/COBALT": page(SHOTS) } },
+      ado_image: { $by: "url", values: { [at("a1", "login.png")]: A, [at("b2", "home.png")]: B, [at("c3", "settings.png")]: C } },
+    },
+  });
+  await p.click("#side-tab-wiki");
+  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/IRIS專區"]') }).locator(".wiki-toggle").first().click();
+  await p.click('#wiki-host .wiki-page[data-path="/IRIS專區/COBALT"]');
+  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "測試截圖");
+  const read = async () => (await calls(p)).filter((c) => c.cmd === "ado_image").map((c) => c.args.url.split("fileName=")[1]);
+
+  await clickLink(p, "首頁");
+  const box = p.locator(".lightbox[open]");
+  await box.locator(":scope > img").waitFor();
+  // 三張圖是一組（PDF 的連結不算），從點的那一張開始；其他兩張還沒讀。
+  assert.equal(await box.locator(".lightbox-count").textContent(), "2 / 3");
+  assert.equal(await box.locator(".lightbox-name").textContent(), "home.png");
+  assert.equal(await box.locator(":scope > img").getAttribute("src"), B);
+  assert.deepEqual(await read(), ["home.png"]);
+  await p.keyboard.press("ArrowRight");
+  await p.waitForFunction((src) => document.querySelector(".lightbox[open] > img")?.getAttribute("src") === src, C);
+  assert.equal(await box.locator(".lightbox-count").textContent(), "3 / 3");
+  assert.deepEqual(await read(), ["home.png", "settings.png"]);
+  // 回到看過的那一張：不再讀一次。
+  await p.keyboard.press("ArrowLeft");
+  assert.equal(await box.locator(":scope > img").getAttribute("src"), B);
+  assert.deepEqual(await read(), ["home.png", "settings.png"]);
+  assert.deepEqual(await externals(p), []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Wiki 頁面裡連到圖片（附件、儲存庫的圖片網址）：在 oMarker 裡放大檢視，不開瀏覽器", async () => {
   const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
   const IMAGES = [
