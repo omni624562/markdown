@@ -7,6 +7,7 @@ import { fileSize, withFileName } from "./attachments.ts";
 import type { AdoWorkItemAttachment, AdoWorkItemDetail, AdoWorkItemRelation } from "./desktop.ts";
 import { htmlToMarkdown } from "./html-paste.ts";
 import { t } from "./i18n.ts";
+import { type PlanKey, hoursFull, planEntries } from "./work-item-plan.ts";
 
 /** 標題、表格裡的文字：跳脫 Markdown 符號，換行改成空白。 */
 export function inlineText(s: string): string {
@@ -134,6 +135,15 @@ function attachmentsMarkdown(list: AdoWorkItemAttachment[]): string {
     .join("\n");
 }
 
+/** 規劃欄位的名稱（和修改紀錄 work-item-history.ts 用的一樣）。 */
+export const PLAN_LABELS: Record<PlanKey, () => string> = {
+  activity: () => t("活動"),
+  originalEstimate: () => t("原始估計"),
+  completed: () => t("已完成工時"),
+  remaining: () => t("剩餘工時"),
+  integrationBuild: () => t("整合的組建"),
+};
+
 /** 工作項目的 Markdown。 */
 export function workItemMarkdown(d: AdoWorkItemDetail): string {
   const fields = fieldTable([
@@ -149,6 +159,8 @@ export function workItemMarkdown(d: AdoWorkItemDetail): string {
     [t("完成日期"), dateOnly(d.finishDate)],
     [t("目標日期"), dateOnly(d.targetDate)],
     [t("優先順序"), d.priority ? String(d.priority) : ""],
+    // 規劃（網頁右側 Planning 那一區）：有值的才列；畫面上整理成「規劃」一排（app/work-item-plan.ts）。
+    ...planEntries(d).map((e): [string, string] => [PLAN_LABELS[e.key](), e.hours === undefined ? inlineText(e.text) : t("{n} 小時", { n: hoursFull(e.hours) })]),
     [t("標籤"), d.tags.map(inlineText).join(t("、"))],
     [t("最後更新"), dateTime(d.changed)],
   ]);
