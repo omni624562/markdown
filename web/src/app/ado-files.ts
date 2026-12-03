@@ -11,7 +11,7 @@ import { saveDraft } from "../session.ts";
 import * as storage from "../storage.ts";
 import { choose } from "../ui/choice.ts";
 import type { IssueSource } from "../ui/issue-view.ts";
-import { openLightbox } from "../ui/lightbox.ts";
+import { type LightboxItem, openGallery, openLightbox } from "../ui/lightbox.ts";
 import { announce, toast } from "../ui/toast.ts";
 import { recentEditor } from "../wiki-coedit.ts";
 import { isWikiShortcut } from "../wiki-shortcuts.ts";
@@ -129,10 +129,23 @@ export function openRepoFileLink(href: string): boolean {
   if (!desktop || !base) return false;
   const image = parseImageLink(href, base);
   if (image) {
-    showImage(
-      image.name,
-      image.kind === "attachment" ? desktop.adoImage(image.url) : desktop.adoRepoImage(image.project, image.repo, image.path, image.version),
-    );
+    const d = desktop;
+    const read = (l: RepoFileLink) => () => (l.kind === "attachment" ? d.adoImage(l.url) : d.adoRepoImage(l.project, l.repo, l.path, l.version));
+    // 同一份內容裡連到圖片的連結是一組（例如工作項目的好幾張截圖），可以換上一張、下一張；換到那一張才讀。
+    const hrefs = siblingLinks(href).filter((h) => h === href || !!parseImageLink(h, base));
+    const items: LightboxItem[] = hrefs.map((h) => {
+      const l = h === href ? image : parseImageLink(h, base)!;
+      return { name: l.name, src: read(l) };
+    });
+    // 點的那一張先讀：讀不到時照原本的方式說明，不開空的檢視。
+    const first = read(image)();
+    void first
+      .then((src) => {
+        const at = Math.max(0, hrefs.indexOf(href));
+        items[at] = { name: image.name, src };
+        openGallery(items, at);
+      })
+      .catch(reportError);
     return true;
   }
   const doc = parseViewerLink(href, base);
@@ -144,6 +157,19 @@ export function openRepoFileLink(href: string): boolean {
   if (!link) return false;
   showRepoFile(link);
   return true;
+}
+
+/**
+ * 和 `href` 這個連結在同一份內容裡的連結（照畫面上的順序、不重複）；找不到那個連結時只有它自己。
+ * 「同一份內容」是預覽、工作項目或 Wiki 的檢視區。
+ */
+function siblingLinks(href: string): string[] {
+  const all = [...document.querySelectorAll<HTMLAnchorElement>("a[href]")];
+  const clicked = all.find((a) => a.getAttribute("href") === href && a.offsetParent !== null) ?? all.find((a) => a.getAttribute("href") === href);
+  const root = clicked?.closest<HTMLElement>(".issue-pane, #preview, .cm-content");
+  if (!clicked || !root) return [href];
+  const hrefs = [...root.querySelectorAll<HTMLAnchorElement>("a[href]")].map((a) => a.getAttribute("href")!);
+  return [...new Set(hrefs)];
 }
 
 /** 讀到圖片就放大檢視；讀不到時說明原因。 */

@@ -22,7 +22,8 @@ function props(header, list) {
   return out;
 }
 
-export function mailFile({ png }) {
+/** `images`：另外加上的圖片附件（`[{ name, data }]`，不是內嵌的），排在原本兩個附件後面。 */
+export function mailFile({ png, images = [] }) {
   const entries = [{ name: "Root Entry", type: ROOT, length: 0, children: [] }];
   const add = (parent, name, data) => {
     // 複製成獨立的陣列：Buffer 可能和其他資料共用同一塊記憶體，burn 會讀到別的內容。
@@ -56,5 +57,6 @@ export function mailFile({ png }) {
   };
   attach(0, "chart.png", "image/png", png, "chart@ado.test");
   attach(1, "規格書.pdf", "application/pdf", Buffer.from("%PDF-1.4 假的內容"));
+  images.forEach((img, i) => attach(i + 2, img.name, "image/png", img.data));
   return Buffer.from(burn(entries)).toString("base64");
 }

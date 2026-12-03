@@ -53,7 +53,7 @@ import { projectInitials } from "./projects.ts";
 import { Review } from "./ui/review.ts";
 import { imageRepoPath } from "./wiki-text.ts";
 import { type RepoFileLink } from "./repo-links.ts";
-import { openLightbox } from "./ui/lightbox.ts";
+import { openImageGallery, openLightbox } from "./ui/lightbox.ts";
 import { dateCompletion } from "./date-complete.ts";
 import { docLinksPlugin, wikiTarget } from "./plugins/doc-links.ts";
 import { resolveWiki } from "./links.ts";
@@ -1322,7 +1322,7 @@ previewEl.addEventListener("click", (e) => {
     return;
   }
   if (image instanceof HTMLImageElement && !image.closest("a[href]")) {
-    openLightbox(image.currentSrc || image.src, image.alt);
+    openImageGallery(previewEl, image);
     return;
   }
   const tag = (e.target as HTMLElement).closest?.<HTMLElement>(".tag[data-tag]");
