@@ -6,8 +6,11 @@
 //! 開 App 的連結不帶訊息（免得 Teams 有帶進去時又貼一次），這裡等 Teams 的視窗到最前面、對話載入後按 Ctrl+V。
 //! 只送 Ctrl+V，不送 Enter：訊息留在輸入框，使用者看過再自己按送出。
 //! Teams 沒有在時間內到最前面（例如被別的視窗擋住）就不貼，前端提示自己按 Ctrl+V。
+//!
+//! 什麼時候貼（`should_paste`）：看 Teams 視窗的標題。打開前先記下 Teams 視窗的標題，
+//! 到最前面之後標題換了（換到那個對話）、而且停了一下沒再變，就馬上貼，不用固定等好幾秒；
+//! 也不會在還停在上一個對話時就貼。Teams 原本沒開著（要啟動）時至少等一段時間讓它載入完。
 
-#[cfg(windows)]
 use std::time::Duration;
 
 const APP_PREFIX: &str = "msteams:/l/chat/";
@@ -16,9 +19,36 @@ const WEB_PREFIX: &str = "https://teams.microsoft.com/l/chat/";
 /// 等 Teams 到最前面最多等多久（Teams 沒開著時要先啟動）。
 #[cfg(windows)]
 const WAIT_FRONT: Duration = Duration::from_secs(15);
-/// Teams 到最前面之後，等對話換過去、輸入框拿到焦點。
-#[cfg(windows)]
-const SETTLE: Duration = Duration::from_millis(2000);
+/// 標題停住多久沒再變才算換好對話。
+const STABLE: Duration = Duration::from_millis(300);
+/// Teams 原本開著：最多等多久（標題沒換，例如本來就在那個對話，或這個版本的標題不帶對話名稱）。
+const WARM_MAX: Duration = Duration::from_millis(1500);
+/// Teams 原本沒開著：至少等多久（啟動畫面、載入中），最多等多久。
+const COLD_MIN: Duration = Duration::from_millis(2500);
+const COLD_MAX: Duration = Duration::from_millis(6000);
+
+/// 現在可以貼了嗎。`before`：打開前 Teams 視窗的標題（沒開著是 None）；`title`：現在前景的 Teams 視窗標題；
+/// `since_front`：Teams 到最前面多久了；`stable`：標題多久沒變了。
+#[cfg_attr(not(windows), allow(dead_code))]
+fn should_paste(
+    before: Option<&str>,
+    title: &str,
+    since_front: Duration,
+    stable: Duration,
+) -> bool {
+    let (min, max) = match before {
+        Some(_) => (Duration::ZERO, WARM_MAX),
+        None => (COLD_MIN, COLD_MAX),
+    };
+    if since_front < min {
+        return false;
+    }
+    if since_front >= max {
+        return true;
+    }
+    let changed = before.is_none_or(|b| b != title);
+    changed && !title.trim().is_empty() && stable >= STABLE
+}
 
 /// 兩個網址都是開對話的網址。
 fn valid(app_url: &str, web_url: &str) -> bool {
@@ -50,13 +80,22 @@ pub async fn ado_open_teams_chat(
             .map_err(|e| e.to_string())?;
         return Ok("web");
     }
+    let paste = paste.unwrap_or(false);
+    // 打開前先記下 Teams 視窗的標題：之後標題換了，就知道換到那個對話了。
+    let before = if paste {
+        tauri::async_runtime::spawn_blocking(imp::teams_title)
+            .await
+            .unwrap_or(None)
+    } else {
+        None
+    };
     app.opener()
         .open_url(app_url, None::<&str>)
         .map_err(|e| e.to_string())?;
-    if !paste.unwrap_or(false) {
+    if !paste {
         return Ok("app");
     }
-    let pasted = tauri::async_runtime::spawn_blocking(imp::paste_when_teams_front)
+    let pasted = tauri::async_runtime::spawn_blocking(move || imp::paste_when_teams_front(before))
         .await
         .unwrap_or(false);
     Ok(if pasted { "pasted" } else { "app" })
@@ -75,9 +114,10 @@ fn is_teams_exe(path: &str) -> bool {
 
 #[cfg(windows)]
 mod imp {
-    use super::{is_teams_exe, SETTLE, WAIT_FRONT};
-    use std::time::Instant;
-    use windows_sys::Win32::Foundation::CloseHandle;
+    use super::{is_teams_exe, should_paste, WAIT_FRONT};
+    use std::time::{Duration, Instant};
+    use windows_sys::core::BOOL;
+    use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
     use windows_sys::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
         PROCESS_QUERY_LIMITED_INFORMATION,
@@ -87,14 +127,60 @@ mod imp {
         VK_CONTROL, VK_V,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowThreadProcessId,
+        EnumWindows, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
     };
+
+    /// 每隔多久看一次。
+    const POLL: Duration = Duration::from_millis(50);
 
     /// 前景視窗所屬程式的完整路徑。
     fn foreground_exe() -> Option<String> {
-        // SAFETY: 只查詢前景視窗的程序編號與執行檔路徑；handle 用完關閉，buf 有 len 個字元。
+        // SAFETY: GetForegroundWindow 沒有參數。
+        exe_of(unsafe { GetForegroundWindow() })
+    }
+
+    /// 視窗的標題。
+    fn title_of(hwnd: HWND) -> String {
+        if hwnd.is_null() {
+            return String::new();
+        }
+        let mut buf = vec![0u16; 512];
+        // SAFETY: buf 有 buf.len() 個字元，回傳寫入的字元數。
+        let n = unsafe { GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+        String::from_utf16_lossy(&buf[..n.max(0) as usize])
+    }
+
+    fn foreground_title() -> String {
+        // SAFETY: GetForegroundWindow 沒有參數。
+        title_of(unsafe { GetForegroundWindow() })
+    }
+
+    /// 打開前 Teams 主視窗（看得到、有標題）的標題；Teams 沒開著時是 None。
+    pub fn teams_title() -> Option<String> {
+        unsafe extern "system" fn each(hwnd: HWND, found: LPARAM) -> BOOL {
+            // SAFETY: found 是下面傳進來的 &mut Option<String>，EnumWindows 回傳前都有效。
+            let found = unsafe { &mut *(found as *mut Option<String>) };
+            // SAFETY: hwnd 是 EnumWindows 給的視窗。
+            if unsafe { IsWindowVisible(hwnd) } == 0 {
+                return 1;
+            }
+            let title = title_of(hwnd);
+            if !title.trim().is_empty() && exe_of(hwnd).is_some_and(|p| is_teams_exe(&p)) {
+                *found = Some(title);
+                return 0;
+            }
+            1
+        }
+        let mut found: Option<String> = None;
+        // SAFETY: 回呼只在 EnumWindows 執行期間使用 found 的指標。
+        unsafe { EnumWindows(Some(each), &mut found as *mut Option<String> as LPARAM) };
+        found
+    }
+
+    /// 視窗所屬程式的完整路徑。
+    fn exe_of(hwnd: HWND) -> Option<String> {
+        // SAFETY: 只查詢視窗的程序編號與執行檔路徑；handle 用完關閉，buf 有 len 個字元。
         unsafe {
-            let hwnd = GetForegroundWindow();
             if hwnd.is_null() {
                 return None;
             }
@@ -135,19 +221,32 @@ mod imp {
         }
     }
 
-    /// 等 Teams 到最前面、對話載入後按 Ctrl+V。貼了回傳 true。
-    pub fn paste_when_teams_front() -> bool {
+    /// 等 Teams 到最前面、換到那個對話後按 Ctrl+V（時機見 `should_paste`）。貼了回傳 true。
+    pub fn paste_when_teams_front(before: Option<String>) -> bool {
         let start = Instant::now();
         while !teams_front() {
             if start.elapsed() > WAIT_FRONT {
                 return false;
             }
-            std::thread::sleep(std::time::Duration::from_millis(200));
+            std::thread::sleep(POLL);
         }
-        std::thread::sleep(SETTLE);
-        // 這段時間使用者切到別的視窗了：不貼，免得貼到別的地方。
-        if !teams_front() {
-            return false;
+        let front = Instant::now();
+        let mut title = foreground_title();
+        let mut since = Instant::now();
+        loop {
+            // 這段時間使用者切到別的視窗了：不貼，免得貼到別的地方。
+            if !teams_front() {
+                return false;
+            }
+            let now = foreground_title();
+            if now != title {
+                title = now;
+                since = Instant::now();
+            }
+            if should_paste(before.as_deref(), &title, front.elapsed(), since.elapsed()) {
+                break;
+            }
+            std::thread::sleep(POLL);
         }
         let inputs = [
             key(VK_CONTROL, false),
@@ -169,8 +268,12 @@ mod imp {
 
 #[cfg(not(windows))]
 mod imp {
+    pub fn teams_title() -> Option<String> {
+        None
+    }
+
     /// 其他系統不自動貼上（前端提示自己按貼上）。
-    pub fn paste_when_teams_front() -> bool {
+    pub fn paste_when_teams_front(_before: Option<String>) -> bool {
         false
     }
 }
@@ -187,6 +290,53 @@ mod tests {
         assert!(!valid("msteams:/l/meetup-join/x", web));
         assert!(!valid(app, "https://evil.test/l/chat/0/0"));
         assert!(!valid("file:///C:/Windows/notepad.exe", web));
+    }
+
+    #[test]
+    fn pastes_once_the_chat_switched() {
+        let ms = Duration::from_millis;
+        let before = Some("聊天 | 陳美玲 | Microsoft Teams");
+        // Teams 開著：標題還是上一個對話時不貼；換了、停了 300 ms 就貼，不用等好幾秒。
+        assert!(!should_paste(
+            before,
+            "聊天 | 陳美玲 | Microsoft Teams",
+            ms(400),
+            ms(400)
+        ));
+        assert!(!should_paste(
+            before,
+            "聊天 | 李大同 | Microsoft Teams",
+            ms(400),
+            ms(100)
+        ));
+        assert!(should_paste(
+            before,
+            "聊天 | 李大同 | Microsoft Teams",
+            ms(500),
+            ms(300)
+        ));
+        // 標題一直沒換（本來就在那個對話）：最多等 1.5 秒。
+        assert!(should_paste(
+            before,
+            "聊天 | 陳美玲 | Microsoft Teams",
+            ms(1500),
+            ms(1500)
+        ));
+        // Teams 要啟動：至少等 2.5 秒；之後標題停住就貼，最多 6 秒。
+        assert!(!should_paste(None, "Microsoft Teams", ms(2000), ms(2000)));
+        assert!(should_paste(
+            None,
+            "聊天 | 李大同 | Microsoft Teams",
+            ms(2600),
+            ms(400)
+        ));
+        assert!(!should_paste(
+            None,
+            "聊天 | 李大同 | Microsoft Teams",
+            ms(2600),
+            ms(100)
+        ));
+        assert!(should_paste(None, "", ms(6000), ms(0)));
     }
 
     #[test]
