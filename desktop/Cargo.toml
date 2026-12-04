@@ -78,8 +78,6 @@ windows-core = "0.62.2"
 # 重要操作的確認對話框（MessageBox，預設按鈕是「否」）。
 # 工作列圖示上的通知數字用系統字型畫（GDI：CreateDIBSection、CreateFontW、DrawTextW）。
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Networking_WinHttp", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
-# 工作列圖示右鍵選單（跳躍清單）的「通知」：ICustomDestinationList、IShellLinkW（COM 介面）。版本和 Tauri 使用的一致。
-windows = { version = "0.62.2", features = ["Win32_Storage_EnhancedStorage", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem"] }
 # 工作項目有新指派時的 Windows 通知（點一下打開那個工作項目）。
 tauri-winrt-notification = "0.8.1"
 

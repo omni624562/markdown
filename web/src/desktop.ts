@@ -380,13 +380,6 @@ export interface AdoWikiPage {
   children: AdoWikiPage[];
 }
 
-/** 系統匣選單、工作列右鍵選單列出的一則通知：`label` 是那一行的文字，`group` 是分組（「即將到期」）。 */
-export interface NoticeMenuItem {
-  key: string;
-  label: string;
-  group: string;
-}
-
 export interface AdoWorkItem {
   id: number;
   title: string;
@@ -1454,15 +1447,9 @@ function bridge(core: TauriCore, event: TauriEvent) {
       core.invoke<void>("notify_due_items", { items, soon, flash }),
     /**
      * 沒看過的通知有幾則（和鈴鐺上的數字一樣）：畫在工作列的圖示上、系統匣的圖示加紅點，`summary` 寫在系統匣的提示文字裡
-     * （「今天到期 2、已過期 1」）。0 就拿掉。`items` 是沒看過的前幾則（系統匣選單的「通知」子選單列出來；`jump` 時
-     * 也列在工作列圖示的右鍵選單）：點了送出 `notice-open`（那一則的 `key`）。
+     * （「今天到期 2、已過期 1」）。0 就拿掉。
      */
-    setNoticeBadge: (count: number, summary: string, items: NoticeMenuItem[] = [], jump = false) =>
-      core.invoke<void>("set_notice_badge", { count, summary, items, jump }),
-    /** 點了系統匣選單或工作列右鍵選單裡的一則通知（`setNoticeBadge` 給的 `key`）。 */
-    onNoticeOpen: (fn: (key: string) => void) => event.listen<string>("notice-open", (e) => fn(e.payload)),
-    /** 系統匣選單的「全部標示為已讀」。 */
-    onNoticeReadAll: (fn: () => void) => event.listen("notice-read-all", () => fn()),
+    setNoticeBadge: (count: number, summary: string) => core.invoke<void>("set_notice_badge", { count, summary }),
     /** 點了到期的通知、系統匣的「通知」：`id` 是要打開的工作項目（0 是打開通知清單）。 */
     onNotificationDue: (fn: (id: number) => void) => event.listen<number>("notification-due", (e) => fn(e.payload)),
     /** 有新版本時的系統通知；點一下送出 `notification-update`。 */
