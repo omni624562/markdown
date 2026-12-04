@@ -1136,4 +1136,6 @@ export const main: Record<string, Translation> = {
   "說明：開始使用": "Help: Get Started",
   "認識畫面（約 1 分鐘）": "Take a screen tour (about 1 minute)",
   "開始導覽": "Start Tour",
+  "從 {from} 到這一版（{n} 個版本）改了這些：": "Changes from {from} to this version ({n} versions):",
+  "包含 {from} 之後 {n} 個版本的改動": "Includes changes from {n} versions after {from}",
 };

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appChanges, combine, compare, next, notesOf, parseFragment, summary } from "./version.mjs";
+import { appChanges, combine, compare, history, next, notesOf, parseFragment, summary } from "./version.mjs";
 
 test("下一個版本號", () => {
   assert.equal(next("1.4.2", "patch"), "1.4.3");
@@ -70,4 +70,14 @@ test("哪些改動要有改動片段：Dependabot 只更新相依套件時不用
   assert.deepEqual(appChanges([...npm, "web/src/main.ts"], "dependabot/npm_and_yarn/x"), ["web/package.json", "web/src/main.ts"]);
   // 只改說明、CI 設定：本來就不用。
   assert.deepEqual(appChanges([".github/dependabot.yml", "README.md"]), []);
+});
+
+test("更新資訊裡最近幾版的說明：從這一版往前，新的在前，不超過大小上限", () => {
+  const log = "# 更新紀錄\n\n## 1.3.0 — 2026-12-10\n\n- 甲\n\n## 1.2.0 — 2026-12-01\n\n- 乙\n\n## 1.1.0 — 2026-11-20\n\n- 丙\n";
+  assert.deepEqual(history(log, "1.2.0"), [
+    { version: "1.2.0", notes: "- 乙" },
+    { version: "1.1.0", notes: "- 丙" },
+  ]);
+  assert.deepEqual(history(log, "9.9.9"), []);
+  assert.equal(history(log, "1.3.0", 40).length, 1);
 });

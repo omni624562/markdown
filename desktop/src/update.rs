@@ -102,6 +102,17 @@ pub struct Manifest {
     /// 不在簽章範圍內：解開之後的內容一樣要符合簽過的 `size` 與 `sha256`，換掉它拿不到任何好處。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     packed: Option<Packed>,
+    /// 最近幾版的說明（新的在前）：一次跳過好幾版時（例如穩定版），更新視窗把目前版本之後的改動合起來列。
+    /// 只用來顯示（一律當純文字），不在簽章範圍內：舊版程式的簽章內容不能改。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    history: Vec<VersionNotes>,
+}
+
+/// 一版的說明（CHANGELOG.md 裡那一版的內容）。
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
+pub struct VersionNotes {
+    version: String,
+    notes: String,
 }
 
 /// 壓縮過的執行檔在哪裡、多大。
@@ -856,6 +867,7 @@ mod tests {
             signature_v2: String::new(),
             signature_key2: String::new(),
             packed: None,
+            history: Vec::new(),
         }
     }
 

@@ -42,3 +42,51 @@ export function notesForVersion(changelog: string, version: string): string {
     .join("\n")
     .trim();
 }
+
+/** 一版的說明（Markdown，CHANGELOG.md 裡那一版標題下面的內容）。 */
+export interface VersionNotes {
+  version: string;
+  notes: string;
+}
+
+/** 比較 `x.y.z` 版本號：a 比 b 新回傳正數。認不得的版本號當成 0.0.0。 */
+export function compareVersions(a: string, b: string): number {
+  const parts = (v: string) => {
+    const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(v.trim());
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0];
+  };
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+}
+
+/** CHANGELOG.md 裡每一版的說明（新的在前）。 */
+export function changelogVersions(changelog: string): VersionNotes[] {
+  const out: VersionNotes[] = [];
+  for (const line of changelog.split("\n")) {
+    const m = /^## \[?v?(\d+\.\d+\.\d+)\]?(\s|$)/.exec(line);
+    if (m) out.push({ version: m[1], notes: notesForVersion(changelog, m[1]) });
+  }
+  return out;
+}
+
+/**
+ * 從 `from`（不含）到 `to`（含）之間每一版的說明合在一起（例如穩定版一次跳過好幾版）：
+ * 同一個分類（「新功能」「修正」…）的項目放在一起，新的版本在前。只有一版時就是那一版的說明。
+ * 回傳合起來的 Markdown 與包含幾個版本。
+ */
+export function notesBetween(list: VersionNotes[], from: string, to: string): { changes: string; count: number } {
+  const picked = list
+    .filter((v) => compareVersions(v.version, from) > 0 && compareVersions(v.version, to) <= 0)
+    .sort((a, b) => compareVersions(b.version, a.version));
+  if (picked.length <= 1) return { changes: picked[0]?.notes ?? "", count: picked.length };
+  const intro: string[] = [];
+  const sections = new Map<string, string[]>();
+  for (const v of picked) {
+    const notes = parseReleaseNotes(v.notes);
+    intro.push(...notes.intro);
+    for (const sec of notes.sections) sections.set(sec.title, [...(sections.get(sec.title) ?? []), ...sec.items]);
+  }
+  const body = [...sections].map(([title, items]) => [title ? `### ${title}` : "", ...items.map((i) => `- ${i}`)].filter(Boolean).join("\n"));
+  return { changes: [...intro, ...body].join("\n\n"), count: picked.length };
+}

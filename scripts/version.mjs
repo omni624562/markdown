@@ -13,6 +13,8 @@
  *                                               直接改版本號（一般不需要，release 會改）
  *   node scripts/version.mjs notes [版本]        印出 CHANGELOG.md 中這一版的說明（發佈用）
  *   node scripts/version.mjs summary [版本]      這一版說明的一行摘要（更新提示用）
+ *   node scripts/version.mjs history [版本]      這一版和之前幾版的說明（JSON，新的在前；更新資訊的 history 欄位，
+ *                                               穩定版一次跳過好幾版時更新視窗合起來列）
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -127,6 +129,26 @@ export function notesOf(changelog, version) {
     .slice(start + 1, end < 0 ? undefined : end)
     .join("\n")
     .trim();
+}
+
+/** 更新資訊裡最近幾版的說明最多多大（更新資訊整份要在 64 KB 以內，見 desktop/src/update.rs）。 */
+export const HISTORY_BYTES = 32 * 1024;
+
+/** `version` 這一版和之前幾版的說明（新的在前），JSON 合起來不超過 `maxBytes`。 */
+export function history(changelog, version, maxBytes = HISTORY_BYTES) {
+  const versions = [...changelog.matchAll(/^## \[?v?(\d+\.\d+\.\d+)\]?(?:\s|$)/gm)].map((m) => m[1]);
+  const start = versions.indexOf(version);
+  if (start < 0) return [];
+  const out = [];
+  let size = 2;
+  for (const v of versions.slice(start)) {
+    const entry = { version: v, notes: notesOf(changelog, v) ?? "" };
+    const bytes = Buffer.byteLength(JSON.stringify(entry)) + 1;
+    if (size + bytes > maxBytes) break;
+    size += bytes;
+    out.push(entry);
+  }
+  return out;
 }
 
 // ---- 改動片段（changes/*.md） ---------------------------------------------------
@@ -276,6 +298,8 @@ if (isMain) try {
     const notes = notesOf(read("CHANGELOG.md"), v);
     if (notes === null) throw new Error(`CHANGELOG.md 沒有 ${v} 的說明`);
     console.log(notes);
+  } else if (cmd === "history") {
+    console.log(JSON.stringify(history(read("CHANGELOG.md"), arg ?? current())));
   } else if (cmd === "summary") {
     const v = arg ?? current();
     console.log(summary(notesOf(read("CHANGELOG.md"), v) ?? ""));
