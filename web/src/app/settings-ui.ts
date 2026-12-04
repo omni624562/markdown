@@ -260,6 +260,8 @@ function createSettingsDialog(SettingsDialog: typeof import("../ui/settings-dial
             const st = app.updater!.state;
             return st.kind === "downloading" ? { version: st.version, percent: st.percent } : null;
           },
+          channel: () => app.updater!.channel(),
+          probeChannel: () => void app.updater!.probeChannel(),
           onChange: (fn) => void app.updater!.subscribe(fn),
           check: () => void app.updater!.check(),
           restart: () => app.updater!.restart(),

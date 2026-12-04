@@ -181,6 +181,11 @@ pub struct CheckResult {
     current: AppVersion,
     /// 有比較新的版本時才有值。
     latest: Option<Manifest>,
+    /// 實際跟的更新管道（"stable"／"early"）：選了穩定版但還沒有穩定版時是 "early"。
+    /// 自行編譯的版本不檢查，沒有值。
+    channel: Option<&'static str>,
+    /// 那個管道目前的版本號（設定頁說明「目前的穩定版是 …」）。
+    channel_version: Option<String>,
 }
 
 /// 共用的 HTTP 連線（GitHub、Azure DevOps、更新）：連線可以重複使用，
@@ -279,6 +284,13 @@ impl Channel {
         }
     }
 
+    fn id(self) -> &'static str {
+        match self {
+            Channel::Stable => "stable",
+            Channel::Early => "early",
+        }
+    }
+
     fn url(self) -> &'static str {
         match self {
             Channel::Stable => STABLE_MANIFEST_URL,
@@ -328,16 +340,17 @@ fn check_not_older(app: &AppHandle, channel: Channel, manifest: &Manifest) -> Re
     Ok(())
 }
 
-fn fetch_manifest(app: &AppHandle) -> Result<Manifest, String> {
+/// 讀取設定的更新管道的更新資訊，連同實際用的管道。
+fn fetch_manifest(app: &AppHandle) -> Result<(Manifest, Channel), String> {
     let channel = Channel::of(crate::settings::read_value(app).as_ref());
     let reader = match open(channel.url(), Some(Duration::from_secs(30))) {
-        // 還沒有設定過穩定版（Release 不存在）：先跟搶先版，不會因此一直收不到更新。
+        // 還沒有設定過穩定版（Release 不存在）：先跟搶先版，不會因此一直收不到更新（設定頁會說明）。
         Err(e) if channel == Channel::Stable && is_not_found(&e) => {
-            return fetch_from(app, Channel::Early);
+            return Ok((fetch_from(app, Channel::Early)?, Channel::Early));
         }
         r => r,
     };
-    read_manifest(app, channel, reader)
+    Ok((read_manifest(app, channel, reader)?, channel))
 }
 
 fn fetch_from(app: &AppHandle, channel: Channel) -> Result<Manifest, String> {
@@ -379,14 +392,18 @@ pub async fn update_check(app: AppHandle) -> Result<CheckResult, String> {
         return Ok(CheckResult {
             current,
             latest: None,
+            channel: None,
+            channel_version: None,
         });
     }
-    let manifest = tauri::async_runtime::spawn_blocking(move || fetch_manifest(&app))
+    let (manifest, channel) = tauri::async_runtime::spawn_blocking(move || fetch_manifest(&app))
         .await
         .map_err(|e| e.to_string())??;
     let newer = current.build.is_some_and(|b| manifest.build > b);
     Ok(CheckResult {
         current,
+        channel: Some(channel.id()),
+        channel_version: Some(manifest.version.clone()),
         latest: newer.then_some(manifest),
     })
 }
@@ -534,7 +551,7 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
         return Err(tr!("這個版本不支援自動更新"));
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let manifest = fetch_manifest(&app)?;
+        let (manifest, _) = fetch_manifest(&app)?;
         if !current.build.is_some_and(|b| manifest.build > b) {
             return Err(tr!("已經是最新版本"));
         }

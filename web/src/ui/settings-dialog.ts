@@ -154,6 +154,10 @@ export interface UpdateHooks {
   checking(): boolean;
   /** 正在下載的新版本與進度（百分比）；沒有在下載時是 null。 */
   downloading(): { version: string; percent: number } | null;
+  /** 上一次檢查得到的更新管道：設定的、實際跟的（還沒有穩定版時是搶先版）與目前的版本。 */
+  channel(): { asked: string; used: "stable" | "early"; version: string } | null;
+  /** 換了更新管道：查一下那個管道目前是哪一版。 */
+  probeChannel(): void;
   /** 更新狀態改變時呼叫 `fn`。 */
   onChange(fn: () => void): void;
   check(): void;
@@ -841,14 +845,37 @@ export class SettingsDialog {
       update.onChange(() => {
         if (d.open) void refresh();
       });
+      // 更新管道：說明跟著選的管道換，並說出那個管道目前是哪一版；還沒有穩定版時講清楚暫時跟搶先版。
+      const channelRow = this.#row("updateChannel", t("更新管道"), " ", () => this.#control("updateChannel"));
+      const channelHint = channelRow.querySelector("small")!;
+      const channelText = () => {
+        const asked = this.#store.value.updateChannel;
+        const stable = asked !== "early";
+        const info = update.channel();
+        const known = info && info.asked === asked ? info : null;
+        if (stable && known?.used === "early")
+          return t("穩定版：確認沒問題後才更新。目前還沒有穩定版，暫時跟著搶先版更新");
+        if (stable)
+          return known
+            ? t("穩定版：確認沒問題後才更新，不會每次修改都通知你。目前的穩定版是 {version}", { version: known.version })
+            : t("穩定版：確認沒問題後才更新，不會每次修改都通知你");
+        return known
+          ? t("搶先版：每次修改後就更新，比較快拿到新功能，也比較可能有問題。目前的搶先版是 {version}", { version: known.version })
+          : t("搶先版：每次修改後就更新，比較快拿到新功能，也比較可能有問題");
+      };
+      channelHint.textContent = channelText();
+      update.onChange(() => (channelHint.textContent = channelText()));
+      this.#store.subscribe((_, changed) => {
+        if (!changed.includes("updateChannel")) return;
+        channelHint.textContent = channelText();
+        update.probeChannel();
+      });
       section.append(
         ...this.#group(t("更新"), [
           versionRow,
           this.#row("autoUpdate", t("自動檢查更新"), t("有新版本就通知你，下載前會先詢問"), () => this.#control("autoUpdate")),
           this.#row("updateCheck", t("多久檢查一次新版本"), t("新版本不急，預設每天檢查一次"), () => this.#control("updateCheck")),
-          this.#row("updateChannel", t("更新管道"), t("穩定版是確認過的版本；搶先版是每次修改後的最新版，比較快拿到新功能，也比較可能有問題"), () =>
-            this.#control("updateChannel"),
-          ),
+          channelRow,
         ]),
       );
     }
