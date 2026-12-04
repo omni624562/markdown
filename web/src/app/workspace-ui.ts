@@ -10,7 +10,12 @@ import { fromDesktop, desktopHandle } from "../files.ts";
 import { t } from "../i18n.ts";
 import { backlinks } from "../links.ts";
 import { dirname, rebase, basename, isInside } from "../paths.ts";
-import { isImageName, isPdfName } from "../kinds.ts";
+import { isImageName, isPdfName, officeKind } from "../kinds.ts";
+import { showOffice } from "./office-view.ts";
+import { showPdf } from "./pdf-view.ts";
+import { isZipName } from "../zip-list.ts";
+import { showLocalZip } from "./zip-view.ts";
+import { localForViewing } from "./big-file.ts";
 import { fileLink } from "../file-link.ts";
 import { imageMarkdown } from "../image-markdown.ts";
 import { insertAtCursor } from "./image-paste.ts";
@@ -26,17 +31,16 @@ import { icon } from "../ui/icons.ts";
 import { HOSTKEY_DECLINED, SshDialog, jumpPasswordHost } from "../ui/ssh-dialog.ts";
 import { TagsPanel } from "../ui/tags-panel.ts";
 import { TasksPanel } from "../ui/tasks-panel.ts";
-import { announce, toast } from "../ui/toast.ts";
+import { announce, progressToast, toast } from "../ui/toast.ts";
 import { WebDavDialog } from "../ui/webdav-dialog.ts";
 import { WorkspaceIndex, type OpenDoc, type IndexedDoc } from "../workspace-index.ts";
-import { refreshActivityCommands } from "./activity-bar.ts";
+import { refreshTitlePins } from "./title-pins.ts";
 import { commands } from "./commands.ts";
 import { reportError } from "./git-actions.ts";
 import { searchPanel } from "./git-history.ts";
 import { gitPanel } from "./work-item-updates.ts";
-import { wikiPanel, workItemsPanel, issuesPanel, renderIssuesTab } from "./work-items-panel.ts";
+import { wikiPanel, workItemsPanel } from "./work-items-panel.ts";
 import type { Doc, SidePanel } from "../main.ts";
-import { renderFilesHeadPins } from "./pin-commands.ts";
 import { app } from "./context.ts";
 import { repoNoteEl } from "./repo-sources.ts";
 import { docName } from "./doc-names.ts";
@@ -49,6 +53,7 @@ import { autoSaveNow, autoSavePending } from "./autosave.ts";
 import { markdownFiles, updateLinksAfterRename } from "./wiki-links.ts";
 import { reloadDocs, reloadRemoteDocs } from "./desktop-startup.ts";
 import { renderSaveState, updateActiveHeading } from "./outline.ts";
+import { refreshHistory } from "./history-panel.ts";
 
 
 // 從其他程式切回來時，資料夾中的檔案可能改過了（其他程式直接改寫檔案時不一定有變動通知）。
@@ -199,6 +204,8 @@ export function refreshIndexPanels(delay = 0, { backlinks = true } = {}): void {
     if (app.sidePanel === "tasks") void tasksPanel.refresh();
     if (app.sidePanel === "tags") void tagsPanel.refresh();
     if (withBacklinks && (app.sidePanel === "outline" || outlineOnRight())) void renderBacklinks();
+    // 換了文件、存檔後：右側欄的「歷史」開著時重新列出這份檔案的版本。
+    if (withBacklinks && outlineOnRight()) void refreshHistory();
   }, delay);
 }
 
@@ -218,15 +225,16 @@ export let wikiRightWanted = storage.load("wiki-right") === "1";
 export function wikiPlacedRight(): boolean {
   return wikiRightWanted && !!app.ado?.account && wideQuery.matches && !app.narrowQuery.matches;
 }
-/** 視窗不夠寬（900px 以下）時右側欄不佔一欄，改成蓋在文件上的抽屜（這時只有助理會放在右側欄）。 */
+/** 視窗不夠寬（900px 以下）時右側欄不佔一欄，改成蓋在文件上的抽屜（這時只有助理、歷史會放在右側欄）。 */
 export const drawerQuery = matchMedia("(max-width: 900px)");
 /** 右側欄是一欄而且開著、有東西可以看（大綱、Wiki，或使用者打開過的助理；見 app/right-tabs.ts）。 */
 export function rightColumnOn(): boolean {
   return app.rightOutlineShown && !drawerQuery.matches && rightTab() !== null;
 }
-/** 視窗不夠寬：右側欄是蓋在文件上的抽屜（只有助理會這樣開）。 */
+/** 視窗不夠寬：右側欄是蓋在文件上的抽屜（只有助理、歷史會這樣開）。 */
 export function rightDrawerOn(): boolean {
-  return app.rightOutlineShown && drawerQuery.matches && rightTab() === "assistant";
+  const tab = rightTab();
+  return app.rightOutlineShown && drawerQuery.matches && (tab === "assistant" || tab === "history");
 }
 
 /** 把 Wiki 面板移到右側或移回左邊。 */
@@ -334,7 +342,6 @@ export function showPanel(panel: SidePanel, reveal = true, focusInput = false): 
   const requested = panel;
   if (panel === "git" && app.$("#side-tab-git").hidden) panel = "files";
   if ((panel === "workitems" || panel === "wiki") && app.$(`#side-tab-${panel}`).hidden) panel = "files";
-  if (panel === "issues" && app.$("#side-tab-issues").hidden) panel = "files";
   // 不能用而改開檔案時不記住（下次啟動仍然開原本要的面板）。
   pendingPanel = panel === requested ? null : requested;
   // 大綱在右邊時一直顯示，不用切換左邊的側邊欄。
@@ -372,7 +379,6 @@ export function showPanel(panel: SidePanel, reveal = true, focusInput = false): 
   if (panel === "outline") updateActiveHeading();
   if (panel === "workitems") workItemsPanel?.shown();
   if (panel === "wiki") wikiPanel?.shown();
-  if (panel === "issues") issuesPanel?.shown();
   if (panel === "search" && app.searchStale) {
     app.searchStale = false;
     searchPanel?.rerun();
@@ -576,19 +582,18 @@ export async function setWorkspace(folder: Folder | null): Promise<void> {
   // 換到另一個專案：分頁也換成那個專案的（關掉資料夾時分頁留著）。
   if (folder && (app.tabScope === null || !samePath(app.tabScope, folder.path))) await switchTabs(folder.path);
   app.workspaceRoot = folder;
-  refreshActivityCommands();
+  refreshTitlePins();
   app.fileListCache = null;
   if (folder) storage.save("workspace", folder.path);
   else storage.remove("workspace");
   await app.renderProjectName();
   refreshCometGuards(); // 讀到專案清單後才知道是不是 COMET 專案：開著的設定檔跟著鎖上
-  renderFilesHeadPins(); // 跟著專案：提示裡的專案名稱、能不能用（例如遠端資料夾不能在 Codex 開啟）
+  refreshTitlePins(); // 讀到專案名稱之後再一次：釘在標題列的按鈕，提示裡的專案名稱跟著換（「在 Codex 開啟「產品筆記」」）
   await app.fileTree?.setRoot(folder?.path ?? null, folder?.name, folder ? loadProjectView(folder.path).expanded : []);
   app.treeActive = app.cur.fileHandle?.path ?? null;
   await app.fileTree?.setActive(app.treeActive);
   await renderFilesEmpty();
   void gitPanel?.refresh();
-  void renderIssuesTab();
   assistantContextChanged();
   batchFolderChanged();
 }
@@ -631,9 +636,9 @@ async function switchTabs(scope: string): Promise<void> {
 
 /**
  * 關閉目前的專案：分頁收起來（和切換專案一樣記住，沒存的內容留在草稿裡，下次開啟這個專案時還原），
- * 換成一個空白分頁，檔案樹回到「開啟資料夾」的畫面。
+ * 換成一個空白分頁，檔案樹回到「開啟資料夾」的畫面。`quiet`：不顯示「已關閉」的通知（刪除專案時用）。
  */
-export async function closeProject(): Promise<void> {
+export async function closeProject(quiet = false): Promise<void> {
   const folder = app.workspaceRoot;
   if (!folder || !desktop) return;
   const name = app.projectUi?.current?.label ?? folder.name;
@@ -651,7 +656,7 @@ export async function closeProject(): Promise<void> {
   app.persistSession();
   app.renderTabs();
   await setWorkspace(null);
-  toast(t("已關閉「{name}」。分頁都記住了，下次開啟這個專案會還原", { name }));
+  if (!quiet) announce(t("已關閉「{name}」。分頁都記住了，下次開啟這個專案會還原", { name }));
 }
 
 export async function openRecentFolder(path: string): Promise<void> {
@@ -664,16 +669,40 @@ export async function openRecentFolder(path: string): Promise<void> {
   }
 }
 
+/** 這次開過的遠端 PDF、Office 文件：遠端路徑 → 下載到本機暫存資料夾的位置。 */
+const remoteViewed = new Map<string, Promise<string>>();
+
 /** 開啟（或切換到）指定路徑的檔案，可再跳到指定的行與欄。 */
 export async function openPath(path: string, line?: number, column?: number): Promise<void> {
   // 圖片不是文字檔：在唯讀的分頁裡檢視。
   if (isImageName(path)) return showImage(path);
-  // PDF 不在 oMarker 裡顯示：交給系統預設的程式。
-  if (isPdfName(path) && desktop) {
-    await desktop.openWithDefault(path);
-    announce(t("已用預設的程式開啟「{name}」", { name: basename(path) }));
-    return;
+  // PDF、Word、Excel、PowerPoint、郵件：在分頁裡唯讀檢視。遠端資料夾（WebDAV、SSH）裡的先下載到暫存資料夾。
+  if ((isPdfName(path) || officeKind(path)) && desktop) {
+    const d = desktop;
+    let shown = path;
+    const opts: { label?: string; linkable?: boolean; openExternally?: () => Promise<void>; local?: string } = {};
+    if (isRemote(path)) {
+      // 同一份遠端檔案這次開過就用下載好的那一份（切換分頁、再點一次不重新下載）。
+      let got = remoteViewed.get(path);
+      if (!got) {
+        const progress = progressToast(t("正在下載「{name}」…", { name: basename(path) }));
+        got = d.davViewFile(path).finally(() => progress.dismiss());
+        remoteViewed.set(path, got);
+        got.catch(() => remoteViewed.delete(path));
+      }
+      const local = (shown = await got);
+      Object.assign(opts, { label: displayPath(dirname(path)), linkable: false, openExternally: () => d.openWithDefault(local) });
+    } else {
+      // 本機、網路磁碟上的大檔案：先複製到本機的暫存資料夾（顯示進度，可以取消或改用預設的程式開啟；
+      // 很大的先問），分頁讀那一份；分頁的 key、標頭、連結仍然是原本的路徑。小檔案照舊直接開。
+      const local = await localForViewing(path);
+      if (local === null) return;
+      if (local !== path) opts.local = local;
+    }
+    return isPdfName(path) ? showPdf(shown, opts) : showOffice(shown, opts);
   }
+  // ZIP 壓縮檔：開一個分頁列出裡面的檔案（遠端資料夾裡的不支援）。
+  if (isZipName(path) && desktop && !isRemote(path)) return showLocalZip(path);
   const existing = app.tabForPath(path);
   if (existing) app.activate(existing);
   else if (desktop) app.openOpenedFile(fromDesktop(await desktop.reopenFile(path)));
@@ -700,7 +729,7 @@ export async function uploadFiles(dir: string, files: File[]): Promise<void> {
     app.fileListCache = null;
     await app.fileTree.refresh([dir]);
   }
-  toast(done === 1 ? t("已上傳「{name}」", { name: files[0].name }) : t("已上傳 {n} 個檔案", { n: done }), { tone: "success" });
+  announce(done === 1 ? t("已上傳「{name}」", { name: files[0].name }) : t("已上傳 {n} 個檔案", { n: done }));
 }
 
 /** 選電腦上的檔案上傳到遠端資料夾。 */
@@ -730,7 +759,8 @@ export async function renameEntry(entry: Entry, name: string): Promise<void> {
   }
   const parent = dirname(entry.path);
   // 改名前記下各文件的連結，改名後才知道哪些要更新。
-  const local = !isRemote(entry.path) && !!app.workspaceRoot;
+  // 不在開啟的資料夾裡的檔案（自己另外開的）：資料夾裡的文件不會連到它，不用查連結、也不用更新檔案樹。
+  const local = !isRemote(entry.path) && !!app.workspaceRoot && isInside(entry.path, app.workspaceRoot.path);
   const before = local ? await indexedDocs().catch(() => []) : [];
   app.fileListCache ??= local && app.workspaceRoot ? await d.listFiles(app.workspaceRoot.path).catch(() => []) : app.fileListCache;
   const filesBefore = markdownFiles(app.fileListCache ?? []);
@@ -748,12 +778,51 @@ export async function renameEntry(entry: Entry, name: string): Promise<void> {
   // 左側圖示列上的檔案捷徑也換到新路徑。
   renameFileShortcuts(entry.path, to);
   refreshCometGuards();
+  if (isRemote(entry.path) || local) app.fileListCache = null;
+  app.persistSession();
+  renderSaveState();
+  app.renderTabs();
+  if (isRemote(entry.path) || local) await app.fileTree?.refresh([parent]);
+  if (local && (entry.isDir || /\.(md|markdown)$/i.test(entry.path))) await updateLinksAfterRename(entry.path, to, before, filesBefore);
+}
+
+/**
+ * 在檔案樹把檔案或資料夾拖到另一個資料夾：移到那裡（名稱不變）。開著的分頁、左側圖示列的捷徑跟著換到新路徑，
+ * 再問要不要更新其他文件裡連到它的連結（和改名一樣）。
+ */
+export async function moveEntry(entry: Entry, dir: string): Promise<void> {
+  const d = desktop;
+  if (!d || !app.workspaceRoot || isRemote(entry.path)) return;
+  const comet = cometChangeWarning(entry.path, "move");
+  if (comet) {
+    const choice = await choose(t("要移動 COMET 的檔案嗎？"), comet, [
+      { id: "move", label: t("仍要移動"), danger: true },
+      { id: "cancel", label: t("取消"), primary: true },
+    ]);
+    if (choice !== "move") return;
+  }
+  const from = dirname(entry.path);
+  const before = await indexedDocs().catch(() => []);
+  app.fileListCache ??= await d.listFiles(app.workspaceRoot.path).catch(() => []);
+  const filesBefore = markdownFiles(app.fileListCache ?? []);
+  const to = await d.moveEntry(entry.path, dir);
+  if (to === entry.path) return;
+  app.stash();
+  for (const doc of app.docs) {
+    const moved = doc.path && rebase(doc.path, entry.path, to);
+    if (!moved) continue;
+    doc.path = moved;
+    doc.handle = desktopHandle(moved, basename(moved));
+  }
+  ({ name: app.cur.fileName, handle: app.cur.fileHandle } = app.active);
+  renameFileShortcuts(entry.path, to);
+  refreshCometGuards();
   app.fileListCache = null;
   app.persistSession();
   renderSaveState();
   app.renderTabs();
-  await app.fileTree?.refresh([parent]);
-  if (local && (entry.isDir || /\.(md|markdown)$/i.test(entry.path))) await updateLinksAfterRename(entry.path, to, before, filesBefore);
+  await app.fileTree?.refresh([from, dir]);
+  if (entry.isDir || /\.(md|markdown)$/i.test(entry.path)) await updateLinksAfterRename(entry.path, to, before, filesBefore);
 }
 
 /**
@@ -775,9 +844,11 @@ export function fileSaved<H extends { path?: string | null } | null>(before: str
 }
 
 export function canRenameFile(path: string | null): boolean {
-  if (desktop && path && app.workspaceRoot && isInside(path, app.workspaceRoot.path)) return true;
+  // 桌面版：存成檔案的文件都可以改（目前開啟的資料夾裡的，或自己開過的其他檔案；原生端會再確認）。
+  // 遠端資料夾的檔案只有在開著的那個遠端資料夾裡才能改。
+  if (desktop && path && (!isRemote(path) || (app.workspaceRoot && isInside(path, app.workspaceRoot.path)))) return true;
   if (!desktop) toast(t("網頁版無法重新命名已經存成檔案的文件；可以用「另存新檔」存成新的名稱。"));
-  else toast(t("「{name}」不在目前開啟的資料夾裡，無法重新命名；可以用「另存新檔」存成新的名稱。", { name: basename(path ?? "") }));
+  else toast(t("「{name}」不在目前開啟的遠端資料夾裡，無法重新命名；可以用「另存新檔」存成新的名稱。", { name: basename(path ?? "") }));
   return false;
 }
 
@@ -841,7 +912,7 @@ export async function treeAction(action: TreeAction, entry: Entry): Promise<void
       app.fileListCache = null;
       app.renderTabs();
       await app.fileTree.refresh([dirname(entry.path)]);
-      toast(remote ? t("已刪除「{name}」", { name: entry.name }) : t("已把「{name}」移到資源回收筒", { name: entry.name }));
+      announce(remote ? t("已刪除「{name}」", { name: entry.name }) : t("已把「{name}」移到資源回收筒", { name: entry.name }));
       break;
     }
     case "reveal":
@@ -849,7 +920,7 @@ export async function treeAction(action: TreeAction, entry: Entry): Promise<void
       break;
     case "copy-path":
       await navigator.clipboard.writeText(entry.path);
-      toast(t("已複製路徑"));
+      toast(t("已複製路徑"), { duration: 1500 });
       break;
     case "insert-link":
       // 相對於目前文件的 Markdown 連結（沒有文件時是完整路徑）；圖片用圖片語法。
@@ -864,6 +935,8 @@ function rootEntry(): Entry | null {
 }
 
 export function initWorkspaceUi(): void {
+  // 檔案樹：拖到另一個資料夾就移動（本機的專案）。
+  app.fileTree?.extend({ move: (entry, dir) => void moveEntry(entry, dir).catch(reportError) });
   window.addEventListener("focus", () => {
     if (Date.now() - indexScannedAt < 60_000) return;
     app.indexStale = true;

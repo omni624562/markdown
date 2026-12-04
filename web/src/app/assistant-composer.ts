@@ -3,7 +3,8 @@
  *
  * 輸入框只留打開的選項（輸入框上方的標籤）、輸入的地方、「＋」與送出：
  * - 摘要、改寫、翻譯、審稿：對話區還是空的時候，排在輸入框上方（`.assistant-suggest`，見 styles.css）。
- * - 「＋」選單：附加圖片或 PDF、估算費用、目前的文件／上網查／問整個專案／深入思考的開關、全部的寫作動作。
+ * - 「＋」選單：附加圖片或 PDF、估算費用、比較兩份文件、目前的文件／上網查／問整個專案／深入思考的開關、全部的寫作動作。
+ * - 比較兩份文件（app/assistant-compare.ts）：「＋」選單、「更多…」選單，還沒開始對話時也排在常用動作後面。
  */
 import type { AssistantAction } from "../assistant-text.ts";
 import { t } from "../i18n.ts";
@@ -13,6 +14,8 @@ import { type MenuEntry, setupMenu } from "../ui/menu.ts";
 /** 「＋」選單裡的開關（和輸入框上方的標籤是同一組狀態）。 */
 export interface ComposerToggle {
   label: string;
+  /** 一行說明（手機的「＋」選單顯示在名稱下面）。 */
+  hint?: string;
   icon: string;
   on: boolean;
   set(on: boolean): void;
@@ -29,6 +32,8 @@ export interface ComposerParts {
   toggles(): ComposerToggle[];
   attach(): void;
   count(): void;
+  /** 比較兩份文件（開對話框選）；沒有專案資料夾的平台（Android 版）沒有。 */
+  compare?(): void;
   manageActions(): void;
 }
 
@@ -42,13 +47,14 @@ function writeEntries(p: ComposerParts, withMain: boolean): MenuEntry[] {
   return [
     ...(withMain ? [...main.map(item), "-" as const] : []),
     ...more.filter((a) => a.group !== "custom").map(item),
+    ...(p.compare && !withMain ? ["-" as const, { label: t("比較兩份文件…"), icon: "git-compare", run: p.compare }] : []),
     "-",
     ...(custom.length ? [{ heading: t("自訂動作") }, ...custom.map(item)] : []),
     { label: custom.length ? t("管理自訂動作…") : t("新增自訂動作…"), icon: "settings", run: p.manageActions },
   ];
 }
 
-export function initComposer(p: ComposerParts): { plus: HTMLButtonElement; suggest: HTMLElement } {
+export function initComposer(p: ComposerParts): { plus: HTMLButtonElement; more: HTMLButtonElement } {
   const plus = document.createElement("button");
   plus.type = "button";
   plus.id = "assistant-plus";
@@ -59,6 +65,7 @@ export function initComposer(p: ComposerParts): { plus: HTMLButtonElement; sugge
   setupMenu(plus, null, () => [
     { label: t("附加圖片或 PDF…"), icon: "paperclip", run: p.attach },
     { label: t("估算這一題的費用"), icon: "calculator", run: p.count },
+    ...(p.compare ? [{ label: t("比較兩份文件…"), icon: "git-compare", run: p.compare }] : []),
     "-",
     ...p.toggles().map((tg): MenuEntry => {
       if (tg.blocked) return { label: t("{name}（要先在設定開啟）", { name: tg.label }), icon: tg.icon, run: tg.blocked };
@@ -84,6 +91,15 @@ export function initComposer(p: ComposerParts): { plus: HTMLButtonElement; sugge
     b.addEventListener("click", () => p.run(a));
     list.append(b);
   }
+  if (p.compare) {
+    const compare = document.createElement("button");
+    compare.type = "button";
+    compare.id = "assistant-compare";
+    compare.textContent = t("比較兩份文件…");
+    compare.title = t("選兩份文件（例如兩個版本的規格、合約），請助理列出實質的差異");
+    compare.addEventListener("click", p.compare);
+    list.append(compare);
+  }
   const more = document.createElement("button");
   more.type = "button";
   more.id = "assistant-write";
@@ -93,5 +109,5 @@ export function initComposer(p: ComposerParts): { plus: HTMLButtonElement; sugge
   list.append(more);
   suggest.append(hint, list);
   p.log.after(suggest);
-  return { plus, suggest };
+  return { plus, more };
 }

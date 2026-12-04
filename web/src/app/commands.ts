@@ -13,8 +13,8 @@ import { DEFAULTS as DEFAULT_SETTINGS } from "../settings.ts";
 import { PALETTES } from "../palette.ts";
 import { Palette } from "../ui/palette.ts";
 import { Picker } from "../ui/picker.ts";
-import { toast } from "../ui/toast.ts";
-import { templatePicker, saveAsTemplate, deleteTemplatePicker, openWelcome, openChangelog, exportDocx, startSlideshow, importDocx, copyRich, insertToc, openInsertMenu } from "./activity-bar.ts";
+import { toast, announce } from "../ui/toast.ts";
+import { templatePicker, saveAsTemplate, deleteTemplatePicker, openWelcome, openChangelog, exportDocx, importDocx, copyRich, insertToc, openInsertMenu } from "./activity-bar.ts";
 import { aiAppPresent } from "./ai-app-presence.ts";
 import { showShortcuts } from "./shortcuts-dialog.ts";
 import { openDailyNote, openNeighborNote } from "./daily-notes.ts";
@@ -29,7 +29,7 @@ import { canConvertToTable, convertSelectionToTable } from "./table-paste.ts";
 import { copyTableAtCursor } from "./table-copy.ts";
 import { openTablePicker } from "./table-picker.ts";
 import { viewsFor } from "../view-modes.ts";
-import { availableRightTabs } from "./right-tabs.ts";
+import { rightSideUsable } from "./right-tabs.ts";
 import { type TableEdit, inTable } from "../table.ts";
 import { exportPdf } from "./pdf-export.ts";
 import { settingsDialog, fixTerms, convertToTraditional, changeFontSize } from "./settings-ui.ts";
@@ -306,7 +306,7 @@ export function initCommands(): void {
       when: () => !app.menuItemTab() && !!app.tabPath(app.menuTab()),
       async run() {
         await navigator.clipboard.writeText(displayPath(app.tabPath(app.menuTab())!));
-        toast(t("已複製路徑"));
+        toast(t("已複製路徑"), { duration: 1500 });
       },
     },
     {
@@ -626,7 +626,7 @@ export function initCommands(): void {
           return;
         }
         await navigator.clipboard.writeText(result.html);
-        toast(t("已複製 HTML 到剪貼簿"), { tone: "success" });
+        toast(t("已複製 HTML 到剪貼簿"), { tone: "success", duration: 1500 });
       },
     },
     {
@@ -636,24 +636,6 @@ export function initCommands(): void {
       icon: "file-type",
       when: () => app.cur.kind === "markdown",
       run: () => exportDocx(),
-    },
-    {
-      id: "slideshow",
-      title: t("簡報模式：從頭播放"),
-      group: t("檢視"),
-      icon: "presentation",
-      keys: "F5",
-      when: () => app.cur.kind === "markdown",
-      run: () => startSlideshow(false),
-    },
-    {
-      id: "slideshow-here",
-      title: t("簡報模式：從目前這一頁播放"),
-      group: t("檢視"),
-      icon: "presentation",
-      keys: "Shift-F5",
-      when: () => app.cur.kind === "markdown",
-      run: () => startSlideshow(true),
     },
     {
       id: "import-docx",
@@ -784,7 +766,7 @@ export function initCommands(): void {
         try {
           const formatted = formatJson(app.editor.text);
           if (formatted !== app.editor.text) app.editor.replaceAll(formatted);
-          toast(t("已重新排版（可用 Ctrl+Z 復原）"), { tone: "success" });
+          announce(t("已重新排版（可用 Ctrl+Z 復原）"));
         } catch (e) {
           const err = app.preview.result?.error;
           toast(t("無法格式化：{error}", { error: e instanceof Error ? e.message : String(e) }), {
@@ -864,7 +846,7 @@ export function initCommands(): void {
       title: t("工作項目：刪除目前的工作項目…"),
       group: "Azure DevOps",
       icon: "trash",
-      // 顯示中的是工作項目（Wiki 頁面、GitHub Issue 沒有這個動作）。
+      // 顯示中的是工作項目（Wiki 頁面沒有這個動作）。
       when: () => !!issueView.deleteShown,
       run: () => issueView.deleteShown?.(),
     },
@@ -890,7 +872,7 @@ export function initCommands(): void {
           return;
         }
         app.editor.replaceAll(formatted);
-        toast(t("已對齊所有表格（可用 Ctrl+Z 復原）"), { tone: "success" });
+        announce(t("已對齊所有表格（可用 Ctrl+Z 復原）"));
       },
     },
     {
@@ -924,7 +906,7 @@ export function initCommands(): void {
         } else {
           app.editor.replaceAll(result);
         }
-        toast(t("已補上 {n} 個空格（可用 Ctrl+Z 復原）", { n: positions.length }), { tone: "success" });
+        announce(t("已補上 {n} 個空格（可用 Ctrl+Z 復原）", { n: positions.length }));
       },
     },
     {
@@ -984,11 +966,11 @@ export function initCommands(): void {
     },
     {
       id: "toggle-outline-right",
-      title: t("顯示／隱藏右側欄（大綱、反向連結、Wiki、助理）"),
+      title: t("顯示／隱藏右側欄（大綱、反向連結、歷史、Wiki、助理）"),
       group: t("檢視"),
       icon: "panel-right",
       keys: "Mod-Alt-b",
-      when: () => availableRightTabs().length > 0,
+      when: () => rightSideUsable(),
       run: () => setRightOutline(!app.rightOutlineShown),
     },
     ...(["system", "light", "dark"] as const).map(

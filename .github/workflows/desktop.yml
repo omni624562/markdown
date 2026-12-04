@@ -1,7 +1,7 @@
 name: Desktop
 
 # 編譯 Windows 免安裝執行檔（omarker.exe）。
-# - 每次 PR、每次合併到 main 都會建置並產生 Artifact（需登入 GitHub 才能下載），方便測試；合併不會升版。
+# - 每次 PR 都會測試、檢查並把程式開起來（不編發佈版）；每次合併到 main 都會建置並產生 Artifact（需登入 GitHub 才能下載），方便測試；合併不會升版。
 # - 發佈：在 Actions → Desktop 按「Run workflow」（main），依累積的 changes/ 片段升一個版本，
 #   更新公開的「最新版」Release（不用登入就能下載），程式的自動更新才會看到新版。
 #   版本號的 Release（v1.2.3）也由發佈時建立；推送 v* 標籤不會觸發建置或發佈。
@@ -70,7 +70,7 @@ jobs:
     # PR、推送到 main 不跑 version（被略過），照常建置。
     if: ${{ !failure() && !cancelled() }}
     runs-on: windows-latest
-    # 發佈時不用快取、全部重新編譯，大約 25 分鐘；PR 更快。卡住時不要等到 GitHub 預設的 6 小時。
+    # 發佈時不用快取、全部重新編譯，大約 25 分鐘；PR 不編發佈版，更快。卡住時不要等到 GitHub 預設的 6 小時。
     timeout-minutes: 60
     env:
       WASM_PACK: "0.15.0"
@@ -194,7 +194,10 @@ jobs:
         shell: bash
         run: echo "MD_EDITOR_DATE=$(TZ=Asia/Taipei date +%Y-%m-%d)" >> "$GITHUB_ENV"
 
+      # PR 不編發佈版（要十幾分鐘，佔整個工作快一半）：前面已經跑過測試、Clippy，也用除錯版真的把程式開起來檢查過。
+      # 發佈版在合併到 main 之後與發佈時照常編，只有發佈版才會出的編譯問題在那裡擋下來。
       - name: 編譯執行檔
+        if: github.event_name != 'pull_request'
         working-directory: desktop
         env:
           # 自動更新用：比較流水號判斷新舊。
@@ -206,10 +209,12 @@ jobs:
 
       # Cargo 套件名稱沿用 md-editor（避免動到設定與鑰匙圈等內部名稱），發佈時的檔名用 omarker.exe。
       - name: 改成發佈用的檔名
+        if: github.event_name != 'pull_request'
         working-directory: desktop/target/release
         run: Copy-Item md-editor.exe omarker.exe
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
         with:
           name: omarker-windows-x64
           path: desktop/target/release/omarker.exe
@@ -281,14 +286,22 @@ jobs:
             --arg sha256 "$(sha256sum omarker.exe | cut -d' ' -f1)" \
             --argjson size "$(stat -c%s omarker.exe)" \
             '{build: $build, version: $version, commit: $commit, date: $date, notes: $notes, changes: $changes, url: $url, sha256: $sha256, size: $size}' \
-            > version.json
+            > plain.json
+          # 壓縮過的下載（omarker.exe.br，大約三分之一大）：新版程式下載它再解開，解開後要和上面的大小、檢查碼一樣；
+          # 舊版程式不認得 packed 這個欄位，照舊下載 omarker.exe。
+          packed="$(node scripts/pack-update.mjs omarker.exe)"
+          jq --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/latest/omarker.exe.br" --argjson size "$packed" \
+            '.packed = {url: $url, size: $size}' plain.json > version.json
       # 版本號 Release（v<版本號>）也附一份更新資訊，網址指向它自己的 omarker.exe（不會被之後的建置覆蓋），
       # 之後可以用「設為穩定版」（stable.yml）把這一版直接放到穩定版。
       - name: 產生這個版本號自己的更新資訊
         run: |
           version="$(node scripts/version.mjs)"
           mkdir -p tagged
-          jq --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/v${version}/omarker.exe" '.url = $url' \
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/v${version}"
+          # 這個版本號的 Release 已經在的時候（同一個版本號重新建置）不會覆蓋它，裡面可能沒有這次的壓縮檔，
+          # 程式解開後發現對不上會改下載原檔；所以這裡照常寫，不用另外判斷。
+          jq --arg url "$base/omarker.exe" --arg packed "$base/omarker.exe.br" '.url = $url | .packed.url = $packed' \
             version.json > tagged/version.json
       # 新金鑰一定要有，而且要和程式內建的公鑰是一對（對不上時這一步失敗，不會發佈）；
       # 舊金鑰還在時另外簽一次，讓還沒換金鑰的舊版本照常更新上來（見 scripts/sign-update.mjs）。
@@ -326,7 +339,7 @@ jobs:
           之後有新版時，程式會自動提示更新。"
           # 這個版本號第一次發佈：另外建立 v<版本號> 的 Release 保留下來（之後同版本號的建置不再覆蓋）。
           if ! gh release view "v${version}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "v${version}" omarker.exe tagged/version.json --repo "$GITHUB_REPOSITORY" \
+            gh release create "v${version}" omarker.exe omarker.exe.br tagged/version.json --repo "$GITHUB_REPOSITORY" \
               --target "$RELEASE_SHA" --title "v${version}（${today}）" --latest=false \
               --notes "${changes}
 
@@ -338,7 +351,7 @@ jobs:
 
           ${howto}"
           gh release delete latest --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
-          gh release create latest omarker.exe version.json --repo "$GITHUB_REPOSITORY" \
+          gh release create latest omarker.exe omarker.exe.br version.json --repo "$GITHUB_REPOSITORY" \
             --target "$RELEASE_SHA" --title "最新版 v${version}（${today}）" --notes "$notes" --latest
       # 版本號的 Release 與標籤只保留最近 3 個（最新版、穩定版與穩定版指向的那一版一定保留，見 scripts/prune-releases.mjs）。
       # 清理失敗不影響這次發佈；也可以在 Actions →「清理舊版本」手動執行。

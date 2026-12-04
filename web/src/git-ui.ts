@@ -56,6 +56,19 @@ export function syncMessage(date = new Date()): string {
 
 const baseName = (p: string) => p.slice(Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")) + 1);
 
+/** 提交說明欄位目前的情況（給欄位下面的工具列用）。 */
+export interface GitMessageContext {
+  status: GitStatus;
+  /** 勾選要提交的檔案。 */
+  picked: GitChange[];
+  /** 正在提交、拉取或推送。 */
+  busy: boolean;
+  /** 提交說明的欄位。 */
+  message: HTMLTextAreaElement;
+  /** 重畫面板（工具列要出現或消失時）。 */
+  redraw(): void;
+}
+
 export interface GitPanelHooks {
   /** 目前的工作區根目錄。 */
   root(): string | null;
@@ -63,6 +76,12 @@ export interface GitPanelHooks {
   open(path: string): void;
   /** 開啟衝突的檔案並逐段比較（`theirs` 是都採用遠端時的內容）。 */
   resolve(path: string, theirs: string): void;
+  /** 修改過的檔案：打開並和最後一次提交的版本逐段比較。 */
+  compare(path: string): void;
+  /** 還沒推送的檔案：打開並和遠端分支（`upstream`）上的版本比較。 */
+  compareRemote(path: string, upstream: string): void;
+  /** 每一列的「⋯」／右鍵：打開檔案的選單（和檔案面板共用，見 app/file-menu.ts）。 */
+  fileMenu(path: string, x: number, y: number): void;
   /** 切換或建立分支。 */
   switchBranch(): void;
   /** 建立 Pull Request。 */
@@ -75,6 +94,8 @@ export interface GitPanelHooks {
   publishAdo: (() => void) | null;
   /** 儲存庫狀態改變（更新活動列圖示的變更數）。沒有開啟資料夾時是 null。 */
   changed(status: GitStatus | null): void;
+  /** 提交說明欄位下面的工具列（「AI 草擬」，見 app/assistant-commit.ts）；不顯示時回傳 null。 */
+  messageTools?(ctx: GitMessageContext): HTMLElement | null;
 }
 
 /** 視窗在前面時，多久向遠端檢查一次有沒有新的提交。 */
@@ -118,6 +139,10 @@ export class GitPanel {
   #message: HTMLTextAreaElement;
   /** 這次合併中，每個衝突檔案「都採用遠端」的內容（重新開啟程式後就沒有了）。 */
   #theirs = new Map<string, string>();
+  /** 已經提交、還沒推送的檔案（領先遠端時才讀）。 */
+  #unpushed: GitChange[] = [];
+  /** 變更清單裡取消勾選的檔案（這次不提交）；預設全部勾選。 */
+  #unchecked = new Set<string>();
   /** 面板標題列的按鈕（和其他面板一樣放在標題旁邊）：Git 歷史、建立 PR、立刻檢查遠端。 */
   #head: HTMLElement;
   #historyButton: HTMLButtonElement;
@@ -206,6 +231,13 @@ export class GitPanel {
       } catch {
         this.#status = null;
       }
+    }
+    // 有還沒推送的提交：讀出是哪幾個檔案（可以和遠端比較）。
+    const ahead = this.#status?.branch?.upstream ? this.#status.branch.ahead : 0;
+    try {
+      this.#unpushed = (ahead ? await this.#d.gitUnpushed() : null) ?? [];
+    } catch {
+      this.#unpushed = [];
     }
     this.#apply();
     if (Date.now() - this.#lastFetch > FETCH_INTERVAL) void this.#fetchRemote();
@@ -317,18 +349,33 @@ export class GitPanel {
     sync.append(pull, push);
     branch.append(info, sync);
 
-    // 提交
+    // 提交（只提交勾選的檔案）
     const root = this.#hooks.root() ?? "";
-    this.#message.placeholder = changes.length
-      ? t("提交說明（留空就用「{message}」）", { message: defaultMessage(changes, baseName) })
-      : t("沒有需要提交的變更");
+    for (const p of this.#unchecked) if (!changes.some((c) => c.path === p)) this.#unchecked.delete(p);
+    const picked = this.#picked();
+    this.#message.placeholder = !changes.length
+      ? t("沒有需要提交的變更")
+      : picked.length
+        ? t("提交說明（留空就用「{message}」）", { message: defaultMessage(picked, baseName) })
+        : t("勾選要提交的檔案");
     this.#message.disabled = this.#busy || !changes.length || s.merging;
     const actions = document.createElement("div");
     actions.className = "git-actions";
     const commit = this.#button(t("提交"), "git-commit-horizontal", () => this.commit(false));
     const commitPush = this.#button(t("提交並推送"), "arrow-up-from-line", () => this.commit(true));
-    for (const el of [commit, commitPush]) el.disabled = this.#busy || !changes.length || s.merging;
+    for (const el of [commit, commitPush]) el.disabled = this.#busy || !picked.length || s.merging;
     commit.title = t("提交（Ctrl+Enter）");
+    // 只勾了一部分：按鈕旁邊標出要提交幾個檔案（和拉取、推送的數字一樣）。
+    if (picked.length && picked.length < changes.length) {
+      for (const [el, label] of [
+        [commit, t("提交")],
+        [commitPush, t("提交並推送")],
+      ] as const) {
+        el.append(count(picked.length));
+        el.setAttribute("aria-label", t("{label}（只提交勾選的 {n} 個檔案）", { label, n: picked.length }));
+      }
+      commit.title = t("只提交勾選的 {n} 個檔案（Ctrl+Enter）", { n: picked.length });
+    }
     if (signIn) {
       commitPush.disabled = true;
       commitPush.title = t("登入 GitHub 才能推送；可以先按「提交」，登入後再推送。");
@@ -341,11 +388,41 @@ export class GitPanel {
     head.className = "git-changes-head";
     head.textContent = changes.length ? t("變更（{n}）", { n: changes.length }) : t("沒有變更");
     if (changes.some((c) => c.status === "conflicted")) head.textContent += t("・有衝突");
+    // 全選：勾了一部分時是「部分勾選」的樣子。
+    if (changes.length && !s.merging) {
+      const all = document.createElement("input");
+      all.type = "checkbox";
+      all.className = "git-file-check";
+      all.checked = picked.length === changes.length;
+      all.indeterminate = picked.length > 0 && picked.length < changes.length;
+      all.setAttribute("aria-label", t("全部提交"));
+      all.title = t("全部勾選或全部取消");
+      all.addEventListener("change", () => {
+        this.#unchecked = all.checked ? new Set() : new Set(changes.map((c) => c.path));
+        this.#rerenderKeeping(null);
+      });
+      head.prepend(all);
+    }
     const list = document.createElement("ul");
     list.className = "git-files";
     list.append(
       ...changes.map((c) => {
         const li = document.createElement("li");
+        if (!s.merging) {
+          const check = document.createElement("input");
+          check.type = "checkbox";
+          check.className = "git-file-check";
+          check.checked = !this.#unchecked.has(c.path);
+          check.dataset.path = c.path;
+          check.setAttribute("aria-label", t("提交「{name}」", { name: baseName(c.path) }));
+          check.title = t("勾選的檔案才會提交");
+          check.addEventListener("change", () => {
+            if (check.checked) this.#unchecked.delete(c.path);
+            else this.#unchecked.add(c.path);
+            this.#rerenderKeeping(c.path);
+          });
+          li.append(check);
+        }
         const btn = document.createElement("button");
         btn.type = "button";
         btn.dataset.status = c.status;
@@ -358,18 +435,96 @@ export class GitPanel {
           Object.assign(document.createElement("b"), { textContent: MARK[c.status], title: LABEL[c.status](rel) }),
         );
         btn.disabled = c.status === "deleted";
+        // 修改過的檔案：點一下就標出和上次提交比起來改了哪些地方（新檔案沒有上一版，照常打開）。
+        const diff = c.status === "modified";
+        if (diff) btn.title = t("{label}（點一下看改了哪些地方）", { label: btn.title });
         btn.addEventListener("click", () => {
           const theirs = this.#theirs.get(c.path);
           if (c.status === "conflicted" && theirs !== undefined) this.#hooks.resolve(c.path, theirs);
+          else if (diff) this.#hooks.compare(c.path);
           else this.#hooks.open(c.path);
         });
         li.append(btn);
+        // 看得到的「比較」按鈕（滑鼠移到列上或用鍵盤移到時都看得到）。
+        if (diff) {
+          const cmp = document.createElement("button");
+          cmp.type = "button";
+          cmp.className = "git-file-diff";
+          const label = t("看改了哪些地方");
+          cmp.title = label;
+          cmp.setAttribute("aria-label", t("{name}：看改了哪些地方", { name: baseName(rel) }));
+          cmp.append(icon("git-compare"));
+          cmp.addEventListener("click", () => this.#hooks.compare(c.path));
+          li.append(cmp);
+        }
+        // 每一列右邊的「⋯」（滑鼠移上去或選取時出現；右鍵是同一份選單）：依檔案狀態列出能做的事。
+        const more = document.createElement("button");
+        more.type = "button";
+        more.className = "git-file-more";
+        more.title = t("更多動作");
+        more.setAttribute("aria-label", t("{name} 的更多動作", { name: baseName(rel) }));
+        more.append(icon("ellipsis"));
+        more.addEventListener("click", () => {
+          const r = more.getBoundingClientRect();
+          this.#hooks.fileMenu(c.path, r.left, r.bottom + 2);
+        });
+        li.append(more);
+        li.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          const show = () => this.#hooks.fileMenu(c.path, e.clientX, e.clientY);
+          // Linux 在按下右鍵時就觸發 contextmenu：等放開再開，免得放開時被當成點在選單外而關掉。
+          if (e.buttons & 2) window.addEventListener("pointerup", () => setTimeout(show), { once: true });
+          else show();
+        });
         return li;
       }),
     );
 
     const hint = s.merging ? this.#mergeBox(changes) : this.#syncHint(s);
-    this.#host.replaceChildren(...(hint ? [hint] : []), branch, this.#message, actions, head, list);
+    const tools = this.#hooks.messageTools?.({ status: s, picked, busy: this.#busy, message: this.#message, redraw: () => this.#render() }) ?? null;
+    this.#host.replaceChildren(...(hint ? [hint] : []), branch, this.#message, ...(tools ? [tools] : []), actions, head, list, ...this.#unpushedList(s, root));
+  }
+
+  /** 「還沒推送」：已經提交、還沒推送的檔案；修改過的點一下和遠端上的版本比較。 */
+  #unpushedList(s: GitStatus, root: string): HTMLElement[] {
+    const upstream = s.branch?.upstream;
+    if (!upstream || !s.branch?.ahead || !this.#unpushed.length) return [];
+    const head = document.createElement("h3");
+    head.className = "git-changes-head git-unpushed-head";
+    head.textContent = t("還沒推送（{n} 個提交）", { n: s.branch.ahead });
+    head.title = t("已經提交、還沒推送到 {name} 的檔案", { name: upstream });
+    const list = document.createElement("ul");
+    list.className = "git-files git-unpushed";
+    for (const c of this.#unpushed) {
+      const rel = c.path.startsWith(root) ? c.path.slice(root.length + 1) : c.path;
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.dataset.status = c.status;
+      const dir = rel.includes("/") || rel.includes("\\") ? rel.slice(0, rel.length - baseName(rel).length - 1) : "";
+      btn.append(
+        Object.assign(document.createElement("span"), { className: "git-file-name", textContent: baseName(rel) }),
+        Object.assign(document.createElement("span"), { className: "git-file-dir", textContent: dir }),
+        Object.assign(document.createElement("b"), { textContent: MARK[c.status], title: LABEL[c.status](rel) }),
+      );
+      btn.disabled = c.status === "deleted";
+      const diff = c.status === "modified";
+      btn.title = diff ? t("{label}（點一下和遠端比較）", { label: LABEL[c.status](rel) }) : LABEL[c.status](rel);
+      btn.addEventListener("click", () => (diff ? this.#hooks.compareRemote(c.path, upstream) : this.#hooks.open(c.path)));
+      li.append(btn);
+      if (diff) {
+        const cmp = document.createElement("button");
+        cmp.type = "button";
+        cmp.className = "git-file-diff";
+        cmp.title = t("和遠端比較");
+        cmp.setAttribute("aria-label", t("{name}：和遠端比較", { name: baseName(rel) }));
+        cmp.append(icon("git-compare"));
+        cmp.addEventListener("click", () => this.#hooks.compareRemote(c.path, upstream));
+        li.append(cmp);
+      }
+      list.append(li);
+    }
+    return [head, list];
   }
 
   /** 正在合併：說明怎麼處理，並提供「完成合併」「放棄合併」。 */
@@ -478,6 +633,18 @@ export class GitPanel {
   /** 遠端在 GitHub、還沒登入：拉取與推送都會失敗。 */
   #needsSignIn(s: GitStatus): boolean {
     return !!s.remote && /^https:\/\/github\.com\//i.test(s.remote) && !this.#github.account;
+  }
+
+  /** 變更清單裡勾選的檔案（這次要提交的）。 */
+  #picked(): GitChange[] {
+    return (this.#status?.changes ?? []).filter((c) => !this.#unchecked.has(c.path));
+  }
+
+  /** 勾選框改了之後重畫，焦點放回同一個勾選框（用鍵盤勾的時候不會跳走）。 */
+  #rerenderKeeping(path: string | null): void {
+    this.#render();
+    const sel = path === null ? ".git-changes-head .git-file-check" : `.git-file-check[data-path="${CSS.escape(path)}"]`;
+    this.#host.querySelector<HTMLInputElement>(sel)?.focus();
   }
 
   #button(label: string, iconName: string, run: () => Promise<void>): HTMLButtonElement {
@@ -591,9 +758,16 @@ export class GitPanel {
       toast(t("沒有需要提交的變更。"));
       return;
     }
-    const message = this.#message.value.trim() || defaultMessage(changes, baseName);
+    const picked = this.#picked();
+    if (!picked.length) {
+      toast(t("勾選要提交的檔案"));
+      return;
+    }
+    const message = this.#message.value.trim() || defaultMessage(picked, baseName);
+    // 全部勾選：照舊提交整個資料夾；只勾一部分：只提交那幾個檔案。
+    const paths = picked.length < changes.length ? picked.map((c) => c.path) : undefined;
     const ok = await this.#run(t("提交失敗"), async () => {
-      const summary = await this.#d.gitCommit(message);
+      const summary = await this.#d.gitCommit(message, paths);
       return t("已提交：{summary}", { summary });
     });
     if (!ok) return;

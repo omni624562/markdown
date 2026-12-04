@@ -49,6 +49,7 @@ impl Feature {
         } else if command.starts_with("ado_")
             || command == "notify_work_items"
             || command == "notify_wiki_pages"
+            || command == "notify_due_items"
         {
             Some(Feature::Ado)
         } else if command.starts_with("dav_") || command.starts_with("ssh_") {
@@ -152,10 +153,26 @@ mod tests {
     const ALWAYS: &[&str] = &[
         "startup_target",
         "notify_app_update",
+        // 沒看過的通知數（工作列與系統匣）：Azure DevOps 關掉之後還要能清成 0。
+        "set_notice_badge",
         "set_launch_at_login",
         "probe_path",
         "open_external",
         "open_with_default",
+        "read_office",
+        "view_prepare",
+        "view_copy",
+        "view_cancel",
+        "view_temp_file",
+        "zip_open_file",
+        "zip_open_data",
+        "zip_open_nested",
+        "zip_list",
+        "zip_text",
+        "zip_image",
+        "zip_view_file",
+        "zip_save_entry",
+        "zip_extract_all",
         "set_title",
         "set_ui_zoom",
         "custom_title_bar",
@@ -164,6 +181,7 @@ mod tests {
         "open_file",
         "reopen_file",
         "dropped_file",
+        "dropped_view_path",
         "project_default_parent",
         "pick_project_parent",
         "create_project",
@@ -209,6 +227,7 @@ mod tests {
         "paths_exist",
         "create_entry",
         "rename_entry",
+        "move_entry",
         "trash_entry",
         "reveal_entry",
         "search",

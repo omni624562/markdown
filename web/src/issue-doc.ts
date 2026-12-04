@@ -1,12 +1,13 @@
 /**
- * 把 Azure DevOps 工作項目、GitHub issue 整理成一份 Markdown：開在主要區域的唯讀檢視，
+ * 把 Azure DevOps 工作項目整理成一份 Markdown：開在主要區域的唯讀檢視，
  * 以及「複製成 Markdown 文件」都用這一份。工作項目的 HTML 轉成 Markdown 後，
  * 由預覽同一套流程顯示（Rust 端會移除原始 HTML 與危險的連結）。
  */
 import { fileSize, withFileName } from "./attachments.ts";
-import type { AdoWorkItemAttachment, AdoWorkItemDetail, AdoWorkItemRelation, GitHubIssueDetail } from "./desktop.ts";
+import type { AdoWorkItemAttachment, AdoWorkItemDetail, AdoWorkItemRelation } from "./desktop.ts";
 import { htmlToMarkdown } from "./html-paste.ts";
 import { t } from "./i18n.ts";
+import { type PlanKey, hoursFull, planEntries } from "./work-item-plan.ts";
 
 /** 標題、表格裡的文字：跳脫 Markdown 符號，換行改成空白。 */
 export function inlineText(s: string): string {
@@ -14,6 +15,11 @@ export function inlineText(s: string): string {
     .replace(/\s+/g, " ")
     .trim()
     .replace(/([\\`*_[\]<>#|~])/g, "\\$1");
+}
+
+/** 只有日期（本地時間，例如 2026-12-04）：工作項目的開始、完成、目標日期。 */
+export function dateOnly(iso: string | null | undefined): string {
+  return dateTime(iso).slice(0, 10);
 }
 
 export function dateTime(iso: string | null | undefined): string {
@@ -129,6 +135,15 @@ function attachmentsMarkdown(list: AdoWorkItemAttachment[]): string {
     .join("\n");
 }
 
+/** 規劃欄位的名稱（和修改紀錄 work-item-history.ts 用的一樣）。 */
+export const PLAN_LABELS: Record<PlanKey, () => string> = {
+  activity: () => t("活動"),
+  originalEstimate: () => t("原始估計"),
+  completed: () => t("已完成工時"),
+  remaining: () => t("剩餘工時"),
+  integrationBuild: () => t("整合的組建"),
+};
+
 /** 工作項目的 Markdown。 */
 export function workItemMarkdown(d: AdoWorkItemDetail): string {
   const fields = fieldTable([
@@ -140,7 +155,12 @@ export function workItemMarkdown(d: AdoWorkItemDetail): string {
     [t("專案"), inlineText(d.project)],
     [t("區域"), inlineText(d.area ?? "")],
     [t("反覆項目"), inlineText(d.iteration ?? "")],
+    [t("開始日期"), dateOnly(d.startDate)],
+    [t("完成日期"), dateOnly(d.finishDate)],
+    [t("目標日期"), dateOnly(d.targetDate)],
     [t("優先順序"), d.priority ? String(d.priority) : ""],
+    // 規劃（網頁右側 Planning 那一區）：有值的才列；畫面上整理成「規劃」一排（app/work-item-plan.ts）。
+    ...planEntries(d).map((e): [string, string] => [PLAN_LABELS[e.key](), e.hours === undefined ? inlineText(e.text) : t("{n} 小時", { n: hoursFull(e.hours) })]),
     [t("標籤"), d.tags.map(inlineText).join(t("、"))],
     [t("最後更新"), dateTime(d.changed)],
   ]);
@@ -170,27 +190,6 @@ export { type StateTone, stateTone } from "./work-item-state.ts";
 export function workItemIdOf(href: string): number | null {
   const m = /\/_workitems\/edit\/(\d+)\/?(?:[?#]|$)/i.exec(href);
   return m ? Number(m[1]) : null;
-}
-
-/** GitHub issue 的 Markdown（內容本來就是 Markdown）。 */
-export function githubIssueMarkdown(d: GitHubIssueDetail): string {
-  const fields = fieldTable([
-    [t("狀態"), d.state === "closed" ? t("已關閉") : t("開啟中")],
-    [t("建立者"), inlineText(d.author)],
-    [t("指派給"), d.assignees.map(inlineText).join(t("、"))],
-    [t("標籤"), d.labels.map(inlineText).join(t("、"))],
-    [t("最後更新"), dateTime(d.updated)],
-  ]);
-  const comments = d.commentList.map((c) => `${commentHeading(c.author, c.created)}\n\n${c.body.trim()}`);
-  return [
-    `# #${d.number} ${inlineText(d.title)}`,
-    fields,
-    webLink(d.webUrl),
-    section(t("內容"), d.body),
-    section(t("留言（{n}）", { n: d.commentList.length }), comments.join("\n\n")),
-  ]
-    .filter(Boolean)
-    .join("\n\n");
 }
 
 /** 「複製成 Markdown 文件」的檔名：「Bug 123 修正登入.md」，去掉檔名不能用的字元。 */

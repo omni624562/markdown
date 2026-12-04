@@ -138,7 +138,7 @@ kbd {
 .btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
 .btn[aria-expanded="true"] { background: var(--surface); border-color: var(--border); }
 
-/* ---- 標題列：☰ ◧ ……（空白，可拖曳視窗）…… ◨ 視窗按鈕 ---- */
+/* ---- 標題列：☰ 釘選的指令 ……（空白，可拖曳視窗）…… 搜尋框 …… ◧ ◨ 視窗按鈕 ---- */
 .topbar {
   position: relative;
   display: flex;
@@ -150,10 +150,10 @@ kbd {
   background: var(--topbar-bg);
 }
 /*
- * 左上角：主選單（☰）在圖示列的正上方、寬度和圖示列對齊，旁邊是左側欄開關（◧）；右上角是右側欄開關（◨）。
+ * 左上角：主選單（☰）在圖示列的正上方、寬度和圖示列對齊；右上角是左、右側欄的開關（◧ ◨，排在一起，見 .top-actions）。
  * 窄視窗時 ◧ 打開側邊欄的抽屜。
  */
-.nav-menu, .nav-toggle {
+.nav-menu {
   display: grid;
   flex: none;
   place-items: center;
@@ -164,14 +164,13 @@ kbd {
   color: var(--chrome-icon);
   cursor: pointer;
 }
-.nav-menu .icon, .nav-toggle .icon { padding: 5px; box-sizing: content-box; border-radius: 6px; transition: background 0.12s, color 0.12s; }
-.nav-menu:hover .icon, .nav-toggle:hover .icon, .nav-menu[aria-expanded="true"] .icon { background: var(--active-line); color: var(--fg); }
-.nav-menu:focus-visible, .nav-toggle:focus-visible { outline-offset: -6px; }
-.nav-toggle { width: 34px; }
-.nav-toggle[aria-pressed="true"] { color: var(--fg); }
+.nav-menu .icon { padding: 5px; box-sizing: content-box; border-radius: 6px; transition: background 0.12s, color 0.12s; }
+.nav-menu:hover .icon, .nav-menu[aria-expanded="true"] .icon { background: var(--active-line); color: var(--fg); }
+.nav-menu:focus-visible { outline-offset: -6px; }
 /*
  * 標題列中間的搜尋框（app/title-search.ts）：在視窗正中間（不隨左右的按鈕偏移），寬度跟著視窗、最寬 600px
- * （和打開後的快速開啟一樣寬），左右至少留 200px 給 ☰ ◧ 與 ◨、視窗按鈕。窄視窗時改成填滿 ◧ 和 ◨ 之間。
+ * （和打開後的快速開啟一樣寬），左右至少留 200px 給 ☰ ◧ 與 ◨、視窗按鈕；右邊的按鈕比較多（通知、助理、視窗按鈕）時
+ * 留的是實際的寬度（--title-side，app/title-search.ts 量的）。窄視窗時改成填滿 ◧ 和 ◨ 之間。
  * 字靠左、緊接在放大鏡後面，打開後的搜尋列（.palette-search）在同一個位置。
  */
 .title-search {
@@ -182,7 +181,7 @@ kbd {
   gap: 8px;
   align-items: center;
   box-sizing: border-box;
-  width: clamp(180px, calc(100vw - 400px), 600px);
+  width: clamp(140px, calc(100vw - 2 * var(--title-side, 200px)), 600px);
   height: 26px;
   padding: 0 4px 0 10px;
   transform: translate(-50%, -50%);
@@ -199,10 +198,41 @@ kbd {
 .title-search-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .title-search-keys { flex: none; padding: 0 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--muted); font: 11px/16px var(--font-ui); }
 .title-search-keys:empty { display: none; }
+/*
+ * 標題列左邊釘選的指令（app/title-pins.ts）：緊接在 ☰ 右邊的一排圖示按鈕，樣式和右上角的按鈕一樣。
+ * 放得下幾個由程式依 ☰ 到搜尋框之間的寬度算，其餘的收進最右邊的「⋯」；沒有釘選時整排不佔空間。
+ * 按鈕之間與右邊的空白仍然可以拖曳視窗。窄視窗時整排藏起來，搜尋框優先。
+ */
+.title-pins { display: flex; flex: none; gap: 2px; align-items: center; }
+.title-pins .title-pin-over { display: none; }
+.title-pins .btn.icon-only { color: var(--chrome-icon); }
+.title-pins .btn.icon-only:hover, .title-pins .btn.icon-only[aria-expanded="true"] { color: var(--fg); }
+/* 釘上去的按鈕對應的畫面開著時（例如 Git 歷史），再按一次就關閉。 */
+.title-pins .btn.icon-only[aria-pressed="true"] { color: var(--accent); }
+/* 正在看的那一組篩選被收進「⋯」：看得出目前套用著某一組。 */
+.title-pins .title-pins-more.has-current { color: var(--accent); background: var(--accent-soft); }
+/*
+ * 工作項目的篩選捷徑（app/work-item-views.ts）：排在釘選的指令後面，中間一條細的分隔線。
+ * 平常是名稱第一個字的彩色方塊（和左側圖示列的捷徑同一種），面板現在就是這一組時加上強調色的外框。
+ * 設定開了「正在看的那一組顯示完整名稱」（.view-names）：正在看的那一組換成寫著名稱的標籤，太長的截掉加「…」。
+ */
+.title-pins-sep { flex: none; width: 1px; height: 18px; margin: 0 5px; background: var(--border-strong); }
+.title-pins-sep[hidden] { display: none; }
+.title-view { display: inline-flex; flex: none; gap: 6px; align-items: center; justify-content: center; min-width: var(--control-h); max-width: 140px; height: var(--control-h); padding: 0 4px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--fg); font: inherit; cursor: pointer; }
+.title-view:hover { background: var(--surface); border-color: var(--border); }
+.title-view .wiki-badge { flex: none; width: 22px; height: 22px; border-radius: 6px; font-size: 12px; }
+.title-view[aria-current="page"] .wiki-badge { box-shadow: 0 0 0 1.5px var(--topbar-bg), 0 0 0 3.5px var(--accent); }
+.title-view-name { display: none; min-width: 0; overflow: hidden; font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.title-pins.view-names .title-view[aria-current="page"] { height: 26px; padding: 0 10px 0 2px; border-color: var(--accent); border-radius: 13px; background: var(--accent-soft); color: var(--accent); }
+.title-pins.view-names .title-view[aria-current="page"] .wiki-badge { width: 20px; height: 20px; border-radius: 50%; box-shadow: none; font-size: 11px; }
+.title-pins.view-names .title-view[aria-current="page"] .title-view-name { display: block; }
+/* 拖面板標題「工作項目」時的放置區：放下就存成篩選捷徑。 */
+.title-view-drop { display: flex; flex: none; gap: 4px; align-items: center; height: 26px; margin-left: 4px; padding: 0 10px 0 6px; border: 1.5px dashed var(--border-strong); border-radius: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.title-view-drop[hidden] { display: none; }
+.title-view-drop .icon { width: 14px; height: 14px; }
+.title-view-drop.over { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 /* ---- Windows 桌面版的標題列按鈕 ---- */
 .window-controls { display: flex; flex: none; align-self: stretch; }
-/* 右上角沒有右側欄開關時，視窗按鈕自己靠右。 */
-.top-actions[hidden] + .window-controls { margin-left: auto; }
 .window-btn {
   display: grid;
   place-items: center;
@@ -228,6 +258,40 @@ kbd {
 .top-actions .top-assistant[aria-pressed="true"] { color: var(--accent); }
 .top-actions .btn.icon-only[aria-pressed="true"] { background: transparent; color: var(--fg); }
 .top-actions .btn.icon-only[aria-pressed="true"]:hover { background: var(--surface); }
+/* 通知鈴鐺（app/notifications.ts）：有沒看過的通知時右上角顯示數字。 */
+.top-actions .top-bell { position: relative; }
+.top-bell-badge { position: absolute; top: 1px; right: -2px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); font: 600 10px/15px var(--font-ui); text-align: center; pointer-events: none; }
+.top-bell-badge[hidden] { display: none; }
+/* 通知清單：寬度固定（窄視窗時縮到視窗內），高度由 menu-place 限制，超過就整個捲動；標題與「通知設定…」固定在上下。 */
+.menu.notif-popover { width: min(380px, calc(100vw - 16px)); max-width: none; padding: 0; }
+.notif-head { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 8px 6px 14px; border-bottom: 1px solid var(--border); background: var(--surface-raised); }
+.notif-popover .notif-all { width: auto; min-height: 28px; padding: 0 8px; color: var(--accent); font-size: 12.5px; }
+.notif-popover .notif-all:disabled { color: var(--muted); cursor: default; background: transparent; }
+.notif-body { padding: 4px; }
+.notif-status, .notif-empty { padding: 10px 14px; color: var(--muted); font-size: 12.5px; }
+.notif-empty { padding: 22px 14px; text-align: center; }
+.notif-error { display: flex; gap: 8px; align-items: center; padding: 8px 8px 8px 14px; border-bottom: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); background: var(--danger-soft); font-size: 12.5px; }
+.notif-error > .icon { flex: none; width: 16px; height: 16px; color: var(--danger); }
+.notif-error-text { flex: 1 1 auto; min-width: 0; display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.notif-popover .notif-retry { flex: none; width: auto; min-height: 26px; padding: 0 10px; white-space: nowrap; }
+.notif-item { display: flex; gap: 2px; align-items: stretch; }
+.notif-popover .notif-open { flex: 1 1 auto; gap: 8px; align-items: flex-start; width: auto; min-width: 0; min-height: 0; padding: 6px 8px; }
+.notif-dot { flex: none !important; width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: transparent; }
+.notif-item.unread .notif-dot { background: var(--accent); }
+.notif-text { display: flex; flex-direction: column; min-width: 0; }
+.notif-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.notif-item.unread .notif-title { font-weight: 600; }
+.notif-meta { overflow: hidden; color: var(--muted); font-size: 11.5px; white-space: nowrap; text-overflow: ellipsis; }
+.notif-item[data-due="overdue"] .notif-meta { color: var(--danger); }
+.notif-popover .notif-mute { flex: none; gap: 4px; width: auto; min-height: 0; padding: 0 8px; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.notif-popover .notif-mute span { flex: none; }
+.notif-popover .notif-mute .icon { width: 14px; height: 14px; }
+.notif-popover .notif-mute:hover, .notif-popover .notif-mute:focus-visible { color: var(--fg); }
+/* 一組最下面的「再顯示 n 項」「收起」：和列對齊的小字按鈕。 */
+.notif-popover .notif-more { gap: 4px; justify-content: flex-start; width: 100%; min-height: 28px; padding: 0 8px 0 23px; color: var(--accent); font-size: 12px; }
+.notif-popover .notif-more span { flex: none; }
+.notif-popover .notif-more .icon { width: 14px; height: 14px; color: inherit; }
+.notif-foot { position: sticky; bottom: 0; padding: 4px; border-top: 1px solid var(--border); background: var(--surface-raised); }
 /* 右上角那一塊的開關永遠在最右邊（緊鄰視窗按鈕）。 */
 .top-actions > [data-command="toggle-outline-right"] { margin-left: auto; }
 /* 右側欄的分頁列（app/right-tabs.ts）：右側欄自己的第一列（寬視窗、抽屜都一樣）。 */
@@ -312,6 +376,17 @@ kbd {
 .right-backlinks { display: flex; flex-direction: column; overflow: auto; padding: 4px 8px 8px; }
 .right-backlinks[hidden] { display: none; }
 .right-backlinks .backlinks { margin: 0; padding: 0; border: 0; }
+/* 右側欄的「歷史」（app/history-panel.ts）：存檔的版本與提交排在一起，新的在上面，點一下比較。 */
+.right-history { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: auto; padding: 4px 8px 8px; }
+.right-history[hidden] { display: none; }
+.history-hint { margin: 2px 6px 6px; color: var(--subtle); font-size: 12px; }
+.history-list { margin: 0; padding: 0; list-style: none; }
+.history-item { display: flex; gap: 8px; align-items: flex-start; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: 13px/1.45 var(--font-ui); text-align: left; cursor: pointer; }
+.history-item:hover, .history-item:focus-visible { background: var(--active-line); }
+.history-item > .icon { flex: none; width: 14px; height: 14px; margin-top: 3px; color: var(--muted); }
+.history-commit > .icon { color: var(--accent); }
+.history-text { display: flex; flex-direction: column; min-width: 0; }
+.history-text small { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .right-backlinks .backlinks > h3 { display: none; }
 .right-backlinks .side-empty { margin: 8px 4px; color: var(--muted); font-size: 13px; }
 .outline-right > .right-head { display: flex; flex: none; gap: 4px; align-items: center; box-sizing: border-box; height: var(--tabbar-h); padding: 0 6px; border-bottom: 1px solid var(--border); }
@@ -537,8 +612,6 @@ kbd {
 .activity-tabs button .icon, .activity-btn .icon { width: 22px; height: 22px; stroke-width: 1.6; }
 .activity-tabs button:hover, .activity-btn:hover, .activity-btn[aria-expanded="true"] { color: var(--fg); }
 .activity-tabs button[aria-selected="true"] { color: var(--fg); }
-/* 釘上去的按鈕對應的畫面開著時（例如 Git 歷史），再按一次就關閉。 */
-.activity-cmd[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 /* 側邊欄收起時，圖示都用一般的顏色（沒有哪個面板是打開的）。 */
 .workspace.outline-hidden .activity-tabs button[aria-selected="true"]:not(:hover) { color: var(--chrome-icon); }
 /*
@@ -638,8 +711,6 @@ kbd {
 .side-actions .btn { width: 26px; min-height: 26px; height: 26px; color: var(--muted); }
 .side-actions .btn:hover { color: var(--fg); border-color: transparent; }
 .side-actions .btn .icon { width: 16px; height: 16px; }
-/* 檔案面板上方釘上去的按鈕（app/pin-commands.ts）：在最右邊，和新增檔案等按鈕之間一條細線。 */
-.side-actions .head-pin-sep { flex: none; align-self: center; width: 1px; height: 16px; margin: 0 3px; background: var(--border); }
 .side-body { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 12px; }
 .side-empty { margin: 4px 6px; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .side-empty p { margin: 0 0 12px; }
@@ -688,6 +759,12 @@ kbd {
 .tree-row:hover { background: var(--active-line); }
 .tree-row[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
 .tree-row[aria-selected="true"] .icon { color: var(--accent); }
+/* 每一列右邊的「⋯」：滑鼠移到列上、選取或用鍵盤移到時才出現（選單的看得到的入口，右鍵是捷徑）。 */
+.tree-row > .tree-more { display: none; flex: none; order: 10; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 2px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
+.tree-row:is(:hover, :focus-visible, [aria-selected="true"]) > .tree-more { display: inline-flex; }
+.tree-row > .tree-more:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); color: var(--fg); }
+.tree-row > .tree-more .icon { width: 14px; height: 14px; color: inherit; }
+@media (hover: none) { .tree-row > .tree-more { display: inline-flex; } }
 .tree-row:focus-visible { outline-offset: -2px; }
 .tree-editing { cursor: default; }
 .tree-input {
@@ -955,7 +1032,7 @@ button.start-tip:hover, button.start-tip:focus-visible { background: var(--activ
 }
 .view-switch-icons .view-switch .label { display: none; }
 /* 工作項目、Wiki 頁面、Git 歷史蓋住編輯區時，檢視切換用不到（按了反而會關掉那個畫面）：拿掉，位置讓給內容的摘要。並排顯示時編輯區還在，照常顯示。 */
-body:has(.workspace.issue-open:not(.issue-side), .workspace.history-open) .view-switch { display: none; }
+body:has(.workspace.issue-open:not(.issue-side)) .view-switch { display: none; }
 /* 起始頁不是文件：檢視切換、游標位置、字數、存檔狀態都用不到，開始打字後才出現（文件類型留著，可以先選要寫哪一種）。 */
 body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-cursor, #status-stats, #status-save) { display: none; }
 @media (pointer: coarse) {
@@ -1037,7 +1114,7 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 .menu kbd { flex: none; margin-left: 12px; }
 /* 名稱右邊的狀態（例如下載儲存庫的「還沒登入」，見 app/repo-sources.ts）。 */
 .menu-note { flex: none; margin-left: 12px; color: var(--muted); font-size: 12px; }
-/* 能釘的指令：滑鼠移上去（或焦點在上面）時右邊出現圖釘，按了展開釘選的子選單；已經釘了的一直顯示（見 menu.ts）。 */
+/* 能釘的指令：滑鼠移上去（或焦點在上面）時右邊出現圖釘，按一下釘到標題列、再按一下取消；已經釘了的一直顯示（見 menu.ts）。 */
 .menu button .menu-pin {
   display: inline-flex;
   flex: none;
@@ -1050,10 +1127,10 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
   color: var(--muted);
   opacity: 0;
 }
-.menu button:hover .menu-pin, .menu button:focus-visible .menu-pin, .menu button .menu-pin.pinned, .menu button .menu-pin.open { opacity: 1; }
+.menu button:hover .menu-pin, .menu button:focus-visible .menu-pin, .menu button .menu-pin.pinned { opacity: 1; }
 .menu button .menu-pin .icon { width: 14px; height: 14px; color: inherit; }
 .menu button .menu-pin.pinned { color: var(--accent); }
-.menu button .menu-pin:hover, .menu button .menu-pin.open { background: var(--menu-open); color: var(--fg); }
+.menu button .menu-pin:hover { background: var(--menu-open); color: var(--fg); }
 
 /* ---- 指令面板 ---- */
 .palette {
@@ -1167,6 +1244,13 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 }
 .toast button.primary { padding: 4px 12px; background: var(--accent); color: #ffffff; }
 .toast button.primary:hover { filter: brightness(1.1); }
+/* 有進度的通知（讀取很大的檔案）：訊息與百分比一行，下面是進度條，再下面是按鈕。 */
+.toast-progress { flex-direction: column; align-items: stretch; gap: 8px; width: min(420px, calc(100vw - 32px)); }
+.toast-progress-head { display: flex; gap: 12px; align-items: baseline; }
+.toast-progress-head > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast-progress-percent { flex: none; font-variant-numeric: tabular-nums; }
+.toast-progress progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.toast-progress-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .toast.leaving { animation: toast-out 0.15s ease-in forwards; }
 @keyframes toast-in { from { opacity: 0; transform: translateX(16px); } }
 @keyframes toast-out { to { opacity: 0; transform: translateX(16px); } }
@@ -1232,7 +1316,10 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
   :root { --editor-font-size: 16px; } /* iOS 字級低於 16px 會在聚焦時自動放大 */
   .split-only { display: none !important; }
   .top-actions { padding: 0 6px; }
-  .nav-menu, .nav-toggle { width: 44px; border-right: 0; }
+  .nav-menu { width: 44px; border-right: 0; }
+  .title-pins:not(.dropping) { display: none; }
+  /* 拖著面板標題「工作項目」：只出現放置區，按鈕還是藏著。 */
+  .title-pins.dropping > :not(.title-view-drop) { display: none; }
   .title-search { position: static; flex: 1 1 auto; align-self: center; width: auto; min-width: 0; margin: 0 4px; transform: none; }
   .title-search-keys { display: none; }
   /* 手機只顯示目前的分頁（用側邊抽屜或 Ctrl+P 切換其他文件）。 */
@@ -1290,6 +1377,24 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
   border-bottom: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   background: var(--accent-soft);
 }
+/* 左右並排的比較（ui/review.ts）：蓋在編輯器的位置，左邊上次提交（唯讀）、右邊現在。 */
+.editor-pane.reviewing-side > .editor-host { display: none; }
+.review-side { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.review-side-heads { display: grid; flex: none; grid-template-columns: 1fr 72px 1fr; border-bottom: 1px solid var(--border); font-size: 12.5px; font-weight: 600; }
+.review-side-heads span { padding: 6px 16px; }
+.review-side-heads span:last-child { grid-column: 3; }
+.review-side-old { color: var(--danger); }
+.review-side-new { color: var(--success); }
+.review-side-body { flex: 1; min-height: 0; overflow: auto; }
+.review-side-body .cm-mergeView { height: 100%; }
+.review-side-body .cm-editor { font-family: var(--font-ui); font-size: 14px; }
+/* 左邊（上次提交）用刪除的紅色，右邊（現在）照常是綠色。 */
+.review-side-body .cm-merge-a .cm-changedLine { background: var(--diff-del-line) !important; }
+.review-side-body .cm-merge-a .cm-changedText { background: var(--diff-del-text) !important; }
+.review-side-body .cm-merge-a .cm-changedLineGutter { background: var(--danger) !important; }
+/* 兩欄中間放「改回去」的欄：放得下按鈕文字。 */
+.review-side-body .cm-merge-revert { flex: none; width: 72px; padding: 0; border-left: 1px solid var(--border); border-right: 1px solid var(--border); background: var(--surface, transparent); }
+.review-side-body .cm-merge-revert button { position: absolute; left: 6px; right: 6px; width: auto; padding: 1px 0; border: 1px solid var(--danger); border-radius: 6px; background: var(--bg); color: var(--danger); font: 12px var(--font-ui); cursor: pointer; white-space: nowrap; }
 .review-bar p { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 0; }
 .review-bar .icon { color: var(--accent); }
 .review-hint { color: var(--muted); font-size: 12px; }
@@ -1465,6 +1570,21 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
   .settings-nav button { flex: none; }
   .settings-body { padding: 18px 16px 24px; }
   .settings-row { flex-wrap: wrap; }
+  /* 開關固定在右邊，說明文字自己換行（不要被擠到開關下面）。 */
+  .settings-row:has(> .switch:last-child) { flex-wrap: nowrap; gap: 14px; }
+  /* 說明換成好幾行時，開關對齊名稱那一行（不要對齊整段的中間，看起來像掉到名稱下面）。 */
+  .settings-row:has(> .switch:last-child) { align-items: flex-start; }
+  .settings-row:has(> .switch:last-child) > .switch { margin-top: 1px; }
+  /* 手機：設定佔滿整個畫面；分類改成圖示在上、名稱在下的一列，可以左右捲。 */
+  .settings { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; }
+  .settings header { gap: 10px; padding: 10px 12px 10px 16px; }
+  .settings-nav { gap: 2px; padding: 6px 8px; scrollbar-width: none; }
+  .settings-nav button { flex-direction: column; gap: 3px; min-width: 60px; max-width: 84px; padding: 6px 8px; font-size: 12px; line-height: 1.25; text-align: center; }
+  .settings-nav button .icon { width: 19px; height: 19px; }
+}
+/* 只用觸控（手機、平板沒接鍵盤滑鼠）：快速鍵的提示用不到。 */
+@media (hover: none) and (pointer: coarse) {
+  .start-page kbd, .start-tips .keyboard-only { display: none; }
 }
 .switch {
   flex: none;
@@ -1643,7 +1763,6 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 /* 工作項目類型的顏色：沒有預設、也沒有自訂的類型用灰色；有顏色的類型由設定產生的規則蓋過（:root 開頭，權重較高）。 */
 [data-wi-kind] { --kind: light-dark(#64748b, #94a3b8); }
 .tab-icon { flex: none; width: 14px; height: 14px; color: light-dark(#0b6bcb, #4ea1f3); opacity: 0.9; }
-.tab[data-origin="github"] .tab-icon { color: var(--fg); opacity: 0.7; }
 .tab[data-origin="repo"] .tab-icon { color: light-dark(#c2410c, #fb923c); }
 /* 工作項目的分頁：圖示用類型的顏色（Bug 紅、Task 黃、User Story 藍…，設定裡可以改）。 */
 .tab[data-wi-kind] .tab-icon { color: var(--kind); opacity: 1; }
@@ -2096,6 +2215,20 @@ button.git-info:disabled { cursor: default; }
 }
 .git-files button:hover { background: var(--active-line); }
 .git-files button:disabled { cursor: default; opacity: 0.7; }
+/* 修改過的檔案右邊的「和上次提交比較」按鈕：一直看得到（淡色），滑鼠移上去才變深。 */
+.git-files li { display: flex; align-items: center; gap: 2px; }
+.git-files li > button:first-of-type { flex: 1; min-width: 0; }
+/* 勾選要提交的檔案。 */
+.git-file-check { flex: none; width: 15px; height: 15px; margin: 0 2px 0 6px; accent-color: var(--accent); cursor: pointer; }
+.git-changes-head { display: flex; align-items: center; gap: 4px; }
+.git-changes-head .git-file-check { margin-left: 6px; }
+.git-files :is(.git-file-diff, .git-file-more) { flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; color: var(--muted); }
+.git-files :is(.git-file-diff, .git-file-more):hover { color: var(--fg); }
+.git-files :is(.git-file-diff, .git-file-more) .icon { width: 14px; height: 14px; }
+/* 「⋯」和檔案面板一樣：滑鼠移到列上或用鍵盤移到時才出現；觸控螢幕一直顯示。 */
+.git-files .git-file-more { visibility: hidden; }
+.git-files li:is(:hover, :focus-within) .git-file-more { visibility: visible; }
+@media (hover: none) { .git-files .git-file-more { visibility: visible; } }
 .git-file-name { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .git-file-dir { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .git-files b { flex: none; width: 1.2em; font: 600 11px var(--font-mono); text-align: center; }
@@ -2197,6 +2330,12 @@ button.git-info:disabled { cursor: default; }
 .cm-lp-block { white-space: normal; margin: 0 !important; padding: 6px var(--lp-pad) 10px !important; max-width: none !important; background: transparent !important; font-size: 1em !important; cursor: pointer; }
 .cm-lp-block:hover { outline: 1px dashed var(--border-strong); outline-offset: 2px; border-radius: 6px; }
 .cm-lp-table table { margin: 0; }
+/* 文件裡直接寫的 HTML 區塊（見 live-preview.ts 的 HtmlWidget）：寬表格可以左右捲動。 */
+.cm-lp-html { overflow-x: auto; }
+.cm-lp-html table { margin: 0; }
+.cm-lp-html img, .cm-lp-html-inline img { max-width: 100%; height: auto; }
+/* 只有錨點 `<a id="…"></a>` 的行：游標不在時藏起來，只留一點空隙。 */
+.cm-editor.cm-lp .cm-line.cm-lp-anchor { font-size: 4px; line-height: 4px; }
 .cm-lp-math-block { text-align: center; }
 .cm-lp-math { cursor: pointer; }
 /* 預覽中的表格（plugins/tables.ts）：短的儲存格、日期與數字不從中間斷開；表格因此放不下時左右捲動。
@@ -2481,8 +2620,10 @@ button.git-info:disabled { cursor: default; }
 .side-body.workitems > * { flex: none; }
 /* 篩選太高（視窗很矮）也不會把清單擠不見：篩選自己捲動。 */
 .side-body.workitems > .workitems-filters { max-height: 55%; overflow-y: auto; }
-.side-body.workitems > .workitems-list { flex: 1 1 auto; min-height: 0; margin: 0 -8px; padding: 0 8px 12px; overflow-y: auto; border-top: 1px solid transparent; }
-.side-body.workitems > .workitems-list.scrolled { border-top-color: var(--border); }
+.side-body.workitems > .workitems-list,
+.side-body.workitems > .wiki-scroll { flex: 1 1 auto; min-height: 0; margin: 0 -8px; padding: 0 8px 12px; overflow-y: auto; border-top: 1px solid transparent; }
+.side-body.workitems > .workitems-list.scrolled,
+.side-body.workitems > .wiki-scroll.scrolled { border-top-color: var(--border); }
 /*
  * 清單上方的「N 個…」與排列方式、收合等按鈕：一直是一列。側邊欄窄時文字用「…」截短（滑鼠移上去看完整的），
  * 按鈕不換行也不被切掉。連不上伺服器、顯示存下的資料時（有「重試」）才讓文字換行。
@@ -2630,6 +2771,10 @@ button.git-info:disabled { cursor: default; }
 .workitem-meta:has(> .workitem-note) { flex-wrap: nowrap; }
 .workitem-meta:has(> .workitem-note) > .workitem-meta-text, .workitem-meta:has(> .workitem-note) > .workitem-state { flex: none; }
 .workitem-meta > .workitem-note { flex: 0 1 auto; }
+/* 目標日期到了的標記（今天到期、過期幾天；見 due-reminders.ts）：今天橘色、過期紅色。 */
+.workitem-due { flex: none; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--due-color) 14%, transparent); color: var(--due-color); font-weight: 600; white-space: nowrap; }
+.workitem-due.today { --due-color: light-dark(#b25e00, #e5a550); }
+.workitem-due.overdue { --due-color: var(--danger); }
 /* 狀態放在小字右邊，圓點顏色和工作項目內容上方的狀態一樣。 */
 .workitem-state { margin-left: auto; white-space: nowrap; }
 .workitem-state .ado-state-dot { width: 7px; height: 7px; margin-right: 4px; vertical-align: 0; }
@@ -2705,6 +2850,9 @@ button.git-info:disabled { cursor: default; }
 .multi-select-group { display: flex; justify-content: space-between; padding: 8px 10px 3px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
 .multi-select-item.folded, .multi-select-list.searching .multi-select-group, .multi-select-list.searching .multi-select-more { display: none; }
 .multi-select-list.searching .multi-select-item.folded:not([hidden]) { display: flex; }
+.multi-select-group-action { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: -4px -4px -4px auto; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.multi-select-group-action:hover { background: var(--active-line); color: var(--fg); }
+.multi-select-group-action svg { width: 14px; height: 14px; }
 .multi-select-more { display: block; margin: 2px 0 4px; padding: 3px 10px; border: 0; background: none; color: var(--accent); font: 12px var(--font-ui); cursor: pointer; }
 .multi-select-more:hover { text-decoration: underline; }
 .multi-select-item.multi-select-sep { margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0; }
@@ -2861,28 +3009,6 @@ button.git-info:disabled { cursor: default; }
 .backlinks button:hover { background: var(--active-line); }
 .backlinks button span { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ---- 簡報模式 ---- */
-.slideshow { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); outline: none; }
-.slideshow[hidden] { display: none; }
-.slide-stage { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 0; padding: 4vh 6vw; overflow: hidden; cursor: pointer; }
-/* 一行最多約 40 個字寬：字小的時候欄位也跟著窄，內容在畫面中間，不會擠在左半邊。 */
-.slideshow .slide { position: relative; width: min(100%, 40em); max-width: none; margin: 0; padding: 0; line-height: 1.5; cursor: auto; }
-.slideshow .slide .anchor { display: none; }
-/* 分頁時量高度的那一下不要閃出來。 */
-.slideshow.slide-measuring .slide { visibility: hidden; }
-/* 一塊就比一頁還高（很長的表格、程式碼）：從上面開始顯示，可以上下捲動。 */
-.slideshow.slide-tall .slide-stage { align-items: flex-start; overflow-y: auto; }
-/* 一段分成好幾頁時，後面頁面標題後的「（續）」。 */
-.slideshow .slide-cont { margin-left: 0.2em; color: var(--muted); font-size: 0.6em; font-weight: 500; }
-.slideshow .slide h1 { font-size: 2em; border: 0; }
-.slideshow .slide h2 { font-size: 1.6em; border: 0; }
-.slideshow .slide img { max-height: 70vh; }
-.slideshow .slide pre { font-size: 0.75em; }
-.slide-bar { position: absolute; right: 16px; bottom: 12px; display: flex; gap: 4px; align-items: center; opacity: 0; transition: opacity 0.2s; }
-.slideshow.show-bar .slide-bar, .slide-bar:focus-within { opacity: 1; }
-.slide-bar button { width: 32px; height: 32px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); color: var(--fg); font-size: 18px; cursor: pointer; }
-.slide-counter { min-width: 4em; color: var(--muted); font: 13px var(--font-ui); font-variant-numeric: tabular-nums; text-align: center; }
-
 /* ---- 列印與匯出 PDF：列印區只在列印時顯示 ---- */
 #print-root { display: none; }
 @media print {
@@ -2926,6 +3052,25 @@ button.git-info:disabled { cursor: default; }
 .lightbox-bar { display: flex; gap: 8px; align-items: center; margin-top: 12px; color: #eee; font: 13px var(--font-ui); }
 .lightbox-bar button { padding: 4px 12px; border: 1px solid rgb(255 255 255 / 40%); border-radius: 6px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
 .lightbox-bar button:hover { background: rgb(255 255 255 / 12%); }
+/* 一組好幾張：左右換上一張、下一張，下面是第幾張與縮圖。圖片讓出下面那一排的高度。 */
+.lightbox.gallery img { max-width: calc(100vw - 150px); max-height: calc(100vh - 150px); }
+.lightbox.gallery.actual-size img { max-width: none; max-height: none; }
+.lightbox-status { margin: 0; color: #ddd; font: 13px var(--font-ui); }
+.lightbox-count { color: #bbb; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lightbox-name { max-width: min(60vw, 520px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lightbox-bar { max-width: calc(100vw - 24px); }
+.lightbox-bar button { flex: none; }
+.lightbox-nav { position: fixed; top: 50%; display: flex; align-items: center; justify-content: center; width: 44px; height: 64px; margin-top: -60px; padding: 0; border: 1px solid rgb(255 255 255 / 40%); border-radius: 8px; background: rgb(0 0 0 / 45%); color: #fff; cursor: pointer; }
+.lightbox-nav:hover { background: rgb(255 255 255 / 16%); }
+.lightbox-nav svg { width: 26px; height: 26px; }
+.lightbox-prev { left: 14px; }
+.lightbox-next { right: 14px; }
+.lightbox-thumbs { display: flex; flex: none; gap: 8px; max-width: calc(100vw - 24px); margin-top: 10px; padding: 3px; overflow-x: auto; }
+.lightbox-thumb { display: flex; flex: none; align-items: center; justify-content: center; width: 64px; height: 42px; padding: 0; overflow: hidden; border: 2px solid transparent; border-radius: 5px; background: rgb(255 255 255 / 18%); color: #ddd; font: 12px var(--font-ui); cursor: pointer; opacity: 0.6; }
+.lightbox-thumb:hover { opacity: 0.9; }
+.lightbox-thumb[aria-current="true"] { border-color: var(--accent); opacity: 1; }
+.lightbox.gallery .lightbox-thumb img { width: 100%; max-width: none; height: 100%; max-height: none; object-fit: cover; cursor: pointer; }
+.lightbox.actual-size .lightbox-bar, .lightbox.actual-size .lightbox-thumbs { position: sticky; left: 0; }
 
 /* 摺疊：箭頭平常隱藏，滑鼠移到左邊才出現；摺起來的一直顯示。 */
 .cm-foldGutter .cm-gutterElement { padding: 0 2px; cursor: pointer; }
@@ -2942,6 +3087,10 @@ button.git-info:disabled { cursor: default; }
 .release-notes ul { margin: 0 0 6px; padding-left: 1.3em; }
 .release-notes p { margin: 8px 0; }
 .settings-row small.settings-ready { color: var(--accent); font-weight: 600; }
+/* 下載新版的進度（設定 → 關於 → 更新）。 */
+.settings-progress { width: min(260px, 100%); height: 4px; margin-top: 6px; overflow: hidden; border-radius: 2px; background: var(--active-line); }
+.settings-progress i { display: block; height: 100%; background: var(--accent); transition: width 0.2s; }
+.settings-progress[hidden] { display: none; }
 
 /* ==== 一致的表單與對話框外觀（和設定視窗同一套標準） ====
  * 輸入框、下拉選單、勾選框、對話框的間距與圓角統一；下拉選單和勾選框不用系統預設的樣子。 */
@@ -3038,6 +3187,19 @@ input[type="checkbox"]:not(.switch):disabled { opacity: 0.5; cursor: not-allowed
 .git-message { padding: 8px 10px; border-radius: var(--ctl-radius); line-height: 1.5; }
 .git-actions .btn { min-height: 32px; border-radius: var(--ctl-radius); }
 .git-actions .btn:not(.btn-primary) { background: var(--bg); }
+/* 提交說明下面的「AI 草擬」（app/assistant-commit.ts）：按鈕一列，說明在下面佔整列；很長的說明最多四行，不撐破側邊欄。 */
+.git-draft { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; min-width: 0; margin: 6px 0 0; }
+.git-draft .git-draft-btn { flex: none; gap: 5px; min-height: 26px; padding: 0 9px; border-color: var(--border-strong); border-radius: var(--ctl-radius); background: var(--bg); font-size: 12.5px; white-space: nowrap; }
+.git-draft .git-draft-btn .icon { width: 14px; height: 14px; color: var(--accent); }
+.git-draft .git-draft-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.git-draft .git-draft-btn:disabled .icon { color: var(--muted); }
+.git-draft-note { display: flex; flex: 1 1 100%; gap: 5px; align-items: flex-start; min-width: 0; margin: 0 2px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.git-draft-note[hidden], .git-draft-action[hidden] { display: none; }
+.git-draft-note > span { display: -webkit-box; min-width: 0; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; }
+.git-draft-note.error { color: var(--danger); }
+.git-draft-note .icon { flex: none; width: 13px; height: 13px; margin-top: 2px; animation: git-spin 0.9s linear infinite; }
+.git-draft-action { flex: none; padding: 1px 4px; border: 0; border-radius: 4px; background: none; color: var(--accent); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.git-draft-action:hover { background: var(--active-line); }
 /* 文件內容裡的待辦勾選框：沿用上面的外觀，但大小跟著字級、位置和原本一樣 */
 .markdown-body .task-list-item input[type="checkbox"] { width: 1em; height: 1em; margin: 0 0.45em 0 -1.5em; vertical-align: -0.12em; }
 .markdown-body .task-list-item > input[type="checkbox"]:has(+ p) { margin-top: 0.45em; }
@@ -3222,6 +3384,12 @@ input[type="checkbox"].cm-lp-checkbox:not(:checked):not(:hover) { border-color: 
 .choice.project-delete .pd-note.warn { color: var(--danger); }
 .project-delete .pd-type span { font-weight: 400; }
 .project-delete .btn-danger:not(:disabled) { border-color: var(--danger); background: var(--danger); color: #fff; }
+/* 滑鼠移上去：一般按鈕的 hover 會把底色換成淺色（字還是白的，看起來整個變白），刪除按鈕改成深一點的紅。 */
+.project-delete .btn-danger:not(:disabled):hover, .project-delete .btn-danger:not(:disabled):focus-visible {
+  border-color: color-mix(in srgb, var(--danger) 85%, black);
+  background: color-mix(in srgb, var(--danger) 85%, black);
+  color: #fff;
+}
 .project-delete .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .po-actions .btn { width: 26px; height: 26px; }
 .po-actions .icon { width: 14px; height: 14px; }
@@ -3536,7 +3704,7 @@ input[type="checkbox"].cm-lp-checkbox:not(:checked):not(:hover) { border-color: 
 .cm-editor .cm-panels .find-count.find-none { color: var(--danger); }
 .cm-editor .cm-panels .find-panel .find-btn[name="close"] { position: static; margin-left: auto; }
 
-/* ---- 工作項目、GitHub issue 的唯讀檢視（蓋在編輯區與預覽上面） ---- */
+/* ---- 工作項目、Wiki 頁面的唯讀檢視（蓋在編輯區與預覽上面） ---- */
 .issue-pane {
   grid-column: editor-start / preview-end;
   grid-row: 2;
@@ -3575,10 +3743,9 @@ input[type="checkbox"].cm-lp-checkbox:not(:checked):not(:hover) { border-color: 
 /* 不是本機檔案的內容：上方一條來源顏色的細條，標頭有來源與「唯讀」標籤。 */
 .issue-pane { --source: var(--accent); border-top: 3px solid var(--source); }
 .issue-pane[data-source="ado"], .issue-pane[data-source="wiki"], .issue-pane[data-source="repo"] { --source: light-dark(#0b6bcb, #4ea1f3); }
-.issue-pane[data-source="github"] { --source: light-dark(#8250df, #a371f7); }
 .issue-pane[data-source="git"] { --source: light-dark(#d1491f, #f0784f); }
 .issue-meta { display: flex; gap: 6px; align-items: center; min-width: 0; margin-bottom: 2px; }
-/* 來源（Azure DevOps、GitHub…）：位置前面一個來源顏色的小圖示，滑鼠提示寫名稱。 */
+/* 來源（Azure DevOps 工作項目、Wiki…）：位置前面一個來源顏色的小圖示，滑鼠提示寫名稱。 */
 .issue-origin { display: inline-flex; flex: none; color: var(--source); }
 .issue-origin .icon { width: 14px; height: 14px; }
 .source-badge {
@@ -3600,9 +3767,7 @@ input[type="checkbox"].cm-lp-checkbox:not(:checked):not(:hover) { border-color: 
  * Git 歷史蓋住編輯區時，分頁列上原本選取的文件分頁變淡（目前看的不是它）。
  * 工作項目、Wiki 頁面有自己的分頁，選取時和文件分頁一樣（上方藍線、和下面的內容連成一片），不變淡。
  */
-body:has(.workspace.history-open) .tab[aria-selected="true"],
 body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-selected="true"] { background: transparent; color: var(--muted); box-shadow: none; }
-body:has(.workspace.history-open) .tab[aria-selected="true"]::before,
 body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-selected="true"]::before { color: inherit; opacity: 0.55; }
 /* 蓋住編輯區時：選取的分頁就標出正在看哪一個，內容上方不再畫整條來源顏色的線；標頭和分頁同底色，連成一片。 */
 .workspace.issue-open:not(.issue-side) > .issue-pane:not(.history-pane) { border-top: 0; }
@@ -3669,6 +3834,10 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-pane.issue-page-hero.issue-title-away .issue-head .issue-title::before { content: "›"; margin-right: 4px; color: var(--subtle); font-weight: 400; }
 .issue-pane.issue-title-away .issue-head .issue-title { cursor: pointer; }
 .issue-body > h1.page-hero { margin-top: 0; }
+/* 項目上方的大標題（工作項目、Wiki 頁面、修改紀錄）：第一行寫滿才換行（不平均分成兩行，右邊不會空一大塊）；
+   短的括號內容（title-wrap.ts 包起來的 `.title-keep`）整個留在同一行：比整行還寬時（很窄的並排）才在裡面換行，不會撐破版面。 */
+.issue-body .ado-hero h1, .issue-body > h1.page-hero, .issue-body .wih-head h1 { overflow-wrap: anywhere; text-wrap: wrap; }
+.issue-body h1 .title-keep { display: inline-block; max-width: 100%; }
 .issue-actions .btn-primary { margin-right: 4px; }
 /* 內容的動作和檢視的動作（並排、找字、重新整理、關閉）中間的分隔線。 */
 .issue-actions-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
@@ -3704,7 +3873,10 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-find-count { min-width: 56px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .issue-find-count.issue-find-none { color: var(--danger); }
 .issue-scroll { flex: 1; min-height: 0; overflow: auto; }
-.issue-body { padding-top: 24px; padding-bottom: 80px; }
+/* 工作項目、Wiki 等檢視的內容：欄寬與左右的留白在這裡明確指定，不只靠共用的 `.markdown-body`
+   （有使用者的環境裡那一條沒有生效，內容貼著分頁左緣、佔滿整個寬度；原因還不清楚）。 */
+.issue-pane .issue-body { box-sizing: border-box; max-width: var(--preview-width, 820px); margin-inline: auto; padding: 24px 32px 80px; }
+@media (max-width: 720px) { .issue-pane .issue-body { padding-inline: 16px; } }
 /* 圖片分頁（app/image-view.ts）：圖置中、不超出寬度，點一下放大；下面一行小字是尺寸。 */
 .issue-body.image-view { text-align: center; }
 .issue-body.image-view img { max-width: 100%; max-height: calc(100vh - 220px); cursor: zoom-in; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-raised, var(--surface)); }
@@ -3726,6 +3898,14 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-body .ado-fact .icon { width: 13px; height: 13px; color: var(--muted); }
 .issue-body .ado-fact-muted, .issue-body .ado-fact.ado-fact-muted { color: var(--muted); }
 .issue-body .ado-fact-avatar { --hue: 210; display: grid; flex: none; place-items: center; width: 18px; height: 18px; margin-left: -4px; border-radius: 50%; background: light-dark(hsl(var(--hue) 55% 42%), hsl(var(--hue) 45% 38%)); color: #fff; font-size: 11px; font-weight: 600; line-height: 1; }
+/* 「規劃」一排（活動、原始估計、已完成、剩餘工時、整合的組建；app/work-item-plan.ts）：比上面的小標籤淡一點，
+   欄位名稱在前、值在後；很長的值截掉（滑鼠提示是完整的），窄的並排也不會撐破。 */
+.issue-body .ado-plan { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; margin: 0 0 8px; }
+.issue-body .ado-plan-title { flex: none; margin-right: 2px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.issue-body .ado-plan .ado-plan-item { min-width: 0; background: none; }
+.issue-body .ado-plan-label { flex: none; color: var(--muted); font-size: 12px; }
+.issue-body .ado-plan-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.issue-body .ado-plan-ratio { flex: none; font-size: 12px; }
 .issue-body .ado-hero-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; color: var(--muted); font-size: 13px; }
 .issue-body .ado-hero-meta > span { display: inline-flex; gap: 4px; align-items: center; min-width: 0; }
 .issue-body .ado-hero-meta .icon { width: 13px; height: 13px; }
@@ -3972,7 +4152,7 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .pin-manager-body h3 { margin: 14px 0 4px; color: var(--muted); font-size: 12.5px; }
 .pin-manager-body table { width: 100%; border-collapse: collapse; font-size: 13.5px; table-layout: fixed; }
 .pin-manager-body td { padding: 3px 0; border-bottom: 1px solid var(--border); }
-.pin-manager-body td:nth-child(2), .pin-manager-body td:nth-child(3) { width: 132px; text-align: center; white-space: nowrap; }
+.pin-manager-body td:nth-child(2) { width: 132px; text-align: center; white-space: nowrap; }
 .pin-manager-name { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .pin-manager-name .icon { flex: none; width: 16px; height: 16px; color: var(--muted); }
 .pin-manager-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4045,9 +4225,39 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 
 /* ---- Git 歷史（線圖） ----
  * 左邊是線圖與提交清單（只畫看得到的列），右邊是選取的提交內容與差異。 */
-.workspace.history-open > .editor-pane,
-.workspace.history-open > .splitter,
-.workspace.history-open > .preview-pane { display: none; }
+/*
+ * Git 歷史放在編輯區下方（文件和提交上下對照）：工作區多一列，高度由上緣的把手拖曳調整（--gh-height）。
+ * 不畫來源顏色的線（紅色看起來像出錯），和其他區塊一樣用一般的邊線；兩塊之間留一點間隔，把手就在間隔裡。
+ */
+.workspace.history-open {
+  grid-template-areas:
+    "activity sidebar tabs tabs tabs outline"
+    "activity sidebar editor splitter preview outline"
+    "activity sidebar history history history outline";
+  grid-template-rows: var(--tabbar-h) minmax(120px, 1fr) var(--gh-height, 40%);
+}
+/* 起始頁（沒有分頁列）時也一樣多一列給 Git 歷史（起始頁的規則會換掉整個格線，這裡要一起寫）。 */
+.workspace.history-open:has(> .tab-bar.blank:not(.has-items)) {
+  grid-template-areas:
+    "activity sidebar editor splitter preview outline"
+    "activity sidebar editor splitter preview outline"
+    "activity sidebar history history history outline";
+}
+.workspace > .issue-pane.history-pane { position: relative; grid-area: history; overflow: visible; border-top: 1px solid var(--panel-line, var(--border)); }
+[data-panel-style="spaced"] .workspace > .issue-pane.history-pane { margin-top: 6px; border-top: 1px solid var(--panel-line); border-radius: var(--panel-radius); }
+[data-panel-style="spaced"] .workspace.history-open > :is(.editor-pane, .preview-pane, .issue-pane:not(.history-pane)) { border-bottom: 1px solid var(--panel-line); }
+.history-pane > .gh-split { position: absolute; top: -7px; right: 0; left: 0; z-index: 4; display: flex; align-items: center; justify-content: center; height: 8px; cursor: row-resize; touch-action: none; }
+.history-pane > .gh-split:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.gh-grip { width: 36px; height: 3px; border-radius: 2px; background: var(--border-strong); }
+.gh-split:hover .gh-grip { background: var(--accent); }
+.history-pane > .gh-head { flex-wrap: nowrap; gap: 8px; padding: 4px 8px 4px 12px; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.history-pane > .gh-body { overflow: hidden; border-radius: 0 0 var(--panel-radius, 0) var(--panel-radius, 0); }
+.gh-heading { display: flex; flex: none; gap: 8px; align-items: center; min-width: 0; }
+.gh-title { margin: 0; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.gh-branch { max-width: 160px; padding: 0 8px; overflow: hidden; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: 12px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.history-pane > .gh-head .issue-actions { flex: 1; flex-wrap: nowrap; justify-content: flex-end; min-width: 0; }
+.history-pane > .gh-head :is(.gh-scope, .gh-search) { height: 28px; }
+.history-pane > .gh-head .gh-search { flex: 0 1 240px; min-width: 80px; }
 .history-pane {
   --gh-0: light-dark(#2f6fd6, #61afef);
   --gh-1: light-dark(#c2410c, #e5a46b);
@@ -4293,11 +4503,9 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 /* 從電腦拖曳檔案到遠端資料夾：標示會上傳到哪個資料夾 */
 #file-tree.tree-drop, #file-tree .tree-row.tree-drop { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--accent-soft); }
 
-/* 左側圖示列：自訂（拖曳時半透明、隱藏的圖示、釘選的按鈕與面板圖示之間的分隔） */
+/* 左側圖示列：自訂（拖曳時半透明、隱藏的圖示） */
 .activity-tabs button.user-hidden { display: none; }
 .activity-dragging { opacity: 0.4; }
-.activity-cmds { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
-.activity-cmds[hidden] { display: none; }
 /* Wiki 頁面、檔案捷徑：頁名、檔名第一個字的彩色方塊（顏色依頁面、檔案固定）；拖曳 Wiki 頁面、檔案時出現放置區。太多時可以捲動。 */
 /* 和圖示列一樣寬（開著的捷徑左邊那一條才不會被捲動範圍切掉）；分隔線維持和圖示一樣寬。 */
 .activity-wiki { display: flex; flex: 0 1 auto; flex-direction: column; align-items: center; align-self: stretch; gap: 2px; min-height: 0; margin-top: 6px; padding-top: 6px; background: linear-gradient(var(--border), var(--border)) center top / 40px 1px no-repeat; overflow-y: auto; scrollbar-width: none; }
@@ -4343,6 +4551,10 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .activity-file[aria-current="page"] .file-ext { padding-right: 12px; }
 /* 小圓點在標籤裡面：不用外圈（外圈會切斷標籤的框線）。 */
 .activity-file[aria-current="page"]:has(.file-ext)::after { box-shadow: none; }
+/* 面板標題可以拖到標題列，存成篩選捷徑（app/work-item-views.ts）。 */
+.workitems-drag-title { cursor: grab; }
+/* 面板標題列的圖釘：面板現在是存好的某一組篩選時用強調色。 */
+.side-actions #workitems-pin-view.has-current { color: var(--accent); }
 /* 捷徑拖到圖示列外面：放開就移除。 */
 .activity-wiki-page.activity-removing .wiki-badge { opacity: 0.5; text-decoration: line-through; box-shadow: 0 0 0 2px var(--danger); }
 .activity-wiki-page.activity-removing .file-ext { opacity: 0.5; }
@@ -4527,6 +4739,22 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 
 /* 工作項目清單上方：指派給你的有幾個新的或有更新・只看這些・全部標示為看過（見 app/work-items-panel.ts）。 */
 /* 「有 N 個新的或有更新」：說明一行，下面一行是動作；不管側邊欄多寬都是這樣，拉寬拉窄不會跳來跳去。 */
+/*
+ * 清單是空的時候的說明（ui/issues-panel.ts 的 `emptyHint`；工作項目列出目前套用的條件與放寬的按鈕，見 app/work-item-empty-hint.ts）。
+ * 側邊欄很窄時標籤與按鈕換行、長的名稱在標籤裡斷行，不會撐出水平捲軸；視窗很矮時這一區自己捲動。
+ */
+.side-body.workitems > .workitems-empty { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.workitems-empty[hidden] { display: none; }
+.workitems-empty.updating { opacity: 0.6; }
+.workitems-relax { margin: 2px 0 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 12.5px; }
+.workitems-relax-lead { margin: 0 0 6px; color: var(--muted); }
+.workitems-relax-list { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 10px; padding: 0; list-style: none; }
+.workitems-relax-list li { max-width: 100%; padding: 2px 8px; border-radius: 10px; background: var(--active-line); overflow-wrap: anywhere; }
+.workitems-relax-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.workitems-relax-actions .btn { max-width: 100%; border-color: var(--border-strong); font-size: 12.5px; height: auto; min-height: 28px; padding: 3px 10px; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.workitems-relax-all { max-width: 100%; padding: 4px 2px; border: 0; border-radius: 4px; background: none; color: var(--accent); font: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.workitems-relax-all:hover { text-decoration: underline; }
+.workitems-relax-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .workitems-unseen { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; margin: 0 0 8px; padding: 6px 10px; border-radius: var(--radius); background: var(--accent-soft); font-size: 12.5px; }
 .workitems-unseen[hidden] { display: none; }
 .workitems-unseen > span { flex: 1 0 100%; }
@@ -4669,6 +4897,11 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .assistant-card { margin-top: 10px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
 .assistant-card h4 { margin: 0; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--surface); font-size: calc(var(--assistant-font, 13px) - 0.5px); }
 .assistant-card .assistant-actions { margin: 0; padding: 8px 10px; border-top: 1px solid var(--border); }
+/* 工作項目草稿：拆出來的標題，下面是說明與「建立工作項目…」。 */
+.assistant-workitem-title { margin: 0; padding: 8px 10px; font-weight: 600; overflow-wrap: anywhere; }
+.assistant-workitem-title small { display: block; color: var(--muted); font-weight: 400; }
+.assistant-workitem-title.missing { color: var(--muted); font-weight: 400; }
+.assistant-workitem .assistant-actions small { flex: 1 1 12em; }
 .assistant-diff { max-height: 260px; overflow: auto; padding: 6px 0; font: calc(var(--assistant-font, 13px) - 1px)/1.6 var(--font-code, monospace); white-space: pre-wrap; word-break: break-word; }
 .assistant-diff > div { padding: 0 10px; }
 .assistant-diff .del { background: light-dark(#fdecea, #3a1f1f); color: light-dark(#b42318, #fca5a5); }
@@ -4743,6 +4976,29 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .batch-scope, .batch-cost { margin: 0; font-size: 13px; }
 .batch-scope.error { color: var(--danger, #dc2626); }
 .batch-cost:empty { display: none; }
+/* 助理：比較兩份文件的對話框（app/assistant-compare.ts）。上面是舊的版本、下面是新的版本，中間對調。 */
+.compare-dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; }
+.compare-dialog > p { margin-bottom: 14px; }
+.compare-form { display: grid; gap: 8px; }
+.compare-side { display: grid; gap: 4px; min-width: 0; }
+.compare-label { color: var(--fg); font-size: 13px; font-weight: 600; }
+.compare-doc { display: flex; gap: 8px; align-items: center; min-width: 0; min-height: 40px; padding: 4px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); color: var(--fg); font: 14px var(--font-ui); text-align: left; cursor: pointer; }
+.compare-doc:hover { border-color: var(--subtle); }
+.compare-doc:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.compare-doc svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.compare-doc.empty .compare-name { color: var(--muted); }
+/* 檔名很長時截掉（完整的路徑在滑鼠提示裡），所在的資料夾讓位給檔名。 */
+.compare-name { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compare-name.split { display: flex; }
+.compare-name-head { flex: 0 1 auto; min-width: 2em; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.compare-name-tail { flex: none; white-space: pre; }
+.compare-where { flex: 1 100 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.compare-swap { display: inline-flex; gap: 6px; align-items: center; justify-self: start; border-color: var(--border-strong); }
+.compare-swap svg { width: 14px; height: 14px; }
+.compare-dialog .compare-status { min-height: 1.6em; margin: 6px 0 0; color: var(--fg); font-size: 13px; line-height: 1.6; }
+.compare-status.error { color: var(--danger, #dc2626); }
+.compare-dialog .pdf-hint { margin: 0; }
+.compare-dialog .choice-actions { margin-top: 12px; }
 .usage-pop h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
 .usage-pop h4 { margin: 12px 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .usage-grid { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; }
@@ -4787,7 +5043,7 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 }
 .assistant-action-mode:hover { border-color: var(--subtle); color: var(--fg); }
 .assistant-dependents .quick-action-add { width: calc(100% - 24px); margin: 0 12px 12px; }
-/* 視窗不夠寬（900px 以下，app/workspace-ui.ts 的 drawerQuery）：右側欄（只會是助理）變成從右邊滑出來的抽屜，蓋在文件上（左邊有陰影），Esc 收起（app/right-tabs.ts 加 .right-drawer）。
+/* 視窗不夠寬（900px 以下，app/workspace-ui.ts 的 drawerQuery）：右側欄（只會是助理、歷史）變成從右邊滑出來的抽屜，蓋在文件上（左邊有陰影），Esc 收起（app/right-tabs.ts 加 .right-drawer）。
    從標題列下面開始，不蓋住右側欄開關（◨）和視窗按鈕。 */
 .outline-right.right-drawer,
 [data-panel-style="spaced"] .outline-right.right-drawer {
@@ -4831,3 +5087,322 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 
 /* 只給螢幕閱讀器（畫面上看不到）；見 ui/toast.ts 的 announce。 */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* 工作項目的日期（app/work-item-dates.ts）：點日期小標籤打開的小視窗。 */
+.wi-date-popover { position: fixed; display: flex; flex-direction: column; gap: 8px; min-width: 220px; padding: 8px 12px 12px; }
+.wi-date-popover .menu-head { padding: 2px 0; }
+.wi-date-input { height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); color: var(--fg); font: 14px var(--font-ui); color-scheme: light dark; }
+.wi-date-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wi-date-actions { display: flex; gap: 8px; justify-content: flex-end; }
+/* 小視窗套用選單的外框，按鈕不要變成選單項目的樣子。 */
+.wi-date-popover .wi-date-actions .btn { width: auto; min-height: 30px; justify-content: center; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); }
+.wi-date-popover .wi-date-actions .btn:hover { background: var(--surface); }
+.wi-date-popover .wi-date-actions .btn-primary { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }
+.wi-date-popover .wi-date-actions .btn-primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); }
+/* 「＋ 日期」：這個類型有、但還沒填的日期（虛線，和「＋ 標籤」一樣）。 */
+.issue-body .ado-facts .ado-fact.ado-fact-add { border: 1px dashed var(--border-strong); cursor: pointer; }
+.issue-body .ado-facts .ado-fact.ado-fact-add:hover { border-style: solid; color: var(--fg); }
+
+/* ---- 手機（Android 版、螢幕窄；app/phone.ts）：像筆記 App，不是縮小的電腦版 ---- */
+#phone-bar, #phone-fmt, #phone-home { display: none; }
+body.phone { grid-template-columns: minmax(0, 1fr); --editor-font-size: 17px; font-size: 15px; }
+body.phone :is(.topbar, .statusbar, .activity-bar, .sidebar, .tab-bar, .splitter, .side-editor-pane, #format-bar) { display: none !important; }
+body.phone .workspace { grid-template-areas: "editor" !important; grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; }
+body.phone .preview-pane { grid-area: editor; }
+body.phone .cm-content { padding-bottom: 72px; }
+/* 手機的螢幕窄：左右留白縮小，上面不必空那麼多。 */
+body.phone .cm-editor.cm-lp { --lp-pad: 18px; }
+body.phone .cm-editor.cm-lp .cm-content { padding-top: 16px; }
+body.phone .markdown-body { padding: 8px 22px 72px; font-size: 17px; line-height: 1.75; }
+
+/* 上方：← 文件名稱 ✦ ⋮，下面是「編輯／預覽」。 */
+body.phone #phone-bar { display: block; grid-row: 1; padding: 4px 6px 8px; background: var(--bg); }
+.phone-bar-row { display: flex; gap: 2px; align-items: center; }
+.phone-title { flex: 1; min-width: 0; overflow: hidden; padding-left: 4px; font-size: 17px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.phone-icon { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--fg); cursor: pointer; }
+.phone-icon .icon { width: 22px; height: 22px; }
+.phone-icon:active { background: var(--active-line); }
+.phone-seg { display: flex; margin: 4px 10px 0; padding: 3px; border-radius: 18px; background: var(--surface); }
+.phone-seg button { display: flex; flex: 1; gap: 6px; align-items: center; justify-content: center; height: 34px; border: 0; border-radius: 15px; background: none; color: var(--muted); font: 500 14px var(--font-ui); }
+.phone-seg button .icon { width: 16px; height: 16px; }
+.phone-seg button[aria-pressed="true"] { background: var(--bg); color: var(--accent); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
+/* 首頁開著時編輯畫面的上方列不需要（首頁蓋住整個畫面）。 */
+body.phone-home-open #phone-bar { visibility: hidden; }
+
+/* 鍵盤上方的格式列：在編輯區打字時才出現。 */
+body.phone.phone-typing:not(.phone-home-open) #phone-fmt {
+  position: fixed;
+  right: 0;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: space-around;
+  height: 50px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+#phone-fmt .phone-icon { width: 42px; height: 50px; border-radius: 0; }
+
+/* 首頁：文件清單。 */
+body.phone #phone-home:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: block;
+  overflow-y: auto;
+  padding-bottom: 110px;
+  background: var(--bg);
+}
+.phone-appbar { display: flex; align-items: center; padding: 14px 10px 6px 20px; }
+.phone-appbar h1 { flex: 1; margin: 0; font-size: 26px; font-weight: 700; }
+.phone-search-wrap { display: flex; gap: 10px; align-items: center; height: 48px; margin: 6px 16px 10px; padding: 0 16px; border-radius: 24px; background: var(--surface); color: var(--muted); }
+.phone-search-wrap .icon { width: 18px; height: 18px; }
+.phone-search { flex: 1; min-width: 0; border: 0; background: none; color: var(--fg); font: 16px var(--font-ui); outline: none; }
+.phone-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 4px; }
+.phone-chip { display: inline-flex; gap: 6px; align-items: center; height: 36px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 18px; background: var(--bg); color: var(--fg); font: 14px var(--font-ui); }
+.phone-chip .icon { width: 16px; height: 16px; color: var(--accent); }
+.phone-sec { margin: 14px 20px 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.phone-card-wrap { position: relative; margin: 0 16px 10px; }
+.phone-card { display: block; width: 100%; padding: 14px 48px 14px 16px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface-raised); color: var(--fg); font: inherit; text-align: left; box-shadow: 0 1px 2px rgb(0 0 0 / 5%); }
+.phone-card:active { background: var(--active-line); }
+.phone-card b { display: block; overflow: hidden; margin-bottom: 4px; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.phone-card p { display: -webkit-box; overflow: hidden; margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.55; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.phone-card small { display: block; margin-top: 8px; color: var(--muted); font-size: 12px; }
+.phone-card small:empty { display: none; }
+.phone-card-close { position: absolute; top: 4px; right: 2px; color: var(--muted); }
+.phone-card-close .icon { width: 18px; height: 18px; }
+.phone-empty { margin: 24px 24px; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.phone-fab {
+  position: fixed;
+  right: 20px;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 58px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--accent);
+  color: var(--accent-fg, #fff);
+  font: 600 16px var(--font-ui);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.phone-fab .icon { width: 22px; height: 22px; }
+
+/* 「⋮」：從下面拉起來的選單。 */
+.phone-sheet { position: fixed; inset: auto 0 0 0; width: 100%; max-width: none; margin: 0; padding: 8px 0 calc(14px + env(safe-area-inset-bottom)); border: 0; border-radius: 26px 26px 0 0; background: var(--surface-raised); color: var(--fg); }
+.phone-sheet::backdrop { background: rgb(0 0 0 / 32%); }
+.phone-grab { width: 36px; height: 4px; margin: 4px auto 12px; border-radius: 2px; background: var(--border-strong); }
+.phone-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 4px; padding: 0 12px 10px; border-bottom: 1px solid var(--border); }
+.phone-tile { display: flex; flex-direction: column; gap: 6px; align-items: center; padding: 6px 0; border: 0; background: none; color: var(--fg); font: 12.5px var(--font-ui); }
+.phone-tile span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 18px; background: var(--surface); color: var(--accent); }
+.phone-tile .icon { width: 22px; height: 22px; }
+.phone-rows { padding-top: 6px; }
+.phone-row { display: flex; gap: 18px; align-items: center; width: 100%; height: 52px; padding: 0 24px; border: 0; background: none; color: var(--fg); font: 16px var(--font-ui); text-align: left; }
+.phone-row .icon { width: 22px; height: 22px; color: var(--muted); }
+.phone-row:active, .phone-tile:active span { background: var(--active-line); }
+
+/* 助理：蓋住整個畫面（✦ 或返回鍵關閉）。 */
+body.phone .outline-right:not([hidden]) { position: fixed; inset: 0; z-index: 45; width: auto; max-width: none; border: 0; }
+/* 手機的助理：只有一頁，不需要右側欄的分頁；「←」關閉；字的大小在設定裡調，標題列不放 A↓A↑；說明小字拿掉，只留本月費用。 */
+body.phone .outline-right > .right-head { display: none; }
+body.phone .outline-right .assistant-title-text { display: inline; }
+body.phone .assistant-head .assistant-font, body.phone .assistant-note { display: none; }
+.phone-back { display: none; }
+body.phone .assistant-head .phone-back { display: grid; width: 40px; height: 40px; margin-left: -6px; }
+body.phone .assistant-foot { justify-content: flex-end; }
+body.phone .assistant-head { height: 54px; padding: 0 8px; }
+body.phone .assistant-head h2 { font-size: 17px; }
+body.phone .assistant-head h2 .icon { width: 18px; height: 18px; }
+/* 輸入框（app/assistant-composer.ts）：手機上字與按鈕放大，「＋」從下面拉起選單（app/assistant-phone.ts）。 */
+body.phone .assistant-foot { display: none; }
+body.phone .assistant-input { margin: 0 10px calc(8px + env(safe-area-inset-bottom)); border-radius: 22px; }
+body.phone .assistant-chips { gap: 6px; padding: 10px 12px 0; }
+body.phone .assistant-chip { gap: 6px; padding: 4px 4px 4px 10px; border-radius: 14px; font-size: 13.5px; }
+body.phone .assistant-chip:not(:has(.assistant-chip-x)) { padding-right: 10px; }
+body.phone .assistant-chip .icon { width: 15px; height: 15px; }
+body.phone .assistant-chip-x { width: 26px; height: 26px; border-radius: 13px; }
+body.phone .assistant-chip-x .icon { width: 14px; height: 14px; }
+body.phone .assistant-input textarea { min-height: 48px; padding: 10px 14px 6px; font-size: max(17px, var(--assistant-font, 13px)); }
+body.phone .assistant-quick { gap: 8px; padding: 4px 8px 8px; }
+body.phone .assistant-quick .assistant-plus { width: 40px; height: 40px; background: var(--surface-raised); }
+body.phone .assistant-plus .icon { width: 22px; height: 22px; }
+body.phone .assistant-quick .assistant-send { width: 42px; height: 42px; margin-left: auto; border-radius: 50%; }
+body.phone .assistant-send .icon { width: 20px; height: 20px; }
+/* 還沒開始對話：常用動作排成大按鈕，貼在輸入框上方。 */
+body.phone .assistant-log:empty + .assistant-suggest { gap: 12px; padding: 0 16px 16px; }
+body.phone .assistant-suggest p { font-size: 14px; }
+body.phone .assistant-suggest div { gap: 10px; }
+body.phone .assistant-suggest button { min-height: 44px; padding: 0 18px; border-radius: 22px; font-size: 16px; }
+body.phone .assistant-suggest button:active { background: var(--active-line); }
+/* 「＋」選單：每一列一個圖示、名稱與一行說明；開關在右邊。 */
+.assistant-sheet { max-height: 85dvh; overflow: auto; }
+.assistant-sheet .phone-row { height: auto; min-height: 56px; padding-block: 8px; }
+.assistant-sheet .phone-row > span { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.assistant-sheet .phone-row small { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-sheet .phone-row .switch { flex: none; pointer-events: none; }
+.assistant-sheet .phone-row.is-off { opacity: 0.6; }
+.assistant-sheet .assistant-sheet-back { font-weight: 600; border-bottom: 1px solid var(--border); }
+.assistant-sheet-usage { margin: 6px 24px 0; color: var(--muted); font-size: 13px; }
+.assistant-sheet-usage:empty { display: none; }
+
+/* ---- 手機的設定（ui/settings-phone.ts）----
+ * 像 Android 的設定 App：第一層是分類清單（名稱下面一行小字），點進去是那一頁，左上角「←」回來。 */
+.settings-back, .settings-tab-desc { display: none; }
+body.phone .settings header { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; padding: 8px 12px 8px 6px; }
+body.phone .settings-back { display: inline-flex; width: 40px; height: 40px; color: var(--fg); }
+body.phone .settings-back .icon { width: 22px; height: 22px; }
+body.phone .settings h2 { font-size: 19px; }
+body.phone .settings-close { display: none; }
+body.phone .settings .settings-search { grid-column: 1 / -1; width: auto; max-width: none; height: 40px; margin: 4px 6px 6px 10px; padding: 0 16px; border-radius: 20px; font-size: 15px; }
+body.phone .settings[data-phone-view="page"] .settings-search { display: none; }
+body.phone .settings .phone-hide, body.phone .settings .phone-empty { display: none !important; }
+body.phone .settings-layout { display: flex; flex-direction: column; }
+body.phone .settings[data-phone-view="list"] .settings-body,
+body.phone .settings:not([data-phone-view="list"]) .settings-nav { display: none; }
+body.phone .settings[data-phone-view="list"] .settings-nav {
+  flex: 1;
+  flex-direction: column;
+  gap: 0;
+  padding: 4px 0 24px;
+  overflow: auto;
+  border: 0;
+  background: var(--bg);
+}
+body.phone .settings[data-phone-view="list"] .settings-nav button {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 16px;
+  align-items: center;
+  min-width: 0;
+  max-width: none;
+  padding: 12px 18px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 16px;
+  font-weight: 500;
+  text-align: left;
+}
+body.phone .settings[data-phone-view="list"] .settings-nav button .icon {
+  grid-row: 1 / 3;
+  box-sizing: content-box;
+  width: 20px;
+  height: 20px;
+  padding: 10px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+body.phone .settings[data-phone-view="list"] .settings-nav button:active { background: var(--active-line); }
+body.phone .settings-tab-desc { display: block; overflow: hidden; color: var(--muted); font-size: 13px; font-weight: 400; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+/* 頁面裡：標題已經在上方列，不再重複；選項不用卡片框，一列一列排，像手機的設定。 */
+body.phone .settings section > h3, body.phone .settings section > .settings-desc { display: none; }
+body.phone .settings-body { padding: 0 0 32px; background: var(--bg); }
+body.phone .settings section { max-width: none; }
+body.phone .settings-group { margin-top: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+body.phone .settings-group-title { margin: 18px 18px 2px; color: var(--accent); font-size: 13px; }
+body.phone .settings-row { min-height: 56px; padding: 12px 18px; }
+body.phone .settings-row + .settings-row { border-top: 0; }
+body.phone .settings-row label { font-size: 16px; font-weight: 400; }
+body.phone .settings-row small { font-size: 13px; }
+body.phone .settings-row select { height: 40px; font-size: 15px; }
+body.phone .settings[data-phone-view="search"] section > h3 { display: block; margin: 18px 18px 0; font-size: 15px; }
+
+/* 按了「複製」：按鈕上打一個勾（取代「已複製」通知，見 ui/toast.ts 的 copied）。 */
+.just-copied::after { content: "✓"; margin-inline-start: 4px; color: var(--success); font-weight: 600; }
+
+/* PDF 分頁（app/pdf-view.ts）：內建的 PDF 檢視器填滿內容區。 */
+.pdf-view { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 70vh; padding: 0 !important; max-width: none !important; }
+.pdf-view-bar { display: flex; justify-content: flex-end; }
+.pdf-view-external, .pdf-view-save { display: inline-flex; align-items: center; gap: 6px; }
+.pdf-view-frame { flex: 1; width: 100%; min-height: 70vh; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+
+/* Office 文件的分頁（app/office-view.ts）。 */
+.office-view-bar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 12px; }
+.office-view-bar button { display: inline-flex; align-items: center; gap: 6px; }
+.office-view-content img { max-width: 100%; height: auto; }
+.office-view-content table { display: block; overflow-x: auto; }
+.office-view-error { color: var(--danger); }
+.office-sheet-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+.office-sheet-tabs button { border: none; border-bottom: 2px solid transparent; background: none; padding: 4px 10px; border-radius: 0; }
+.office-sheet-tabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
+.office-sheet-tools { display: flex; gap: 8px; margin-bottom: 8px; }
+.office-sheet-tools button { display: inline-flex; align-items: center; gap: 6px; }
+.office-sheet { overflow: auto; }
+.office-sheet table { display: table; font-variant-numeric: tabular-nums; white-space: pre-wrap; }
+.office-sheet-note { color: var(--subtle); font-size: 0.9em; }
+.office-slide { border: 1px solid var(--border); border-radius: 8px; padding: 12px 20px; margin: 0 0 16px; }
+.office-slide > small { color: var(--subtle); }
+.office-slide li { white-space: pre-wrap; }
+.office-slide li.office-level-1 { margin-left: 1.5em; }
+.office-slide li.office-level-2 { margin-left: 3em; }
+.office-slide li.office-level-3, .office-slide li.office-level-4 { margin-left: 4.5em; }
+.office-mail-head { border-bottom: 1px solid var(--border); margin-bottom: 12px; padding-bottom: 8px; }
+.office-mail-head h2 { margin: 0 0 8px; }
+.office-mail-head dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; }
+.office-mail-head dt { color: var(--subtle); }
+.office-mail-head dd { margin: 0; overflow-wrap: anywhere; }
+.office-mail-text { white-space: pre-wrap; }
+.office-mail-attachments { list-style: none; padding: 0; }
+.office-mail-attachments li { display: flex; align-items: center; gap: 6px; }
+.office-mail-open { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; padding: 2px 4px; color: var(--accent); cursor: pointer; }
+.office-mail-open:hover { text-decoration: underline; }
+
+/* ---- 附件裡寫的資料夾：檔案清單（app/folder-list.ts） ---- */
+.issue-body table.folder-list { width: 100%; border-collapse: collapse; }
+.issue-body table.folder-list th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; }
+.issue-body table.folder-list th, .issue-body table.folder-list td { padding: 6px 10px; border: 0; border-bottom: 1px solid var(--border); background: transparent; }
+.issue-body table.folder-list td:nth-child(n + 2), .issue-body table.folder-list th:nth-child(n + 2) { width: 1%; color: var(--muted); font-size: 12px; white-space: nowrap; text-align: right; }
+.issue-body table.folder-list tr:hover td { background: var(--active-line); }
+.issue-body a.folder-entry { display: block; color: var(--fg); text-decoration: none; overflow-wrap: anywhere; }
+.issue-body a.folder-entry .icon { display: inline-block; width: 16px; height: 16px; margin-right: 8px; color: var(--muted); vertical-align: -3px; }
+.issue-body a.folder-entry:hover { color: var(--accent); }
+
+/* ---- ZIP 壓縮檔的內容清單（app/zip-view.ts）：同一張表格，每個檔案多一個「另存到電腦…」 ---- */
+.issue-body table.zip-list .zip-save-col { padding-left: 0; padding-right: 4px; }
+.issue-body .zip-save { display: inline-flex; align-items: center; padding: 4px; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
+.issue-body .zip-save .icon { width: 15px; height: 15px; }
+.issue-body .zip-save:hover, .issue-body .zip-save:focus-visible { background: var(--accent-soft); color: var(--accent); }
+.issue-body a.folder-entry.zip-unviewable { color: var(--muted); }
+/* 窄的時候不顯示修改日期，檔名才有地方放。 */
+.issue-body:has(table.zip-list) { container-type: inline-size; }
+@container (max-width: 520px) {
+  .issue-body table.zip-list th:nth-child(2), .issue-body table.zip-list td:nth-child(2) { display: none; }
+}
+
+/* ---- 工作項目篩選的「我的成員」（app/work-item-members.ts） ---- */
+.members-dialog { width: min(440px, calc(100vw - 32px)); }
+.members-add { display: flex; gap: 8px; margin: 8px 0; }
+.members-add .choice-input { flex: 1; min-width: 0; margin: 0; }
+.members-list { max-height: min(40vh, 320px); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.members-list li { display: flex; gap: 8px; align-items: center; padding: 4px 4px 4px 10px; border-bottom: 1px solid var(--border); }
+.members-list li .choice-input { flex: 1; min-width: 0; margin: 0; border-color: transparent; background: transparent; }
+.members-list li .choice-input:hover { border-color: var(--border); }
+.members-list li .choice-input:focus { border-color: var(--accent); background: var(--bg); }
+.members-note { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
+.issue-body a.folder-action { color: var(--accent); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.issue-body a.folder-action .icon { display: inline-block; width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
+.issue-body a.folder-action:hover { text-decoration: underline; }
+
+/* ---- 右側欄「歷史」在工作項目的分頁上：狀態變化（app/state-graph-panel.ts） ---- */
+.state-graph { padding: 8px 10px 14px; font-size: 13px; }
+.state-graph h3 { margin: 2px 0 2px; font-size: 13px; }
+.state-graph-sub { margin: 0 0 10px; color: var(--subtle); font-size: 12px; }
+.state-graph-bar { display: flex; gap: 0; height: 6px; border-radius: 3px; overflow: hidden; }
+.state-graph-bar .ado-state-dot { display: block; flex: 1 1 0; width: auto; height: 100%; margin: 0; border-radius: 0; }
+.state-graph-ends { display: flex; justify-content: space-between; margin: 3px 0 12px; color: var(--subtle); font-size: 11px; }
+.state-graph-steps { list-style: none; margin: 0; padding: 0; }
+.state-graph-steps li { position: relative; display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 8px; padding-bottom: 12px; }
+.state-graph-steps li::before { content: ""; position: absolute; left: 5px; top: 15px; bottom: 0; width: 2px; background: var(--border); }
+.state-graph-steps li:last-child::before { display: none; }
+.state-graph-steps .ado-state-dot { width: 12px; height: 12px; margin: 3px 0 0; }
+.state-graph-steps b { font-weight: 600; }
+.state-graph-stay { color: var(--subtle); }
+.state-graph-steps li.current .state-graph-stay { color: var(--accent); font-weight: 600; }
+.state-graph-steps small { display: block; color: var(--subtle); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.state-graph-more { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 4px 6px; border: 0; border-radius: 4px; background: none; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; }
+.state-graph-more:hover, .state-graph-more:focus-visible { background: var(--active-line); }
+.state-graph-more svg { width: 14px; height: 14px; }

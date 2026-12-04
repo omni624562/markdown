@@ -49,10 +49,10 @@ test("工作項目：篩選區收合成一行摘要，按摘要展開；重新�
   assert.equal(await toggle.getAttribute("aria-expanded"), "true", "預設展開");
   assert.equal(await visible(page, "#workitems-host .workitems-filters"), true);
   assert.equal(await visible(page, "#workitems-host .filters-summary"), false, "展開時沒有摘要");
-  // 標題列的按鈕排在「建立工作項目」「重新整理」前面。
+  // 標題列的按鈕排在「放到圖示列」「建立工作項目」「重新整理」前面。
   assert.deepEqual(
     await page.locator("#panel-workitems .side-head .side-actions > button").evaluateAll((els) => els.map((b) => b.id || b.className)),
-    ["btn icon-only filters-toggle", "ado-new", "workitems-refresh"],
+    ["btn icon-only filters-toggle", "workitems-pin-view", "ado-new", "workitems-refresh"],
   );
 
   await toggle.click();

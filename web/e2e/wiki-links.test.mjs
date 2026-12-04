@@ -179,6 +179,55 @@ test("網址只寫頁面編號、頁面樹裡又沒有編號（有些伺服器�
   await context.close();
 });
 
+test("同一頁有好幾個連到圖片附件的連結：是一組，可以換上一張、下一張；換到那一張才向伺服器讀", async () => {
+  const px = (b) => `data:image/png;base64,${b}`;
+  const A = px("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+  const B = px("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+  const C = px("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+  const at = (id, name) => `https://ado.test/c/_apis/wit/attachments/${id}?fileName=${name}`;
+  const SHOTS = [
+    "# 測試截圖",
+    "",
+    `- [登入頁](${at("a1", "login.png")})`,
+    `- [規格](${at("d9", "spec.pdf")})`,
+    `- [首頁](${at("b2", "home.png")})`,
+    `- [設定](${at("c3", "settings.png")})`,
+    "",
+  ].join("\n");
+  const { page: p, context, errors } = await open({
+    desktop: {
+      ...desktop,
+      ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/IRIS專區/COBALT": page(SHOTS) } },
+      ado_image: { $by: "url", values: { [at("a1", "login.png")]: A, [at("b2", "home.png")]: B, [at("c3", "settings.png")]: C } },
+    },
+  });
+  await p.click("#side-tab-wiki");
+  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/IRIS專區"]') }).locator(".wiki-toggle").first().click();
+  await p.click('#wiki-host .wiki-page[data-path="/IRIS專區/COBALT"]');
+  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "測試截圖");
+  const read = async () => (await calls(p)).filter((c) => c.cmd === "ado_image").map((c) => c.args.url.split("fileName=")[1]);
+
+  await clickLink(p, "首頁");
+  const box = p.locator(".lightbox[open]");
+  await box.locator(":scope > img").waitFor();
+  // 三張圖是一組（PDF 的連結不算），從點的那一張開始；其他兩張還沒讀。
+  assert.equal(await box.locator(".lightbox-count").textContent(), "2 / 3");
+  assert.equal(await box.locator(".lightbox-name").textContent(), "home.png");
+  assert.equal(await box.locator(":scope > img").getAttribute("src"), B);
+  assert.deepEqual(await read(), ["home.png"]);
+  await p.keyboard.press("ArrowRight");
+  await p.waitForFunction((src) => document.querySelector(".lightbox[open] > img")?.getAttribute("src") === src, C);
+  assert.equal(await box.locator(".lightbox-count").textContent(), "3 / 3");
+  assert.deepEqual(await read(), ["home.png", "settings.png"]);
+  // 回到看過的那一張：不再讀一次。
+  await p.keyboard.press("ArrowLeft");
+  assert.equal(await box.locator(":scope > img").getAttribute("src"), B);
+  assert.deepEqual(await read(), ["home.png", "settings.png"]);
+  assert.deepEqual(await externals(p), []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Wiki 頁面裡連到圖片（附件、儲存庫的圖片網址）：在 oMarker 裡放大檢視，不開瀏覽器", async () => {
   const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
   const IMAGES = [
@@ -219,6 +268,61 @@ test("Wiki 頁面裡連到圖片（附件、儲存庫的圖片網址）：在 oM
   ]);
   assert.equal((await calls(p)).find((c) => c.cmd === "ado_image").args.url, "https://ado.test/c/_apis/wit/attachments/9f8e?fileName=S09.png");
   assert.deepEqual(await externals(p), []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("Wiki 頁面裡連到 PDF 附件（/.attachments/…、儲存庫的網址）：下載後開成檢視分頁，不開瀏覽器", async () => {
+  const DOCS = ["# 規格", "", "- [規格書](/.attachments/規格書.pdf)", "- [另一份](http://ado/c/Contoso/_apis/git/repositories/r1/items?path=%2F.attachments%2F附錄.pdf)", ""].join("\n");
+  const TEMP = "C:\\Users\\me\\AppData\\Local\\Temp\\omarker-attachments\\0a1b\\規格書.pdf";
+  const { page: p, context, errors } = await open({
+    desktop: {
+      ...desktop,
+      ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/IRIS專區/COBALT": page(DOCS) } },
+      ado_repo_file_view: TEMP,
+    },
+  });
+  await p.click("#side-tab-wiki");
+  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/IRIS專區"]') }).locator(".wiki-toggle").first().click();
+  await p.click('#wiki-host .wiki-page[data-path="/IRIS專區/COBALT"]');
+  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "規格");
+  await clickLink(p, "規格書");
+  await p.locator(".pdf-view iframe.pdf-view-frame").waitFor({ state: "attached" });
+  const asked = (await calls(p)).filter((c) => c.cmd === "ado_repo_file_view").map((c) => [c.args.repositoryId, c.args.path]);
+  assert.deepEqual(asked, [["r1", "/.attachments/規格書.pdf"]]);
+  assert.deepEqual(await externals(p), []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("Wiki 頁面裡連到 ZIP 附件（/.attachments/…、儲存庫的網址）：開一個分頁列出裡面的檔案，不開瀏覽器", async () => {
+  const DOCS = ["# 報告", "", "- [測試報告](/.attachments/測試報告.zip)", "- [壓測報告](http://ado/c/Contoso/_apis/git/repositories/r1/items?path=%2F.attachments%2F壓測報告.zip)", ""].join("\n");
+  const entry = (name, index) => ({ name, path: name, isDir: false, size: 2048, modified: Date.now(), index });
+  const listing = (name, entries) => ({ name, path: "", parent: null, entries, more: false, files: entries.length, skipped: 0, depth: 1 });
+  const { page: p, context, errors } = await open({
+    desktop: {
+      ...desktop,
+      ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/IRIS專區/COBALT": page(DOCS) } },
+      ado_zip_repo_file: { $by: "path", values: { "/.attachments/測試報告.zip": { id: "z1", name: "測試報告.zip" }, "/.attachments/壓測報告.zip": { id: "z2", name: "壓測報告.zip" } } },
+      zip_list: { $by: "id", values: { z1: listing("測試報告.zip", [entry("SIT 報告.docx", 0)]), z2: listing("壓測報告.zip", [entry("第一輪結果.txt", 0)]) } },
+    },
+  });
+  await p.click("#side-tab-wiki");
+  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/IRIS專區"]') }).locator(".wiki-toggle").first().click();
+  await p.click('#wiki-host .wiki-page[data-path="/IRIS專區/COBALT"]');
+  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "報告");
+  await clickLink(p, "測試報告");
+  await p.locator(".issue-body table.folder-list a.folder-entry", { hasText: "SIT 報告.docx" }).waitFor();
+  assert.equal(await p.locator("#tab-bar .tab[aria-selected=true] .tab-name").textContent(), "測試報告.zip");
+  // 回到頁面，再點寫成儲存庫網址的那一個。
+  await p.keyboard.press("Alt+ArrowLeft");
+  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "報告");
+  await clickLink(p, "壓測報告");
+  await p.locator(".issue-body table.folder-list a.folder-entry", { hasText: "第一輪結果.txt" }).waitFor();
+  const asked = (await calls(p)).filter((c) => c.cmd === "ado_zip_repo_file").map((c) => c.args.path);
+  assert.deepEqual(asked, ["/.attachments/測試報告.zip", "/.attachments/壓測報告.zip"]);
+  assert.deepEqual(await externals(p), []);
+  assert.equal(await p.locator(".toast", { hasText: "找不到連結的頁面" }).count(), 0);
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -91,17 +91,35 @@ pub fn is_doc_or_image(path: &Path) -> bool {
             .is_some_and(|e| crate::images::ALLOWED.contains(&e.to_ascii_lowercase().as_str()))
 }
 
-/// PDF：檔案樹會列出，點了用系統預設的程式開啟（oMarker 不顯示 PDF）。
+/// PDF：檔案樹會列出，點了在分頁裡用內建的 PDF 檢視器顯示。
 pub fn is_pdf(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
 }
 
-/// 檔案樹列出的檔案：文件與圖片（[`is_doc_or_image`]）和 PDF（[`is_pdf`]）。
+/// Word、Excel、PowerPoint 文件（.docx、.xlsx、.pptx）與 Outlook 郵件（.msg）：檔案樹會列出，
+/// 點了在分頁裡唯讀檢視（前端解析內容）。舊格式（.doc、.xls、.ppt）不列出。
+pub fn is_office(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        matches!(
+            e.to_ascii_lowercase().as_str(),
+            "docx" | "xlsx" | "pptx" | "msg"
+        )
+    })
+}
+
+/// ZIP 壓縮檔：檔案樹會列出，點了在分頁裡列出裡面的檔案（見 `zip_view`）。只做 .zip，不做 7z、rar。
+pub fn is_zip(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+}
+
+/// 檔案樹列出的檔案：文件與圖片（[`is_doc_or_image`]）、PDF（[`is_pdf`]）和 Office 文件（[`is_office`]）。
 /// 搜尋、待辦與標籤的索引、監看仍只看文件（[`is_doc`]）。
 pub fn is_listed(path: &Path) -> bool {
-    is_doc_or_image(path) || is_pdf(path)
+    is_doc_or_image(path) || is_pdf(path) || is_office(path)
 }
 
 /// 名稱是 `.git`（不分大小寫）。Windows 會去掉結尾的點與空白，`:` 之後是替代資料流，
@@ -388,7 +406,8 @@ fn list_children(dir: &Path) -> Vec<Entry> {
         .filter(|e| e.depth() == 1)
         .filter_map(|e| {
             let is_dir = e.file_type()?.is_dir();
-            (is_dir || is_listed(e.path())).then(|| Entry {
+            // ZIP 只列在檔案樹上（點了看裡面的內容），改名等規則仍只看 `is_listed`。
+            (is_dir || is_listed(e.path()) || is_zip(e.path())).then(|| Entry {
                 name: e.file_name().to_string_lossy().into_owned(),
                 path: path_string(e.path()),
                 is_dir,
@@ -445,6 +464,7 @@ pub async fn open_folder(
     workspace: State<'_, Workspace>,
     trust: State<'_, Trust>,
 ) -> Result<Option<FolderInfo>, String> {
+    crate::pointer::reveal();
     let picked = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .set_title(tr!("開啟資料夾"))
@@ -811,8 +831,14 @@ pub async fn rename_entry(
 }
 
 fn rename_entry_now(app: &AppHandle, path: &str, new_name: &str) -> Result<String, String> {
-    let root = app.state::<Workspace>().require_root()?;
-    let (from, to) = rename_in(&root, Path::new(path), new_name)?;
+    let root = app.state::<Workspace>().root();
+    let known = app.state::<KnownFiles>();
+    let path = Path::new(path);
+    // 目前開啟的資料夾裡的照原本的規則；不在裡面的，只有使用者自己開過的檔案可以改名（見 rename_opened）。
+    let (from, to) = match root {
+        Some(root) if resolve_inside(&root, path).is_ok() => rename_in(&root, path, new_name)?,
+        _ => rename_opened(&known, path, new_name)?,
+    };
     app.state::<KnownFiles>().rename(&from, &to);
     crate::history::on_rename(app, &from, &to);
     app.state::<Trust>().rename(app, &from, &to);
@@ -835,6 +861,89 @@ fn rename_in(root: &Path, path: &Path, new_name: &str) -> Result<(PathBuf, PathB
         return Err(tr!("「{name}」已經存在", name = display_name(&to)));
     }
     fs::rename(&from, &to).map_err(|e| crate::io::describe(&e, &tr!("無法重新命名")))?;
+    Ok((from, to))
+}
+
+/// 改名不在目前開啟的資料夾裡的檔案：只限使用者自己開過（或存過）的那個檔案，在原本的資料夾裡換個名稱。
+///
+/// - 一定要是 [`KnownFiles`] 裡的路徑（前端本來就可以寫入的檔案），不能拿來改任意路徑；資料夾不行。
+/// - 所在的資料夾和開啟時不同（被搬走、換成連結）就不動。
+/// - 名稱的規則和資料夾裡的一樣（[`validate_name`]、[`check_new_name`]）：不能含路徑，只能在文件、圖片、PDF 之間改，
+///   不能改成執行檔、捷徑，也不能動 `.git` 裡的東西。
+fn rename_opened(
+    known: &KnownFiles,
+    path: &Path,
+    new_name: &str,
+) -> Result<(PathBuf, PathBuf), String> {
+    if !known.contains(path) {
+        return Err(tr!(
+            "只能重新命名目前開啟的資料夾裡的檔案，或你在 oMarker 開啟過的檔案"
+        ));
+    }
+    known.check_moved(path)?;
+    if in_git_dir(path) {
+        return Err(git_locked());
+    }
+    // 連結也算檔案（改名的是連結本身）；資料夾不在這裡改。
+    let meta =
+        fs::symlink_metadata(path).map_err(|e| crate::io::describe(&e, &tr!("無法重新命名")))?;
+    if meta.is_dir() {
+        return Err(tr!("只能重新命名檔案"));
+    }
+    let name = validate_name(new_name)?;
+    check_new_name(path, name, false)?;
+    let to = path.parent().ok_or_else(|| tr!("路徑無效"))?.join(name);
+    let same_file = path.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase();
+    if to.exists() && !same_file {
+        return Err(tr!("「{name}」已經存在", name = display_name(&to)));
+    }
+    fs::rename(path, &to).map_err(|e| crate::io::describe(&e, &tr!("無法重新命名")))?;
+    Ok((path.to_path_buf(), to))
+}
+
+/// 把檔案或資料夾移到同一個專案裡的另一個資料夾（檔案樹拖曳）。已開啟的檔案會沿用原本的狀態。
+#[tauri::command]
+pub async fn move_entry(app: AppHandle, path: String, dir: String) -> Result<String, String> {
+    crate::io::blocking(move || {
+        let root = app.state::<Workspace>().require_root()?;
+        let (from, to) = move_in(&root, Path::new(&path), Path::new(&dir))?;
+        if from != to {
+            app.state::<KnownFiles>().rename(&from, &to);
+            crate::history::on_rename(&app, &from, &to);
+            app.state::<Trust>().rename(&app, &from, &to);
+        }
+        Ok(path_string(&to))
+    })
+    .await
+}
+
+/// 在工作區 `root` 裡把 `path` 移到資料夾 `dir` 底下（名稱不變），回傳移動前後的路徑；
+/// 本來就在那個資料夾時不動。專案資料夾本身、`.git` 不能移，資料夾也不能移到它自己裡面。
+fn move_in(root: &Path, path: &Path, dir: &Path) -> Result<(PathBuf, PathBuf), String> {
+    let from = resolve_inside(root, path)?;
+    check_entry(root, &from, &tr!("不能移動專案資料夾本身"))?;
+    let dest = resolve_inside(root, dir)?;
+    if in_git_dir(&dest) {
+        return Err(git_locked());
+    }
+    if !fs::metadata(&dest).is_ok_and(|m| m.is_dir()) {
+        return Err(tr!("只能移到資料夾裡"));
+    }
+    let name = from.file_name().ok_or_else(|| tr!("路徑無效"))?;
+    let to = dest.join(name);
+    if from.parent() == Some(dest.as_path()) {
+        return Ok((from.clone(), from));
+    }
+    let lower = |p: &Path| p.to_string_lossy().to_lowercase();
+    if fs::metadata(&from).is_ok_and(|m| m.is_dir())
+        && Path::new(&lower(&dest)).starts_with(lower(&from))
+    {
+        return Err(tr!("不能把資料夾移到它自己裡面"));
+    }
+    if to.exists() {
+        return Err(tr!("「{name}」已經存在", name = display_name(&to)));
+    }
+    fs::rename(&from, &to).map_err(|e| crate::io::describe(&e, &tr!("無法移動")))?;
     Ok((from, to))
 }
 
@@ -872,10 +981,23 @@ fn reveal_now(app: &AppHandle, path: &str) -> Result<(), String> {
 #[tauri::command]
 pub async fn open_with_default(app: AppHandle, path: String) -> Result<(), String> {
     crate::io::blocking(move || {
+        // 從 ZIP 壓縮檔解出來的暫存檔只在 oMarker 裡看，一律不交給預設的程式。
+        if crate::zip_view::never_open_externally(Path::new(&path)) {
+            return Err(tr!(
+                "壓縮檔裡的檔案只能在 oMarker 裡檢視；要用其他程式開啟，請先另存到電腦"
+            ));
+        }
         let root = app.state::<Workspace>().root();
-        let target = open_target(root.as_deref(), Path::new(&path), |p| {
-            crate::files::may_reopen(&app, p)
-        })?;
+        // 剛下載到暫存資料夾的附件（已經標上「從網際網路下載」）也可以交給預設的程式。
+        let downloaded = crate::ado::is_downloaded_attachment(Path::new(&path))
+            && (is_pdf(Path::new(&path)) || is_office(Path::new(&path)));
+        let target = if downloaded {
+            PathBuf::from(&path)
+        } else {
+            open_target(root.as_deref(), Path::new(&path), |p| {
+                crate::files::may_reopen(&app, p)
+            })?
+        };
         use tauri_plugin_opener::OpenerExt;
         app.opener()
             .open_path(target.to_string_lossy(), None::<&str>)
@@ -890,16 +1012,72 @@ pub async fn open_with_default(app: AppHandle, path: String) -> Result<(), Strin
     .await
 }
 
-/// 可以交給預設程式開啟的檔案：PDF，而且位置符合 [`reveal_target`] 的規則。
-fn open_target(
+/// 可以交給預設程式開啟的檔案：PDF 與 Office 文件，而且位置符合 [`reveal_target`] 的規則。
+pub(crate) fn open_target(
     root: Option<&Path>,
     path: &Path,
     opened: impl Fn(&Path) -> bool,
 ) -> Result<PathBuf, String> {
-    if !is_pdf(path) {
-        return Err(tr!("只有 PDF 可以用預設的程式開啟"));
+    if !is_pdf(path) && !is_office(path) {
+        return Err(tr!(
+            "只有 PDF、Word、Excel、PowerPoint 文件與 Outlook 郵件可以用預設的程式開啟"
+        ));
     }
     reveal_target(root, path, opened)
+}
+
+/// 可以在分頁裡列出內容的 ZIP 壓縮檔：副檔名是 .zip，位置符合 [`reveal_target`] 的規則
+/// （目前資料夾裡的，或 `opened`：使用者開過的、附件寫的資料夾底下的）。
+pub(crate) fn zip_target(
+    root: Option<&Path>,
+    path: &Path,
+    opened: impl Fn(&Path) -> bool,
+) -> Result<PathBuf, String> {
+    if !is_zip(path) {
+        return Err(tr!("只能列出 ZIP 壓縮檔的內容"));
+    }
+    let target = reveal_target(root, path, opened)?;
+    if !target.is_file() {
+        return Err(tr!("找不到這個檔案或資料夾（可能已被移動或刪除）"));
+    }
+    Ok(target)
+}
+
+/// 分頁裡檢視的 Office 文件最大多大。
+pub(crate) const MAX_OFFICE_BYTES: u64 = 100 * 1024 * 1024;
+
+/// 讀取 Office 文件（.docx、.xlsx、.pptx）的內容，給分頁唯讀檢視。只讀目前資料夾裡、開過的檔案
+/// （和 [`open_with_default`] 一樣的規則），剛下載到暫存資料夾的工作項目附件，
+/// 或大檔案先複製到暫存資料夾的那一份（見 `view_copy`）。
+#[tauri::command]
+pub async fn read_office(app: AppHandle, path: String) -> Result<tauri::ipc::Response, String> {
+    crate::io::blocking(move || {
+        let path = Path::new(&path);
+        if !is_office(path) {
+            return Err(tr!("只能讀取 Word、Excel、PowerPoint 文件與 Outlook 郵件"));
+        }
+        let target = if crate::ado::is_downloaded_attachment(path)
+            || crate::view_copy::is_copy(path)
+            || crate::zip_view::is_extracted(path)
+        {
+            path.to_path_buf()
+        } else {
+            let root = app.state::<Workspace>().root();
+            reveal_target(root.as_deref(), path, |p| crate::files::may_reopen(&app, p))?
+        };
+        let bytes = crate::files::read_capped(&target, MAX_OFFICE_BYTES)
+            .map_err(|e| {
+                crate::io::describe(&e, &tr!("無法讀取「{name}」", name = display_name(&target)))
+            })?
+            .ok_or_else(|| {
+                tr!(
+                    "「{name}」超過 100 MB，請用預設的程式開啟",
+                    name = display_name(&target)
+                )
+            })?;
+        Ok(tauri::ipc::Response::new(bytes))
+    })
+    .await
 }
 
 /// 「在檔案總管中顯示」可以選取的位置：目前開啟的資料夾內的項目，或使用者開過的檔案
@@ -941,7 +1119,7 @@ fn reveal_allowed(
     }
 }
 
-fn has_quote(path: &Path) -> bool {
+pub(crate) fn has_quote(path: &Path) -> bool {
     path.to_string_lossy().contains('"')
 }
 
@@ -1039,7 +1217,7 @@ fn shift_ranges(ranges: Vec<(usize, usize)>, by: usize) -> Vec<(usize, usize)> {
     ranges.into_iter().map(|(s, e)| (s + by, e + by)).collect()
 }
 
-/// 在指定資料夾中搜尋文字（遵守 .gitignore，只搜尋文件檔）。
+/// 在指定資料夾中搜尋文字（遵守 .gitignore，只搜尋文件檔，以及 Office 文件、郵件裡的文字）。
 /// `cancelled()` 回傳 true 時停下來，回傳空的結果（已經有新的搜尋了）。
 /// 用多個執行緒同時走訪、搜尋（大資料夾快很多），結果依相對路徑排序。
 pub fn search_dir(
@@ -1081,31 +1259,62 @@ pub fn search_dir(
             let Ok(entry) = entry else {
                 return WalkState::Continue;
             };
-            if !entry.file_type().is_some_and(|t| t.is_file()) || !is_doc(entry.path()) {
+            if !entry.file_type().is_some_and(|t| t.is_file()) {
+                return WalkState::Continue;
+            }
+            let office = is_office(entry.path());
+            if !office && !is_doc(entry.path()) {
                 return WalkState::Continue;
             }
             let mut matches = Vec::new();
-            let _ = searcher.search_path(
-                &matcher,
-                entry.path(),
-                UTF8(|line_number, line| {
-                    use grep_matcher::Matcher;
+            // Office 文件與郵件：先取出文字（一段一行），再一行一行比對。
+            if office {
+                use grep_matcher::Matcher;
+                for (i, line) in crate::office_text::lines(entry.path()).iter().enumerate() {
                     let mut ranges = Vec::new();
-                    matcher.find_iter(line.as_bytes(), |m| {
+                    let _ = matcher.find_iter(line.as_bytes(), |m| {
                         ranges.push((m.start(), m.end()));
                         true
-                    })?;
+                    });
+                    if ranges.is_empty() {
+                        continue;
+                    }
                     let (text, ranges, column) = excerpt(line, &ranges);
                     matches.push(LineMatch {
-                        line: line_number,
+                        line: i as u64 + 1,
                         text,
                         ranges,
                         column,
                     });
-                    let so_far = total.load(AtomicOrdering::Relaxed) + matches.len();
-                    Ok(so_far < MAX_MATCHES && !cancelled())
-                }),
-            );
+                    if total.load(AtomicOrdering::Relaxed) + matches.len() >= MAX_MATCHES
+                        || cancelled()
+                    {
+                        break;
+                    }
+                }
+            } else {
+                let _ = searcher.search_path(
+                    &matcher,
+                    entry.path(),
+                    UTF8(|line_number, line| {
+                        use grep_matcher::Matcher;
+                        let mut ranges = Vec::new();
+                        matcher.find_iter(line.as_bytes(), |m| {
+                            ranges.push((m.start(), m.end()));
+                            true
+                        })?;
+                        let (text, ranges, column) = excerpt(line, &ranges);
+                        matches.push(LineMatch {
+                            line: line_number,
+                            text,
+                            ranges,
+                            column,
+                        });
+                        let so_far = total.load(AtomicOrdering::Relaxed) + matches.len();
+                        Ok(so_far < MAX_MATCHES && !cancelled())
+                    }),
+                );
+            }
             if matches.is_empty() {
                 return WalkState::Continue;
             }
@@ -1470,15 +1679,62 @@ mod tests {
     }
 
     #[test]
-    fn tree_lists_docs_images_and_pdfs_only() {
-        for name in ["筆記.md", "圖片.PNG", "報告.pdf", "簡報.Pdf"] {
+    fn tree_lists_docs_images_pdfs_and_office_files_only() {
+        for name in [
+            "筆記.md",
+            "圖片.PNG",
+            "報告.pdf",
+            "簡報.Pdf",
+            "規格書.docx",
+            "預算.XLSX",
+            "簡報.pptx",
+        ] {
             assert!(is_listed(Path::new(name)), "{name}");
         }
-        for name in ["程式.exe", "封裝.zip", "報告.docx", "捷徑.lnk", "pdf"] {
+        for name in [
+            "程式.exe",
+            "封裝.zip",
+            "舊版.doc",
+            "舊版.xls",
+            "捷徑.lnk",
+            "pdf",
+            "規格書.docx.exe",
+            "docx",
+        ] {
             assert!(!is_listed(Path::new(name)), "{name}");
         }
         assert!(is_pdf(Path::new("C:\\Users\\me\\報告.PDF")));
         assert!(!is_pdf(Path::new("報告.pdf.exe")));
+    }
+
+    #[test]
+    fn zip_files_are_listed_and_opened_by_the_same_rules_as_reveal() {
+        let dir = temp_ws("zip-target");
+        let zip = dir.join("測試報告.zip");
+        fs::write(&zip, "PK").unwrap();
+        fs::write(dir.join("封存.7z"), "7z").unwrap();
+        // 檔案樹列出 .zip（不列 7z、rar）；改名等規則仍然不把它當文件。
+        let names: Vec<String> = list_children(&dir).into_iter().map(|e| e.name).collect();
+        assert!(names.contains(&"測試報告.zip".to_string()), "{names:?}");
+        assert!(!names.contains(&"封存.7z".to_string()), "{names:?}");
+        assert!(is_zip(Path::new("壓測報告.ZIP")) && !is_zip(Path::new("報告.zip.exe")));
+        assert!(!is_listed(&zip));
+        // 資料夾裡的可以列出內容；不是 .zip、資料夾外沒開過的、不存在的、資料夾都不行。
+        assert_eq!(zip_target(Some(&dir), &zip, |_| false), Ok(zip.clone()));
+        assert!(zip_target(Some(&dir), &dir.join("封存.7z"), |_| true).is_err());
+        assert!(zip_target(Some(&dir), &dir.join("README.md"), |_| true).is_err());
+        let outside =
+            std::env::temp_dir().join(format!("md-ws-zip-out-{}.zip", std::process::id()));
+        fs::write(&outside, "PK").unwrap();
+        assert!(zip_target(Some(&dir), &outside, |_| false).is_err());
+        assert!(zip_target(None, &outside, |_| false).is_err());
+        // 開過的（例如附件寫的資料夾底下的）可以。
+        assert_eq!(zip_target(None, &outside, |_| true), Ok(outside.clone()));
+        assert!(zip_target(Some(&dir), &dir.join("沒有.zip"), |_| true).is_err());
+        fs::create_dir_all(dir.join("資料夾.zip")).unwrap();
+        assert!(zip_target(Some(&dir), &dir.join("資料夾.zip"), |_| true).is_err());
+        let _ = fs::remove_file(&outside);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1494,6 +1750,10 @@ mod tests {
         let outside = std::env::temp_dir().join("md-ws-open-default-out.pdf");
         assert!(open_target(Some(&dir), &outside, |_| false).is_err());
         assert!(open_target(Some(&dir), &dir.join("沒有.pdf"), |_| false).is_err());
+        // Office 文件也可以交給預設的程式。
+        let docx = dir.join("規格書.docx");
+        fs::write(&docx, "PK").unwrap();
+        assert_eq!(open_target(Some(&dir), &docx, |_| false), Ok(docx.clone()));
     }
 
     #[test]
@@ -1523,6 +1783,32 @@ mod tests {
         for name in [".github", "git", ".gitignore", "GIT~1", "a.git", ""] {
             assert!(!is_git_name(OsStr::new(name)), "{name}");
         }
+    }
+
+    #[test]
+    fn moves_into_folders_inside_the_project() {
+        let dir = temp_ws("move");
+        fs::create_dir_all(dir.join("旅行").join("日本")).unwrap();
+        fs::write(dir.join("筆記.md"), "# 筆記").unwrap();
+        let moved = |p: &Path, d: &Path| move_in(&dir, p, d).map(|(_, to)| to);
+        // 檔案移到資料夾裡。
+        let to = moved(&dir.join("筆記.md"), &dir.join("旅行")).unwrap();
+        assert_eq!(to, dir.join("旅行").join("筆記.md"));
+        assert!(to.exists() && !dir.join("筆記.md").exists());
+        // 本來就在那裡：不動。
+        assert_eq!(moved(&to, &dir.join("旅行")).unwrap(), to);
+        // 資料夾移回根目錄。
+        let back = moved(&dir.join("旅行").join("日本"), &dir).unwrap();
+        assert_eq!(back, dir.join("日本"));
+        // 資料夾不能移到自己裡面；同名的已經存在；不能移到檔案裡、.git 裡；專案本身不能移。
+        fs::create_dir_all(dir.join("日本").join("大阪")).unwrap();
+        assert!(moved(&dir.join("日本"), &dir.join("日本").join("大阪")).is_err());
+        fs::write(dir.join("README2.md"), "x").unwrap();
+        fs::write(dir.join("旅行").join("README2.md"), "y").unwrap();
+        assert!(moved(&dir.join("README2.md"), &dir.join("旅行")).is_err());
+        assert!(moved(&dir.join("README2.md"), &dir.join("旅行").join("筆記.md")).is_err());
+        assert!(moved(&dir.join("README2.md"), &dir.join(".git")).is_err());
+        assert!(moved(&dir, &dir.join("旅行")).is_err());
     }
 
     /// 檔案樹只列出文件；改名時檔案只能在文件與圖片之間改。
@@ -1755,6 +2041,56 @@ mod tests {
     }
 
     #[test]
+    fn renames_only_opened_files_outside_the_folder() {
+        let dir = temp_ws("opened");
+        let file = dir.join("README.md");
+        let known = KnownFiles::default();
+        // 沒開過的檔案：不能改。
+        assert!(rename_opened(&known, &file, "新名稱.md")
+            .unwrap_err()
+            .contains("開啟過的檔案"));
+        known.0.lock().insert(
+            file.clone(),
+            crate::files::FileState {
+                dir: crate::files::dir_id(&file),
+                ..Default::default()
+            },
+        );
+        // 名稱不能帶路徑、不能改成別的類型、不能蓋掉已經有的檔案。
+        assert!(rename_opened(&known, &file, "../外面.md").is_err());
+        assert!(rename_opened(&known, &file, "程式.exe")
+            .unwrap_err()
+            .contains("不能改成"));
+        fs::write(dir.join("已經有.md"), "x").unwrap();
+        assert!(rename_opened(&known, &file, "已經有.md")
+            .unwrap_err()
+            .contains("已經存在"));
+        assert!(file.exists());
+        // 可以改：留在原本的資料夾，內容不變。
+        let (from, to) = rename_opened(&known, &file, "新名稱.md").unwrap();
+        assert_eq!((from, to.clone()), (file.clone(), dir.join("新名稱.md")));
+        assert!(!file.exists());
+        assert_eq!(
+            fs::read_to_string(&to).unwrap(),
+            "# 標題\n\n季度報告的內容\n"
+        );
+        // 資料夾、.git 裡的東西不行（就算在清單裡）。
+        for p in [dir.join("第2章"), dir.join(".git").join("config")] {
+            let _ = fs::write(dir.join(".git").join("config"), "x");
+            known.0.lock().insert(
+                p.clone(),
+                crate::files::FileState {
+                    dir: crate::files::dir_id(&p),
+                    ..Default::default()
+                },
+            );
+            assert!(rename_opened(&known, &p, "改.md").is_err());
+            assert!(p.exists());
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn rename_and_trash_targets_stay_inside() {
         let dir = temp_ws("entry");
         let root_msg = "工作區本身";
@@ -1801,6 +2137,43 @@ mod tests {
         assert!(validate_name("問題?.md").is_err());
         assert!(validate_name("  ").is_err());
         assert!(validate_name("結尾.").is_err());
+    }
+
+    #[test]
+    fn folder_search_finds_text_inside_office_files() {
+        let dir = std::env::temp_dir().join(format!("md-office-search-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let xml = r#"<w:document xmlns:w="x"><w:body><w:p><w:r><w:t>第一段</w:t></w:r></w:p><w:p><w:r><w:t>上線時程由王小明確認</w:t></w:r></w:p></w:body></w:document>"#;
+        std::fs::write(
+            dir.join("規格書.docx"),
+            crate::office_text::tests::zip(&[("word/document.xml", xml, true)]),
+        )
+        .unwrap();
+        std::fs::write(dir.join("筆記.md"), "和上線時程無關的一行\n").unwrap();
+        std::fs::write(dir.join("壞掉.xlsx"), b"not a zip").unwrap();
+        let r = search_dir(&dir, "上線時程", false, false, &|| false).unwrap();
+        let found: Vec<(String, u64, String)> = r
+            .files
+            .iter()
+            .flat_map(|f| {
+                f.matches
+                    .iter()
+                    .map(move |m| (f.rel.clone(), m.line, m.text.clone()))
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("筆記.md".to_string(), 1, "和上線時程無關的一行".to_string()),
+                (
+                    "規格書.docx".to_string(),
+                    2,
+                    "上線時程由王小明確認".to_string()
+                ),
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

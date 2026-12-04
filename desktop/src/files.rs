@@ -399,6 +399,7 @@ pub async fn open_file(
     window: Window,
     trust: State<'_, Trust>,
 ) -> Result<Option<OpenedFile>, String> {
+    crate::pointer::reveal();
     let picked = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .set_title(tr!("開啟檔案"))
@@ -416,7 +417,8 @@ pub async fn open_file(
 }
 
 /// 前端可以用路徑開啟的檔案：這次開過的、信任清單（最近開啟、左側圖示列的捷徑）裡的，
-/// 或目前開啟的資料夾裡的文件（解析符號連結後也是，見 `workspace::is_editable_doc_in`）。
+/// 目前開啟的資料夾裡的文件（解析符號連結後也是，見 `workspace::is_editable_doc_in`），
+/// 或工作項目附件裡寫的資料夾底下的檔案（見 `ado::browse`）。
 /// 這次開過、但所在資料夾的實際位置已經和開啟時不同的（見 [`KnownFiles::moved`]），
 /// 只有在資料夾裡的文件才行。要讀取磁碟，請在背景執行。
 pub(crate) fn may_reopen(app: &AppHandle, path: &Path) -> bool {
@@ -426,6 +428,8 @@ pub(crate) fn may_reopen(app: &AppHandle, path: &Path) -> bool {
         || app
             .state::<crate::workspace::Workspace>()
             .has_editable_doc(path)
+        // 工作項目附件裡寫的資料夾（原生端自己從附件讀出來、列過的）底下的檔案。
+        || crate::ado::browsed(app, path)
 }
 
 /// 重新開啟先前開過的檔案（還原分頁、最近開啟、左側圖示列的捷徑）。只允許信任清單裡的路徑。
@@ -627,6 +631,7 @@ pub async fn export_binary(
         .iter()
         .map(|e| e.trim_start_matches('.'))
         .collect();
+    crate::pointer::reveal();
     let dialog = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .set_title(tr!("匯出"))
@@ -685,6 +690,7 @@ pub async fn import_docx(
     known: State<'_, KnownFiles>,
     trust: State<'_, Trust>,
 ) -> Result<Option<DocxImport>, String> {
+    crate::pointer::reveal();
     let picked = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .set_title(tr!("匯入 Word 文件"))
@@ -823,6 +829,7 @@ pub async fn save_file(
         .iter()
         .map(|e| e.trim_start_matches('.'))
         .collect();
+    crate::pointer::reveal();
     let dialog = rfd::AsyncFileDialog::new()
         .set_parent(&window)
         .set_title(tr!("另存新檔"))

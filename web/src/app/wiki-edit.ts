@@ -16,7 +16,7 @@ import * as storage from "../storage.ts";
 import { choose } from "../ui/choice.ts";
 import { icon } from "../ui/icons.ts";
 import { IssueView } from "../ui/issue-view.ts";
-import { announce, toast } from "../ui/toast.ts";
+import { announce, copied, toast } from "../ui/toast.ts";
 import { type WikiPageInfo, myChanges } from "../wiki-coedit.ts";
 import { isWikiShortcut } from "../wiki-shortcuts.ts";
 import { pageName, wikiMarkdown, wikiPageLink } from "../wiki-text.ts";
@@ -34,7 +34,7 @@ import { openWikiHistory } from "./wiki-history.ts";
 import { openWikiBacklinks } from "./wiki-backlinks.ts";
 import { moveWikiPage } from "./wiki-move.ts";
 import { workItemOpened } from "./work-item-updates.ts";
-import { barShortcuts, toggleWikiShortcut, wikiPanel, workItemsPanel, issuesPanel, markBarShortcuts } from "./work-items-panel.ts";
+import { barShortcuts, toggleWikiShortcut, wikiPanel, workItemsPanel, markBarShortcuts } from "./work-items-panel.ts";
 import type { Doc } from "../main.ts";
 import { chatgptButton, chatgptIssueHooks } from "./chatgpt.ts";
 import { app } from "./context.ts";
@@ -194,12 +194,13 @@ export async function loadWikiLatest(doc: Doc, latest?: { content: string; etag:
   app.renderTabs();
   renderWikiBar();
   renderWikiMine();
-  toast(
-    kept
-      ? t("已載入 Wiki 上的最新版。你的修改保留在上方的「我的修改」，可以複製或插入回去；按 Ctrl+Z 可以回到你原本的內容。")
-      : t("已載入 Wiki 上的最新版。"),
-    { tone: "success", duration: kept ? 10000 : 4000 },
-  );
+  // 內容換成最新版就看得到：只有保留了你的修改時才說明在哪裡。
+  if (kept)
+    toast(t("已載入 Wiki 上的最新版。你的修改保留在上方的「我的修改」，可以複製或插入回去；按 Ctrl+Z 可以回到你原本的內容。"), {
+      tone: "success",
+      duration: 10000,
+    });
+  else announce(t("已載入 Wiki 上的最新版。"));
 }
 
 interface WikiMine {
@@ -243,7 +244,7 @@ export function renderWikiMine(): void {
   const copy = async (text: string, item?: HTMLElement) => {
     await navigator.clipboard.writeText(text);
     item?.classList.add("used");
-    toast(t("已複製"), { tone: "success", duration: 1500 });
+    copied();
   };
 
   const head = document.createElement("header");
@@ -456,7 +457,7 @@ export function toggleIssueSide(): void {
   issueSide = !issueSide;
   storage.save("issue-side", issueSide ? "1" : "");
   app.applyLayout();
-  toast(issueSide ? t("已改成並排顯示：文件在左邊，工作項目等內容在右邊") : t("已改成佔滿整個區域：點分頁切換文件與工作項目"));
+  announce(issueSide ? t("已改成並排顯示：文件在左邊，工作項目等內容在右邊") : t("已改成佔滿整個區域：點分頁切換文件與工作項目"));
 }
 
 export // 在 init 時建立。
@@ -552,11 +553,12 @@ export function initWikiEdit(): void {
       const [kind, id, ...rest] = source.key.split(":");
       if (kind === "ado") workItemOpened(Number(id));
       workItemsPanel?.select(kind === "ado" ? Number(id) : null);
-      issuesPanel?.select(kind === "github" ? Number(id) : null);
       // Wiki 頁面：在樹上標出來（另一個 Wiki 或還沒讀到時，讀到後再標）。
       if (kind === "wiki") wikiPanel?.reveal(id, rest.join(":"));
       else wikiPanel?.select(null);
       markBarShortcuts();
+      // 右側欄「歷史」開著：換成這一頁的（工作項目是狀態變化）。
+      void import("./history-panel.ts").then((m) => m.refreshHistory());
     },
     // Esc 回到文件：游標放回編輯器。
     dismiss: () => {
@@ -571,8 +573,8 @@ export function initWikiEdit(): void {
       renderOutline(app.docHeadings);
       updateActiveHeading();
       workItemsPanel?.select(null);
-      issuesPanel?.select(null);
       wikiPanel?.select(null);
+      void import("./history-panel.ts").then((m) => m.refreshHistory());
     },
   });
 }

@@ -374,6 +374,7 @@ async fn ask_trust(window: &tauri::Window, h: NewHost) -> bool {
         algo = h.key.algorithm().as_str(),
         fp = fingerprint(&h.key)
     );
+    crate::pointer::reveal();
     let answer = rfd::AsyncMessageDialog::new()
         .set_parent(window)
         .set_level(rfd::MessageLevel::Warning)

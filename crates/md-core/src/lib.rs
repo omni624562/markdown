@@ -7,6 +7,7 @@
 mod html;
 mod json;
 mod markdown;
+mod raw_html;
 mod spacing;
 mod stats;
 mod table;
@@ -15,7 +16,7 @@ mod table;
 pub use comrak;
 use html::escape_html;
 pub use json::format_json;
-pub use markdown::{image_urls, with_document};
+pub use markdown::{html_tables_to_markdown, image_urls, with_document};
 pub use spacing::{add_spacing, spacing_positions};
 pub use stats::{count_text, Stats};
 pub use table::{format_all_tables, format_table};
@@ -301,7 +302,8 @@ mod tests {
             "<details><summary>a</summary><script>alert(1)</script>\n</details>",
         ] {
             let html = r(src).html;
-            for bad in ["onerror", "onclick", "style=", "<img", "<div", "<script"] {
+            // 夾帶的 HTML 區塊整理後照樣輸出（見 raw_html.rs），但事件、樣式、圖片的 onerror、script 都拿掉。
+            for bad in ["onerror", "onclick", "style=", "<img", "<script"] {
                 assert!(!html.contains(bad), "{src}: {html}");
             }
         }
@@ -339,14 +341,12 @@ mod tests {
         for src in [
             "<u style=\"color:red\">x</u>",
             "<u onclick=alert(1)>x</u>",
-            "<span>x</span>",
             "<u>沒有結尾",
             "<u>交錯<mark></u></mark>",
         ] {
             let out = r(src);
             assert!(!out.html.contains("style="), "{src}: {}", out.html);
             assert!(!out.html.contains("onclick"), "{src}: {}", out.html);
-            assert!(!out.html.contains("<span"), "{src}: {}", out.html);
             assert_eq!(
                 out.html.matches("<u>").count(),
                 out.html.matches("</u>").count(),
@@ -363,8 +363,104 @@ mod tests {
         // 開頭標籤沒有結尾時，不能影響後面的段落
         let out = r("<u>第一段\n\n第二段");
         assert!(!out.html.contains("<u>"));
-        // 區塊層級的 HTML 仍然不輸出
-        assert!(!r("<div>\n<u>x</u>\n</div>").html.contains("<div"));
+        // 區塊層級的 HTML 整理成安全的 HTML 輸出（見 raw_html.rs），事件、危險的樣式拿掉
+        let html = r("<div onclick=\"x\">\n<u>x</u>\n</div>").html;
+        assert!(
+            html.contains("<div><u>x</u></div>") || html.contains("<div>\n<u>x</u>\n</div>"),
+            "{html}"
+        );
+        assert!(!html.contains("onclick"), "{html}");
+    }
+
+    #[test]
+    fn html_tables_render_and_blank_lines_do_not_split_them() {
+        let html = r("# 修訂紀錄\n\n<table>\n<thead>\n<tr><th style=\"text-align: center;\">修訂時間</th></tr>\n</thead>\n\n<tbody>\n<tr><td>王小明</td></tr>\n</tbody>\n</table>\n\n後面的段落").html;
+        assert_eq!(html.matches("<table>").count(), 1, "{html}");
+        assert!(
+            html.contains("<th style=\"text-align: center\">修訂時間</th>"),
+            "{html}"
+        );
+        assert!(html.contains("<td>王小明</td>"), "{html}");
+        assert!(html.contains("<p>後面的段落</p>"), "{html}");
+        assert!(!html.contains("raw HTML omitted"), "{html}");
+    }
+
+    #[test]
+    fn inline_images_render_safely() {
+        let html = r("## 2.7. 資料流程圖\n\n<img src=\"media/資料流程圖.png\" style=\"width:6.88194in;height:3.5in\" />\n> 說明").html;
+        assert!(html.contains("<img src=\"media/資料流程圖.png\""), "{html}");
+        assert!(html.contains("width: 6.88194in"), "{html}");
+        let html = r("文字 <img src=\"a.png\" onerror=\"alert(1)\"> 文字").html;
+        assert!(html.contains("<img src=\"a.png\">"), "{html}");
+        assert!(!html.contains("onerror"), "{html}");
+        let html = r("文字 <img src=\"javascript:alert(1)\"> 文字").html;
+        assert!(!html.contains("javascript"), "{html}");
+    }
+
+    #[test]
+    fn html_tables_become_markdown_tables_for_word_export() {
+        let md = "# 修訂紀錄\n\n<table>\n<thead>\n<tr><th>時間</th><th>紀錄</th></tr>\n</thead>\n\n<tbody>\n<tr><td>2026/07/21</td><td>初版</td></tr>\n</tbody>\n</table>\n\n後面的段落\n\n<div>不是表格</div>\n";
+        let out = html_tables_to_markdown(md);
+        assert!(
+            out.contains("| 時間 | 紀錄 |\n| --- | --- |\n| 2026/07/21 | 初版 |"),
+            "{out}"
+        );
+        assert!(!out.contains("<table>"), "{out}");
+        assert!(
+            out.contains("# 修訂紀錄")
+                && out.contains("後面的段落")
+                && out.contains("<div>不是表格</div>"),
+            "{out}"
+        );
+        assert!(
+            r(&out).html.contains("<td>初版</td>"),
+            "轉出來的是看得懂的表格"
+        );
+    }
+
+    #[test]
+    fn styled_inline_tags_are_kept_safely() {
+        let html = r("請注意 <span style=\"color: red; position: fixed\">**紅字**</span>、<font color=\"#c00\">重點</font> 與 <a href=\"https://ado.test/wiki\">連結</a>。").html;
+        assert!(
+            html.contains("<span style=\"color: red\"><strong>紅字</strong></span>"),
+            "{html}"
+        );
+        assert!(html.contains("<font color=\"#c00\">重點</font>"), "{html}");
+        assert!(
+            html.contains("<a href=\"https://ado.test/wiki\" rel=\"noopener noreferrer\">連結</a>"),
+            "{html}"
+        );
+        assert!(!html.contains("position"), "{html}");
+        // 危險的、沒有成對的照舊不輸出。
+        for src in [
+            "<span onclick=\"alert(1)\">x</span>",
+            "<a href=\"javascript:alert(1)\">x</a>",
+            "<span style=\"background: url(https://ado.test/x.png)\">x</span>",
+            "<span style=\"color: red\">沒有結尾",
+            "<script>alert(1)</script>",
+        ] {
+            let html = r(src).html;
+            for bad in ["onclick", "javascript", "url(", "<script"] {
+                assert!(!html.contains(bad), "{src}: {html}");
+            }
+            assert_eq!(
+                html.matches("<span").count(),
+                html.matches("</span>").count(),
+                "{src}: {html}"
+            );
+        }
+    }
+
+    #[test]
+    fn inline_anchors_are_kept_for_toc_links() {
+        let html = r("<a id=\"資源配置\"></a>\n\n## 1.4. 資源配置").html;
+        assert!(html.contains("<a id=\"資源配置\""), "{html}");
+        assert!(!html.contains("raw HTML omitted"), "{html}");
+        // 帶 href 或事件的不是錨點：照舊不輸出
+        let html = r("<a href=\"javascript:alert(1)\" id=\"x\"></a> 文字").html;
+        assert!(!html.contains("javascript"), "{html}");
+        let html = r("<a id=\"x\" onclick=\"alert(1)\"></a> 文字").html;
+        assert!(!html.contains("onclick"), "{html}");
     }
 
     #[test]

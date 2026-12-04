@@ -76,7 +76,7 @@ test("設定（桌面版）：Git 與 GitHub 同一頁、Azure DevOps 一行排�
   // 一次性的動作（下載、上傳儲存庫、顯示工作項目）不放在設定裡；帳號的登入還在。
   await page.click("dialog[open] [role=tab]:has-text('Git 與 GitHub')");
   const git = await visibleLabels(page);
-  assert.deepEqual(git, ["自動同步", "同步頻率", "GitHub 帳號"]);
+  assert.deepEqual(git, ["自動同步", "同步頻率", "比較的方式", "GitHub 帳號"]);
   assert.ok(await page.locator("#setting-github").isVisible());
   for (const id of ["github-open", "github-publish", "ado-open", "ado-items"]) assert.equal(await page.locator(`#setting-${id}`).count(), 0, id);
 
@@ -217,6 +217,29 @@ test("設定（桌面版）：在系統的確認對話框拒絕開啟 AI 協作�
     const saves = window.__fake.calls.filter((c) => c.cmd === "save_settings");
     return saves.length >= 2 && JSON.parse(saves.at(-1).args.json).aiEnabled === false;
   });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("設定（手機寬度）：佔滿整個畫面、開關留在右邊不被說明擠下去、選到的分類捲進畫面", async () => {
+  const { page, context, errors } = await open({ desktop: {} });
+  await page.setViewportSize({ width: 412, height: 915 });
+  await desktopCommand(page, "設定");
+  const dialog = page.locator("dialog[open].settings");
+  await dialog.waitFor();
+  const box = await dialog.boundingBox();
+  assert.ok(box.x <= 1 && box.y <= 1 && box.width >= 411 && box.height >= 914, JSON.stringify(box));
+  // 「Git 與 GitHub」的說明很長：開關仍然和名稱同一行，在右邊。
+  const row = page.locator("dialog[open] .settings-row", { has: page.locator("label", { hasText: "Git 與 GitHub" }) });
+  const label = await row.locator("label").first().boundingBox();
+  const sw = await row.locator(".switch").boundingBox();
+  assert.ok(sw.y < label.y + label.height, `開關掉到下一行：${JSON.stringify({ label, sw })}`);
+  assert.ok(sw.x > box.width / 2, `開關不在右邊：${JSON.stringify(sw)}`);
+  // 分類排成一列可以左右捲：點最後一個，它整個在畫面裡。
+  const last = page.locator("dialog[open] [role=tab]").last();
+  await last.click();
+  const tab = await last.boundingBox();
+  assert.ok(tab.x >= 0 && tab.x + tab.width <= 412 + 1, JSON.stringify(tab));
   assert.deepEqual(errors, []);
   await context.close();
 });

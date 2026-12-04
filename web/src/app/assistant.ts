@@ -9,7 +9,8 @@
 import { loadChat, saveChat } from "../assistant-chat-store.ts";
 import { initAssistantBatch, initBatchButton } from "./assistant-batch.ts";
 import { initUsagePanel } from "./assistant-usage.ts";
-import { type ComposerToggle, initComposer } from "./assistant-composer.ts";
+import { type ComposerParts, type ComposerToggle, initComposer } from "./assistant-composer.ts";
+import { initPhoneSheet } from "./assistant-phone.ts";
 import { pdfPages } from "../pdf-pages.ts";
 import type { EditorView } from "@codemirror/view";
 import { render as renderMarkdown } from "../../pkg/md_wasm.js";
@@ -41,13 +42,14 @@ import {
   userContent,
   urlHosts,
 } from "../assistant-text.ts";
-import { type AssistantImage, type AssistantMessage, type AssistantRunEvent, type AssistantUsage, desktop } from "../desktop.ts";
+import { type AssistantImage, type AssistantMessage, type AssistantRunEvent, type AssistantUsage, desktop, native } from "../desktop.ts";
+import { isMobileApp } from "../platform.ts";
 import { currentLang, t } from "../i18n.ts";
 import { ASSISTANT_FONT_RANGE, CLAUDE_MODELS, type ClaudeModel, DEFAULTS as DEFAULT_SETTINGS } from "../settings.ts";
 import { choose } from "../ui/choice.ts";
 import { icon } from "../ui/icons.ts";
 import { setupMenu } from "../ui/menu.ts";
-import { announce, toast } from "../ui/toast.ts";
+import { announce, copied, toast } from "../ui/toast.ts";
 import { openUrl } from "./activity-bar.ts";
 import { wikiTarget } from "../plugins/doc-links.ts";
 import { openWiki } from "./wiki-links.ts";
@@ -56,10 +58,16 @@ import { availableRightTabs, selectRightTab } from "./right-tabs.ts";
 import { app } from "./context.ts";
 import { cometLocked, unlockComet } from "./comet-files.ts";
 import { type Cite, appendMarks, citeMarks } from "../assistant-cites.ts";
-import { citesMarkdown, linkCites } from "./assistant-cites.ts";
+import { citesMarkdown, linkCites, rememberNotes } from "./assistant-cites.ts";
 import { docName as tabName } from "./doc-names.ts";
 import { issueView } from "./wiki-edit.ts";
 import { settingsDialog } from "./settings-ui.ts";
+import { viewedFile } from "../item-tabs.ts";
+import { isInside } from "../paths.ts";
+import { officeText } from "./office-view.ts";
+import { COMPARE_LIMIT, type CompareSide, compareAllowed, compareContent, comparePrompt } from "../assistant-compare.ts";
+import { openCompare } from "./assistant-compare.ts";
+import { workItemDraftCard } from "./assistant-workitem.ts";
 
 
 interface Pending {
@@ -85,6 +93,14 @@ interface Pending {
   action: AssistantAction | null;
   userBubble: HTMLElement;
   images: Attached[];
+  /** 比較兩份文件的那一題（重新產生時再送同樣的兩份）。 */
+  compare?: Compare;
+}
+
+/** 比較兩份文件：舊的與新的（見 app/assistant-compare.ts）。 */
+export interface Compare {
+  old: CompareSide;
+  next: CompareSide;
 }
 
 let panel: HTMLElement | null = null;
@@ -143,12 +159,14 @@ let deepThinking = false;
 /** 這一題不要讀問題裡的網址（按了「讀網頁」標籤的 ×）；送出後恢復。 */
 let skipFetch = false;
 let usage: AssistantUsage | null = null;
+/** Android 版記「已經確認過送出」用的名字（沒有專案資料夾）。 */
+const MOBILE_SCOPE = "android";
 /** 有沒有 API 金鑰；還沒問過原生端時是 null（不要先顯示「還沒有輸入金鑰」）。 */
 let hasKey: boolean | null = null;
 
-/** 設定裡開了 Claude API 助理（桌面版才有）。 */
+/** 設定裡開了 Claude API 助理（桌面版與 Android 版才有；送出走原生端，見 `native`）。 */
 export function assistantEnabled(): boolean {
-  return !!desktop && app.settings.value.claudeApiEnabled;
+  return !!native && app.settings.value.claudeApiEnabled;
 }
 
 /** 助理現在看得到：是右側欄選的那一頁，而且右側欄開著（app/right-tabs.ts 管顯示）。 */
@@ -164,9 +182,17 @@ function blocked(): { message: string; action?: { label: string; run: () => void
   if (hasKey === false) {
     return { message: t("還沒有輸入 Claude API 金鑰。"), action: { label: t("打開設定"), run: () => settingsDialog.open(t("Claude API 助理")) } };
   }
-  if (issueView.shownKey || app.active.wiki) {
+  // 正在看專案裡的 Office 文件、郵件：可以問（內容當成目前的文件送出）。其他檢視分頁的內容不送。
+  if (issueView.shownKey && !viewedDoc()) {
+    return viewedFile(issueView.shownKey)
+      ? { message: t("這個檢視分頁的內容助理讀不到（只讀得到專案裡的 Word、Excel、PowerPoint 與郵件；PDF 請用附件）。") }
+      : { message: t("這裡是 Azure DevOps／GitHub 的內容，不會送給 AI。") };
+  }
+  if (app.active.wiki && !issueView.shownKey) {
     return { message: t("這裡是 Azure DevOps／GitHub 的內容，不會送給 AI。") };
   }
+  // Android 版沒有專案資料夾：不分專案，開了助理、有金鑰就能用。
+  if (isMobileApp) return null;
   const root = app.workspaceRoot?.path;
   if (!root) return { message: t("請先開啟專案資料夾；助理只在允許 AI 的專案裡使用。") };
   if (!listed(app.settings.value.assistantProjects, root)) {
@@ -181,13 +207,23 @@ function blocked(): { message: string; action?: { label: string; run: () => void
   return null;
 }
 
+/** 正在看的檢視分頁是專案資料夾裡的 Office 文件、郵件時，它的名稱與文字；否則是 null。 */
+function viewedDoc(): { name: string; text: string } | null {
+  const key = issueView.shownKey;
+  const path = key ? viewedFile(key) : null;
+  const root = app.workspaceRoot?.path;
+  return path && root && isInside(path, root) ? officeText(key) : null;
+}
+
 function selection(): { from: number; to: number; text: string } {
+  // 檢視分頁沒有編輯區的選取範圍。
+  if (viewedDoc()) return { from: 0, to: 0, text: "" };
   const r = app.editor.view.state.selection.main;
   return { from: r.from, to: r.to, text: app.editor.view.state.sliceDoc(r.from, r.to) };
 }
 
 function docName(): string {
-  return tabName(app.active);
+  return viewedDoc()?.name ?? tabName(app.active);
 }
 
 /** 這次會送出的內容（標籤，可以拿掉目前的文件）。 */
@@ -333,8 +369,8 @@ function renderUsage(): void {
 }
 
 async function refreshStatus(): Promise<void> {
-  if (!desktop) return;
-  [hasKey, usage] = await Promise.all([desktop.assistantKeyStatus().catch(() => false), desktop.assistantUsage().catch(() => null)]);
+  if (!native) return;
+  [hasKey, usage] = await Promise.all([native.assistantKeyStatus().catch(() => false), native.assistantUsage().catch(() => null)]);
   renderUsage();
   renderNotice();
 }
@@ -393,7 +429,7 @@ function cardButton(label: string, run: () => void, primary = false): HTMLButton
 async function copy(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-    toast(t("已複製"), { tone: "success" });
+    copied();
   } catch {
     toast(t("無法複製到剪貼簿"), { tone: "error" });
   }
@@ -477,7 +513,7 @@ function offerRedo(p: Pending): void {
     if (!q) return;
     attached = q.images;
     renderChips();
-    void send(q.question, q.action);
+    void send(q.question, q.action, false, q.compare);
   }, t("重新產生"));
   redo.classList.add("assistant-redo");
   p.answer.querySelector(".assistant-tools")?.append(redo);
@@ -602,10 +638,11 @@ function suggestionCard(el: HTMLElement, p: Pending, text: string): void {
 }
 
 /** 第一次在這個專案送出：說明要送什麼、大約多少錢。 */
-async function confirmFirst(chars: number, model: ClaudeModel): Promise<boolean> {
-  const root = app.workspaceRoot!.path;
+async function confirmFirst(chars: number, model: ClaudeModel, withDoc = includeDoc, sent?: string): Promise<boolean> {
+  // Android 版沒有專案資料夾：第一次送出問過一次就好。
+  const root = app.workspaceRoot?.path ?? MOBILE_SCOPE;
   if (listed(app.settings.value.assistantConfirmed, root)) return true;
-  const what = [includeDoc ? docName() : null, selection().text.trim() ? t("選取的文字") : null, t("你的問題")].filter(Boolean).join(t("、"));
+  const what = sent ?? [withDoc ? docName() : null, selection().text.trim() ? t("選取的文字") : null, t("你的問題")].filter(Boolean).join(t("、"));
   const choice = await choose(
     t("要把內容送到 Anthropic 嗎？"),
     t("這次會送出：{what}（約 {n} 字），估計費用約 {usd}。這個專案之後送出不會再問。", {
@@ -625,10 +662,11 @@ async function confirmFirst(chars: number, model: ClaudeModel): Promise<boolean>
 
 /**
  * 送出問題。`countOnly`：不送出，只問 Claude API 這一題準確的輸入 token 數與費用（內容一樣會送到 Anthropic，
- * 所以前面的檢查與第一次的確認都照舊）。
+ * 所以前面的檢查與第一次的確認都照舊）。`compare`：比較兩份文件，送出的是那兩份（不帶目前的文件、選取的文字、
+ * 專案的筆記、附件、之前的對話，也不上網），其他的檢查、確認、回答的顯示都和一般問答一樣。
  */
-async function send(question: string, action: AssistantAction | null = null, countOnly = false): Promise<void> {
-  if (!desktop || pending) return;
+async function send(question: string, action: AssistantAction | null = null, countOnly = false, compare?: Compare): Promise<void> {
+  if (!native || pending) return;
   // 還沒問過有沒有金鑰（面板剛建立）：先問清楚再決定能不能送。
   if (hasKey === null) await refreshStatus();
   if (pending || blocked()) return;
@@ -650,9 +688,18 @@ async function send(question: string, action: AssistantAction | null = null, cou
     );
   }
   const mode = action?.mode ?? "answer";
+  const viewed = viewedDoc();
+  if (viewed && mode !== "answer") {
+    toast(t("「{name}」是唯讀的，只能問問題，不能用會改文件的動作。", { name: viewed.name }));
+    return;
+  }
   // 問整個專案（一般問答才用）：挑出和問題相關的筆記。
   let notes: NoteText[] | undefined;
-  const project = askProject && mode === "answer";
+  // 工作項目草稿：只送選取的文字（沒選取時送目前的文件），不接續對話、不附筆記與附件、不上網查。
+  const draft = !!action?.workItem;
+  // 比較兩份文件也一樣只送那兩份。
+  const solo = draft || !!compare;
+  const project = askProject && mode === "answer" && !solo;
   if (project) {
     const docs = (await indexedDocs().catch(() => [])).filter((d) => d.path !== app.cur.fileHandle?.path);
     const texts = await indexedTexts(docs).catch(() => []);
@@ -671,56 +718,78 @@ async function send(question: string, action: AssistantAction | null = null, cou
     const docs = await indexedDocs().catch(() => []);
     tasks = { today: todayLabel(new Date()), list: briefingTasks(docs.map((d) => ({ rel: d.rel, tasks: d.info.tasks }))) };
   }
+  const draftDoc = draft && !sel.text.trim();
+  if (draft && !sel.text.trim() && !(includeDoc && (viewed?.text ?? app.editor.text).trim())) {
+    toast(t("請先選取要轉成工作項目的文字"));
+    return;
+  }
   const ctx = {
-    doc: includeDoc && !action?.needsTasks ? { name: docName(), text: app.editor.text } : null,
-    selection: action?.needsTasks ? "" : sel.text,
+    doc: (draft ? draftDoc : includeDoc && !action?.needsTasks && !compare) ? { name: docName(), text: viewed?.text ?? app.editor.text } : null,
+    selection: action?.needsTasks || compare ? "" : sel.text,
     index,
     notes,
     tasks,
   };
   // 一般問答：目前的文件送成可以標出處的區塊（回答會指出根據的是哪一段）；會改文件的動作照舊放在訊息裡。
-  const citeDoc = mode === "answer" && ctx.doc?.text.trim() ? ctx.doc : null;
-  const content = userContent(question, citeDoc ? { ...ctx, doc: null } : ctx);
+  const citeDoc = mode === "answer" && !draft && ctx.doc?.text.trim() ? ctx.doc : null;
+  // 問整個專案：筆記也送成可以標出處的區塊（一篇一個），按出處就能打開那篇、跳到那一段。
+  const content = compare ? compareContent(compare.old, compare.next, question) : userContent(question, { ...ctx, doc: citeDoc ? null : ctx.doc, notes: undefined });
   const system = systemPrompt(mode, project);
   const model = app.settings.value.claudeModel;
-  const images = attached.map(({ mediaType, data }) => ({ mediaType, data }));
-  const documents = pdfs.map(({ mediaType, data }) => ({ mediaType, data }));
-  const pdfChars = pdfs.reduce((n, p) => n + p.pages * PDF_PAGE_CHARS, 0);
-  if (!(await confirmFirst(content.length + (citeDoc?.text.length ?? 0) + system.length + images.length * IMAGE_CHARS + pdfChars, model))) return;
-  // 會改文件的動作不接續之前的對話（只看這一次的內容）。
-  const messages = conversation(mode === "answer" ? history : [], content);
+  // 工作項目草稿、比較兩份文件不帶附件：附上的圖片、PDF 留著，下一題再送。
+  const sendImages = solo ? [] : attached;
+  const sendPdfs = solo ? [] : pdfs;
+  const images = sendImages.map(({ mediaType, data }) => ({ mediaType, data }));
+  const documents = sendPdfs.map(({ mediaType, data }) => ({ mediaType, data }));
+  const pdfChars = sendPdfs.reduce((n, p) => n + p.pages * PDF_PAGE_CHARS, 0);
+  const noteChars = notes?.reduce((n, x) => n + x.text.length, 0) ?? 0;
+  const sent = compare ? t("「{old}」和「{new}」兩份文件", { old: compare.old.name, new: compare.next.name }) : undefined;
+  if (!(await confirmFirst(content.length + (citeDoc?.text.length ?? 0) + noteChars + system.length + images.length * IMAGE_CHARS + pdfChars, model, draft ? draftDoc : includeDoc, sent))) return;
+  // 會改文件的動作、工作項目草稿、比較兩份文件不接續之前的對話（只看這一次的內容）。
+  const messages = conversation(mode === "answer" && !solo ? history : [], content);
   if (images.length) messages[messages.length - 1] = { ...messages[messages.length - 1], images };
   if (citeDoc) messages[messages.length - 1] = { ...messages[messages.length - 1], doc: citeDoc };
+  if (notes?.length) {
+    messages[messages.length - 1] = { ...messages[messages.length - 1], notes: notes.map((n) => ({ name: n.rel, text: n.text })) };
+    rememberNotes(notes.map((n) => n.rel));
+  }
   // PDF 附在這次對話的第一則訊息：之後接著問時前面的內容一樣，可以從快取讀取（比較便宜）。
   if (documents.length) messages[0] = { ...messages[0], images: [...documents, ...(messages[0].images ?? [])] };
   // 上網查只用在一般問答，而且設定裡要允許。
-  const web = webSearch && mode === "answer" && app.settings.value.claudeWebSearch;
+  const web = webSearch && mode === "answer" && !solo && app.settings.value.claudeWebSearch;
   // 讀問題裡的網址：只看使用者打的問題（不是文件內容），也只用在一般問答。
-  const webFetch = mode === "answer" && !skipFetch && app.settings.value.claudeWebSearch ? urlHosts(question) : [];
+  const webFetch = mode === "answer" && !solo && !skipFetch && app.settings.value.claudeWebSearch ? urlHosts(question) : [];
   const request = { model, system, messages, webSearch: web, webFetch, deep: deepThinking };
   if (countOnly) {
     await showCount(request);
     return;
   }
   countEl.hidden = true;
-  newPdfs = 0;
+  if (!solo) newPdfs = 0;
   const shown = action ? action.label() : question;
   const userBubble = bubble("user", shown);
-  for (const pdf of pdfs) {
+  if (draft) {
+    // 這個動作送出的範圍和平常不一樣，寫清楚。
+    const s = document.createElement("small");
+    s.className = "assistant-scope";
+    s.textContent = draftDoc ? t("只送出「{name}」的內容", { name: docName() }) : t("只送出選取的 {n} 個字", { n: sel.text.length });
+    userBubble.append(s);
+  }
+  for (const pdf of sendPdfs) {
     const s = document.createElement("small");
     s.className = "assistant-scope";
     s.textContent = t("附上 {name}", { name: pdf.name });
     userBubble.append(s);
   }
-  for (const img of attached) {
+  for (const img of sendImages) {
     const thumb = document.createElement("img");
     thumb.className = "assistant-thumb";
     thumb.src = img.url;
     thumb.alt = img.name;
     userBubble.append(thumb);
   }
-  const sentImages = attached;
-  attached = [];
+  const sentImages = sendImages;
+  if (!solo) attached = [];
   renderChips();
   if (notes) {
     const s = document.createElement("small");
@@ -733,12 +802,13 @@ async function send(question: string, action: AssistantAction | null = null, cou
   answer.classList.add("loading");
   answer.textContent = t("思考中…");
   const id = nextId++;
-  pending = { id, answer, text: "", question, shown, sources: new Map(), cites: [], plain: "", action, userBubble, images: sentImages, mode, mermaid: !!action?.mermaid, range: { from: sel.from, to: sel.to, original: sel.text } };
-  input.value = "";
+  pending = { id, answer, text: "", question, shown, sources: new Map(), cites: [], plain: "", action, userBubble, images: sentImages, compare, mode, mermaid: !!action?.mermaid, range: { from: sel.from, to: sel.to, original: sel.text } };
+  // 比較是從對話框送出的：輸入框裡打到一半的問題留著。
+  if (!compare) input.value = "";
   setRunning(true);
   try {
     skipFetch = false;
-    await desktop.assistantSend(id, request);
+    await native.assistantSend(id, request);
   } catch (e) {
     fail(e instanceof Error ? e.message : String(e));
   }
@@ -812,6 +882,11 @@ function onRun(e: AssistantRunEvent): void {
     else if (p.mode === "answer" && p.text.trim()) {
       answerActions(p.answer, p.text);
       offerRedo(p);
+      if (p.action?.workItem) {
+        workItemDraftCard(p.answer, p.text);
+        // 卡片加在回答後面：捲到看得到「建立工作項目…」。
+        log.scrollTop = log.scrollHeight;
+      }
       history = [...history, { role: "user" as const, content: p.question }, { role: "assistant" as const, content: p.cites.length ? p.plain : p.text }].slice(-12);
     }
   }
@@ -822,14 +897,14 @@ function onRun(e: AssistantRunEvent): void {
 }
 
 /** 問 Claude API 這一題的輸入 token 數，顯示在輸入框上方；內容變了（打字、換附件）就收起來。 */
-async function showCount(request: Parameters<NonNullable<typeof desktop>["assistantCount"]>[0]): Promise<void> {
-  if (!desktop) return;
+async function showCount(request: Parameters<NonNullable<typeof native>["assistantCount"]>[0]): Promise<void> {
+  if (!native) return;
   countEl.hidden = false;
   countEl.classList.remove("error");
   countEl.textContent = t("計算中…");
   counting = true;
   try {
-    const { tokens, usd } = await desktop.assistantCount(request);
+    const { tokens, usd } = await native.assistantCount(request);
     countEl.textContent = t("這一題的輸入是 {n} 個 token，約 {usd}（回答的費用另計）", { n: tokens.toLocaleString(), usd: formatUsd(usd) });
   } catch (e) {
     countEl.classList.add("error");
@@ -913,7 +988,7 @@ async function saveNote(): Promise<void> {
     if (app.cur.fileHandle?.path !== path || app.editor.text) return;
     app.editor.replaceAll(text, { isolate: true });
     await app.save(false);
-    toast(t("已存成筆記「{name}」", { name: noteName(now) }), { tone: "success" });
+    announce(t("已存成筆記「{name}」", { name: noteName(now) }));
   } catch (e) {
     toast(e instanceof Error ? e.message : String(e), { tone: "error" });
   }
@@ -921,7 +996,7 @@ async function saveNote(): Promise<void> {
 
 function stop(): void {
   if (!pending) return;
-  void desktop?.assistantCancel(pending.id);
+  void native?.assistantCancel(pending.id);
   const p = pending;
   pending = null;
   p.answer.classList.remove("loading");
@@ -1000,10 +1075,10 @@ function renderModel(): void {
   modelBtn.setAttribute("aria-label", modelBtn.title);
 }
 
-function headButton(label: string, iconName: string, run: () => void): HTMLButtonElement {
+function headButton(label: string, iconName: string, run: () => void, extra = ""): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button";
-  b.className = "btn icon-only";
+  b.className = `btn icon-only ${extra}`.trim();
   b.title = label;
   b.setAttribute("aria-label", label);
   b.append(icon(iconName));
@@ -1022,7 +1097,7 @@ export function changeAssistantFont(delta: number): void {
   const now = app.settings.value.assistantFontSize;
   const size = delta === 0 ? DEFAULT_SETTINGS.assistantFontSize : Math.min(ASSISTANT_FONT_RANGE.max, Math.max(ASSISTANT_FONT_RANGE.min, now + delta));
   if (size === now) {
-    if (delta) toast(delta > 0 ? t("已經是最大的字級（{size}px）", { size }) : t("已經是最小的字級（{size}px）", { size }));
+    if (delta) announce(delta > 0 ? t("已經是最大的字級（{size}px）", { size }) : t("已經是最小的字級（{size}px）", { size }));
     return;
   }
   app.settings.update({ assistantFontSize: size });
@@ -1030,24 +1105,26 @@ export function changeAssistantFont(delta: number): void {
 
 /** 「＋」選單裡的開關：和輸入框上方的標籤是同一組狀態。 */
 function composerToggles(): ComposerToggle[] {
-  const toggle = (label: string, iconName: string, on: boolean, set: (v: boolean) => void): ComposerToggle => ({
+  const toggle = (label: string, hint: string, iconName: string, on: boolean, set: (v: boolean) => void): ComposerToggle => ({
     label,
+    hint,
     icon: iconName,
     on,
     set: (v) => (set(v), renderChips()),
   });
-  const list = [toggle(t("目前的文件"), "file-text", includeDoc, (v) => (includeDoc = v))];
-  const web = toggle(t("上網查"), "globe", webSearch, (v) => (webSearch = v));
+  const list = [toggle(t("目前的文件"), docName(), "file-text", includeDoc, (v) => (includeDoc = v))];
+  const web = toggle(t("上網查"), t("讓 Claude 上網搜尋（每次搜尋約 US$0.01）"), "globe", webSearch, (v) => (webSearch = v));
   // 設定沒開：一樣列出來（不然會以為沒有這個功能），按了說明要到設定開啟。
   if (!app.settings.value.claudeWebSearch) {
+    web.hint = t("要先在設定開啟「允許上網查資料」");
     web.blocked = () =>
       toast(t("上網查資料要先在設定開啟「允許上網查資料」（每次搜尋約 US$0.01）。"), {
         action: { label: t("打開設定"), run: () => settingsDialog.open(t("Claude API 助理")) },
       });
   }
   list.push(web);
-  if (app.workspaceRoot) list.push(toggle(t("問整個專案"), "folder-open", askProject, (v) => (askProject = v)));
-  list.push(toggle(t("深入思考"), "brain", deepThinking, (v) => (deepThinking = v)));
+  if (app.workspaceRoot) list.push(toggle(t("問整個專案"), t("從專案裡找相關的筆記一起送出，回答會標出處"), "folder-open", askProject, (v) => (askProject = v)));
+  list.push(toggle(t("深入思考"), t("想得比較仔細，回答比較慢，費用也比較高"), "brain", deepThinking, (v) => (deepThinking = v)));
   return list;
 }
 
@@ -1089,8 +1166,8 @@ function build(): HTMLElement {
     title,
     modelBtn,
     spacer,
-    headButton(t("縮小助理的字（Ctrl+-）"), "a-arrow-down", () => changeAssistantFont(-1)),
-    headButton(t("放大助理的字（Ctrl+=）"), "a-arrow-up", () => changeAssistantFont(1)),
+    headButton(t("縮小助理的字（Ctrl+-）"), "a-arrow-down", () => changeAssistantFont(-1), "assistant-font"),
+    headButton(t("放大助理的字（Ctrl+=）"), "a-arrow-up", () => changeAssistantFont(1), "assistant-font"),
     saveBtn,
     headButton(t("新對話"), "message-square-plus", newChat),
   );
@@ -1118,11 +1195,12 @@ function build(): HTMLElement {
   chips.setAttribute("aria-label", t("這次會送給 Claude 的內容"));
   input = document.createElement("textarea");
   input.rows = 2;
-  input.placeholder = t("問助理…（Enter 送出、Shift+Enter 換行）");
+  // 手機、平板的螢幕鍵盤：Enter 是換行，用右下角的按鈕送出（不提快速鍵）。
+  input.placeholder = isMobileApp ? t("問助理…") : t("問助理…（Enter 送出、Shift+Enter 換行）");
   input.setAttribute("aria-label", t("問助理"));
   input.addEventListener("keydown", (e) => {
     // 注音、倉頡選字時的 Enter 不是送出。
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && !isMobileApp) {
       e.preventDefault();
       void send(input.value);
     }
@@ -1173,6 +1251,7 @@ function build(): HTMLElement {
   const foot = document.createElement("div");
   foot.className = "assistant-foot";
   const note = document.createElement("span");
+  note.className = "assistant-note";
   note.textContent = t("送到 Anthropic・修改要按「套用」");
   note.title = t("內容會送到 Anthropic（Claude API）。修改都要你按「套用」。");
   // 按一下看今天、最近 7 天、上個月和每天的用量（app/assistant-usage.ts）。
@@ -1189,7 +1268,7 @@ function build(): HTMLElement {
   foot.append(note, batchButton, usageEl);
 
   aside.append(head, notice, log, box, foot);
-  initComposer({
+  const parts: ComposerParts = {
     log,
     bar,
     actions: () => ({
@@ -1200,8 +1279,13 @@ function build(): HTMLElement {
     toggles: composerToggles,
     attach: () => fileInput.click(),
     count,
+    // 比較兩份文件要有專案資料夾（Android 版沒有）。
+    compare: isMobileApp ? undefined : () => openCompare(),
     manageActions: () => settingsDialog.open(t("Claude API 助理")),
-  });
+  };
+  const { plus, more } = initComposer(parts);
+  // 手機版面：「＋」與「更多…」改成從下面拉起來的選單（app/assistant-phone.ts）。
+  if (isMobileApp) initPhoneSheet({ ...parts, usage: () => usageEl.textContent ?? "" }, plus, more);
   // 滑鼠移進來時更新選取的字數；內容沒變不重畫（重畫會讓剛好按下去的標籤按鈕失效）。
   aside.addEventListener("pointerenter", () => {
     if (chipsKey() !== shownChips) renderChips();
@@ -1236,7 +1320,7 @@ function build(): HTMLElement {
 export function assistantPanel(create: true): HTMLElement;
 export function assistantPanel(create: boolean): HTMLElement | null;
 export function assistantPanel(create: boolean): HTMLElement | null {
-  if (!panel && create && desktop) {
+  if (!panel && create && native) {
     panel = build();
     applyFont();
     setRunning(false);
@@ -1315,13 +1399,13 @@ export function assistantContextChanged(): void {
 
 /** 打開（右側欄切到「助理」，收著就打開）或關閉（切到右側欄的別頁；沒有別頁就收起右側欄）。 */
 export function toggleAssistant(open = !assistantOpen()): void {
-  if (!desktop || !assistantEnabled()) return;
+  if (!native || !assistantEnabled()) return;
   if (open) {
     if (!app.rightOutlineShown) setRightOutline(true);
     selectRightTab("assistant");
     return;
   }
-  const other = availableRightTabs().find((tab) => tab !== "assistant");
+  const other = availableRightTabs().find((tab) => tab !== "assistant" && tab !== "history");
   if (other && !drawerQuery.matches) selectRightTab(other);
   else setRightOutline(false);
   app.editor.view.focus();
@@ -1337,6 +1421,63 @@ export function askAssistant(question: string): void {
   void refreshStatus().then(() => send(input.value));
 }
 
+/** 目前不能送出的原因（比較兩份文件的對話框用）；可以送出時是 null。還沒問過有沒有金鑰時先問。 */
+export async function assistantBlocked(): Promise<ReturnType<typeof blocked>> {
+  // 面板還沒建立時（從指令面板、選單開始比較）只問金鑰，不畫面板。
+  if (native && hasKey === null) {
+    if (panel) await refreshStatus();
+    else hasKey = await native.assistantKeyStatus().catch(() => false);
+  }
+  return blocked();
+}
+
+/** 目前的文件（編輯區裡的，或正在看的專案 Office 文件）：名稱、文字與檔案的路徑。 */
+export function assistantDoc(): { name: string; text: string; path: string | null } {
+  const viewed = viewedDoc();
+  if (viewed) return { ...viewed, path: viewedFile(issueView.shownKey!) };
+  return { name: tabName(app.active), text: app.editor.text, path: app.cur.fileHandle?.path ?? null };
+}
+
+/**
+ * 比較兩份文件（對話框按「比較」之後）：打開助理，走和一般問答同一條送出的路。
+ * 送出前再檢查一次：兩份都要是目前的文件或允許 AI 的專案資料夾裡的檔案、加起來不超過上限；
+ * 助理的總開關、專案允許、Azure DevOps／GitHub 的內容照 `send` 原本的檢查。不能送時說明原因，回傳 false。
+ */
+export async function sendCompare(compare: Compare): Promise<boolean> {
+  const b = await assistantBlocked();
+  if (b) {
+    toast(b.message, { tone: "error", action: b.action });
+    return false;
+  }
+  const outside = [compare.old, compare.next].find((side) => !compareAllowed(side, app.workspaceRoot?.path ?? null));
+  if (outside) {
+    toast(t("「{name}」不是允許 AI 的專案資料夾裡的檔案，不會送給 AI。", { name: outside.name }), { tone: "error" });
+    return false;
+  }
+  const chars = compare.old.text.length + compare.next.text.length;
+  if (chars > COMPARE_LIMIT) {
+    toast(t("兩份文件加起來約 {n} 字，超過一次能比較的上限（{max} 字），沒有送出。", { n: chars.toLocaleString(), max: COMPARE_LIMIT.toLocaleString() }), { tone: "error" });
+    return false;
+  }
+  if (pending) {
+    toast(t("助理還在回答上一題，等它答完（或按停止）再比較。"));
+    return false;
+  }
+  toggleAssistant(true);
+  if (!panel) return false;
+  const names = { old: compare.old.name, new: compare.next.name };
+  const action: AssistantAction = {
+    id: "compare",
+    label: () => t("比較「{old}」（舊的）和「{new}」（新的）", names),
+    prompt: comparePrompt,
+    needsSelection: false,
+    mode: "answer",
+    group: "write",
+  };
+  await send(action.prompt(), action, false, compare);
+  return true;
+}
+
 /** 常用動作（指令面板用）：打開側欄並執行。 */
 export function runAssistantAction(id: AssistantAction["id"]): void {
   const action = [...ASSISTANT_ACTIONS, ...customActions(app.settings.value.assistantActions)].find((a) => a.id === id);
@@ -1349,8 +1490,8 @@ export function runAssistantAction(id: AssistantAction["id"]): void {
 export function initAssistant(): void {
   // 上次送出的批次：還在處理的問一次狀態，做完的領結果（面板沒打開也領）。
   void initAssistantBatch();
-  if (!desktop) return;
-  void desktop.onAssistantRun(onRun);
+  if (!native) return;
+  void native.onAssistantRun(onRun);
   // 視窗回到前面、回到這個分頁時檢查是不是換月了。
   window.addEventListener("focus", refreshUsageIfNewMonth);
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && refreshUsageIfNewMonth());

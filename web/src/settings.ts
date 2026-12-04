@@ -4,7 +4,7 @@
  * 不會因為清除 WebView 快取而遺失。
  */
 import { validKeys } from "./commands.ts";
-import { desktop } from "./desktop.ts";
+import { desktop, native } from "./desktop.ts";
 import { cleanFontName } from "./fonts.ts";
 import { t } from "./i18n.ts";
 import * as storage from "./storage.ts";
@@ -15,6 +15,14 @@ export type BackgroundCheck = (typeof BACKGROUND_CHECKS)[number];
 /** 檢查 oMarker 新版本的間隔（小時）：新版本不急，比工作項目久得多。 */
 export const UPDATE_CHECKS = ["12", "24", "168"] as const;
 export type UpdateCheck = (typeof UPDATE_CHECKS)[number];
+/** 目標日期的提醒每天幾點之後發（每半小時一格）。 */
+export const DUE_TIMES: readonly string[] = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
+/** 目標日期的提醒提前幾個工作天開始（`0` 是不提前）。 */
+export const DUE_LEADS = ["0", "1", "2", "3", "5", "10"] as const;
+export type DueLead = (typeof DUE_LEADS)[number];
+/** 目標日期有時刻的，到期前幾分鐘再提醒一次（`0` 是不提醒）。 */
+export const DUE_SOONS = ["0", "15", "30", "60", "120", "180", "240", "300", "360", "480", "720"] as const;
+export type DueSoon = (typeof DUE_SOONS)[number];
 import { cleanFolder } from "./daily-notes.ts";
 import { TEMPLATE_LIMITS, type Template } from "./templates.ts";
 import { sanitizeKindColors } from "./work-item-colors.ts";
@@ -72,6 +80,22 @@ export interface Settings {
   autoSave: boolean;
   /** 新指派給我、或我的工作項目有更新：oMarker 在背景時跳出系統通知。 */
   adoNotify: boolean;
+  /** 指派給我的工作項目，目標日期（Target Date）到了就提醒（今天到期、已過期；通知清單與 Windows 通知）。 */
+  dueNotify: boolean;
+  /** 每天幾點之後才發目標日期的提醒（`09:00`）。 */
+  dueNotifyAt: string;
+  /**
+   * 目標日期的提醒提前幾個工作天開始（`1`：週一到期的從週五起每天提醒；`0` 不提前）。
+   * 舊版的開關 `dueNotifyBefore` 讀到時換成 `1`／`0`，之後不再寫出。
+   */
+  dueNotifyLead: DueLead;
+  /**
+   * 目標日期有時刻的（例如 22:00），到期前幾分鐘再提醒一次（`0` 不提醒）。
+   * 舊版的開關 `dueNotifyHourBefore` 讀到時換成 `60`／`0`，之後不再寫出。
+   */
+  dueNotifySoon: DueSoon;
+  /** 到期前的那一次提醒發出時，視窗不在最前面就讓工作列的圖示閃一下。 */
+  dueNotifyFlash: boolean;
   /** 桌面版：按關閉時縮到系統匣，繼續在背景檢查工作項目與新版本（要結束從系統匣的選單）。預設開啟。 */
   closeToTray: boolean;
   /** 桌面版：登入 Windows 時自動啟動 oMarker（縮在系統匣，在背景檢查）。預設關閉。 */
@@ -86,6 +110,10 @@ export interface Settings {
   adoDefaultProject: string;
   /** 預設專案裡先選的團隊名稱（空字串是專案在 Azure DevOps 設定的預設團隊）。 */
   adoDefaultTeam: string;
+  /** 工作項目篩選「人」選單裡的「我的成員」：常看的幾個人的名字（全部專案共用一份）。 */
+  adoMembers: string[];
+  /** 標題列上的篩選捷徑：正在看的那一組顯示完整名稱（關閉時每一組都只是名稱第一個字的方塊）。 */
+  viewShortcutNames: boolean;
   /** 打字自動轉符號：`<=` → `≤`、`->` → `→` 等（程式碼裡不轉換）。 */
   autoSymbols: boolean;
   /** 標示中國用語與常見錯字（波浪底線），滑鼠移上去可以替換。 */
@@ -171,14 +199,17 @@ export interface Settings {
   /** 開啟的資料夾是 Git 儲存庫時，定時提交、拉取、推送。預設關閉。 */
   gitAutoSync: boolean;
   gitSyncMinutes: 5 | 10 | 30 | 60;
+  /** 和舊版本比較「改了哪些地方」（原始碼控制、提交歷史、版本紀錄）：`stacked` 上下對照（在文件裡標出來）、`side` 左右並排（預設）。 */
+  gitCompareLayout: "stacked" | "side";
   /** 左側圖示列：面板圖示的順序（沒列到的照預設順序排在後面）。 */
   activityOrder: string[];
   /** 左側圖示列：隱藏的面板圖示。 */
   activityHidden: string[];
-  /** 左側圖示列：釘上去的指令按鈕（指令的 id），例如「Git：顯示歷史」。 */
+  /**
+   * 標題列左邊釘選的指令按鈕（指令的 id），例如「Git：顯示歷史」。鍵名沿用舊版（原本釘在左側圖示列）。
+   * 舊版還可以釘在「檔案」面板上方（`filesHeadCommands`）：那個位置拿掉了，讀到時搬到這裡（接在後面），之後不再寫出。
+   */
   activityCommands: string[];
-  /** 「檔案」面板上方（專案名稱旁邊）釘上去的指令按鈕（指令的 id），例如「在 Codex 開啟這個專案」。 */
-  filesHeadCommands: string[];
   /** 自訂的快速鍵：指令 id → 快速鍵（`Mod-Shift-p`）；空字串是拿掉這個指令的快速鍵。沒列到的用內建的。 */
   keybindings: Record<string, string>;
 }
@@ -209,6 +240,11 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   autoSymbols: true,
   autoSave: true,
   adoNotify: true,
+  dueNotify: true,
+  dueNotifyAt: "09:00",
+  dueNotifyLead: "1",
+  dueNotifySoon: "60",
+  dueNotifyFlash: true,
   closeToTray: true,
   launchAtLogin: false,
   backgroundCheck: "10",
@@ -216,6 +252,8 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   workItemColors: {},
   adoDefaultProject: "",
   adoDefaultTeam: "",
+  adoMembers: [],
+  viewShortcutNames: false,
   termCheck: true,
   termIgnore: [],
   spellCheck: true,
@@ -257,24 +295,40 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   updateChannel: "stable",
   gitAutoSync: false,
   gitSyncMinutes: 10,
+  gitCompareLayout: "side",
   activityOrder: [],
   // 圖示列預設只放常用的面板；待辦總覽、標籤收起來（圖示列按右鍵或設定裡可以打開）。
   activityHidden: ["tasks", "tags"],
   // 預設不釘指令：Git 歷史在原始碼控制面板的標題列與「⋯」→ Git 選單都有，不用再多一個圖示。
   activityCommands: [],
-  filesHeadCommands: [],
   keybindings: {},
 });
 
-/** 圖示列最多釘幾個指令按鈕。 */
+/** 標題列最多釘幾個指令按鈕。 */
 export const ACTIVITY_LIMIT = 20;
-/** 「檔案」面板上方最多釘幾個按鈕（再多專案名稱就沒位置了）。 */
-export const FILES_HEAD_LIMIT = 3;
 
 /** 圖示列設定的 id（面板或指令）：只接受英數字與連字號。 */
-function idList(v: unknown, limit = ACTIVITY_LIMIT): string[] | null {
+function idList(v: unknown): string[] | null {
   if (!Array.isArray(v)) return null;
-  return [...new Set(v.filter((x): x is string => typeof x === "string" && /^[a-z0-9-]{1,60}$/.test(x)))].slice(0, limit);
+  return [...new Set(v.filter((x): x is string => typeof x === "string" && /^[a-z0-9-]{1,60}$/.test(x)))].slice(0, ACTIVITY_LIMIT);
+}
+
+/** 「我的成員」最多幾個人、名字最長幾個字。 */
+export const MEMBER_LIMIT = 50;
+export const MEMBER_NAME_LIMIT = 100;
+
+/** 「我的成員」的名字：去掉前後空白、空的、重複的（不分大小寫）與有控制字元的；不是陣列時 null。 */
+export function memberList(v: unknown): string[] | null {
+  if (!Array.isArray(v)) return null;
+  const out: string[] = [];
+  for (const x of v) {
+    if (typeof x !== "string") continue;
+    const name = x.trim();
+    if (!name || name.length > MEMBER_NAME_LIMIT || /[\u0000-\u001f]/.test(name)) continue;
+    if (!out.some((n) => n.toLowerCase() === name.toLowerCase())) out.push(name);
+    if (out.length >= MEMBER_LIMIT) break;
+  }
+  return out;
 }
 
 /** 自訂快速鍵最多記幾個。 */
@@ -319,8 +373,8 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
     activityOrder: [],
     activityHidden: [...DEFAULTS.activityHidden],
     activityCommands: [...DEFAULTS.activityCommands],
-    filesHeadCommands: [...DEFAULTS.filesHeadCommands],
     workItemColors: {},
+    adoMembers: [],
     keybindings: {},
   };
   let problems = raw && typeof raw === "object" ? 0 : 1;
@@ -343,6 +397,26 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   bool("autoSymbols");
   bool("autoSave");
   bool("adoNotify");
+  bool("dueNotify");
+  bool("dueNotifyFlash");
+  // 舊版是兩個開關（`dueNotifyBefore`、`dueNotifyHourBefore`）：換成新的選單（開 → 1 個工作天／1 小時，關 → 不提前／不提醒）。
+  // 舊的鍵不在 Settings 裡，下次存檔就不會再寫出；已經有新的鍵時以新的為準。
+  if ("dueNotifyLead" in input) {
+    const v = String(input.dueNotifyLead);
+    if ((DUE_LEADS as readonly string[]).includes(v)) out.dueNotifyLead = v as DueLead;
+    else problems++;
+  } else if (typeof input.dueNotifyBefore === "boolean") out.dueNotifyLead = input.dueNotifyBefore ? "1" : "0";
+  if ("dueNotifySoon" in input) {
+    const v = String(input.dueNotifySoon);
+    if ((DUE_SOONS as readonly string[]).includes(v)) out.dueNotifySoon = v as DueSoon;
+    else problems++;
+  } else if (typeof input.dueNotifyHourBefore === "boolean") out.dueNotifySoon = input.dueNotifyHourBefore ? "60" : "0";
+  if ("dueNotifyAt" in input) {
+    const v = String(input.dueNotifyAt);
+    if (DUE_TIMES.includes(v)) out.dueNotifyAt = v;
+    else problems++;
+  }
+  bool("viewShortcutNames");
   bool("closeToTray");
   bool("launchAtLogin");
   if ("backgroundCheck" in input) {
@@ -411,6 +485,10 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   }
   bool("autoUpdate");
   bool("gitAutoSync");
+  if ("gitCompareLayout" in input) {
+    const v = input.gitCompareLayout;
+    if (v === "stacked" || v === "side") out.gitCompareLayout = v;
+  }
   if ("gitSyncMinutes" in input) {
     const m = input.gitSyncMinutes;
     if (m === 5 || m === 10 || m === 30 || m === 60) out.gitSyncMinutes = m;
@@ -473,13 +551,22 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
     if (typeof v === "string" && v.length <= TEMPLATE_LIMITS.name) out.dailyTemplate = v.trim();
     else problems++;
   }
-  for (const key of ["activityOrder", "activityHidden", "activityCommands", "filesHeadCommands"] as const) {
+  for (const key of ["activityOrder", "activityHidden", "activityCommands"] as const) {
     if (!(key in input)) continue;
-    const list = idList(input[key], key === "filesHeadCommands" ? FILES_HEAD_LIMIT : ACTIVITY_LIMIT);
+    const list = idList(input[key]);
     if (list) {
       out[key] = list;
       if (list.length !== (input[key] as unknown[]).length) problems++;
     } else problems++;
+  }
+  // 舊版釘在「檔案」面板上方的指令（`filesHeadCommands`）：搬到標題列，接在已經釘的後面（不重複、不超過上限）。
+  // 這個鍵不在 Settings 裡，下次存檔就不會再寫出；還沒存之前每次讀取都照樣搬，結果一樣。
+  const fromFilesHead = idList(input.filesHeadCommands);
+  if (fromFilesHead?.length) out.activityCommands = [...new Set([...out.activityCommands, ...fromFilesHead])].slice(0, ACTIVITY_LIMIT);
+  if ("adoMembers" in input) {
+    const list = memberList(input.adoMembers);
+    if (list) out.adoMembers = list;
+    else problems++;
   }
   if ("workItemColors" in input) {
     const v = sanitizeKindColors(input.workItemColors);
@@ -639,6 +726,10 @@ export class SettingsStore {
         })
         .catch((e) => console.error("儲存設定失敗", e)); // i18n-ignore（開發者主控台）
     }
-    else storage.save("settings", json);
+    else {
+      storage.save("settings", json);
+      // Android 版：設定存在網頁的儲存空間，另外交一份給原生端（助理送出前要看開關與每月上限）。
+      if (native) void native.saveSettings(json).catch(() => {});
+    }
   }
 }

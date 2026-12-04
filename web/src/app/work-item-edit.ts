@@ -15,6 +15,10 @@ import { pasteImagesInto } from "./work-item-attach.ts";
 import { type Iteration, type LongField, iterationGroups, longFields, lossyHtml, parseTags } from "../work-item-fields.ts";
 import { applyMentions, mentionsIn } from "../mentions.ts";
 import { mentionPicker } from "./work-item-mentions.ts";
+import { editableDates } from "./work-item-dates.ts";
+import { showStateGraph } from "./state-graph-panel.ts";
+import { doneToast, teamsEntries } from "./teams-notify.ts";
+import { stateTone } from "../work-item-state.ts";
 
 export interface WorkItemEditHooks {
   /** 讀到的最新內容（還沒讀到是 null，這時不能改）。 */
@@ -27,6 +31,8 @@ export interface WorkItemEditHooks {
   states(): Promise<string[]>;
   /** 專案的 Sprint。 */
   iterations(): Promise<Iteration[]>;
+  /** 這個類型有哪些日期欄位（沒填的日期也能新增）。 */
+  dateFields(): Promise<("startDate" | "finishDate" | "targetDate")[]>;
   /** 登入的帳號名稱（指派給我、留言框的頭像用）。 */
   me(): string;
   /** 加入附件（上傳後掛到工作項目上）；成功時回傳 true（之後會重新讀取、重畫）。 */
@@ -135,10 +141,17 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
             label: s,
             checked: () => s === current,
             run: () => {
-              if (s !== current) void h.apply({ state: s }, t("已把狀態改成「{state}」", { state: s }));
+              if (s === current) return;
+              const done = t("已把狀態改成「{state}」", { state: s });
+              // 改成完成：通知上加「在 Teams 通知…」（建立者或指派的人）。
+              void h.apply({ state: s }, done).then((ok) => {
+                if (ok && stateTone(s) === "closed") doneToast(done, h.detail(), h.me());
+              });
             },
           })),
           ...(states.value ? [] : [loading()]),
+          "-",
+          { label: t("狀態變化…"), icon: "history", run: () => void showStateGraph() },
         ];
       },
       refreshWhenLoaded(states, () => document.querySelector<HTMLElement>("button#wi-edit-state")),
@@ -163,6 +176,18 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
     chipMenu(assigneeChip, "wi-edit-assignee", t("指派給"), () => [
       { label: t("改成指派給我"), icon: "user-check", run: () => void h.apply({ assignToMe: true }, t("已指派給你")) },
     ]);
+  }
+
+  // 在 Teams 通知：建立者、指派的人（都是自己時不放）。
+  if (facts && teamsEntries(d(), h.me()).length) {
+    const chip = document.createElement("span");
+    chip.className = "ado-fact";
+    chip.dataset.field = "teams";
+    chip.append(icon("message-square"), "Teams");
+    facts.append(chip);
+    const button = chipMenu(chip, "wi-teams", t("在 Teams 通知"), () => teamsEntries(d(), h.me()));
+    button.title = t("在 Teams 跟對方開對話，訊息已經寫好");
+    button.setAttribute("aria-label", t("在 Teams 通知"));
   }
 
   // 優先順序（流程範本沒有這個欄位時不顯示）
@@ -227,6 +252,7 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
 
   editableTitle(hero, h);
   editableTags(hero, h);
+  editableDates(hero, h);
   editableLongFields(body, h);
   composeComment(body, h);
 }

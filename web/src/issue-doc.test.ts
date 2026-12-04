@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AdoWorkItemDetail, AdoWorkItemRelation, GitHubIssueDetail } from "./desktop.ts";
-import { byRecent, demoteHeadings, githubIssueMarkdown, inlineText, issueFileName, workItemIdOf, workItemMarkdown } from "./issue-doc.ts";
+import type { AdoWorkItemDetail, AdoWorkItemRelation } from "./desktop.ts";
+import { byRecent, demoteHeadings, inlineText, issueFileName, workItemIdOf, workItemMarkdown } from "./issue-doc.ts";
 import { findMatches } from "./ui/issue-view.ts";
 
 const item: AdoWorkItemDetail = {
@@ -104,27 +104,6 @@ test("工作項目沒有說明與留言時不列出空的段落", () => {
   assert.doesNotMatch(md, /## /);
 });
 
-test("GitHub issue", () => {
-  const d: GitHubIssueDetail = {
-    number: 7,
-    title: "加上 | 分隔",
-    state: "closed",
-    labels: ["bug"],
-    author: "omni",
-    comments: 1,
-    updated: null,
-    webUrl: "https://github.com/o/r/issues/7",
-    assignees: [],
-    body: "內容 **粗體**",
-    commentList: [{ author: "bot", created: null, body: "好" }],
-  };
-  const md = githubIssueMarkdown(d);
-  assert.match(md, /^# #7 加上 \\\| 分隔/);
-  assert.match(md, /\| 狀態 \| 已關閉 \|/);
-  assert.match(md, /## 內容\n\n內容 \*\*粗體\*\*/);
-  assert.match(md, /### bot\n\n好/);
-});
-
 test("跳脫與檔名", () => {
   assert.equal(inlineText(" a\nb  <c> "), "a b \\<c\\>");
   assert.equal(issueFileName("Bug 42", 'a/b:c*"d"?'), "Bug 42 a b c d.md");
@@ -163,4 +142,13 @@ test("說明、重現步驟、留言裡的標題往下降，不會和段落標�
   // 說明的內容都在「工作項目說明」底下，沒有別的 ## 段落插進來。
   assert.match(md, /## 工作項目說明\n\n#### 背景\n\n說明\n\n#### 做法\n\n步驟\n\n## 重現步驟/);
   assert.match(md, /### 李大同\n\n#### 結論\n\n可以/);
+});
+
+test("規劃的欄位（活動、工時、整合的組建）有值才列在欄位表，工時是完整的數字", () => {
+  const md = workItemMarkdown({ ...item, activity: "Development", originalEstimate: 4, completed: 1.560278, remaining: 0, integrationBuild: "20261203.4" });
+  for (const row of ["| 活動 | Development |", "| 原始估計 | 4 小時 |", "| 已完成工時 | 1.560278 小時 |", "| 剩餘工時 | 0 小時 |", "| 整合的組建 | 20261203.4 |"]) {
+    assert.ok(md.includes(row), row);
+  }
+  const bare = workItemMarkdown({ ...item, activity: " ", originalEstimate: null, integrationBuild: null });
+  assert.doesNotMatch(bare, /活動|原始估計|工時|組建/);
 });

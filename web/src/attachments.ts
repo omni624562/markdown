@@ -2,21 +2,22 @@
  * 工作項目的附件：網址、大小的顯示，以及點一下要怎麼開（不碰畫面，方便測試）。
  * - 文字檔：在 oMarker 開成唯讀分頁。
  * - 圖片：在 oMarker 裡放大檢視。
- * - PDF、Office 文件、ZIP 等允許清單裡的類型：下載後用 Windows 預設的程式開啟。
+ * - ZIP：在 oMarker 開一個分頁列出裡面的檔案（app/zip-view.ts），不交給預設的程式。
+ * - PDF、Office 文件、Outlook 郵件等允許清單裡的類型：下載後用 Windows 預設的程式開啟（PDF、Office、郵件改在分頁裡檢視）。
  * - 其他檔案：為了安全只能另存新檔。
  */
 import { isReadableFileName } from "./repo-links.ts";
 import { underServer } from "./server-url.ts";
 
-/** `open`：下載後用預設的程式開啟；`save`：不直接開啟，只能另存新檔。 */
-export type AttachmentKind = "text" | "image" | "open" | "save";
+/** `zip`：在分頁裡列出壓縮檔的內容；`open`：下載後用預設的程式開啟；`save`：不直接開啟，只能另存新檔。 */
+export type AttachmentKind = "text" | "image" | "zip" | "open" | "save";
 
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 /**
  * 和原生端 `OPENABLE` 一樣：可以下載後直接用預設的程式開啟的副檔名（允許清單；其他的只能另存新檔）。
  * 這裡只用來決定畫面上怎麼做，真正把關的是原生端。
  */
-const OPENABLE = new Set(["pdf", "png", "jpg", "jpeg", "gif", "bmp", "webp", "txt", "md", "csv", "log", "json", "docx", "xlsx", "pptx", "doc", "xls", "ppt", "zip"]);
+const OPENABLE = new Set(["pdf", "png", "jpg", "jpeg", "gif", "bmp", "webp", "txt", "md", "csv", "log", "json", "docx", "xlsx", "pptx", "doc", "xls", "ppt", "msg"]);
 
 /**
  * 和原生端 `attachment_ext` 一樣，照 Windows 的方式看副檔名（小寫）：去掉結尾的點和空白，看最後一個點之後；
@@ -40,6 +41,8 @@ export function attachmentKind(name: string): AttachmentKind {
   if (IMAGE.test(name)) return "image";
   // 文字檔優先：.js、.ps1 這類程式碼在 oMarker 裡當文字看，不會執行。
   if (isReadableFileName(name)) return "text";
+  // 照 Windows 看到的副檔名（`a.zip.` 也是 zip；`a.zip:b.exe` 這類不算）。
+  if (attachmentExt(name) === "zip") return "zip";
   return opensDirectly(name) ? "open" : "save";
 }
 

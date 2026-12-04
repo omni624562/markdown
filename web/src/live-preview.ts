@@ -20,7 +20,7 @@ export interface LivePreviewOptions {
   /** 圖片的網址（相對路徑換成可載入的網址）；回傳 null 表示無法顯示。 */
   /** 圖片的網址；`view` 是要顯示圖片的編輯器（並排編輯時，相對路徑依那一邊的文件）。 */
   imageUrl(src: string, view?: EditorView): string | null | Promise<string | null>;
-  /** 表格的 Markdown 轉成 HTML（由 Rust 核心產生，已移除危險內容）。 */
+  /** 表格的 Markdown、文件裡直接寫的 HTML 區塊轉成 HTML（由 Rust 核心產生，已移除危險內容）。 */
   renderTable(markdown: string): string;
   /** 直接編輯表格後重新對齊（依中文字寬）；回傳 undefined 時照原樣。 */
   formatTable?(markdown: string): string | undefined;
@@ -103,6 +103,37 @@ class BulletWidget extends WidgetType {
     span.textContent = "•";
     return span;
   }
+}
+
+/** 字元代碼換成的字（`&emsp;` → 全形空白）。 */
+class EntityWidget extends WidgetType {
+  readonly char: string;
+  constructor(char: string) {
+    super();
+    this.char = char;
+  }
+  eq(other: EntityWidget): boolean {
+    return other.char === this.char;
+  }
+  toDOM(): HTMLElement {
+    const span = document.createElement("span");
+    span.className = "cm-lp-entity";
+    span.textContent = this.char;
+    return span;
+  }
+}
+
+const entities = new Map<string, string | null>();
+/** `&emsp;`、`&#8195;`、`&#x2003;` 換成實際的字；認不得的回傳 null（照原文顯示）。 */
+export function decodeEntity(code: string): string | null {
+  let hit = entities.get(code);
+  if (hit === undefined) {
+    const box = document.createElement("textarea");
+    box.innerHTML = code;
+    hit = box.value !== code && box.value.length > 0 ? box.value : null;
+    entities.set(code, hit);
+  }
+  return hit;
 }
 
 class CheckboxWidget extends WidgetType {
@@ -286,6 +317,101 @@ class MathWidget extends WidgetType {
     return true;
   }
 }
+
+/** HTML 裡的圖片：相對路徑換成載入得到的網址（和 Markdown 圖片一樣）。 */
+function loadImages(el: HTMLElement, view: EditorView, opts: LivePreviewOptions): void {
+  for (const img of el.querySelectorAll("img")) {
+    const src = img.getAttribute("src");
+    if (!src) continue;
+    img.removeAttribute("src");
+    const show = (url: string | null) => {
+      if (url) img.src = url;
+      view.requestMeasure();
+    };
+    try {
+      const url = opts.imageUrl(src, view);
+      if (url instanceof Promise) url.then(show, () => show(null));
+      else show(url);
+    } catch {
+      show(null);
+    }
+  }
+}
+
+/**
+ * 文件裡直接寫的 HTML 區塊（例如從 Word、Confluence 轉出來的 `<table>…</table>`）：畫成和預覽一樣的樣子。
+ * HTML 由核心整理過（只留安全的標籤與屬性，見 crates/md-core/src/raw_html.rs）；點一下顯示原始碼。
+ */
+class HtmlWidget extends WidgetType {
+  readonly html: string;
+  readonly opts: LivePreviewOptions;
+  constructor(html: string, opts: LivePreviewOptions) {
+    super();
+    this.html = html;
+    this.opts = opts;
+  }
+  eq(other: HtmlWidget): boolean {
+    return other.html === this.html;
+  }
+  toDOM(view: EditorView): HTMLElement {
+    const el = document.createElement("div");
+    el.className = "cm-lp-block cm-lp-html markdown-body";
+    el.innerHTML = this.html;
+    loadImages(el, view, this.opts);
+    revealOnClick(view, el);
+    return el;
+  }
+  ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+/** 段落裡的 `<img>`（整理過的 HTML，見 renderedHtml）：只取出圖片，排在文字中間。 */
+class InlineHtmlWidget extends WidgetType {
+  readonly html: string;
+  readonly opts: LivePreviewOptions;
+  constructor(html: string, opts: LivePreviewOptions) {
+    super();
+    this.html = html;
+    this.opts = opts;
+  }
+  eq(other: InlineHtmlWidget): boolean {
+    return other.html === this.html;
+  }
+  toDOM(view: EditorView): HTMLElement {
+    const span = document.createElement("span");
+    span.className = "cm-lp-html-inline";
+    const box = document.createElement("template");
+    box.innerHTML = this.html;
+    const img = box.content.querySelector("img");
+    if (img) span.append(img);
+    loadImages(span, view, this.opts);
+    revealOnClick(view, span);
+    return span;
+  }
+  ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+/** HTML 區塊整理後的結果（同一段 HTML 不必每次重新整理）。`visible` 是畫面上有沒有東西（只有 `<a id>` 錨點時沒有）。 */
+const htmlCache = new Map<string, { html: string; visible: boolean }>();
+function renderedHtml(text: string, opts: LivePreviewOptions): { html: string; visible: boolean } {
+  let hit = htmlCache.get(text);
+  if (!hit) {
+    const html = opts.renderTable(text);
+    const box = document.createElement("template");
+    box.innerHTML = html;
+    const visible = !!box.content.textContent?.trim() || !!box.content.querySelector("img, hr, table");
+    hit = { html, visible };
+    if (htmlCache.size > 200) htmlCache.clear();
+    htmlCache.set(text, hit);
+  }
+  return hit;
+}
+
+/** 可收合區塊、註解另外處理，不畫成 HTML 元件。 */
+const DETAILS_LINE = /^\s*<\/?(details|summary)\b/im;
 
 /** 即時預覽裡展開、收合可收合區塊（`<details>`），值是區塊第一行的開頭位置。 */
 const detailsToggle = StateEffect.define<number>();
@@ -625,11 +751,13 @@ function buildBlocks(state: EditorState, opts: LivePreviewOptions): Blocks {
   const search = tableSearch(state);
   const decos: Range<Decoration>[] = [];
   const htmlLines: { number: number; text: string }[] = [];
+  const htmlRanges: [number, number][] = [];
   syntaxTree(state).iterate({
     enter: ({ name, from, to }) => {
       switch (name) {
         case "HTMLBlock":
           for (let l = doc.lineAt(from).number; l <= doc.lineAt(to).number; l++) htmlLines.push({ number: l, text: doc.line(l).text });
+          htmlRanges.push([from, to]);
           return false;
         case "Document":
         case "Blockquote":
@@ -677,7 +805,43 @@ function buildBlocks(state: EditorState, opts: LivePreviewOptions): Blocks {
     },
   });
   if (htmlLines.length) detailsBlocks(state, detailsRegions(htmlLines), decos, blocks, rangeActive);
+  if (htmlRanges.length) htmlBlocks(state, htmlRanges, opts, decos, blocks, rangeActive);
   return { set: Decoration.set(decos, true), blocks };
+}
+
+/**
+ * HTML 區塊畫成元件。連續的幾塊（中間只隔空行，例如表格裡有空行時會被拆開）合成一塊；
+ * 游標在裡面時顯示原始碼。畫面上沒有東西的（只有 `<a id="…"></a>` 錨點）淡化顯示原始碼。
+ */
+function htmlBlocks(
+  state: EditorState,
+  ranges: [number, number][],
+  opts: LivePreviewOptions,
+  decos: Range<Decoration>[],
+  blocks: [number, number][],
+  rangeActive: (from: number, to: number) => boolean,
+): void {
+  const doc = state.doc;
+  const groups: [number, number][] = [];
+  for (const [from, to] of ranges) {
+    const last = groups.at(-1);
+    if (last && !doc.sliceString(last[1], from).trim()) last[1] = to;
+    else groups.push([from, to]);
+  }
+  for (const [from, rawTo] of groups) {
+    const to = doc.lineAt(rawTo).to;
+    const text = doc.sliceString(from, to);
+    if (DETAILS_LINE.test(text) || text.trimStart().startsWith("<!--")) continue;
+    const { html, visible } = renderedHtml(text, opts);
+    if (!visible) {
+      for (let l = doc.lineAt(from).number; l <= doc.lineAt(to).number; l++) decos.push(Decoration.line({ class: "cm-lp-comment" }).range(doc.line(l).from));
+      continue;
+    }
+    blocks.push([from, to]);
+    if (!rangeActive(from, to) && doc.lineAt(from).from === from) {
+      decos.push(Decoration.replace({ widget: new HtmlWidget(html, opts), block: true }).range(from, to));
+    }
+  }
 }
 
 /**
@@ -750,6 +914,7 @@ function build(state: EditorState, opts: LivePreviewOptions, ranges: readonly { 
   const withSpace = (to: number) => (doc.sliceString(to, to + 1) === " " ? to + 1 : to);
   const mathOn = !!opts.renderMath && (opts.mathEnabled?.() ?? true);
   const htmlTags: InlineTag[] = [];
+  const styledTags: StyledTag[] = [];
   const noInline: [number, number][] = [];
   // 畫面上可能有好幾段可見範圍（中間有摺疊）：同一個節點只處理一次。
   const seen = new Set<string>();
@@ -800,6 +965,13 @@ function build(state: EditorState, opts: LivePreviewOptions, ranges: readonly { 
         case "Escape":
           if (!lineActive(from)) hide(from, from + 1);
           return;
+        case "Entity": {
+          // `&emsp;`、`&nbsp;`、`&lt;` 之類的字元代碼：游標不在這一行時顯示成實際的字（和預覽一樣）。
+          if (lineActive(from)) return;
+          const char = decodeEntity(doc.sliceString(from, to));
+          if (char !== null) decos.push(Decoration.replace({ widget: new EntityWidget(char) }).range(from, to));
+          return;
+        }
         case "Link":
         case "Autolink": {
           const url = node.getChild("URL");
@@ -892,11 +1064,32 @@ function build(state: EditorState, opts: LivePreviewOptions, ranges: readonly { 
         case "HTMLBlock":
           return false;
         case "HTMLTag": {
+          // 段落裡的圖片 `<img src="media/圖.png" style="width:6in">`：游標不在這一行時畫出圖片。
+          if (IMG_TAG.test(doc.sliceString(from, Math.min(to, from + 5))) && !lineActive(from)) {
+            decos.push(Decoration.replace({ widget: new InlineHtmlWidget(renderedHtml(doc.sliceString(from, to), opts).html, opts) }).range(from, to));
+            return;
+          }
           const tag = parseTag(doc.sliceString(from, to));
           if (tag) htmlTags.push({ ...tag, from, to, parent: node.parent?.from ?? -1 });
+          else {
+            // 帶樣式的 `<span style="color: red">`、`<font color="red">`：成對時套用樣式（見下面）。
+            const styled = STYLED_TAG.exec(doc.sliceString(from, to));
+            if (styled) styledTags.push({ name: styled[2].toLowerCase(), closing: styled[1] === "/", from, to, parent: node.parent?.from ?? -1 });
+          }
           return;
         }
         case "Paragraph": {
+          // 只有錨點 `<a id="…"></a>`（目錄的連結跳到這裡）的段落：畫面上沒有東西（和預覽一樣），
+          // 游標不在這一行時藏起來，只留一點空隙；游標移過去時淡化顯示原始碼，可以編輯。
+          if (to - from < 300 && oneLine(from, to) && ANCHOR_ONLY.test(doc.sliceString(from, to))) {
+            const lineFrom = doc.lineAt(from).from;
+            if (lineActive(from)) decos.push(lineClass("cm-lp-comment").range(lineFrom));
+            else {
+              hide(from, to);
+              decos.push(lineClass("cm-lp-anchor").range(lineFrom));
+            }
+            return false;
+          }
           if (!mathOn) return;
           const text = doc.sliceString(from, to);
           // 整段 `$$…$$` 由 buildBlocks 畫成區塊公式。
@@ -968,6 +1161,15 @@ function build(state: EditorState, opts: LivePreviewOptions, ranges: readonly { 
     hide(close.from, close.to);
     if (close.from > open.to) decos.push(tagMarks[open.name].range(open.to, close.from));
   }
+  // `<span style>`、`<font color>`：樣式由核心整理過（只留顏色、粗細等安全的屬性）才套用。
+  for (const [open, close] of pairTags(styledTags)) {
+    if (touches(open.from, close.to) || close.from <= open.to || !oneLine(open.from, close.to)) continue;
+    const style = safeStyle(doc.sliceString(open.from, open.to), open.name, opts);
+    if (!style) continue;
+    hide(open.from, open.to);
+    hide(close.from, close.to);
+    decos.push(Decoration.mark({ attributes: { style } }).range(open.to, close.from));
+  }
   return Decoration.set(decos, true);
 }
 
@@ -978,8 +1180,8 @@ const tagMarks = Object.fromEntries(FORMAT_TAGS.map((t) => [t, Decoration.mark({
   Decoration
 >;
 
-export interface InlineTag {
-  name: FormatTag;
+export interface InlineTag<N extends string = FormatTag> {
+  name: N;
   closing: boolean;
   from: number;
   to: number;
@@ -987,7 +1189,33 @@ export interface InlineTag {
   parent: number;
 }
 
+type StyledTag = InlineTag<string>;
+/** `<span …>`、`</span>`、`<font …>`、`</font>`。 */
+const STYLED_TAG = /^<(\/?)(span|font)\b[^>]*>$/i;
+
+const styleCache = new Map<string, string>();
+/** 開頭標籤整理後的樣式（`color: red`）；沒有可以用的樣式時是空的。 */
+function safeStyle(tag: string, name: string, opts: LivePreviewOptions): string {
+  let hit = styleCache.get(tag);
+  if (hit === undefined) {
+    const box = document.createElement("template");
+    box.innerHTML = opts.renderTable(`${tag}x</${name}>`);
+    const el = box.content.querySelector(name);
+    const color = el?.getAttribute("color");
+    hit = [el?.getAttribute("style") ?? "", color && /^[#\w]+$/.test(color) ? `color: ${color}` : ""].filter(Boolean).join("; ");
+    if (styleCache.size > 500) styleCache.clear();
+    styleCache.set(tag, hit);
+  }
+  return hit;
+}
+
 /** `<u>`、`</mark>` 這種不帶屬性的格式標籤。 */
+/** `<img` 開頭的標籤。 */
+const IMG_TAG = /^<img[\s/]/i;
+
+/** 只有一個錨點（`<a id="…"></a>`、`<a name="…"></a>`，沒有 href）。 */
+const ANCHOR_ONLY = /^\s*<a\s+(?![^>]*href)[^>]*\b(id|name)\s*=[^>]*>\s*<\/a>\s*$/i;
+
 export function parseTag(text: string): Pick<InlineTag, "name" | "closing"> | null {
   const m = /^<(\/?)([a-z]+)\s*>$/i.exec(text);
   const name = m?.[2].toLowerCase() as FormatTag | undefined;
@@ -995,9 +1223,9 @@ export function parseTag(text: string): Pick<InlineTag, "name" | "closing"> | nu
 }
 
 /** 依文件順序配對：同一層、同名、正確巢狀的開頭與結尾標籤。 */
-export function pairTags(tags: InlineTag[]): [InlineTag, InlineTag][] {
-  const pairs: [InlineTag, InlineTag][] = [];
-  const stacks = new Map<number, InlineTag[]>();
+export function pairTags<N extends string>(tags: InlineTag<N>[]): [InlineTag<N>, InlineTag<N>][] {
+  const pairs: [InlineTag<N>, InlineTag<N>][] = [];
+  const stacks = new Map<number, InlineTag<N>[]>();
   for (const tag of tags) {
     const stack = stacks.get(tag.parent) ?? [];
     stacks.set(tag.parent, stack);

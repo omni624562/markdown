@@ -6,7 +6,6 @@ export const html: Record<string, Translation> = {
   "更多功能": "More Actions",
   "側邊欄": "Sidebar",
   "待辦總覽": "Tasks",
-  "Issues（GitHub）": "Issues (GitHub)",
   "側邊欄內容": "Sidebar Content",
   "專案的檔案": "Project Files",
   "原始碼控制": "Source Control",
@@ -25,4 +24,6 @@ export const html: Record<string, Translation> = {
   "檔案的編碼：按一下可以用其他編碼重新讀取，或換存檔時用的編碼": "File encoding: click to reopen with another encoding or change the encoding used when saving",
   "換行": "Line Endings",
   "換行的格式：Windows 是 CRLF，macOS、Linux 是 LF": "Line endings: CRLF on Windows, LF on macOS and Linux",
+  "把目前的篩選放到標題列（之後點一下就回到這一組）": "Put the current filters on the title bar (click it later to return to this set)",
+  "把目前的篩選放到標題列": "Put the current filters on the title bar",
 };

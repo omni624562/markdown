@@ -13,7 +13,7 @@ import { desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { PROJECT_COLORS } from "../projects.ts";
 import * as storage from "../storage.ts";
-import { toast } from "../ui/toast.ts";
+import { toast, announce } from "../ui/toast.ts";
 import { checkComet, cometPresent } from "./comet-presence.ts";
 import { type CometForm, cometForm, cometSetupRunning, runCometSetup } from "./comet-setup.ts";
 import { app } from "./context.ts";
@@ -181,7 +181,7 @@ function build(): HTMLDialogElement {
         d.close();
         await switched;
         if (!isComet) {
-          toast(t("已建立專案「{name}」", { name: projectName }), { tone: "success" });
+          announce(t("已建立專案「{name}」", { name: projectName }));
         } else {
           toast(t("已建立專案「{name}」。這台電腦找不到 comet 指令，裝好 COMET CLI 之後，在終端機執行 comet setup。", { name: projectName }), {
             duration: 15000,
@@ -262,8 +262,8 @@ export async function newProject(kind?: ProjectKind): Promise<void> {
   q<HTMLInputElement>("input[name=name]").value = "";
   const parent = q<HTMLInputElement>("input[name=parent]");
   if (!parent.value) parent.value = (await desktop.projectDefaultParent().catch(() => null)) ?? "";
-  // 預設不建立 Git 儲存庫（需要的人再勾）。
-  q<HTMLInputElement>("input[name=git]").checked = false;
+  // 預設建立 Git 儲存庫（之後才能看改了哪些地方、推送到 GitHub／Azure DevOps）；不需要的人再取消。
+  q<HTMLInputElement>("input[name=git]").checked = true;
   q<HTMLInputElement>("input[name=color][value='']").checked = true;
   q<HTMLInputElement>("input[name=name]").dispatchEvent(new Event("input"));
   d.showModal();

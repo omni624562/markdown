@@ -10,7 +10,7 @@ import { notesForVersion } from "./release-notes.ts";
 import type { SettingsStore } from "./settings.ts";
 import * as storage from "./storage.ts";
 import { showRelease } from "./ui/release-dialog.ts";
-import { toast } from "./ui/toast.ts";
+import { announce, toast } from "./ui/toast.ts";
 
 const FIRST_CHECK_DELAY = 8000;
 /** 手動檢查超過這個時間還沒結果，就說明還在連線（公司網路可能要等比較久）。 */
@@ -166,7 +166,7 @@ export class Updater {
     }
     // 上一次檢查還沒結果時不再送出（連按、指令面板重複執行）。
     if (this.#checking) {
-      toast(t("正在檢查更新…"));
+      announce(t("正在檢查更新…"));
       return;
     }
     this.#checking = true;
@@ -204,7 +204,9 @@ export class Updater {
   }
 
   async #offer(m: UpdateManifest): Promise<void> {
-    const size = `${(m.size / 1024 / 1024).toFixed(1)} MB`;
+    // 有壓縮過的下載時，實際下載的是它（原生端在它不能用時才下載原檔）。
+    const bytes = m.packed && m.packed.size > 0 && m.packed.size < m.size ? m.packed.size : m.size;
+    const size = `${(bytes / 1024 / 1024).toFixed(1)} MB`;
     const choice = await showRelease({
       title: t("有新版本 {version}", { version: m.version }),
       subtitle: [m.date && t("{date} 發佈", { date: m.date }), t("下載 {size}", { size }), t("更新時未存檔的內容會保留")]

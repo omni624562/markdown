@@ -16,17 +16,17 @@
     <a class="skip-link" href="#editor">跳到編輯區</a>
 
     <header class="topbar">
-      <!-- 標題列：左邊是主選單（☰）與側邊欄開關（◧），中間是搜尋框（app/title-search.ts），右邊是右側欄開關（◨）與
+      <!-- 標題列：左邊是主選單（☰）與釘選的指令，中間是搜尋框（app/title-search.ts），右邊是左、右側欄的開關（◧ ◨，排在一起）與
            Windows 的視窗按鈕；其餘空白（桌面版按住可以拖曳視窗）。文件分頁在文件區自己的第一列（見下面的 #tab-bar），
            側邊欄、右側欄也各有自己的標題列，三個在同一個高度。 -->
       <button type="button" id="main-menu" class="nav-menu" title="更多功能" aria-label="更多功能"><i data-icon="menu"></i></button>
-      <button type="button" class="nav-toggle" data-command="toggle-outline" aria-pressed="false">
-        <i data-icon="panel-left"></i>
-      </button>
+      <!-- 釘選的指令與工作項目的篩選捷徑（app/title-pins.ts）：都沒有時不佔空間；放不下的收進「⋯」，窄視窗時整排藏起來。 -->
+      <div class="title-pins" id="title-pins" role="toolbar" aria-label="釘選的按鈕" aria-orientation="horizontal" hidden></div>
       <button type="button" id="title-search" class="title-search">
         <i data-icon="search"></i><span class="title-search-text"></span><kbd class="title-search-keys"></kbd>
       </button>
       <div class="top-actions">
+        <button type="button" class="btn icon-only" data-command="toggle-outline" aria-pressed="false"><i data-icon="panel-left"></i></button>
         <button type="button" class="btn icon-only" data-command="toggle-outline-right" aria-pressed="true" hidden><i data-icon="panel-right-on"></i></button>
       </div>
     </header>
@@ -50,9 +50,6 @@
           <button type="button" role="tab" id="side-tab-tags" data-panel="tags" aria-controls="panel-tags" aria-label="標籤">
             <i data-icon="tags"></i>
           </button>
-          <button type="button" role="tab" id="side-tab-issues" data-panel="issues" aria-controls="panel-issues" aria-label="Issues（GitHub）" hidden>
-            <i data-icon="circle-dot"></i>
-          </button>
           <button type="button" role="tab" id="side-tab-workitems" data-panel="workitems" aria-controls="panel-workitems" aria-label="工作項目（Azure DevOps）" hidden>
             <i data-icon="square-kanban"></i><span class="activity-badge" id="ado-badge" hidden></span>
           </button>
@@ -63,7 +60,6 @@
             <i data-icon="git-branch"></i><span class="activity-badge" id="git-badge" hidden></span>
           </button>
         </div>
-        <div class="activity-cmds" role="toolbar" aria-label="釘選的按鈕" aria-orientation="vertical" hidden></div>
       </nav>
 
       <aside class="sidebar" id="sidebar" aria-label="側邊欄內容">
@@ -119,20 +115,11 @@
           <div class="side-body" id="tags-host"></div>
         </section>
 
-        <section class="side-panel" id="panel-issues" role="tabpanel" aria-labelledby="side-tab-issues" hidden>
-          <div class="side-head">
-            <h2>Issues</h2>
-            <div class="side-actions">
-              <button type="button" class="btn icon-only" id="issues-refresh" title="重新整理" aria-label="重新整理"><i data-icon="refresh-cw"></i></button>
-            </div>
-          </div>
-          <div class="side-body" id="issues-host"></div>
-        </section>
-
         <section class="side-panel" id="panel-workitems" role="tabpanel" aria-labelledby="side-tab-workitems" hidden>
           <div class="side-head">
             <h2>工作項目</h2>
             <div class="side-actions">
+              <button type="button" class="btn icon-only" id="workitems-pin-view" title="把目前的篩選放到標題列（之後點一下就回到這一組）" aria-label="把目前的篩選放到標題列"><i data-icon="pin"></i></button>
               <button type="button" class="btn icon-only" id="workitems-refresh" title="重新整理" aria-label="重新整理"><i data-icon="refresh-cw"></i></button>
             </div>
           </div>

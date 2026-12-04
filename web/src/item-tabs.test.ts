@@ -86,7 +86,7 @@ test("分頁上的字：工作項目加編號與類型，Wiki 頁面提示完整
     name: "安裝",
     title: "P.wiki › 產品 › 說明 › 安裝",
   });
-  // 不知道 Wiki 名稱時只列路徑；沒有對應的捷徑（GitHub issue、附件）維持原樣。
+  // 不知道 Wiki 名稱時只列路徑；沒有對應的捷徑（附件）維持原樣。
   assert.equal(itemTabText("A", "x", { wiki: "w1", wikiName: "", path: "/A" }).title, "A");
   assert.deepEqual(itemTabText("#3 問題", "GitHub：#3", null), { name: "#3 問題", title: "GitHub：#3" });
 });
@@ -110,4 +110,24 @@ test("拖曳改分頁順序：文件與項目分頁都能移動，項目分頁�
   // 拖到自己、拖過固定與一般的界線：不動。
   assert.equal(reorderTabs(docs, items, "a", "a", true), null);
   assert.equal(reorderTabs([{ id: "p", pinned: true }, ...docs], items, "a", "p", true), null);
+});
+
+test("檢視本機檔案的分頁（圖片、PDF、Office）也會存下來；暫存資料夾裡的附件、路徑不對的不存", async () => {
+  const { viewedFile } = await import("./item-tabs.ts");
+  assert.equal(viewedFile("pdf:C:\\Users\\me\\筆記\\報告.pdf"), "C:\\Users\\me\\筆記\\報告.pdf");
+  assert.equal(viewedFile("office:/home/me/notes/預算.xlsx"), "/home/me/notes/預算.xlsx");
+  assert.equal(viewedFile("pdf:C:\\Users\\me\\AppData\\Local\\Temp\\omarker-attachments\\0a1b\\規格書.pdf"), null);
+  // 從 ZIP 壓縮檔解到暫存資料夾的檔案、壓縮檔的清單與裡面的文字檔：不還原，助理也讀不到（app/assistant.ts 靠這個判斷）。
+  assert.equal(viewedFile("pdf:C:\\Users\\me\\AppData\\Local\\Temp\\omarker-zip\\0a1b\\規格書.pdf"), null);
+  assert.equal(viewedFile("office:/tmp/omarker-zip/0a1b/測試報告.docx"), null);
+  assert.equal(viewedFile("zip:att:https://ado.test/c/_apis/wit/attachments/z1|截圖"), null);
+  assert.equal(viewedFile("ziptext:file:C:\\Users\\me\\筆記\\測試報告.zip|說明.txt"), null);
+  assert.equal(viewedFile("ado:123"), null);
+  assert.equal(viewedFile("pdf:..\\x.pdf"), null);
+  const raw = JSON.stringify([
+    { key: "pdf:C:\\Users\\me\\筆記\\報告.pdf", name: "報告.pdf", origin: "pdf", after: null },
+    { key: "office:relative.docx", name: "relative.docx", origin: "office" },
+    { key: "image:C:\\Users\\me\\筆記\\圖.png", name: "圖.png", origin: "pdf" },
+  ]);
+  assert.deepEqual(parseSavedItemTabs(raw), [{ key: "pdf:C:\\Users\\me\\筆記\\報告.pdf", name: "報告.pdf", title: "報告.pdf", origin: "pdf", ref: null, after: null, pinned: false }]);
 });

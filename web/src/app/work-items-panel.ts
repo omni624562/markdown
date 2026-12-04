@@ -1,20 +1,20 @@
 /**
- * 側邊欄的 Azure DevOps 面板：工作項目、Wiki、GitHub Issues，以及釘在上方的捷徑。
+ * 側邊欄的 Azure DevOps 面板：工作項目、Wiki，以及釘在上方的捷徑。
  */
+import { dueLabel, dueMark } from "../due-reminders.ts";
 import { leaves, progressOf } from "../work-item-progress.ts";
 import { progressBar, progressByHours, progressNumbers, progressTooltip, setProgressByHours } from "../ui/progress-bar.ts";
 import { workItemLink } from "../ado-text.ts";
 import { setBounded } from "../bounded.ts";
 import { type AdoTeamIteration, type AdoWorkItem, desktop, type AdoWorkItemFilter, type AdoWiki } from "../desktop.ts";
 import { t } from "../i18n.ts";
-import { issueFileName, githubIssueMarkdown } from "../issue-doc.ts";
 import * as storage from "../storage.ts";
 import { icon } from "../ui/icons.ts";
 import { type IssueSummary, type IssueGroup, type IssueTreeNode, shortDate, IssuesPanel } from "../ui/issues-panel.ts";
 import { MultiSelect } from "../ui/multi-select.ts";
-import { toast } from "../ui/toast.ts";
+import { toast, announce } from "../ui/toast.ts";
 import { WikiPanel } from "../ui/wiki-panel.ts";
-import { SHORTCUT_DRAG_TYPE, type Shortcut, parseShortcuts, migratePinned, isFileShortcut, isWikiShortcut, isWorkItemShortcut, placeShortcut, SHORTCUT_LIMIT, sameShortcut, shortcutInitial, shortcutHue, parseDraggedShortcut } from "../wiki-shortcuts.ts";
+import { SHORTCUT_DRAG_TYPE, type Shortcut, type ViewSettings, isViewShortcut, parseShortcuts, migratePinned, isFileShortcut, isItemShortcut, isWikiShortcut, isWorkItemShortcut, placeShortcut, shortcutLimit, sameShortcut, shortcutInitial, shortcutHue, parseDraggedShortcut } from "../wiki-shortcuts.ts";
 import { kindKey } from "../work-item-colors.ts";
 import { pageName, wikiPageLink, wikiPageUrl, flattenPages, pageFromGitPath } from "../wiki-text.ts";
 import { areaGroups, areaTrees, kindCounts, parentTree, type TreeNode } from "../workitem-groups.ts";
@@ -35,7 +35,7 @@ import {
   workItemFilterKey,
 } from "../work-item-filter.ts";
 import { markOf } from "../workitem-seen.ts";
-import { peekWorkItem, insertIssueLink } from "./ado-links.ts";
+import { peekWorkItem } from "./ado-links.ts";
 import { pingAdo } from "./ado-status.ts";
 import { forgetListCopies, keepFreshness, withOfflineCopy } from "./offline-copies.ts";
 import { favoriteWikis } from "./favorite-lists.ts";
@@ -45,13 +45,18 @@ import { openWikiRecent } from "./wiki-history.ts";
 import { openWikiBacklinks } from "./wiki-backlinks.ts";
 import { moveWikiPage } from "./wiki-move.ts";
 import { bulkEditWorkItems } from "./work-item-bulk.ts";
+import { manageMembers } from "./work-item-members.ts";
+import { initWorkItemViews, openViewShortcut, viewDragging, viewShortcutShown } from "./work-item-views.ts";
+import { workItemEmptyHint } from "./work-item-empty-hint.ts";
+import { markTitleViews, renderTitlePins } from "./title-pins.ts";
 import { drawFileShortcut, fileShortcut, fileShortcutShown, initFileShortcuts, openFileShortcut, syncFileShortcuts } from "./file-shortcuts.ts";
 import { basename } from "../paths.ts";
 import { initFilterCollapse } from "./filter-collapse.ts";
 import { commands } from "./commands.ts";
-import { createWikiPage, showIssue } from "./ado-files.ts";
+import { createWikiPage } from "./ado-files.ts";
 import { groupItems, showWorkItem } from "./work-item-actions.ts";
 import { issueView, showWikiPage } from "./wiki-edit.ts";
+import { notificationsAccountChanged } from "./notifications.ts";
 import { noteWorkItems, pollWorkItems, renderAdoBadge, workItemSeen } from "./work-item-updates.ts";
 import { panelAvailable, panelUnavailable, showPanel, wikiPlacedRight } from "./workspace-ui.ts";
 import { reportError } from "./git-actions.ts";
@@ -100,13 +105,29 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
   const changed = () => {
     storage.save("workitem-filter", storedWorkItemFilter(app.workItemFilter));
     renderState();
+    markBarShortcuts();
     void workItemsPanel?.refresh();
   };
   const pairs = (values: string[]): [string, string][] => values.map((v) => [v, v]);
+  /** 「人」的選單裡，「我的成員」平常列出幾位（另外加「全部成員」那一項）。 */
+  const MEMBERS_SHOWN = 6;
 
-  // 人：指派給我、我建立的、所有人，或指定某個人（輸入名字）。
+  // 人：指派給我、我建立的、所有人、「我的成員」（設定裡常看的幾個人，全部或其中一位），或指定某個人（輸入名字）。
   const f = app.workItemFilter;
-  const personValue = f.person === "@me" ? `${f.role}:@me` : f.person ? `${f.role}:` : "any";
+  const members = () => app.settings.value.adoMembers;
+  const isMember = (name: string) => members().some((m) => m === name);
+  /** 目前的條件在選單裡是哪一項。 */
+  const personChoice = () =>
+    f.people.length
+      ? "members"
+      : f.person === "@me"
+        ? `${f.role}:@me`
+        : !f.person
+          ? "any"
+          : f.role === "assigned" && isMember(f.person)
+            ? `member:${f.person}`
+            : `${f.role}:`;
+  const personValue = personChoice();
   const name = document.createElement("input");
   name.type = "search";
   name.className = "workitems-person";
@@ -114,7 +135,7 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
   name.placeholder = t("輸入名字（部分即可）");
   name.setAttribute("aria-label", t("名字"));
   name.setAttribute("list", "workitem-people");
-  name.hidden = !personValue.endsWith(":");
+  name.hidden = !/^(assigned|created):$/.test(personValue);
   const people = document.createElement("datalist");
   people.id = "workitem-people";
   let timer = 0;
@@ -128,28 +149,87 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
   });
   // 整排篩選用同一種下拉選單：人是單選（點了就套用），其他可以複選（選單關上時套用），
   // 都不勾或全部勾都等於不限。
+  /** 打開「我的成員」的名單；關上後名單變了就照新的名單篩選。 */
+  const openMembers = () =>
+    void manageMembers([...people.options].map((o) => o.value), (from, to) => {
+      // 正在看的那一位改了名字：條件跟著改，重新查一次。
+      if (!f.people.length && f.person === from) {
+        f.person = to;
+        renamed = true;
+      }
+    }).then(() => syncMembers());
   const person = new MultiSelect({
     label: t("人"),
     all: t("所有人"),
     single: true,
+    // 按鈕上寫清楚是整組成員（選單裡那一項叫「全部成員」）。
+    summary: ([v]) => (v === "members" ? t("我的成員（{n} 人）", { n: members().length }) : v?.startsWith("member:") ? v.slice(7) : null),
+    rich: (v) => {
+      // 「我的成員」這一組上面有組名，增修刪的入口是組名右邊的按鈕（人再多也在同一個地方）；還沒有名單時是一個選項。
+      if (v === "members") return { name: t("全部成員"), aside: t("{n} 人", { n: members().length }), group: t("我的成員") };
+      if (v.startsWith("member:")) return { name: v.slice(7), group: t("我的成員") };
+      if (v === "assigned:" || v === "created:") return { name: v === "assigned:" ? t("指派給…") : t("建立者是…"), group: t("其他人") };
+      if (v === "manage") return { name: t("建立我的成員…"), group: t("我的成員") };
+      return null;
+    },
+    // 成員多的時候只列前幾位（選著的一定列出），其餘按「顯示其他 N 位」展開；打字找時全部都找。
+    fold: { group: t("我的成員"), keep: MEMBERS_SHOWN + 1, count: false, more: (n) => t("顯示其他 {n} 位", { n }) },
+    groupAction: (g) => (g === t("我的成員") && members().length ? { label: t("新增、修改、移除成員…"), icon: "pencil", run: openMembers } : null),
     onChange: ([v]) => {
       clearTimeout(timer);
-      const [role, who] = v === "any" ? ["assigned", ""] : v.split(":");
-      f.role = role as AdoWorkItemFilter["role"];
-      name.hidden = !v.endsWith(":");
-      f.person = who === "@me" ? "@me" : name.hidden ? "" : name.value.trim();
+      if (v === "manage") {
+        // 不是條件：選單回到原本那一項，打開名單的對話框。
+        person.value = [personChoice()];
+        openMembers();
+        return;
+      }
+      name.hidden = !/^(assigned|created):$/.test(v);
+      if (v === "members") Object.assign(f, { role: "assigned", person: "", people: [...members()] });
+      else if (v.startsWith("member:")) Object.assign(f, { role: "assigned", person: v.slice(7), people: [] });
+      else {
+        const [role, who] = v === "any" ? ["assigned", ""] : v.split(":");
+        Object.assign(f, { role, person: who === "@me" ? "@me" : name.hidden ? "" : name.value.trim(), people: [] });
+      }
       if (!name.hidden) name.focus();
       changed();
     },
   });
-  person.setOptions([
-    ["assigned:@me", t("指派給我")],
-    ["created:@me", t("我建立的")],
-    ["any", t("所有人")],
-    ["assigned:", t("指派給…")],
-    ["created:", t("建立者是…")],
-  ]);
+  const personOptions = () =>
+    person.setOptions([
+      ["assigned:@me", t("指派給我")],
+      ["created:@me", t("我建立的")],
+      ["any", t("所有人")],
+      ...(members().length ? ([["members", t("全部成員")]] as [string, string][]) : []),
+      ...members().map((m): [string, string] => [`member:${m}`, m]),
+      ...(members().length ? [] : ([["manage", t("建立我的成員…")]] as [string, string][])),
+      ["assigned:", t("指派給…")],
+      ["created:", t("建立者是…")],
+    ]);
+  personOptions();
   person.value = [personValue];
+  /** 名單改了：選單跟著換；正在看「全部成員」時照新的名單重新篩選（名單清空就回到所有人）。 */
+  let renamed = false;
+  const syncMembers = () => {
+    personOptions();
+    const list = members();
+    if (f.people.length && f.people.join("\n") !== list.join("\n")) {
+      f.people = [...list];
+      person.value = [personChoice()];
+      changed();
+    } else {
+      // 正在看的那一位被移出名單：變成「指派給…」，名字留在輸入框裡。
+      const choice = personChoice();
+      person.value = [choice];
+      name.hidden = !/^(assigned|created):$/.test(choice);
+      if (!name.hidden) name.value = f.person;
+      if (renamed) changed();
+      else renderState();
+      renamed = false;
+    }
+  };
+  app.settings.subscribe((_, keys) => {
+    if (keys.includes("adoMembers")) syncMembers();
+  });
   // 狀態：選的專案、類型實際用得到的狀態（New、Active、Resolved…）；勾了所有還沒結束的就是「進行中」（見 work-item-filter.ts）。
   let states: StateOption[] = [];
   /** 各專案、類型的狀態：篩選選項讀到的（前 20 個專案），與選了的專案另外讀到的。 */
@@ -379,6 +459,49 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
     refreshStates();
     changed();
   };
+  /** 整組換掉條件：篩選列上每個選單跟著顯示新的值，存起來並重新查。`touched`：Sprint 算手動選的（不自動換回本週）。 */
+  const setAll = (filter: Omit<AdoWorkItemFilter, "iterations">, iterations: readonly string[], touched: boolean) => {
+    clearTimeout(timer);
+    Object.assign(f, {
+      ...filter,
+      people: [...filter.people],
+      states: [...filter.states],
+      kinds: [...filter.kinds],
+      projects: [...filter.projects],
+      areas: [...filter.areas],
+      iterations: [...iterations],
+    });
+    const choice = personChoice();
+    person.value = [choice];
+    name.hidden = !/^(assigned|created):$/.test(choice);
+    name.value = name.hidden ? "" : f.person;
+    kind.value = f.kinds;
+    project.value = f.projects;
+    area.value = f.areas;
+    sprintTouched = touched;
+    loadScope();
+    loadSprints();
+    refreshStates();
+    changed();
+  };
+  // 左側圖示列上的「一組篩選」捷徑（app/work-item-views.ts）：讀出目前的條件、套用存起來的那一組。
+  workItemFilterView = {
+    capture: () => {
+      const { iterations, ...filter } = f;
+      const only = f.projects.length === 1;
+      // 還沒動過 Sprint、或選的剛好是本週的那一個：記成「跟著本週」。
+      const follows = !sprintTouched || (!!sprintCurrent && iterations.length === 1 && iterations[0] === sprintCurrent);
+      return {
+        filter: { ...filter, people: [...filter.people], states: [...filter.states], kinds: [...filter.kinds], projects: [...filter.projects], areas: [...filter.areas] },
+        sprint: only && follows ? "current" : only ? [...iterations] : [],
+      };
+    },
+    // 指定了 Sprint（或所有 Sprint）：當成手動選的，不自動換回本週。
+    apply: ({ filter, sprint: wanted }) => setAll(filter, wanted === "current" ? [] : wanted, wanted !== "current"),
+    // 放寬其中幾項：Sprint 沒有要改時照原樣（還跟著本週的繼續跟著），要改時算手動選的。
+    relax: (part) => setAll({ ...f, ...part }, part.iterations ?? f.iterations, part.iterations ? true : sprintTouched),
+    reset: () => resetAll(),
+  };
   // 專案在最上面一整列（區域、狀態都看選的專案），右邊是清掉全部條件的 ×；下面是人與區域（輸入名字的框在這列下面）、
   // 類型與狀態，最後是搜尋框。
   const top = document.createElement("div");
@@ -392,6 +515,16 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
     placeSearch: (input) => searchBox.append(input),
   };
 }
+
+/** 篩選列提供給「一組篩選」捷徑用的：目前的條件與套用（篩選列建立後才有）。 */
+export let workItemFilterView: {
+  capture(): Pick<ViewSettings, "filter" | "sprint">;
+  apply(v: Pick<ViewSettings, "filter" | "sprint">): void;
+  /** 放寬其中幾項條件（清單是空的時候的捷徑，見 work-item-empty-hint.ts）：其他條件不動。 */
+  relax(part: Partial<AdoWorkItemFilter>): void;
+  /** 清掉全部條件，回到預設（和篩選列的 × 一樣）。 */
+  reset(): void;
+} | null = null;
 
 /** 「依上層項目分組」：每個工作項目的上層（null 是沒有）與讀到的上層項目；讀過的不再讀。 */
 const workItemParentOf = new Map<number, number | null>();
@@ -613,8 +746,11 @@ function groupByAreaAndParent(items: (AdoWorkItem & IssueSummary)[], desc: boole
 
 /** 清單上的一列：上面一行是類型、編號、指派對象與更新日期，狀態在右邊（`kind`、`state` 由清單上色）。 */
 function workItemRow(w: AdoWorkItem): AdoWorkItem & IssueSummary {
+  // 今天到期、已過期的（還沒結束的）在小字旁邊標出來，不靠通知也看得到。
+  const due = dueMark(w, new Date());
   return {
     ...w,
+    ...(due ? { due: { label: dueLabel(due), tone: due.when === "overdue" ? ("overdue" as const) : ("today" as const), title: t("目標日期 {date}", { date: [shortDate(w.targetDate), due.time].filter(Boolean).join(" ") }) } } : {}),
     meta: [`${w.kind} ${w.id}`, app.showAssignee() ? w.assignedTo : "", shortDate(w.changed)].filter(Boolean).join("・"),
   };
 }
@@ -622,7 +758,10 @@ function workItemRow(w: AdoWorkItem): AdoWorkItem & IssueSummary {
 export // 在 init 時建立。
 let workItemsPanel: IssuesPanel<AdoWorkItem & IssueSummary> | null;
 
-/** 左側圖示列上的捷徑：常看的 Wiki 頁面、工作項目、本機的檔案（從清單、檔案樹拖過去，或用圖釘、分頁的右鍵選單放上去）。 */
+/**
+ * 捷徑：常看的 Wiki 頁面、工作項目、本機的檔案在左側圖示列（從清單、檔案樹拖過去，或用圖釘、分頁的右鍵選單放上去）；
+ * 工作項目的一組篩選在標題列（app/title-pins.ts 畫，見 app/work-item-views.ts）。兩種存在同一份清單，各排各的。
+ */
 export let barShortcuts: Shortcut[] = loadBarShortcuts();
 /** 正在從 Wiki、工作項目清單、檔案樹或分頁拖曳（圖示列上顯示放置區）。 */
 let shortcutDragging = false;
@@ -652,6 +791,7 @@ export function setBarShortcuts(list: Shortcut[]): void {
   barShortcuts = list;
   storage.save("wiki-shortcuts", JSON.stringify(list));
   renderBarShortcuts();
+  renderTitlePins();
   wikiPanel?.refreshPins();
   syncFileShortcuts();
 }
@@ -659,25 +799,31 @@ export function setBarShortcuts(list: Shortcut[]): void {
 /** 捷徑的名稱（提示訊息、滑鼠提示用）。 */
 export function shortcutName(item: Shortcut): string {
   if (isFileShortcut(item)) return basename(item.file);
+  if (isViewShortcut(item)) return item.name;
   return isWorkItemShortcut(item) ? t("{kind} {id}：{title}", { kind: item.kind, id: item.workItem, title: item.title }) : pageName(item.path);
 }
 
 /** 捷徑的內容正開在中間（工作項目、Wiki 頁面和 `issueKey` 比對；檔案看目前的文件）。 */
 function shortcutShown(item: Shortcut): boolean {
   if (isFileShortcut(item)) return fileShortcutShown(item);
+  if (isViewShortcut(item)) return viewShortcutShown(item);
   return app.issueKey === (isWorkItemShortcut(item) ? `ado:${item.workItem}` : `wiki:${item.wiki}:${item.path}`);
 }
 
-/** 放到圖示列（`index` 是位置，沒給放最後面）；已經有的移過去。 */
+/** 放到圖示列（一組篩選放到標題列）；`index` 是在整份清單裡的位置，沒給放最後面。已經有的移過去。 */
 export function addBarShortcut(item: Shortcut, index?: number): void {
   const next = placeShortcut(barShortcuts, item, index);
+  const view = isViewShortcut(item);
   if (!next) {
-    toast(t("左側圖示列最多放 {n} 個捷徑，先移除一些再加。", { n: SHORTCUT_LIMIT }), { tone: "error" });
+    const n = shortcutLimit(item);
+    toast(view ? t("標題列最多放 {n} 組篩選捷徑，先移除一些再加。", { n }) : t("左側圖示列最多放 {n} 個捷徑，先移除一些再加。", { n }), { tone: "error" });
     return;
   }
   const added = !barShortcuts.some((s) => sameShortcut(s, item));
   setBarShortcuts(next);
-  if (added) toast(t("已把「{name}」放到左側圖示列：點一下開啟，右鍵可以移除。", { name: shortcutName(item) }), { tone: "success" });
+  if (!added) return;
+  const name = shortcutName(item);
+  announce(view ? t("已把「{name}」的篩選放到標題列：點一下套用，右鍵可以改名、移除。", { name }) : t("已把「{name}」放到左側圖示列：點一下開啟，右鍵可以移除。", { name }));
 }
 
 export function removeBarShortcut(item: Shortcut): void {
@@ -700,6 +846,7 @@ export function toggleWikiShortcut(wiki: AdoWiki, path: string): void {
 export async function openBarShortcut(item: Shortcut): Promise<boolean> {
   if (!desktop) return false;
   if (isFileShortcut(item)) return openFileShortcut(item);
+  if (isViewShortcut(item)) return openViewShortcut(item);
   if (isWorkItemShortcut(item)) {
     let w: AdoWorkItem;
     try {
@@ -736,8 +883,8 @@ export async function openShortcutFromBar(item: Shortcut): Promise<void> {
 }
 
 function showShortcutPanel(item: Shortcut): void {
-  // 檔案：側邊欄維持原樣（檔案常不在目前的資料夾裡，換到檔案面板也看不到它）。
-  if (isFileShortcut(item)) return;
+  // 檔案：側邊欄維持原樣（檔案常不在目前的資料夾裡，換到檔案面板也看不到它）。一組篩選：開啟時已經換到工作項目面板。
+  if (isFileShortcut(item) || isViewShortcut(item)) return;
   const panel = isWorkItemShortcut(item) ? "workitems" : "wiki";
   // Wiki 放在右側、右側欄收起來時，和左邊的側邊欄收起來一樣不自己打開。
   if (panel === "wiki" && wikiPlacedRight() && !app.rightOutlineShown) return;
@@ -745,7 +892,9 @@ function showShortcutPanel(item: Shortcut): void {
 }
 
 function renderBarShortcuts(): void {
-  const buttons = barShortcuts.map((item, i) => {
+  // 一組篩選畫在標題列，這裡略過；`data-index` 是在整份清單裡的位置（兩種混在一起存）。
+  const buttons = barShortcuts.flatMap((item, i) => {
+    if (isViewShortcut(item)) return [];
     const b = document.createElement("button");
     b.type = "button";
     b.className = "activity-btn activity-wiki-page";
@@ -775,24 +924,25 @@ function renderBarShortcuts(): void {
     b.prepend(badge);
     b.addEventListener("click", () => {
       // 開著的那一個再按一次：捲回最上面（不要「按了沒反應」）。
-      if (!isFileShortcut(item) && b.getAttribute("aria-current") === "page" && issueView.isOpen) {
+      if (isItemShortcut(item) && b.getAttribute("aria-current") === "page" && issueView.isOpen) {
         issueView.scrollToTop();
         showShortcutPanel(item);
         return;
       }
       void openShortcutFromBar(item).catch(reportError);
     });
-    return b;
+    return [b];
   });
   shortcutDrop.classList.remove("over");
   shortcutDrop.hidden = !shortcutDragging;
   shortcutBar.classList.toggle("dropping", shortcutDragging);
   shortcutBar.replaceChildren(...buttons, shortcutDrop);
-  shortcutBar.hidden = !desktop || (!barShortcuts.length && !shortcutDragging);
+  shortcutBar.hidden = !desktop || (!buttons.length && !shortcutDragging);
 }
 
-/** 目前開著的頁面在圖示列上標出來。 */
+/** 目前開著的頁面在圖示列上標出來；工作項目面板現在是哪一組篩選在標題列上標出來。 */
 export function markBarShortcuts(): void {
+  markTitleViews();
   for (const b of shortcutBar.querySelectorAll<HTMLElement>(".activity-wiki-page")) {
     const item = barShortcuts[Number(b.dataset.index)];
     const on = !!item && shortcutShown(item);
@@ -805,7 +955,8 @@ export function markBarShortcuts(): void {
 let activityBar: HTMLElement;
 const carriesShortcut = (e: DragEvent) => !!e.dataTransfer?.types.includes(SHORTCUT_DRAG_TYPE);
 const shortcutDragOver = (e: DragEvent) => {
-  if (!carriesShortcut(e)) return;
+  // 一組篩選（拖面板標題「工作項目」）放到標題列，這裡不收。
+  if (!carriesShortcut(e) || viewDragging()) return;
   e.preventDefault();
   e.dataTransfer!.dropEffect = "copy";
   if (shortcutBar.hidden || shortcutDrop.hidden) {
@@ -827,25 +978,6 @@ const shortcutDragOver = (e: DragEvent) => {
 export // 在 init 時建立。
 let wikiPanel: WikiPanel<AdoWiki> | null;
 
-/** GitHub Issues：目前開啟的資料夾連到 GitHub、而且已經登入時才顯示。 */
-export // 在 init 時建立。
-let issuesPanel: IssuesPanel<IssueSummary> | null;
-
-export let issuesRepo: string | null = null;
-export async function renderIssuesTab(): Promise<void> {
-  const repo = desktop && app.github?.account ? await desktop.githubWorkspaceRepo().catch(() => null) : null;
-  if (repo !== issuesRepo) {
-    issuesRepo = repo;
-    issuesPanel?.reset();
-    if (app.sidePanel === "issues" && repo) issuesPanel?.shown();
-  }
-  const tab = app.$("#side-tab-issues");
-  tab.hidden = !repo;
-  tab.title = repo ? t("Issues（{repo}）", { repo }) : "Issues";
-  if (tab.hidden) panelUnavailable("issues");
-  else panelAvailable("issues");
-}
-
 /** 連線到 Azure DevOps 後才顯示「工作項目」「Wiki」圖示。 */
 export function renderAdoTab(): void {
   for (const panel of ["workitems", "wiki"] as const) {
@@ -857,6 +989,7 @@ export function renderAdoTab(): void {
   // Wiki 放在右側的：連線或中斷時放上去或拿下來。
   app.applyLayout();
   void pingAdo();
+  notificationsAccountChanged();
   if (app.ado?.account) void pollWorkItems();
   else {
     app.pollItems = [];
@@ -933,11 +1066,17 @@ export function initWorkItemsPanel(): void {
         ],
         arrangement: {
           load: () => storage.load("workitem-arrange"),
-          save: (id) => storage.save("workitem-arrange", id),
+          save: (id) => {
+            storage.save("workitem-arrange", id);
+            markBarShortcuts();
+          },
         },
         order: {
           load: () => storage.load("workitem-order") === "desc",
-          save: (desc) => storage.save("workitem-order", desc ? "desc" : "asc"),
+          save: (desc) => {
+            storage.save("workitem-order", desc ? "desc" : "asc");
+            markBarShortcuts();
+          },
         },
         progressMode: { load: progressByHours, save: setProgressByHours },
         mark: (item) => {
@@ -967,6 +1106,8 @@ export function initWorkItemsPanel(): void {
           return keepFreshness(found, found.map(workItemRow));
         },
         forget: () => forgetListCopies("wi-"),
+        // 查不到東西：列出目前套用的條件與放寬的捷徑。「只看這些」是另一份清單（不看篩選），不用。
+        emptyHint: (search) => (onlyUnseen && !search ? null : workItemEmptyHint(search)),
         view: (item) => showWorkItem(item),
         // 選了好幾個一起改狀態、指派、優先順序、Sprint，或一起加留言。
         bulk: { run: (items) => bulkEditWorkItems(items, () => workItemsPanel?.clearSelection()) },
@@ -1003,19 +1144,30 @@ export function initWorkItemsPanel(): void {
   shortcutDrop.className = "activity-wiki-drop";
   shortcutDrop.title = t("放到這裡，變成圖示列上的捷徑");
   shortcutDrop.append(icon("plus"));
-  app.$(".activity-cmds").after(shortcutBar);
+  app.$(".activity-tabs").after(shortcutBar);
   // 從 Wiki、工作項目清單、檔案樹、文件的分頁拖曳時（帶著捷徑的資料），圖示列上出現放置區；放下就變成捷徑。
   document.addEventListener("dragstart", (e) => {
-    if (e.defaultPrevented || !e.dataTransfer?.types.includes(SHORTCUT_DRAG_TYPE)) return;
+    // 拖的是一組篩選：放置區在標題列（work-item-views.ts），圖示列不出現。
+    if (e.defaultPrevented || !e.dataTransfer?.types.includes(SHORTCUT_DRAG_TYPE) || viewDragging()) return;
     shortcutDragging = true;
     // 等瀏覽器取完拖曳的畫面再改版面。
     requestAnimationFrame(() => renderBarShortcuts());
   });
-  document.addEventListener("dragend", () => {
+  const endShortcutDrag = () => {
     if (!shortcutDragging) return;
     shortcutDragging = false;
     renderBarShortcuts();
+  };
+  document.addEventListener("dragend", endShortcutDrag);
+  // 有些拖曳不會有 dragend：拖的那一列在拖曳途中被重畫掉了（清單自己更新）、從別的視窗拖進來又拖出去、按 Esc 取消。
+  // 放置區就會一直留在圖示列上。拖曳中不會有滑鼠移動的事件，所以收到「沒有按著按鍵的滑鼠移動」、
+  // 按下滑鼠、放下東西、視窗失去焦點，都表示拖曳已經結束。
+  document.addEventListener("drop", () => setTimeout(endShortcutDrag), true);
+  document.addEventListener("mousemove", (e) => {
+    if (shortcutDragging && e.buttons === 0) endShortcutDrag();
   });
+  document.addEventListener("pointerdown", endShortcutDrag, true);
+  window.addEventListener("blur", endShortcutDrag);
   activityBar = app.$(".activity-bar");
   activityBar.addEventListener("dragenter", shortcutDragOver);
   activityBar.addEventListener("dragover", shortcutDragOver);
@@ -1024,15 +1176,18 @@ export function initWorkItemsPanel(): void {
   });
   activityBar.addEventListener("drop", (e) => {
     const item = carriesShortcut(e) ? parseDraggedShortcut(e.dataTransfer!.getData(SHORTCUT_DRAG_TYPE)) : null;
-    // 檔案只收這台電腦上的（網頁版、遠端資料夾的檔案不能放）。
-    if (!item || (isFileShortcut(item) && !fileShortcut(item.file))) return;
+    // 一組篩選放到標題列才算，這裡不收。檔案只收這台電腦上的（網頁版、遠端資料夾的檔案不能放）。
+    if (!item || isViewShortcut(item) || (isFileShortcut(item) && !fileShortcut(item.file))) return;
     e.preventDefault();
-    const index = [...shortcutBar.querySelectorAll(".activity-wiki-page, .activity-wiki-drop")].indexOf(shortcutDrop);
+    // 放在哪個捷徑前面：用它在整份清單裡的位置（清單裡還混著標題列的篩選捷徑）；後面沒有捷徑就放最後面。
+    const after = [...shortcutBar.querySelectorAll<HTMLElement>(".activity-wiki-page, .activity-wiki-drop")];
+    const next = after.slice(after.indexOf(shortcutDrop) + 1).find((b) => b.classList.contains("activity-wiki-page"));
     shortcutDragging = false;
-    addBarShortcut(item, index < 0 ? undefined : index);
+    addBarShortcut(item, next && shortcutDrop.isConnected ? Number(next.dataset.index) : undefined);
   });
   renderBarShortcuts();
   initFileShortcuts();
+  initWorkItemViews();
   // 工作項目、Wiki 頁面的分頁：和側邊欄清單一樣，拖到圖示列就變成捷徑。
   app.tabBar.extend({
     dragData: (id) => {
@@ -1101,46 +1256,5 @@ export function initWorkItemsPanel(): void {
         },
       })
     : null;
-  issuesPanel = desktop
-    ? new IssuesPanel(app.$("#issues-host"), {
-        placeholder: t("搜尋 issue，或輸入編號"),
-        link: (item) => workItemLink(item),
-        list: async (search) =>
-          (await desktop!.githubIssues(search)).map((i) => ({
-            ...i,
-            id: i.number,
-            // 已關閉的才標狀態（清單預設只列開啟中的）。
-            state: i.state === "closed" ? t("已關閉") : "",
-            meta: [
-              `#${i.number}`,
-              i.labels.join(t("、")),
-              i.comments ? t("{n} 則留言", { n: i.comments }) : "",
-              shortDate(i.updated),
-            ]
-              .filter(Boolean)
-              .join("・"),
-          })),
-        view: (item) =>
-          void showIssue({
-            key: `github:${item.id}`,
-            origin: { kind: "github", icon: "circle-dot", text: "GitHub Issue" },
-            label: `#${item.id}`,
-            title: item.title,
-            webUrl: item.webUrl,
-            fileName: issueFileName(`#${item.id}`, item.title),
-            load: async () => githubIssueMarkdown(await desktop!.githubIssue(item.id)),
-            insertLink: () => insertIssueLink(item),
-          }),
-        status: (n, search) =>
-          n
-            ? search
-              ? t("找到 {n} 個 issue", { n })
-              : t("還沒關閉的 issue（{n}）", { n })
-            : search
-              ? t("找不到符合的 issue")
-              : t("目前沒有還沒關閉的 issue"),
-      })
-    : null;
-  app.$("#issues-refresh").addEventListener("click", () => void issuesPanel?.refresh());
   initFilterCollapse();
 }

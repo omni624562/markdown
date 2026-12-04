@@ -108,8 +108,18 @@ pub fn history_at(file: &Path) -> Result<Vec<FileCommit>, String> {
 /// 檔案在某次提交時的內容。
 pub fn file_at(file: &Path, id: &str) -> Result<String, String> {
     let (repo, rel) = open_for(file)?;
-    let oid = Oid::from_str(id).map_err(|_| tr!("提交編號不正確"))?;
-    let commit = repo.find_commit(oid).map_err(|_| tr!("找不到這個提交"))?;
+    // `HEAD`：最後一次提交（原始碼控制的變更清單拿目前的內容和它比較）；
+    // `UPSTREAM`：遠端分支上的版本（還沒推送的提交和遠端比較）。
+    let commit = if id == "UPSTREAM" {
+        crate::git::upstream_commit(&repo).ok_or_else(|| tr!("這個分支沒有對應的遠端分支"))?
+    } else if id == "HEAD" {
+        repo.head()
+            .and_then(|h| h.peel_to_commit())
+            .map_err(|_| tr!("還沒有任何提交"))?
+    } else {
+        let oid = Oid::from_str(id).map_err(|_| tr!("提交編號不正確"))?;
+        repo.find_commit(oid).map_err(|_| tr!("找不到這個提交"))?
+    };
     let blob = blob_at(&commit, &rel)
         .and_then(|b| repo.find_blob(b).ok())
         .ok_or_else(|| tr!("這個版本沒有這個檔案"))?;
@@ -280,21 +290,6 @@ pub async fn git_web_url(
     crate::io::blocking(move || link_at(&file, lines)).await
 }
 
-/// 目前開啟的資料夾連到的 GitHub 儲存庫（擁有者、名稱）。
-pub fn workspace_github_repo(app: &AppHandle) -> Result<(String, String), String> {
-    let root = app
-        .state::<Workspace>()
-        .root()
-        .ok_or_else(|| tr!("請先開啟連到 GitHub 的資料夾"))?;
-    let repo = crate::git::open(&root)?;
-    let remote = repo
-        .find_remote("origin")
-        .ok()
-        .and_then(|r| r.url().ok().map(str::to_string))
-        .ok_or_else(|| tr!("這個資料夾還沒有連到 GitHub"))?;
-    github_repo(&remote).ok_or_else(|| tr!("這個資料夾不是連到 GitHub 的儲存庫"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -392,6 +387,9 @@ mod tests {
         assert_eq!(summaries, ["修改 a", "新增 a"]);
         assert_eq!(file_at(&dir.join("a.md"), &list[1].id).unwrap(), "一\n");
         assert!(file_at(&dir.join("b.md"), &list[1].id).is_err());
+        // `HEAD`：最後一次提交的內容（工作目錄改過也一樣）。
+        fs::write(dir.join("a.md"), "一\n二\n三\n").unwrap();
+        assert_eq!(file_at(&dir.join("a.md"), "HEAD").unwrap(), "一\n二\n");
         let _ = fs::remove_dir_all(&dir);
     }
 }

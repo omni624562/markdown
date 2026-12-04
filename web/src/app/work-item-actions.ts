@@ -22,11 +22,14 @@ import { forgetListCopies, offlineRefs } from "./offline-copies.ts";
 import { workItemSeen } from "./work-item-updates.ts";
 import { workItemsPanel, barShortcuts, toggleWorkItemShortcut } from "./work-items-panel.ts";
 import { setAttachTarget, uploadAttachments } from "./work-item-attach.ts";
+import { readPlan, renderPlan } from "./work-item-plan.ts";
 import { enhanceWorkItem, lazy, type Loaded, type WorkItemEditHooks } from "./work-item-edit.ts";
 import { editableRelations } from "./work-item-links-edit.ts";
 import { deleteWorkItem } from "./work-item-delete.ts";
 import { app } from "./context.ts";
 import { workItemLoaded } from "./work-item-updates.ts";
+import { stateGraphLoaded } from "./state-graph-panel.ts";
+import { dueChanged } from "./notifications.ts";
 import { issueView } from "./wiki-edit.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { reportError } from "./git-actions.ts";
@@ -34,6 +37,8 @@ import { reportError } from "./git-actions.ts";
 
 /** 每種工作項目可以設定的狀態（同一個專案、類型只讀一次）。 */
 const workItemStates = new Map<string, Loaded<string[]>>();
+/** 每個專案、類型的日期欄位（讀過一次就記住）。 */
+const workItemDateFields = new Map<string, Loaded<("startDate" | "finishDate" | "targetDate")[]>>();
 /** 每個專案的 Sprint（只讀一次）。 */
 const projectIterations = new Map<string, Loaded<Iteration[]>>();
 
@@ -48,6 +53,8 @@ function workItemEditing(item: AdoWorkItem): {
   const statesKey = `${item.project}|${item.kind}`;
   let states = workItemStates.get(statesKey);
   if (!states) workItemStates.set(statesKey, (states = lazy(() => desktop!.adoWorkItemStates(item.project, item.kind))));
+  let dateFields = workItemDateFields.get(statesKey);
+  if (!dateFields) workItemDateFields.set(statesKey, (dateFields = lazy(() => desktop!.adoWorkItemTypeDates(item.project, item.kind).catch(() => []))));
   let iterations = projectIterations.get(item.project);
   if (!iterations) projectIterations.set(item.project, (iterations = lazy(() => desktop!.adoIterations(item.project))));
 
@@ -65,6 +72,7 @@ function workItemEditing(item: AdoWorkItem): {
       else await issueView.reload();
       forgetListCopies("wi-");
       void workItemsPanel?.refresh(true);
+      dueChanged();
       return true;
     } catch (e) {
       reportError(e);
@@ -118,6 +126,7 @@ function workItemEditing(item: AdoWorkItem): {
         editComment,
         states: () => states.load(),
         iterations: () => iterations.load(),
+        dateFields: () => dateFields.load(),
         me: () => app.ado?.account?.name ?? "",
         attach,
         id: item.id,
@@ -187,6 +196,7 @@ export function showWorkItem(item: AdoWorkItem): void {
     load: async () => {
       const d = await desktop!.adoWorkItem(item.id);
       workItemLoaded(d);
+      stateGraphLoaded(d);
       related = new Map(d.relations.map((r) => [r.id, r]));
       detail = d;
       editing.update(d);
@@ -201,6 +211,8 @@ export function showWorkItem(item: AdoWorkItem): void {
         save: (href) => saveAttachment(href),
         thumb: (href) => desktop!.adoImage(href),
       });
+      // 規劃的欄位在欄位表裡：表格被整理掉之前先讀出來。
+      const plan = readPlan(body);
       decorateWorkItem(body, {
         seenAt,
         folded: foldedSections(),
@@ -224,6 +236,7 @@ export function showWorkItem(item: AdoWorkItem): void {
           { kind: "attachments" as const, title: t("附件（{n}）", { n: 0 }) },
         ],
       });
+      if (plan) renderPlan(body, plan);
       editing.enhance(body);
       // 說明、留言裡的「#編號」：換成工作項目連結。
       linkWorkItemRefs(body);

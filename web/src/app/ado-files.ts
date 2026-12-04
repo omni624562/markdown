@@ -6,16 +6,17 @@ import { desktop, type AdoWiki } from "../desktop.ts";
 import { timeAgo } from "../history-label.ts";
 import { t, currentLang } from "../i18n.ts";
 import type { PreviewPlugin } from "../preview.ts";
-import { resolveRepoPath, parseImageLink, parseRepoFileLink, type RepoFileLink, repoFileUrl, isMarkdownName, fenceLanguage, isReadableFileName } from "../repo-links.ts";
+import { fenceLanguage, isMarkdownName, isReadableFileName, parseImageLink, parseRepoFileLink, parseViewerLink, parseZipLink, repoFileUrl, resolveRepoPath, type RepoFileLink } from "../repo-links.ts";
 import { saveDraft } from "../session.ts";
 import * as storage from "../storage.ts";
 import { choose } from "../ui/choice.ts";
 import type { IssueSource } from "../ui/issue-view.ts";
-import { openLightbox } from "../ui/lightbox.ts";
+import { type LightboxItem, openGallery, openLightbox } from "../ui/lightbox.ts";
 import { announce, toast } from "../ui/toast.ts";
 import { recentEditor } from "../wiki-coedit.ts";
 import { isWikiShortcut } from "../wiki-shortcuts.ts";
 import { wikiPageLink, pageName, flattenPages } from "../wiki-text.ts";
+import { attachmentFolder } from "./folder-list.ts";
 import { reportError } from "./git-actions.ts";
 import { insertAtCursor } from "./image-paste.ts";
 import { anchorItems, closeItemsWhere, itemSlot, openItem, openNextBeside, tabOrder } from "./item-tabs.ts";
@@ -25,6 +26,10 @@ import { wikiPanel, barShortcuts, setBarShortcuts, openBarShortcut } from "./wor
 import { app } from "./context.ts";
 import { askNewWikiPage } from "./wiki-new-page.ts";
 import { backlinkWarning } from "./wiki-backlinks.ts";
+import { showPdf } from "./pdf-view.ts";
+import { showOffice } from "./office-view.ts";
+import { officeKind } from "../kinds.ts";
+import { showAttachmentZip, showRepoZip } from "./zip-view.ts";
 
 
 export const repoImagesPlugin: PreviewPlugin = {
@@ -52,7 +57,7 @@ export const repoImagesPlugin: PreviewPlugin = {
 
 /**
  * 工作項目的附件（連到連線中伺服器上的附件時回傳 true）：文字檔開成唯讀分頁，圖片放大檢視，
- * PDF、Office 文件、ZIP 等允許清單裡的類型下載後用預設的程式開啟；其他檔案為了安全只能另存新檔。
+ * ZIP 開一個分頁列出裡面的檔案，PDF、Office 文件在分頁裡檢視；其他檔案為了安全只能另存新檔。
  */
 export function openAttachment(href: string): boolean {
   const base = app.ado?.account?.url;
@@ -63,16 +68,48 @@ export function openAttachment(href: string): boolean {
     showRepoFile({ kind: "attachment", url: link.url, name: link.name });
   } else if (kind === "image") {
     showImage(link.name, desktop!.adoImage(link.url));
+  } else if (kind === "zip") {
+    showAttachmentZip(href, saveAttachment);
   } else if (kind === "save") {
-    toast(t("「{name}」為了安全不直接開啟：直接開啟的只有 PDF、圖片、文字檔、ZIP 與 Word、Excel、PowerPoint 文件。需要的話請用「另存新檔」，確認來源可信再開啟。", { name: link.name }), {
+    toast(t("「{name}」為了安全不直接開啟：直接開啟的只有 PDF、圖片、文字檔、ZIP、Word、Excel、PowerPoint 文件與 Outlook 郵件。需要的話請用「另存新檔」，確認來源可信再開啟。", { name: link.name }), {
       tone: "error",
       action: { label: t("另存新檔"), run: () => saveAttachment(href) },
     });
+  } else if (officeKind(link.name)) {
+    // Word、Excel、PowerPoint：下載後在分頁裡唯讀檢視。
+    toast(t("正在下載「{name}」…", { name: link.name }));
+    void desktop!
+      .adoAttachmentView(link.url, link.name)
+      .then((path) =>
+        showOffice(path, { label: t("附件"), linkable: false, openExternally: () => desktop!.adoAttachmentOpen(link.url, link.name) }),
+      )
+      .catch(reportError);
+  } else if (/\.pdf$/i.test(link.name)) {
+    // PDF：下載後在分頁裡檢視；「用預設的程式開啟」重新下載後交給 Windows。
+    toast(t("正在下載「{name}」…", { name: link.name }));
+    void desktop!
+      .adoAttachmentView(link.url, link.name)
+      .then((path) =>
+        showPdf(path, { label: t("附件"), linkable: false, openExternally: () => desktop!.adoAttachmentOpen(link.url, link.name) }),
+      )
+      .catch(reportError);
   } else {
     toast(t("正在下載「{name}」…", { name: link.name }));
     void desktop!.adoAttachmentOpen(link.url, link.name).catch(reportError);
   }
   return true;
+}
+
+/** 儲存庫裡的 PDF、Office 文件、郵件（例如 Wiki 的附件）：下載後在分頁裡檢視。 */
+export function viewRepoDoc(project: string, repo: string, path: string, version: string | null, name: string): void {
+  toast(t("正在下載「{name}」…", { name }));
+  void desktop!
+    .adoRepoFileView(project, repo, path, version)
+    .then((local) => {
+      const opts = { label: t("附件"), linkable: false, openExternally: () => desktop!.openWithDefault(local) };
+      return /\.pdf$/i.test(name) ? showPdf(local, opts) : showOffice(local, opts);
+    })
+    .catch(reportError);
 }
 
 /** 附件另存新檔。 */
@@ -95,16 +132,52 @@ export function openRepoFileLink(href: string): boolean {
   if (!desktop || !base) return false;
   const image = parseImageLink(href, base);
   if (image) {
-    showImage(
-      image.name,
-      image.kind === "attachment" ? desktop.adoImage(image.url) : desktop.adoRepoImage(image.project, image.repo, image.path, image.version),
-    );
+    const d = desktop;
+    const read = (l: RepoFileLink) => () => (l.kind === "attachment" ? d.adoImage(l.url) : d.adoRepoImage(l.project, l.repo, l.path, l.version));
+    // 同一份內容裡連到圖片的連結是一組（例如工作項目的好幾張截圖），可以換上一張、下一張；換到那一張才讀。
+    const hrefs = siblingLinks(href).filter((h) => h === href || !!parseImageLink(h, base));
+    const items: LightboxItem[] = hrefs.map((h) => {
+      const l = h === href ? image : parseImageLink(h, base)!;
+      return { name: l.name, src: read(l) };
+    });
+    // 點的那一張先讀：讀不到時照原本的方式說明，不開空的檢視。
+    const first = read(image)();
+    void first
+      .then((src) => {
+        const at = Math.max(0, hrefs.indexOf(href));
+        items[at] = { name: image.name, src };
+        openGallery(items, at);
+      })
+      .catch(reportError);
+    return true;
+  }
+  const zip = parseZipLink(href, base);
+  if (zip) {
+    showRepoZip(zip.project, zip.repo, zip.path, zip.version, zip.name);
+    return true;
+  }
+  const doc = parseViewerLink(href, base);
+  if (doc?.kind === "git") {
+    viewRepoDoc(doc.project, doc.repo, doc.path, doc.version, doc.name);
     return true;
   }
   const link = parseRepoFileLink(href, base);
   if (!link) return false;
   showRepoFile(link);
   return true;
+}
+
+/**
+ * 和 `href` 這個連結在同一份內容裡的連結（照畫面上的順序、不重複）；找不到那個連結時只有它自己。
+ * 「同一份內容」是預覽、工作項目或 Wiki 的檢視區。
+ */
+function siblingLinks(href: string): string[] {
+  const all = [...document.querySelectorAll<HTMLAnchorElement>("a[href]")];
+  const clicked = all.find((a) => a.getAttribute("href") === href && a.offsetParent !== null) ?? all.find((a) => a.getAttribute("href") === href);
+  const root = clicked?.closest<HTMLElement>(".issue-pane, #preview, .cm-content");
+  if (!clicked || !root) return [href];
+  const hrefs = [...root.querySelectorAll<HTMLAnchorElement>("a[href]")].map((a) => a.getAttribute("href")!);
+  return [...new Set(hrefs)];
 }
 
 /** 讀到圖片就放大檢視；讀不到時說明原因。 */
@@ -118,6 +191,8 @@ export function showRepoFile(link: RepoFileLink): void {
   const git = link.kind === "git" ? link : null;
   const webUrl = link.kind === "git" ? repoFileUrl(base, link) : link.url;
   const folder = git ? git.path.slice(0, git.path.lastIndexOf("/")) || "/" : "";
+  // 附件的內容是資料夾路徑（例如「測試報告放在 \\伺服器\共用\…」）時，下面直接列出那個資料夾的檔案。
+  const listed = link.kind === "attachment" && !isMarkdownName(link.name) ? attachmentFolder(`file:${webUrl}`, link.url) : null;
   void showIssue({
     key: `file:${webUrl}`,
     origin: git
@@ -128,19 +203,26 @@ export function showRepoFile(link: RepoFileLink): void {
     webUrl,
     fileName: isMarkdownName(link.name) ? link.name : `${link.name}.md`,
     load: async () => {
-      const text = link.kind === "git" ? await desktop!.adoRepoText(link) : await desktop!.adoAttachmentText(link.url);
+      const [text, files] = await Promise.all([
+        link.kind === "git" ? desktop!.adoRepoText(link) : desktop!.adoAttachmentText(link.url),
+        listed ? listed.load() : "",
+      ]);
       app.repoFile = git;
       if (isMarkdownName(link.name)) return text;
       // 其他文字檔放進程式碼區塊（圍欄比內容裡最長的 ` 多一個）。
       const fence = "`".repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
-      return `${fence}${fenceLanguage(link.name)}\n${text.replace(/\n$/, "")}\n${fence}`;
+      const block = `${fence}${fenceLanguage(link.name)}\n${text.replace(/\n$/, "")}\n${fence}`;
+      return files ? `${block}\n\n${files}` : block;
     },
     insertLink: () => {
       insertAtCursor(wikiPageLink(link.name, webUrl));
       announce(t("已插入「{name}」的連結", { name: link.name }));
     },
+    decorate: listed?.decorate,
     // 檔案裡的相對連結：同一個儲存庫的文字檔在這裡切換，其他檔案用瀏覽器開。
-    link: git
+    link: listed
+      ? listed.link
+      : git
       ? (href) => {
           const path = resolveRepoPath(git.path, href);
           if (!path) return false;
@@ -252,7 +334,7 @@ export async function createWikiPage(wiki: AdoWiki, parent: string | null): Prom
   if (!answer) return;
   const { path, title, body } = answer;
   await desktop!.adoWikiCreate(wiki, path, body);
-  toast(t("已建立 Wiki 頁面「{name}」", { name: title }), { tone: "success" });
+  announce(t("已建立 Wiki 頁面「{name}」", { name: title }));
   forgetListCopies("wiki");
   void wikiPanel?.refresh().then(() => wikiPanel?.select(path));
   await editWikiPage(wiki, path);
@@ -286,7 +368,7 @@ export async function deleteWikiPage(wiki: AdoWiki, path: string): Promise<void>
   ]);
   if (choice !== "delete") return;
   await desktop!.adoWikiDelete(wiki, path);
-  toast(t("已刪除 Wiki 頁面「{name}」", { name }), { tone: "success" });
+  announce(t("已刪除 Wiki 頁面「{name}」", { name }));
   // 開著的是這一頁或子頁面時關閉；圖示列上的捷徑一併拿掉。
   closeItemsWhere((key) => {
     const [kind, id, ...rest] = key.split(":");
@@ -316,5 +398,5 @@ export async function saveWikiPage(text: string, force: boolean): Promise<{ name
   app.persistSession();
   app.renderTabs();
   renderWikiBar();
-  toast(t("已存回 Wiki 頁面「{name}」", { name: pageName(target.path) }), { tone: "success" });
+  announce(t("已存回 Wiki 頁面「{name}」", { name: pageName(target.path) }));
 }

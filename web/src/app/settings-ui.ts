@@ -2,7 +2,7 @@
  * 設定：套用設定、字型大小、簡體轉繁體、設定對話框。
  */
 import { assistantSettings } from "./assistant-settings.ts";
-import { desktop } from "../desktop.ts";
+import { desktop, native } from "../desktop.ts";
 import { fontStack } from "../fonts.ts";
 import { t, currentLang } from "../i18n.ts";
 import { refreshLivePreview } from "../live-preview.ts";
@@ -13,9 +13,9 @@ import { type Settings, FONT_SIZE_RANGE, termCheckLabel } from "../settings.ts";
 import * as storage from "../storage.ts";
 import { sureFixes } from "../terms.ts";
 import type { SettingsDialog } from "../ui/settings-dialog.ts";
-import { clampSidebarWidth, setupSidebarResize } from "../ui/sidebar-resize.ts";
+import { SIDEBAR_WIDTH, clampSidebarWidth, rightPanelMax, setupSidebarResize } from "../ui/sidebar-resize.ts";
 import { setupSplitter } from "../ui/splitter.ts";
-import { toast } from "../ui/toast.ts";
+import { announce, toast } from "../ui/toast.ts";
 import { versionLabel, versionDetail, versionTooltip } from "../updater.ts";
 import { applyActivityLayout, openUrl, openWelcome, openChangelog, panelOrder, PANEL_LABELS, PANEL_ICONS, addActivityCommand } from "./activity-bar.ts";
 import { showShortcuts } from "./shortcuts-dialog.ts";
@@ -23,7 +23,7 @@ import { reportIssue } from "./version-info.ts";
 import { reportError } from "./git-actions.ts";
 import { buildFormatBar } from "./new-work-item.ts";
 import { gitPanel } from "./work-item-updates.ts";
-import { renderAdoTab, renderIssuesTab } from "./work-items-panel.ts";
+import { renderAdoTab } from "./work-items-panel.ts";
 import { kindColorCss } from "../work-item-colors.ts";
 import type { ViewUpdate } from "@codemirror/view";
 import type { ViewMode } from "../view-modes.ts";
@@ -51,7 +51,7 @@ const DOC_LINE_HEIGHT: Record<Settings["docLineHeight"], string> = { compact: "1
 export function changeFontSize(delta: number): void {
   const size = Math.min(FONT_SIZE_RANGE.max, Math.max(FONT_SIZE_RANGE.min, app.settings.value.editorFontSize + delta));
   if (size === app.settings.value.editorFontSize) {
-    toast(delta > 0 ? t("已經是最大的字級（{size}px）", { size }) : t("已經是最小的字級（{size}px）", { size }));
+    announce(delta > 0 ? t("已經是最大的字級（{size}px）", { size }) : t("已經是最小的字級（{size}px）", { size }));
     return;
   }
   app.settings.update({ editorFontSize: size });
@@ -105,6 +105,8 @@ export function applySettings(s: Readonly<Settings>, changed?: (keyof Settings)[
       });
     }
   }
+  // 比較的方式：正在比較時馬上換成新的方式（不用關掉重開）。
+  if (changed.includes("gitCompareLayout")) app.review.relayout(s.gitCompareLayout);
   if (changed.includes("editorFontSize")) {
     for (const ed of editors) ed.view.requestMeasure();
     app.terminal?.applyFont();
@@ -242,7 +244,10 @@ function createSettingsDialog(SettingsDialog: typeof import("../ui/settings-dial
           chatgptDesktop: chatgptDesktopFound,
           assistant: assistantSettings,
         }
-      : null,
+      : native
+        ? // Android 版：原生端只有 Claude API 助理。
+          { available: async () => ({ claude: null, codex: null }), copyRegistration: async () => {}, assistant: assistantSettings, assistantOnly: true }
+        : null,
     app.updater
       ? {
           async version() {
@@ -251,6 +256,10 @@ function createSettingsDialog(SettingsDialog: typeof import("../ui/settings-dial
           },
           pending: () => (app.updater!.state.kind === "ready" ? app.updater!.state.version : null),
           checking: () => app.updater!.checking,
+          downloading: () => {
+            const st = app.updater!.state;
+            return st.kind === "downloading" ? { version: st.version, percent: st.percent } : null;
+          },
           onChange: (fn) => void app.updater!.subscribe(fn),
           check: () => void app.updater!.check(),
           restart: () => app.updater!.restart(),
@@ -305,7 +314,6 @@ export function initSettingsUi(): void {
   void app.github?.ready().then(() => {
     settingsDialog.refresh();
     void gitPanel?.refresh();
-    void renderIssuesTab();
   });
   document.querySelectorAll<HTMLButtonElement>(".segmented [data-view]").forEach((btn) => {
     const mode = btn.dataset.view as ViewMode;
@@ -321,8 +329,10 @@ export function initSettingsUi(): void {
     [app.$("#sidebar"), "left", "sidebar-width", "--outline-width"],
     [app.$("aside#outline-right"), "right", "outline-right-width", "--outline-right-width"],
   ] as const) {
+    // 右側欄可以拉得比左邊寬（見 rightPanelMax）。
+    const max = side === "right" ? rightPanelMax : () => SIDEBAR_WIDTH.max;
     const saved = Number(storage.load(key));
-    if (saved) document.documentElement.style.setProperty(cssVar, `${clampSidebarWidth(saved)}px`);
+    if (saved) document.documentElement.style.setProperty(cssVar, `${clampSidebarWidth(saved, max())}px`);
     setupSidebarResize(
       app.workspace,
       side,
@@ -332,6 +342,7 @@ export function initSettingsUi(): void {
         storage.save(key, String(px));
         app.editor.view.requestMeasure();
       },
+      max,
     );
   }
   setupSplitter(app.$("#splitter"), app.workspace, app.splitRatio, (r) => {

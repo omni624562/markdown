@@ -1,6 +1,7 @@
 /**
  * 工作項目：標出上次看過之後有更新的，定時在背景檢查（圖示上顯示數量）。
  */
+import { commitDraftTools } from "./assistant-commit.ts";
 import { authProblem } from "../auth-errors.ts";
 import { setBounded } from "../bounded.ts";
 import { type AdoWorkItem, desktop } from "../desktop.ts";
@@ -14,16 +15,18 @@ import { DEFAULT_WORK_ITEM_FILTER, workItemFilterKey } from "../work-item-filter
 import { openGitHistory, historyView } from "./git-history.ts";
 import { createWorkItemDialog } from "./new-work-item.ts";
 import { forgetListCopies, refreshKeptPages, withOfflineCopy } from "./offline-copies.ts";
-import { workItemsPanel, wikiPanel, issuesPanel, renderUnseenLine } from "./work-items-panel.ts";
+import { workItemsPanel, wikiPanel, renderUnseenLine } from "./work-items-panel.ts";
 import { app } from "./context.ts";
 import { openPath, panelAvailable, setWikiRight, showPanel, wikiRightWanted } from "./workspace-ui.ts";
+import { showFileMenu } from "./file-menu.ts";
 import { initOfflineBanner } from "./offline-banner.ts";
 import { commands } from "./commands.ts";
-import { createPullRequest, reportError, resolveMergeConflict, switchBranch } from "./git-actions.ts";
+import { compareWithHead, createPullRequest, reportError, resolveMergeConflict, switchBranch } from "./git-actions.ts";
 import { issueView } from "./wiki-edit.ts";
 import { openWorkItemById } from "./quick-open.ts";
-import { refreshActivityCommands } from "./activity-bar.ts";
+import { refreshTitlePins } from "./title-pins.ts";
 import { settingsDialog } from "./settings-ui.ts";
+import { recordWorkItemNotices, workItemSettled } from "./notifications.ts";
 
 
 export let workItemSeen: SeenMap | null = (() => {
@@ -33,6 +36,16 @@ export let workItemSeen: SeenMap | null = (() => {
   } catch {
     return null;
   }
+})();
+/**
+ * 「指派給你」的清單記過了沒（`1`／`0`）：還沒記過時，第一次讀到的指派給你的項目都當成看過，不是新指派的
+ * （先開了一張工作項目、先看了搜尋結果，`workItemSeen` 就有了，不能拿它當「記過了」）。
+ * 舊版沒有這一項：已經有記錄的當成記過了（照舊標示新的）。
+ */
+let mineBaseline = (() => {
+  const v = storage.load("workitem-seen-mine") ?? (workItemSeen ? "1" : "0");
+  storage.save("workitem-seen-mine", v);
+  return v === "1";
 })();
 /** 讀過的工作項目（開啟時找得到最後更新時間）。 */
 const knownWorkItems = new Map<number, AdoWorkItem>();
@@ -48,8 +61,12 @@ export function noteWorkItems(items: AdoWorkItem[], mine: boolean): void {
   for (const w of items) setBounded(knownWorkItems, w.id, w, app.CACHE_MAX);
   // 先換成新的清單：存檔時要留住指派給你的項目。
   if (mine) app.pollItems = items;
-  const { seen, changed } = remember(workItemSeen, items, mine);
+  const { seen, changed } = remember(workItemSeen, items, mine, !workItemSeen || (mine && !mineBaseline));
   if (changed) saveSeen(seen);
+  if (mine && !mineBaseline) {
+    mineBaseline = true;
+    storage.save("workitem-seen-mine", "1");
+  }
   renderAdoBadge();
 }
 
@@ -70,6 +87,8 @@ export function workItemOpened(id: number): void {
  */
 export function workItemLoaded(item: AdoWorkItem): void {
   setBounded(knownWorkItems, item.id, item, app.CACHE_MAX);
+  // 鈴鐺：已經不是你的、已經結束的馬上拿掉。
+  workItemSettled(item);
   const { seen, changed } = markSeen(workItemSeen, item);
   if (changed) saveSeen(seen);
   // 圖示上的數字用的清單也換成最新的更新時間。
@@ -156,6 +175,8 @@ function notifyNewWorkItems(): void {
   if (!fresh.length) return;
   for (const f of fresh) notifiedWorkItems.add(f.key);
   storage.save("wi-notified", JSON.stringify([...notifiedWorkItems].slice(-300)));
+  // 標題列的鈴鐺裡也列出來（正在用 oMarker 時不跳 Windows 通知，那裡看得到）。
+  recordWorkItemNotices(fresh);
   // 正在用 oMarker 時，側邊欄圖示上的數字就夠了。
   if (!document.hidden && document.hasFocus()) return;
   const items = fresh.map(({ w, mark }) => ({ id: w.id, title: w.title, kind: w.kind, updated: mark === "updated" }));
@@ -170,7 +191,7 @@ export function showAdo(panel: "workitems" | "wiki"): void {
 const adoNew = document.createElement("button");
 
 /**
- * 網路恢復或切回視窗時，重新讀取上次失敗的工作項目、Wiki、Issues 與開著的內容
+ * 網路恢復或切回視窗時，重新讀取上次失敗的工作項目、Wiki 與開著的內容
  * （面板沒開著的，下次打開時本來就會重讀）。
  */
 let lastAutoRetry = 0;
@@ -180,7 +201,6 @@ function retryRemoteLoads(force = false): void {
   lastAutoRetry = now;
   if (app.sidePanel === "workitems") workItemsPanel?.retryFailed();
   if (app.sidePanel === "wiki") wikiPanel?.retryFailed();
-  if (app.sidePanel === "issues") issuesPanel?.retryFailed();
   issueView.retryFailed();
 }
 
@@ -251,20 +271,26 @@ export function initWorkItemUpdates(): void {
           root: () => app.workspaceRoot?.path ?? null,
           open: (path) => void openPath(path).catch(reportError),
           resolve: (path, theirs) => void resolveMergeConflict(path, theirs).catch(reportError),
+          compare: (path) => void compareWithHead(path).catch(reportError),
+          compareRemote: (path, upstream) => void compareWithHead(path, upstream).catch(reportError),
+          fileMenu: (path, x, y) => showFileMenu(path, "scm", x, y),
           switchBranch: () => void switchBranch().catch(reportError),
           createPr: () => void createPullRequest().catch(reportError),
           history: () => void openGitHistory().catch(reportError),
           openAdo: app.ado ? () => void app.ado!.openRepo() : null,
           publishAdo: app.ado ? () => void publishToAdo() : null,
+          messageTools: commitDraftTools,
           changed: (status) => {
             // 提交、切換分支、拉取之後，開著的 Git 歷史跟著更新。
             const b = status?.branch;
             const key = status?.repo ? `${b?.name}|${b?.ahead}|${b?.behind}|${status.changes.length}|${status.merging}` : "";
             if (key !== app.gitHistoryKey) {
               app.gitHistoryKey = key;
-              historyView?.refresh();
+              // 關掉資料夾、換到不是 Git 儲存庫的資料夾：Git 歷史一起收起來（不留一塊「還沒有開啟資料夾」）。
+              if (!status?.repo) historyView?.close();
+              else historyView?.refresh();
             }
-            refreshActivityCommands();
+            refreshTitlePins();
             app.renderFolderBranch(status);
             // Git 內建在程式裡：圖示一直顯示，還沒同步的資料夾點進去會引導上傳到 GitHub。
             const tab = app.$("#side-tab-git");

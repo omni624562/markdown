@@ -12,6 +12,7 @@ mod github;
 mod misc;
 mod update;
 mod workspace;
+mod zip;
 
 pub static ALL: &[&[(&str, &str)]] = &[
     ado::EN,
@@ -26,4 +27,5 @@ pub static ALL: &[&[(&str, &str)]] = &[
     misc::EN,
     update::EN,
     workspace::EN,
+    zip::EN,
 ];

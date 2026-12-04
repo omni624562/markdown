@@ -1,17 +1,19 @@
 /**
- * Git：合併衝突、分支、Pull Request；GitHub Pages、Gist。
+ * Git：合併衝突、分支、Pull Request。
  */
+import { commitDraftReady, runCommitDraft } from "./assistant-commit.ts";
 import { batchCommandReady, openBatchList, runBatchCommand } from "./assistant-batch.ts";
+import { compareReady, openCompare } from "./assistant-compare.ts";
 import { ASSISTANT_ACTIONS } from "../assistant-text.ts";
 import { assistantEnabled, assistantOpen, openAssistantMore, runAssistantAction, toggleAssistant } from "./assistant.ts";
 import type { Command } from "../commands.ts";
 import { desktop, isRemote } from "../desktop.ts";
-import { stem } from "../files.ts";
 import { t } from "../i18n.ts";
 import { basename } from "../paths.ts";
-import { askText, choose } from "../ui/choice.ts";
+import { askText } from "../ui/choice.ts";
 import { Picker } from "../ui/picker.ts";
 import { toast } from "../ui/toast.ts";
+import { compareWithOld } from "./compare-old.ts";
 import { openGitHistory } from "./git-history.ts";
 import { createWorkItemDialog, createWorkItemFromSelection, copySelection, pasteFromClipboard } from "./new-work-item.ts";
 import { keptPicker, keptPages } from "./offline-copies.ts";
@@ -21,15 +23,16 @@ import { openWikiBacklinks } from "./wiki-backlinks.ts";
 import { moveWikiPage } from "./wiki-move.ts";
 import { adoNote, githubNote } from "./repo-sources.ts";
 import { gitPanel, publishToAdo, showAdo } from "./work-item-updates.ts";
-import { issuesRepo, wikiPanel } from "./work-items-panel.ts";
-import { selectAll, indentMore, indentLess } from "@codemirror/commands";
+import { wikiPanel } from "./work-items-panel.ts";
+import { selectAll, indentMore, indentLess, undo } from "@codemirror/commands";
 import { app } from "./context.ts";
 import { logError } from "../error-log.ts";
 import { insertMyWorkItems } from "./daily-notes.ts";
 import { TERMINAL_KEYS, commands } from "./commands.ts";
 import { addActivityCommand, startAiTool, symbolPicker } from "./activity-bar.ts";
 import { addClaudeWorkflow, aiPicker, sendSelectionToAi, terminalAiReady } from "./ai-terminal.ts";
-import { copyWebLink, historyPicker, openOnWeb } from "./file-history.ts";
+import { copyWebLink, openOnWeb } from "./file-history.ts";
+import { showHistoryOf } from "./history-panel.ts";
 import { issueView } from "./wiki-edit.ts";
 import { openPath, showPanel } from "./workspace-ui.ts";
 import { reloadDoc } from "./desktop-startup.ts";
@@ -56,6 +59,66 @@ export async function resolveMergeConflict(path: string, theirs: string): Promis
   });
   if (!started) toast(t("這個檔案已經處理好了，存檔後按「完成合併」。"));
   showPanel("git", false);
+}
+
+/**
+ * 原始碼控制的變更清單點修改過的檔案：打開它，標出和最後一次提交比起來改了哪些地方（在本機比，和有沒有推送無關）。
+ * `upstream`（遠端分支的名稱，例如 `origin/main`）：改成和遠端分支上的版本比較（「還沒推送」清單）。
+ * 比較的是編輯器裡目前的內容（包括還沒存檔的部分）；拿不到上一版（例如不是文字檔）時只打開檔案。
+ */
+export async function compareWithHead(path: string, upstream: string | null = null): Promise<void> {
+  if (!desktop) return;
+  const existing = app.tabForPath(path);
+  if (existing) app.activate(existing);
+  else await openPath(path);
+  if (app.cur.fileHandle?.path !== path) return;
+  let text: string;
+  try {
+    text = await desktop.gitFileAt(path, upstream ? "UPSTREAM" : "HEAD");
+  } catch (e) {
+    logError("compareWithHead", e);
+    return;
+  }
+  if (app.cur.fileHandle?.path !== path) return;
+  const when = upstream ? t("遠端（{name}）上", { name: upstream }) : t("上次提交時");
+  compareWithOld(text, {
+    title: upstream
+      ? t("「{name}」和遠端比起來改了哪些地方", { name: basename(path) })
+      : t("「{name}」改了哪些地方", { name: basename(path) }),
+    when,
+    same: upstream ? t("和遠端一樣，沒有改動。") : t("和上次提交時一樣，沒有改動。"),
+  });
+}
+
+/**
+ * 變更清單的「捨棄修改」：把檔案換回上次提交時的內容並存檔。改的是編輯器裡的內容，
+ * 所以可以用 Ctrl+Z 或通知上的「復原」拿回來（復原後再存一次）。
+ */
+export async function discardChanges(path: string): Promise<void> {
+  if (!desktop) return;
+  const existing = app.tabForPath(path);
+  if (existing) app.activate(existing);
+  else await openPath(path);
+  if (app.cur.fileHandle?.path !== path) return;
+  const text = await desktop.gitFileAt(path, "HEAD");
+  if (app.cur.fileHandle?.path !== path) return;
+  if (app.review.active) app.review.finish();
+  const view = app.editor.view;
+  if (view.state.doc.toString() === text) return;
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, userEvent: "input.discard" });
+  await app.save(false);
+  const tab = app.active;
+  toast(t("已把「{name}」改回上次提交時的內容", { name: basename(path) }), {
+    action: {
+      label: t("復原"),
+      run: () => {
+        if (!app.docs.includes(tab)) return;
+        app.activate(tab);
+        undo(app.editor.view);
+        void app.save(false).catch(reportError);
+      },
+    },
+  });
 }
 
 type BranchChoice = { name: string; kind: "local" | "remote" | "new" };
@@ -157,74 +220,6 @@ export async function createPullRequest(): Promise<void> {
   }
 }
 
-/** 用 GitHub Pages 把資料夾發佈成網站。 */
-async function publishPages(): Promise<void> {
-  if (!desktop) return;
-  const ok = await choose(
-    t("發佈成網站（GitHub Pages）"),
-    t("會把這個儲存庫預設分支的內容發佈成網站，所有人都看得到（就算儲存庫是私人的）。Markdown 會自動轉成網頁，README.md 或 index.md 是首頁。第一次發佈大約要一兩分鐘才看得到。"),
-    [
-      { id: "cancel", label: t("取消") },
-      { id: "go", label: t("發佈"), primary: true },
-    ],
-  );
-  if (ok !== "go") return;
-  const wait = toast(t("正在設定 GitHub Pages…"), { duration: 60000 });
-  try {
-    const url = await desktop.githubPages();
-    wait.dismiss();
-    // 在系統的確認對話框選了「否」。
-    if (!url) return;
-    toast(t("網站網址：{url}（之後推送就會自動更新）", { url: url.replace(/^https:\/\//, "") }), {
-      tone: "success",
-      duration: 20000,
-      action: { label: t("開啟網站"), run: () => void desktop!.openExternal(url) },
-    });
-  } catch (e) {
-    wait.dismiss();
-    reportError(e);
-  }
-}
-
-/** 把選取的內容（沒有選取時是整份文件）分享成 Gist。 */
-async function shareGist(): Promise<void> {
-  if (!desktop) return;
-  const sel = app.editor.view.state.selection.main;
-  const content = sel.empty ? app.editor.text : app.editor.view.state.sliceDoc(sel.from, sel.to);
-  if (!content.trim()) {
-    toast(t("沒有內容可以分享。"));
-    return;
-  }
-  const visibility = await choose(
-    t("分享成 Gist"),
-    sel.empty
-      ? t("會把整份「{name}」上傳到你的 GitHub Gist，產生一個可以分享的網址。", { name: app.cur.fileName })
-      : t("會把選取的內容上傳到你的 GitHub Gist，產生一個可以分享的網址。"),
-    [
-      { id: "cancel", label: t("取消") },
-      { id: "public", label: t("公開（所有人都找得到）") },
-      { id: "secret", label: t("秘密（知道網址的人才看得到）"), primary: true },
-    ],
-  );
-  if (visibility !== "public" && visibility !== "secret") return;
-  const wait = toast(t("正在上傳…"), { duration: 60000 });
-  try {
-    const url = await desktop.githubGist(app.cur.fileName, content, stem(app.cur.fileName), visibility === "public");
-    wait.dismiss();
-    // 在系統的確認對話框選了「否」。
-    if (!url) return;
-    await navigator.clipboard.writeText(url).catch(() => {});
-    toast(t("已分享成 Gist，網址已複製"), {
-      tone: "success",
-      duration: 15000,
-      action: { label: t("在瀏覽器開啟"), run: () => void desktop!.openExternal(url) },
-    });
-  } catch (e) {
-    wait.dismiss();
-    reportError(e);
-  }
-}
-
 /** 外部修改後，以修改前的版本為基準逐段標示（A4）。沒有差異時回傳 false。 */
 export function showExternalChanges(original: string, current: string): boolean {
   return app.review.start(current, {
@@ -299,12 +294,28 @@ export function initGitActions(): void {
       run: runBatchCommand,
     },
     {
+      id: "assistant-compare",
+      title: t("助理：比較兩份文件…"),
+      group: t("AI 與終端機"),
+      icon: "sparkles",
+      when: compareReady,
+      run: () => void openCompare(),
+    },
+    {
       id: "assistant-batches",
       title: t("助理：批次的進度與結果"),
       group: t("AI 與終端機"),
       icon: "sparkles",
       when: assistantEnabled,
       run: openBatchList,
+    },
+    {
+      id: "git-draft-message",
+      title: t("Git：用 AI 草擬提交說明"),
+      group: t("Git"),
+      icon: "sparkles",
+      when: commitDraftReady,
+      run: runCommitDraft,
     },
     {
       id: "assistant-custom",
@@ -336,8 +347,6 @@ export function initGitActions(): void {
         ["git-branch-switch", t("Git：切換或建立分支…"), "git-branch", () => void switchBranch().catch(reportError), () => !!gitPanel?.status?.repo && !gitPanel.status.merging],
         ["git-create-pr", t("Git：建立 Pull Request…"), "git-pull-request", () => void createPullRequest().catch(reportError), () => !!gitPanel?.status?.remote],
         ["git-merge-finish", t("Git：完成合併"), "git-merge", () => void gitPanel?.finishMerge(), () => !!gitPanel?.status?.merging],
-        ["github-pages", t("GitHub：發佈成網站（GitHub Pages）…"), "globe", () => void publishPages(), () => !!app.github?.account && !!issuesRepo],
-        ["github-gist", t("GitHub：分享成 Gist…"), "share-2", () => void shareGist(), () => !!app.github?.account],
       ] as const
     ).map(
       ([id, title, iconName, run, when]): Command => ({
@@ -398,7 +407,7 @@ export function initGitActions(): void {
     },
     {
       id: "activity-add",
-      title: t("圖示列：新增按鈕…"),
+      title: t("標題列：新增按鈕…"),
       group: t("檢視"),
       icon: "plus",
       run: () => addActivityCommand(),
@@ -490,11 +499,14 @@ export function initGitActions(): void {
     },
     {
       id: "history",
-      title: t("版本紀錄…"),
+      title: t("歷史（存檔版本、提交）…"),
       group: t("檔案"),
       icon: "history",
       when: () => !!desktop && !!app.cur.fileHandle?.path,
-      run: () => historyPicker.open(),
+      run: () => {
+        const path = app.cur.fileHandle?.path;
+        if (path) void showHistoryOf(path).catch(reportError);
+      },
     },
     {
       id: "check-update",

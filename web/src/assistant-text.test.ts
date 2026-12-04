@@ -5,6 +5,7 @@ import {
   conversation,
   briefingTasks,
   customActions,
+  selectionActions,
   pickNotes,
   queryTerms,
   projectIndex,
@@ -51,7 +52,7 @@ test("取代選取文字時只要新的內容", () => {
 
 test("取代選取文字的動作都要先選取；插入、回答的不用", () => {
   const need = ASSISTANT_ACTIONS.filter((a) => a.needsSelection).map((a) => a.id);
-  assert.deepEqual(need, ["rewrite", "translate", "table", "formal", "casual", "concise"]);
+  assert.deepEqual(need, ["rewrite", "translate", "table", "formal", "casual", "concise", "bullets"]);
   assert.ok(ASSISTANT_ACTIONS.every((a) => (a.mode === "replace") === a.needsSelection));
   assert.deepEqual(ASSISTANT_ACTIONS.filter((a) => a.mode === "insert").map((a) => a.id), ["diagram", "todos", "continue"]);
   // 下方按鈕只放原本五個，其他放在「寫作」選單。
@@ -150,14 +151,17 @@ test("問整個專案：依問題挑出相關的筆記，超過字數上限就�
   ];
   const picked = pickNotes(notes, "NAS 備份怎麼做");
   assert.deepEqual(picked.map((n) => n.name), ["NAS 備份規劃", "電腦清單"]);
+  // 專案裡的位置（送出時當文件標題，按出處時打開這個檔案）。
+  assert.deepEqual(picked.map((n) => n.rel), ["NAS 備份規劃.md", "電腦清單.md"]);
   // 一篇都沒對到時照名稱順序全部送（在上限內）。
   assert.equal(pickNotes(notes, "天氣").length, 3);
   // 字數上限：第二篇放不下就停；太長的只送前面一段。
   const small = pickNotes(notes, "NAS 備份", { total: 20, perNote: 10 });
   assert.deepEqual(small.map((n) => n.text), ["每晚把照片備份到 N\n…"]);
-  assert.match(systemPrompt("answer", true), /\[\[筆記名稱\]\]/);
-  assert.doesNotMatch(systemPrompt("answer"), /<note>/);
-  assert.equal(userContent("問", { doc: null, selection: "", notes: [{ name: "a\"b", text: "內容" }] }), "<note name=\"a'b\">\n內容\n</note>\n\n問");
+  // 筆記送成可以標出處的文件：系統提示說明附上的文件是專案的筆記。
+  assert.match(systemPrompt("answer", true), /附上的文件是使用者專案裡的筆記/);
+  assert.doesNotMatch(systemPrompt("answer"), /專案裡的筆記/);
+  assert.equal(userContent("問", { doc: null, selection: "", notes: [{ name: "a\"b", rel: "a.md", text: "內容" }] }), "<note name=\"a'b\">\n內容\n</note>\n\n問");
 });
 
 test("今日簡報：只列還沒完成的待辦，有截止日的依日期在前，寫出在哪份筆記與負責人", () => {
@@ -221,4 +225,16 @@ test("回答整份包在 ```markdown 裡：拿掉外框；程式碼、其他語�
   const long = "整理好了，\n可以直接貼進文件裡用。\n\n```markdown\n" + note + "\n```\n\n日期請再確認。\n需要英文版再跟我說。";
   assert.equal(unwrapMarkdown(long), "整理好了，\n可以直接貼進文件裡用。\n\n" + note + "\n\n日期請再確認。\n需要英文版再跟我說。");
   assert.equal(unwrapMarkdown("沒有程式碼區塊"), "沒有程式碼區塊");
+});
+
+test("選取文字的快速動作：只有會取代選取文字的動作，常用的排最前面，自訂的保留原本的代號", () => {
+  const { builtin, custom } = selectionActions([
+    { name: "摘要成一句", prompt: "請摘要成一句話。", mode: "answer" },
+    { name: "改成敬語", prompt: "請把選取的文字改成敬語。", mode: "replace" },
+  ]);
+  assert.deepEqual(builtin.map((a) => a.id), ["rewrite", "translate", "concise", "bullets", "table", "formal", "casual"]);
+  assert.ok(builtin.every((a) => a.mode === "replace" && a.needsSelection));
+  // 代號是設定裡的順序（第二個），執行時才找得到同一個動作。
+  assert.deepEqual(custom.map((a) => [a.id, a.label()]), [["custom-1", "改成敬語"]]);
+  assert.deepEqual(selectionActions([]).custom, []);
 });

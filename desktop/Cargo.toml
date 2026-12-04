@@ -1,6 +1,6 @@
 [package]
 name = "md-desktop"
-version = "1.162.1"
+version = "1.185.0"
 edition = "2021"
 license = "MIT"
 description = "oMarker（Markdown 編輯器）桌面版（Tauri）"
@@ -47,6 +47,11 @@ getrandom = "0.4.3"
 # WebDAV 遠端工作區
 keyring-core = "1.0.1"
 quick-xml = "0.42.0"
+# 資料夾搜尋要讀 Office 文件（ZIP）與 Outlook 郵件（複合檔）裡的文字；兩個都已經是其他套件的相依。
+flate2 = "1.1"
+# 自動更新下載壓縮過的執行檔（Brotli）；Tauri 本來就用這個套件解開內嵌的網頁資源，不會多打包東西。
+brotli-decompressor = "6.0.1"
+cfb = "0.14"
 # SSH 遠端資料夾（SFTP）。用 ring（rustls 已經在用），不多編譯一套密碼學程式庫。
 russh = { version = "0.65.0", default-features = false, features = ["ring", "rsa", "flate2"] }
 russh-sftp = "3.0.1"
@@ -71,7 +76,8 @@ windows-core = "0.62.2"
 # 自動更新在公司網路上的備援：WinHTTP 會用系統的 Proxy 自動設定與 Windows 帳號驗證。
 # 檢查有沒有安裝 Codex、Claude 桌面版：登錄檔與檔案關聯（AssocQueryStringW，要先初始化 COM）。
 # 重要操作的確認對話框（MessageBox，預設按鈕是「否」）。
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Networking_WinHttp", "Win32_System_Com", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+# 工作列圖示上的通知數字用系統字型畫（GDI：CreateDIBSection、CreateFontW、DrawTextW）。
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Networking_WinHttp", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 # 工作項目有新指派時的 Windows 通知（點一下打開那個工作項目）。
 tauri-winrt-notification = "0.8.1"
 

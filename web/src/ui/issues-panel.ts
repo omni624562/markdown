@@ -1,5 +1,5 @@
 /**
- * 側邊欄的議題清單：Azure DevOps 的工作項目、GitHub 的 Issues 共用。
+ * 側邊欄的議題清單：Azure DevOps 的工作項目用。
  * 可以搜尋或輸入編號、用篩選列縮小範圍；點一下在主要區域開啟內容。
  */
 import { type Freshness, freshnessOf } from "../copy-cache.ts";
@@ -21,6 +21,8 @@ export interface IssueSummary {
   /** 小字後面另外標的一段（例如依區域分組時，項目所在的子區域「監控」）與它的滑鼠提示（沒給時是 `note`）。 */
   note?: string;
   noteTitle?: string;
+  /** 目標日期到了的標記（「今天到期」「過期 2 天」），有顏色；`title` 是滑鼠提示。 */
+  due?: { label: string; tone: "today" | "overdue"; title: string };
 }
 
 /** 清單的一組（分組時有標題）。 */
@@ -67,6 +69,11 @@ export interface IssuesHandlers<T extends IssueSummary> {
   list(search: string, update: () => void): Promise<T[]>;
   /** 按「重試」時先忘掉剛讀到的結果（一定向伺服器讀）。 */
   forget?(): void;
+  /**
+   * 讀到的清單是空的時候，狀態列那一行字下面另外顯示的內容（例如目前套用了哪些條件、放寬的按鈕）；
+   * 不用顯示時回傳 null。讀取失敗時不會呼叫。
+   */
+  emptyHint?(search: string): HTMLElement | null;
   /** 在主要區域開啟內容。 */
   view(item: T): void;
   /** 狀態列文字：`count` 是結果數量，`search` 是搜尋文字（空白表示預設清單）。 */
@@ -160,6 +167,8 @@ export class IssuesPanel<T extends IssueSummary> {
   #input: HTMLInputElement;
   #status: HTMLElement;
   #list: HTMLUListElement;
+  /** 清單是空的時候的說明（`emptyHint`），在清單上面；平常藏著。 */
+  #empty: HTMLElement;
   #seq = 0;
   /** 目前在主要區域開著的項目（清單上標示出來）。 */
   #current: number | null = null;
@@ -281,6 +290,9 @@ export class IssuesPanel<T extends IssueSummary> {
     this.#list.className = "workitems-list";
     // 清單自己捲動（上面的搜尋與篩選固定不動）；捲下去時上緣出現分隔線。
     this.#list.addEventListener("scroll", () => this.#list.classList.toggle("scrolled", this.#list.scrollTop > 0), { passive: true });
+    this.#empty = document.createElement("div");
+    this.#empty.className = "workitems-empty";
+    this.#empty.hidden = true;
     handlers.placeSearch?.(this.#input);
     // 清單上按 Esc：取消選取。
     this.#list.addEventListener("keydown", (e) => {
@@ -290,7 +302,19 @@ export class IssuesPanel<T extends IssueSummary> {
         this.clearSelection();
       }
     });
-    el.append(...(handlers.placeSearch ? [] : [this.#input]), ...(handlers.filters ? [handlers.filters] : []), statusRow, ...(this.#bulkBar ? [this.#bulkBar] : []), this.#list);
+    el.append(...(handlers.placeSearch ? [] : [this.#input]), ...(handlers.filters ? [handlers.filters] : []), statusRow, ...(this.#bulkBar ? [this.#bulkBar] : []), this.#empty, this.#list);
+  }
+
+  /**
+   * 換掉清單是空的時候的說明（null 是拿掉）。鍵盤焦點原本在裡面的按鈕上時（按了放寬的按鈕，重新讀完）：
+   * 移到新的說明的第一個按鈕，沒有說明了就移到清單的第一項或搜尋框，不要掉到頁面最上面。
+   */
+  #showEmpty(hint: HTMLElement | null): void {
+    const focused = this.#empty.contains(document.activeElement);
+    this.#empty.classList.remove("updating");
+    this.#empty.replaceChildren(...(hint ? [hint] : []));
+    this.#empty.hidden = !hint;
+    if (focused) (this.#empty.querySelector<HTMLElement>("button") ?? this.#list.querySelector<HTMLElement>(".workitem") ?? this.#input).focus();
   }
 
   /** 「選取」按鈕與選了之後出現的「已選 N 項・一起改…・取消選取」。 */
@@ -403,6 +427,7 @@ export class IssuesPanel<T extends IssueSummary> {
     this.#loaded = false;
     this.#seq++;
     this.#list.replaceChildren();
+    this.#showEmpty(null);
     this.#status.textContent = "";
     this.#status.title = "";
   }
@@ -419,6 +444,8 @@ export class IssuesPanel<T extends IssueSummary> {
         this.#status.textContent = t("讀取中…");
         this.#status.title = "";
       }
+      // 空清單的說明先留著（淡一點），讀完再換：按了裡面的按鈕，鍵盤焦點不會中途不見。
+      this.#empty.classList.add("updating");
     }
     try {
       const items = await this.#h.list(search, () => {
@@ -440,6 +467,7 @@ export class IssuesPanel<T extends IssueSummary> {
       });
       this.#items = items;
       this.#render();
+      this.#showEmpty(items.length ? null : (this.#h.emptyHint?.(search) ?? null));
     } catch (e) {
       if (seq !== this.#seq) return;
       this.#status.classList.remove("updating");
@@ -448,6 +476,7 @@ export class IssuesPanel<T extends IssueSummary> {
       this.#failed = true;
       showLoadError(this.#status, e, () => void this.refresh());
       this.#list.replaceChildren();
+      this.#showEmpty(null);
     }
   }
 
@@ -621,6 +650,7 @@ export class IssuesPanel<T extends IssueSummary> {
     top.className = "workitem-meta";
     top.append(Object.assign(document.createElement("span"), { className: "workitem-meta-text", textContent: item.meta }));
     if (item.note) top.append(Object.assign(document.createElement("span"), { className: "workitem-note", textContent: item.note, title: item.noteTitle ?? item.note }));
+    if (item.due) top.append(Object.assign(document.createElement("span"), { className: `workitem-due ${item.due.tone}`, textContent: item.due.label, title: item.due.title }));
     if (item.state) {
       const state = document.createElement("span");
       state.className = "workitem-state";
@@ -676,6 +706,33 @@ export class IssuesPanel<T extends IssueSummary> {
   /** 讀過清單、而且沒有在搜尋（顯示的是篩選列的清單）。 */
   get showingList(): boolean {
     return this.#loaded && !this.#input.value.trim();
+  }
+
+  /** 清掉搜尋框裡的文字（不重新讀取；呼叫端接著會 `refresh()`）。 */
+  clearSearch(): void {
+    clearTimeout(this.#timer);
+    this.#input.value = "";
+  }
+
+  /** 目前的排列方式與編號順序（沒有排列選單時 id 是 null）。 */
+  get arrangement(): { id: string | null; desc: boolean } {
+    return { id: this.#arrange?.value || null, desc: this.#desc };
+  }
+
+  /** 換排列方式與編號順序（例如套用存起來的一組篩選）：記下來並重畫；不認得的 id 不動。 */
+  setArrangement(id: string | undefined, desc: boolean): void {
+    const select = this.#arrange;
+    const known = !!id && !!select && !!this.#h.arrangements?.some((a) => a.id === id);
+    if ((!known || select!.value === id) && this.#desc === desc) return;
+    if (known && select!.value !== id) {
+      select!.value = id!;
+      this.#h.arrangement?.save(id!);
+    }
+    if (this.#desc !== desc) {
+      this.#desc = desc;
+      this.#h.order?.save(desc);
+    }
+    if (this.#loaded && !this.#failed) this.#render();
   }
 
   /** 排列方式要的資料讀到了（例如分組用的上層項目）：依目前的排列方式重畫，不重新讀取清單。 */

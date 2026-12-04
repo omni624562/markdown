@@ -1,5 +1,5 @@
 /**
- * 左側圖示列：面板圖示的順序與顯示、釘上去的指令按鈕；也包含右鍵選單、插入選單、Word 匯入匯出、範本、圖表複製。
+ * 左側圖示列：面板圖示的順序與顯示（釘選的指令在標題列，見 title-pins.ts）；也包含右鍵選單、插入選單、Word 匯入匯出、範本、圖表複製。
  */
 import type { CompletionContext, CompletionResult } from "../../node_modules/@codemirror/autocomplete/dist/index.ts";
 import { imageUrls, render as renderMarkdown } from "../../pkg/md_wasm.js";
@@ -28,14 +28,13 @@ import { openLightbox } from "../ui/lightbox.ts";
 import { type MenuEntry, setupMenu } from "../ui/menu.ts";
 import { sortByGroup } from "../ui/palette.ts";
 import { Picker } from "../ui/picker.ts";
-import { Slideshow, splitSlides, slideAtLine } from "../ui/slideshow.ts";
 import type { SymbolPicker } from "../ui/symbol-picker.ts";
 import { announce, toast } from "../ui/toast.ts";
 import { setupWindowControls } from "../ui/window-controls.ts";
-import { isFileShortcut, isWorkItemShortcut } from "../wiki-shortcuts.ts";
+import { isFileShortcut, isViewShortcut, isWorkItemShortcut, reorderShortcuts } from "../wiki-shortcuts.ts";
 import { aiFound } from "./ai-terminal.ts";
 import { reportError } from "./git-actions.ts";
-import { HISTORY_COMMANDS, historyView, markHistoryButtons } from "./git-history.ts";
+import { renderTitlePins } from "./title-pins.ts";
 import { selectItem } from "./item-tabs.ts";
 import { selectedText } from "./new-work-item.ts";
 import { issueSide, issueView, toggleIssueSide } from "./wiki-edit.ts";
@@ -48,7 +47,11 @@ import { initChatGpt } from "./chatgpt.ts";
 import { initTableCopy } from "./table-copy.ts";
 import { initAssistant } from "./assistant.ts";
 import { initAssistantButton } from "./assistant-button.ts";
+import { compareReady, openCompare } from "./assistant-compare.ts";
+import { initPhone } from "./phone.ts";
 import { initBackgroundChecks } from "./background-checks.ts";
+import { initNotifications } from "./notifications.ts";
+import { assistantSelectionButton, assistantSelectionSubmenu } from "./assistant-selection.ts";
 import { app } from "./context.ts";
 import { exportName } from "./export-target.ts";
 import { commands } from "./commands.ts";
@@ -63,7 +66,6 @@ export const PANEL_LABELS: Record<SidePanel, () => string> = {
   search: () => t("搜尋"),
   tasks: () => t("待辦總覽"),
   tags: () => t("標籤"),
-  issues: () => t("Issues（GitHub）"),
   workitems: () => t("工作項目（Azure DevOps）"),
   wiki: () => t("Wiki（Azure DevOps）"),
   git: () => t("原始碼控制（Git）"),
@@ -74,7 +76,6 @@ export const PANEL_ICONS: Record<SidePanel, string> = {
   search: "search",
   tasks: "list-checks",
   tags: "tags",
-  issues: "circle-dot",
   workitems: "square-kanban",
   wiki: "book-open-text",
   git: "git-branch",
@@ -95,7 +96,7 @@ export function applyActivityLayout(): void {
   // 前幾版隱藏了「Azure DevOps」：拆開後的兩個也隱藏。
   const isHidden = (p: string) => hidden.includes(p) || ((p === "workitems" || p === "wiki") && hidden.includes(app.LEGACY_ADO_PANEL));
   for (const tab of app.sideTabs) tab.classList.toggle("user-hidden", isHidden(tab.dataset.panel!));
-  renderActivityCommands();
+  renderTitlePins();
 }
 
 /** 圖示名稱還沒顯示成（第一次開啟時側邊欄開著）：之後啟動、側邊欄收起來時再顯示。 */
@@ -122,7 +123,7 @@ function renderActivityLabels(duration = 9000): boolean {
   const bar = app.$(".activity-bar");
   const shown = (el: HTMLElement) => el.getClientRects().length > 0;
   if (!shown(bar) || document.querySelector(".activity-labels")) return false;
-  const buttons = [...bar.querySelectorAll<HTMLElement>("#activity-project, .activity-tabs [role=tab], .activity-cmds button")].filter(shown);
+  const buttons = [...bar.querySelectorAll<HTMLElement>("#activity-project, .activity-tabs [role=tab]")].filter(shown);
   if (!buttons.length) return false;
   const box = document.createElement("div");
   box.className = "activity-labels";
@@ -165,54 +166,17 @@ function renderActivityLabels(duration = 9000): boolean {
   return true;
 }
 
-/** 釘上去的指令按鈕。 */
-function renderActivityCommands(): void {
-  const box = app.$(".activity-cmds");
-  box.replaceChildren(
-    ...app.settings.value.activityCommands.flatMap((id) => {
-      const cmd = commands.get(id);
-      if (!cmd) return [];
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "activity-btn activity-cmd";
-      b.dataset.command = id;
-      b.dataset.keysFor = id;
-      b.title = app.withKeys(cmd.title, cmd.keys);
-      b.setAttribute("aria-label", cmd.title);
-      b.draggable = true;
-      b.append(icon(cmd.icon ?? "command"));
-      b.addEventListener("click", () => {
-        if (HISTORY_COMMANDS.includes(id) && historyView?.isOpen) historyView.close();
-        else void commands.run(id).catch(reportError);
-      });
-      return [b];
-    }),
-  );
-  markHistoryButtons();
-  refreshActivityCommands();
-}
-
-/** 指令能不能用會隨著開啟的資料夾、Git 狀態改變（例如沒有 Git 儲存庫時不顯示 Git 歷史）。 */
-export function refreshActivityCommands(): void {
-  const box = app.$(".activity-cmds");
-  for (const b of box.querySelectorAll<HTMLButtonElement>("button")) {
-    const cmd = commands.get(b.dataset.command!);
-    b.hidden = !cmd || !(cmd.when?.() ?? true);
-  }
-  box.hidden = ![...box.querySelectorAll("button")].some((b) => !(b as HTMLElement).hidden);
-}
-
 function setActivity(patch: Partial<Pick<Settings, "activityOrder" | "activityHidden" | "activityCommands">>): void {
   app.settings.update(patch);
 }
 
-/** 選一個指令釘到圖示列上。 */
+/** 選一個指令釘到標題列上。 */
 function pickActivityCommand(): Promise<string | null> {
   return new Promise((resolve) => {
     let picked: string | null = null;
     const picker = new Picker<Command>({
-      label: t("新增按鈕到圖示列"),
-      placeholder: t("選一個指令，放到左邊的圖示列"),
+      label: t("新增按鈕到標題列"),
+      placeholder: t("選一個指令，釘到標題列（「☰」的右邊）"),
       empty: t("找不到符合的指令"),
       columns: true,
       query: (q) => {
@@ -235,14 +199,14 @@ export async function addActivityCommand(): Promise<void> {
   if (!id) return;
   const list = app.settings.value.activityCommands.filter((x) => x !== id);
   if (list.length >= ACTIVITY_LIMIT) {
-    toast(t("圖示列最多放 {n} 個按鈕。", { n: ACTIVITY_LIMIT }), { tone: "error" });
+    toast(t("標題列最多釘 {n} 個按鈕。", { n: ACTIVITY_LIMIT }), { tone: "error" });
     return;
   }
   setActivity({ activityCommands: [...list, id] });
-  toast(t("已把「{name}」放到圖示列，拖曳可以調整位置。", { name: commands.get(id)?.title ?? id }), { tone: "success" });
+  announce(t("已把「{name}」釘到標題列，拖曳可以調整位置。", { name: commands.get(id)?.title ?? id }));
 }
 
-/** 圖示列的右鍵選單：勾選要顯示的面板與按鈕、新增按鈕、到設定調整。 */
+/** 圖示列的右鍵選單：勾選要顯示的面板、釘選常用指令、到設定調整。 */
 function openActivityMenu(at: DOMRect): void {
   for (const id of ["activity-menu-anchor", "activity-menu-anchor-popover"]) document.getElementById(id)?.remove();
   const toggleHidden = (p: SidePanel) => {
@@ -266,20 +230,6 @@ function openActivityMenu(at: DOMRect): void {
       run: () => setWikiRight(!wikiRightWanted),
     },
     "-",
-    ...app.settings.value.activityCommands.flatMap((id) => {
-      const cmd = commands.get(id);
-      return cmd
-        ? [
-            {
-              label: cmd.title,
-              icon: cmd.icon,
-              checked: () => app.settings.value.activityCommands.includes(id),
-              run: () => setActivity({ activityCommands: app.settings.value.activityCommands.filter((x) => x !== id) }),
-            },
-          ]
-        : [];
-    }),
-    "activity-add",
     "pin-manage",
     "activity-customize",
   ];
@@ -398,8 +348,10 @@ export function formatBubble(): HTMLElement {
   more.addEventListener("mousedown", (e) => e.preventDefault());
   more.addEventListener("click", () => moreFormatMenu.open(more.getBoundingClientRect()));
   bar.append(more);
+  // 助理（Claude API）的選取文字動作（開了助理才有），和終端機 AI 的快速動作排在一起。
+  const assistant = assistantSelectionButton();
   const aiButtons = ["ai-actions", "send-to-terminal-ai"].filter((id) => commands.get(id)?.when?.() ?? false);
-  if (aiButtons.length) bar.append(separator("format-sep"), ...aiButtons.map((id) => commandButton(id)));
+  if (assistant || aiButtons.length) bar.append(separator("format-sep"), ...(assistant ? [assistant] : []), ...aiButtons.map((id) => commandButton(id)));
   return bar;
 }
 
@@ -407,7 +359,7 @@ export function formatBubble(): HTMLElement {
  * 浮動選單（插入選單、更多格式、右鍵選單）：用一個看不見的定位按鈕決定選單出現的位置。
  * 按 Esc 或點外面關閉時，焦點回到編輯器。
  */
-export function floatingMenu(id: string, entries: MenuEntry[], onClose?: () => void): { open(at: DOMRect): void } {
+export function floatingMenu(id: string, entries: MenuEntry[] | (() => MenuEntry[]), onClose?: () => void): { open(at: DOMRect): void } {
   const anchor = document.createElement("button");
   anchor.type = "button";
   anchor.id = id;
@@ -494,29 +446,6 @@ export const symbolPicker = {
   },
 };
 
-let slideshow: Slideshow | null = null;
-
-/** 簡報模式：用預覽的內容（公式、流程圖都畫好了）切成一頁一頁播放。 */
-export async function startSlideshow(fromCursor: boolean): Promise<void> {
-  app.renderNow(true);
-  // 等流程圖等非同步的外掛畫完。
-  await new Promise((r) => setTimeout(r, 120));
-  const slides = splitSlides(app.previewEl);
-  if (!slides.length) {
-    toast(t("文件是空的，沒有可以播放的內容。"));
-    return;
-  }
-  slideshow ??= new Slideshow({
-    onLink: (href) => void app.followLink(href).catch(reportError),
-    // 桌面版用原生的視窗全螢幕（Windows 上網頁的全螢幕在最大化的視窗下面會留一條黑邊）。
-    fullscreen: desktop ? (on) => desktop!.windowFullscreen(on) : undefined,
-  });
-  const line = app.editor.view.state.doc.lineAt(app.editor.view.state.selection.main.head).number;
-  slideshow.open(slides, fromCursor ? slideAtLine(slides, line) : 0, () => app.editor.view.focus());
-  if (slides.length === 1 && !app.editor.text.includes("\n---")) {
-    toast(t("用一行 --- 把內容分成多頁；沒有分隔線時，每個一級、二級標題各一頁。"), { duration: 6000 });
-  }
-}
 
 /** 讓使用者選一個檔案（網頁版）。 */
 function pickFile(accept: string): Promise<File | null> {
@@ -735,7 +664,7 @@ export async function copyRich(): Promise<void> {
     selected
       ? t("已複製選取範圍的格式文字，可以貼到 Word、Outlook、Teams")
       : t("已複製整份文件的格式文字，可以貼到 Word、Outlook、Teams"),
-    { tone: "success" },
+    { tone: "success", duration: 1500 },
   );
   app.editor.view.focus();
 }
@@ -773,7 +702,7 @@ export async function copyDiagram(svg: string): Promise<void> {
     toast(t("無法把流程圖複製成圖片。"), { tone: "error" });
     return;
   }
-  toast(t("已把流程圖複製成圖片"), { tone: "success" });
+  toast(t("已把流程圖複製成圖片"), { tone: "success", duration: 1500 });
 }
 
 export function initActivityBar(): void {
@@ -782,6 +711,8 @@ export function initActivityBar(): void {
   initTableCopy();
   initAssistant();
   initAssistantButton();
+  initNotifications();
+  initPhone();
   initBackgroundChecks();
   headingMenu = formatMenuButton("fmt-heading", t("標題"), "heading", ["h1", "h2", "h3"]);
   insertMenu = formatMenuButton("fmt-insert", t("插入"), "plus", [
@@ -815,7 +746,8 @@ export function initActivityBar(): void {
     "insert-wiki-link",
   ]);
   moreFormatMenu = floatingMenu("format-more-anchor", ["superscript", "subscript", "-", "clear-format", "insert-symbol"]);
-  contextMenu = floatingMenu("context-anchor", [
+  // 每次打開時才產生：助理的選取文字動作包含設定裡自訂的，可能改過。
+  contextMenu = floatingMenu("context-anchor", () => [
     "cut",
     "copy",
     "copy-rich",
@@ -860,6 +792,7 @@ export function initActivityBar(): void {
     "link",
     "insert-symbol",
     "-",
+    assistantSelectionSubmenu(),
     "ai-actions",
     "send-to-terminal-ai",
     "ado-create-from-selection",
@@ -889,7 +822,7 @@ export function initActivityBar(): void {
       if (e.buttons & 2) window.addEventListener("pointerup", () => setTimeout(() => openActivityMenu(at)), { once: true });
       else openActivityMenu(at);
     });
-    // 拖曳圖示調整順序（面板圖示、釘選的按鈕各自排）。捷徑拖到圖示列外面放開就移除。
+    // 拖曳圖示調整順序（面板圖示、捷徑各自排）。捷徑拖到圖示列外面放開就移除。
     let dragging: HTMLElement | null = null;
     /** 正在拖的捷徑被放在圖示列外面（放開後移除）。 */
     let dropOutside = false;
@@ -899,7 +832,7 @@ export function initActivityBar(): void {
       return e.clientX > r.right + 4 || e.clientX < r.left - 4 || e.clientY < r.top - 4 || e.clientY > r.bottom + 4;
     };
     bar.addEventListener("dragstart", (e) => {
-      const el = (e.target as HTMLElement).closest<HTMLElement>(".activity-tabs [role=tab], .activity-cmd, .activity-wiki-page");
+      const el = (e.target as HTMLElement).closest<HTMLElement>(".activity-tabs [role=tab], .activity-wiki-page");
       if (!el || !e.dataTransfer) return;
       dragging = el;
       dropOutside = false;
@@ -936,7 +869,7 @@ export function initActivityBar(): void {
     );
     bar.addEventListener("dragover", (e) => {
       if (!dragging) return;
-      const over = (e.target as HTMLElement).closest<HTMLElement>(".activity-tabs [role=tab], .activity-cmd, .activity-wiki-page");
+      const over = (e.target as HTMLElement).closest<HTMLElement>(".activity-tabs [role=tab], .activity-wiki-page");
       if (!over || over === dragging || over.parentElement !== dragging.parentElement) return;
       e.preventDefault();
       const r = over.getBoundingClientRect();
@@ -951,18 +884,15 @@ export function initActivityBar(): void {
       dragging = null;
       dropOutside = false;
       if (removed) {
-        // 拖出去放開：移除，提示裡可以復原（放回原本的位置）。
-        const before = barShortcuts;
+        // 拖出去放開：移除（圖示當場消失，不另外跳通知）。
         removeBarShortcut(removed);
-        toast(t("已從左側圖示列移除「{name}」", { name: shortcutName(removed) }), {
-          action: { label: t("復原"), run: () => setBarShortcuts(before) },
-        });
+        announce(t("已從左側圖示列移除「{name}」", { name: shortcutName(removed) }));
       } else if (fromWiki) {
-        setBarShortcuts([...shortcutBar.querySelectorAll<HTMLElement>(".activity-wiki-page")].map((b) => barShortcuts[Number(b.dataset.index)]));
+        // 只排圖示列上的這些；標題列的篩選捷徑（存在同一份清單）留在原本的位置。
+        const ordered = [...shortcutBar.querySelectorAll<HTMLElement>(".activity-wiki-page")].map((b) => barShortcuts[Number(b.dataset.index)]);
+        setBarShortcuts(reorderShortcuts(barShortcuts, (s) => !isViewShortcut(s), ordered));
       } else if (fromTabs) {
         setActivity({ activityOrder: [...app.$(".activity-tabs").querySelectorAll<HTMLElement>("[role=tab]")].map((b) => b.dataset.panel!) });
-      } else {
-        setActivity({ activityCommands: [...app.$(".activity-cmds").querySelectorAll<HTMLElement>(".activity-cmd")].map((b) => b.dataset.command!) });
       }
     });
     for (const tab of app.sideTabs) tab.draggable = true;
@@ -1060,6 +990,14 @@ export function initActivityBar(): void {
         when: () => !app.menuItemTab() && !!app.paneDocs.side && [app.paneDocs.main, app.paneDocs.side].includes(app.menuTab()),
         run: () => closeSide(),
       },
+      // 文件分頁：請助理拿它和另一份文件比較（助理開著時才列；app/assistant-compare.ts）。
+      "-",
+      {
+        label: t("助理：和另一份文件比較…"),
+        icon: "sparkles",
+        when: () => !app.menuItemTab() && compareReady(),
+        run: () => void openCompare({ tab: app.menuTab() }).catch(reportError),
+      },
       // 顯示中的工作項目、Wiki 頁面的動作（新增子頁面、放到左側圖示列、複製成 Markdown、刪除、保留離線）。
       "-",
       ...issueView.actions.map((entry): MenuEntry => {
@@ -1111,7 +1049,7 @@ export function initActivityBar(): void {
       ]);
       if (ok !== "delete") return;
       app.settings.update({ templates: app.settings.value.templates.filter((x) => x.name !== tpl.name) });
-      toast(t("已刪除範本「{name}」", { name: tpl.name }));
+      announce(t("已刪除範本「{name}」", { name: tpl.name }));
     },
   });
 }

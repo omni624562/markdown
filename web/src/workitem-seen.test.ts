@@ -13,6 +13,19 @@ test("第一次使用：目前的項目都當成看過", () => {
   assert.equal(markOf(null, a), null, "還沒有記錄時不標示");
 });
 
+test("先開了一張工作項目（已經有記錄）才第一次記下指派給你的清單：清單上的也都當成看過，不是新指派的", () => {
+  const opened = markSeen(null, { id: 9, changed: "2026-10-01T00:00:00Z" }).seen;
+  // 只看有沒有記錄的話，指派給你的全部變成新的（原本的問題）。
+  assert.equal(markOf(remember(opened, [a, b], true).seen, a), "new");
+  const first = remember(opened, [a, b], true, true);
+  assert.ok(first.changed);
+  assert.equal(markOf(first.seen, a), null);
+  assert.equal(markOf(first.seen, b), null);
+  // 之後才指派的仍是新的。
+  const c = { id: 3, changed: "2026-10-25T00:00:00Z" };
+  assert.equal(markOf(remember(first.seen, [a, b, c], true).seen, c), "new");
+});
+
 test("指派給你的清單上出現沒看過的項目：新的；其他清單：直接當成看過", () => {
   const base = remember(null, [a], true).seen;
   const mine = remember(base, [a, b], true);

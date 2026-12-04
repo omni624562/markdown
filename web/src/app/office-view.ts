@@ -1,0 +1,333 @@
+/**
+ * 在 oMarker 的分頁裡唯讀檢視 Office 文件（Word .docx、Excel .xlsx、PowerPoint .pptx）與 Outlook 郵件（.msg）：原生端只讀出檔案內容（`read_office`，
+ * 只限工作區、開過的檔案與下載的附件），在這裡轉成 HTML，經過白名單（office-html.ts）再顯示。
+ * 分頁上方有「用預設的程式開啟」；Word 另外可以「轉成 Markdown 編輯」（開成新分頁，存檔時再選位置），
+ * Excel 每個工作表一個頁籤，可以複製表格或轉成 Markdown 表格。
+ */
+import { desktop } from "../desktop.ts";
+import { t } from "../i18n.ts";
+import { type OfficeKind, isImageName, isPdfName, isViewerDoc, officeKind } from "../kinds.ts";
+import type { MailAttachment } from "../mail-read.ts";
+import { cleanOfficeHtml } from "../office-html.ts";
+import type { Sheet } from "../office-read.ts";
+import { basename, folderLabel } from "../paths.ts";
+import { fileLink } from "../file-link.ts";
+import { fileSize } from "../attachments.ts";
+import { bytesToBase64 } from "../files.ts";
+import { icon } from "../ui/icons.ts";
+import { announce, copied } from "../ui/toast.ts";
+import { app } from "./context.ts";
+import { reportError } from "./git-actions.ts";
+import { insertAtCursor } from "./image-paste.ts";
+import { viewedFile } from "../item-tabs.ts";
+import { isZipName } from "../zip-list.ts";
+import { openItem } from "./item-tabs.ts";
+
+export interface OfficeOptions {
+  /** 標頭上的位置（預設是檔案在專案裡的資料夾）。 */
+  label?: string;
+  /** 「用預設的程式開啟」（預設交給原生端開啟這個路徑；附件改成重新下載後開啟）。 */
+  openExternally?(): Promise<void>;
+  /** 可以插入相對路徑的連結（本機檔案）；附件沒有可以連的路徑。 */
+  linkable?: boolean;
+  /**
+   * 實際讀取的本機路徑：大檔案先複製到暫存資料夾的那一份（見 app/big-file.ts）。
+   * 分頁的 key、標頭上的位置、連結、「用預設的程式開啟」仍然用原本的路徑。
+   */
+  local?: string;
+  /**
+   * 壓縮檔裡的檔案（app/zip-view.ts）：只在 oMarker 裡看，不交給預設的程式。「用預設的程式開啟」換成
+   * 「另存到電腦…」（`saveAs`；沒給時不顯示按鈕）。
+   */
+  contained?: { saveAs?(): Promise<void> };
+}
+
+const NAMES: Record<OfficeKind, string> = { word: "Word", excel: "Excel", powerpoint: "PowerPoint", mail: "Outlook" };
+const ICONS: Record<OfficeKind, string> = { word: "file-text", excel: "file-spreadsheet", powerpoint: "presentation", mail: "mail" };
+
+
+/** 讀好的內容：Word 是 mammoth 轉出的 HTML，Excel 是工作表，PowerPoint 是投影片的 HTML（都還沒經過白名單）。 */
+type Content =
+  | { kind: "word"; html: string }
+  | { kind: "excel"; sheets: Sheet[]; table(sheet: Sheet): HTMLTableElement; limit: { rows: number; cols: number } }
+  | { kind: "powerpoint"; html: string }
+  | { kind: "mail"; subject: string; text: string; html: string; attachments: MailAttachment[] };
+
+/** 讀好的內容（同一個分頁切換回來時不必重讀、重轉）；從檔案面板重新開啟時重讀。 */
+const rendered = new Map<string, Promise<Content>>();
+
+function whereLabel(path: string): string {
+  return folderLabel(path, app.workspaceRoot);
+}
+
+/** 讀檔並轉成要顯示的內容。 */
+async function render(kind: OfficeKind, data: ArrayBuffer): Promise<Content> {
+  if (kind === "word") {
+    const { docxToHtml } = await import("../docx-import.ts");
+    const out = await docxToHtml(data, async (bytes, type) => `data:${type};base64,${bytesToBase64(bytes)}`);
+    if (out.html) return { kind, html: out.html };
+    const empty = document.createElement("p");
+    empty.textContent = t("這份文件沒有內容。");
+    return { kind, html: empty.outerHTML };
+  }
+  if (kind === "mail") {
+    // 郵件的讀取（msgreader）用到才載入。
+    const { readMsg } = await import("../mail-read.ts");
+    return { kind, ...readMsg(data) };
+  }
+  // Excel、PowerPoint 的讀取（含 JSZip）用到才載入。
+  const { readXlsx, readPptx, sheetTable, MAX_ROWS, MAX_COLS } = await import("../office-read.ts");
+  if (kind === "excel") return { kind, sheets: await readXlsx(data), table: sheetTable, limit: { rows: MAX_ROWS, cols: MAX_COLS } };
+  const slides = await readPptx(data);
+  return { kind, html: slides.map((s) => s.outerHTML).join("") };
+}
+
+const IMAGE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp" };
+
+const extOf = (name: string) => name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+/** 這麼大以內的圖片附件一開始就準備好（縮圖馬上看得到）；更大的換到那一張才讀。 */
+const EAGER_IMAGE_BYTES = 2 * 1024 * 1024;
+
+/**
+ * 點郵件裡的附件：圖片放大檢視（同一封郵件的圖片附件是一組，可以換上一張、下一張）；
+ * PDF、Office 文件、郵件存到暫存資料夾後開成檢視分頁。
+ */
+async function openMailAttachment(a: MailAttachment, mail: string, all: readonly MailAttachment[] = [a], contained = false, from = mail): Promise<void> {
+  const d = desktop;
+  if (!d) return;
+  // ZIP：開一個分頁列出裡面的檔案。
+  if (isZipName(a.name)) {
+    const { showDataZip } = await import("./zip-view.ts");
+    // `from` 是這封郵件的分頁（含路徑）：不同郵件裡同名的附件不會混在一起。
+    showDataZip(`${from}:${a.name}:${a.size ?? 0}`, a.name, mail, () => bytesToBase64(a.content()));
+    return;
+  }
+  if (IMAGE_TYPES[extOf(a.name)]) {
+    const { openGallery } = await import("../ui/lightbox.ts");
+    const images = all.filter((x) => IMAGE_TYPES[extOf(x.name)]);
+    const url = (x: MailAttachment) => `data:${IMAGE_TYPES[extOf(x.name)]};base64,${bytesToBase64(x.content())}`;
+    openGallery(
+      images.map((x) => ({ name: x.name, src: x === a || (x.size || 0) <= EAGER_IMAGE_BYTES ? url(x) : () => Promise.resolve(url(x)) })),
+      Math.max(0, images.indexOf(a)),
+    );
+    return;
+  }
+  const data = bytesToBase64(a.content());
+  // 這封郵件是從壓縮檔裡開的：它的附件一樣只在 oMarker 裡看（放在壓縮檔的暫存資料夾，原生端不會交給預設的程式）。
+  const path = await d.viewTempFile(a.name, data, contained);
+  const opts = { label: t("「{name}」的附件", { name: mail }), linkable: false, openExternally: () => d.openWithDefault(path), contained: contained ? {} : undefined };
+  await (isPdfName(a.name) ? (await import("./pdf-view.ts")).showPdf(path, opts) : showOffice(path, opts));
+}
+
+/**
+ * 檢視分頁裡的文字（key 是分頁的 key）：助理讀正在看的 Office 文件、郵件時用。
+ * 只記本機專案裡的檔案（下載到暫存資料夾的 Azure DevOps 附件不記，那些內容不送給 AI）。
+ */
+const viewedText = new Map<string, { name: string; text: string }>();
+
+/** 分頁 `key` 顯示的 Office 文件、郵件的文字；不是這種分頁、還沒讀好或不是本機專案的檔案時回傳 null。 */
+export function officeText(key: string | null): { name: string; text: string } | null {
+  return (key && viewedText.get(key)) || null;
+}
+
+/**
+ * 專案裡 Word 文件的文字，不開分頁（助理比較兩份文件時用）：已經開著的分頁直接用讀好的，否則讀檔、照檢視時的方式轉成文字。
+ * 呼叫的人要先確認檔案在允許 AI 的專案資料夾裡。
+ */
+export async function wordText(path: string): Promise<string> {
+  const shown = viewedText.get(`office:${path}`);
+  if (shown) return shown.text;
+  if (!desktop || officeKind(path) !== "word") throw new Error(t("無法讀取「{name}」", { name: basename(path) }));
+  return plainText(await render("word", await desktop.readOffice(path)));
+}
+
+/** 讀好的內容換成純文字（Excel 每個工作表一段，儲存格用 Tab 分開）。 */
+function plainText(content: Content): string {
+  if (content.kind === "excel") return content.sheets.map((s) => `[${s.name}]\n${sheetTsv(s)}`).join("\n\n");
+  const box = document.createElement("div");
+  box.append(cleanOfficeHtml(content.html));
+  // 表格：一列一行、儲存格用 Tab 分開（格子裡的段落接成一行）。
+  for (const el of box.querySelectorAll("td, th")) el.textContent = `${(el.textContent ?? "").trim().replace(/\s*\n\s*/g, " ")}\t`;
+  for (const el of box.querySelectorAll("p, h1, h2, h3, h4, h5, h6, li, tr, dt, dd, br, section")) el.append("\n");
+  const text = (box.textContent ?? "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return content.kind === "mail" && content.attachments.length ? `${text}\n\n${content.attachments.map((a) => a.name).join("\n")}` : text;
+}
+
+/** 畫出讀好的內容。 */
+function show(content: Content, box: HTMLElement, name: string, contained = false, key = name): void {
+  if (content.kind === "mail") {
+    box.replaceChildren(cleanOfficeHtml(content.html));
+    if (content.attachments.length) {
+      const list = document.createElement("ul");
+      list.className = "office-mail-attachments";
+      for (const a of content.attachments) {
+        const li = document.createElement("li");
+        const text = a.size ? t("{name}（{size}）", { name: a.name, size: fileSize(a.size) }) : a.name;
+        // 圖片、PDF、Office 文件、郵件、ZIP 可以直接點開；其他類型要用預設的程式開啟郵件才能取出。
+        if (isImageName(a.name) || isViewerDoc(a.name) || isZipName(a.name)) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "office-mail-open";
+          b.title = t("開啟「{name}」", { name: a.name });
+          b.append(icon("paperclip"), document.createTextNode(text));
+          b.addEventListener("click", () => void openMailAttachment(a, name, content.attachments, contained, key).catch(reportError));
+          li.append(b);
+        } else {
+          li.title = t("這種附件要用預設的程式開啟郵件才能取出");
+          li.append(icon("paperclip"), document.createTextNode(text));
+        }
+        list.append(li);
+      }
+      const title = Object.assign(document.createElement("h3"), { textContent: t("附件（{n}）", { n: content.attachments.length }) });
+      box.append(title, list);
+    }
+    return;
+  }
+  if (content.kind !== "excel") {
+    box.replaceChildren(cleanOfficeHtml(content.html));
+    return;
+  }
+  const sheets = content.sheets;
+  if (!sheets.length) {
+    box.replaceChildren(Object.assign(document.createElement("p"), { textContent: t("這份活頁簿沒有可以顯示的工作表。") }));
+    return;
+  }
+  const tabs = document.createElement("div");
+  tabs.className = "office-sheet-tabs";
+  tabs.setAttribute("role", "tablist");
+  const view = document.createElement("div");
+  view.className = "office-sheet";
+  const select = (i: number) => {
+    for (const [j, b] of [...tabs.children].entries()) b.setAttribute("aria-selected", String(i === j));
+    const sheet = sheets[i];
+    const cut = contained ? t("只顯示前 {rows} 列、{cols} 欄；完整內容請另存到電腦再開啟。", content.limit) : t("只顯示前 {rows} 列、{cols} 欄；完整內容請用預設的程式開啟。", content.limit);
+    const note = sheet.truncated ? [Object.assign(document.createElement("p"), { className: "office-sheet-note", textContent: cut })] : [];
+    view.replaceChildren(...note, sheet.rows.length ? content.table(sheet) : Object.assign(document.createElement("p"), { textContent: t("這個工作表是空的。") }));
+  };
+  sheets.forEach((sheet, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("role", "tab");
+    b.textContent = sheet.name;
+    b.addEventListener("click", () => select(i));
+    tabs.append(b);
+  });
+  const current = () => sheets[Math.max(0, [...tabs.children].findIndex((b) => b.getAttribute("aria-selected") === "true"))];
+  const tools = document.createElement("div");
+  tools.className = "office-sheet-tools";
+  tools.append(
+    barButton("copy", t("複製表格"), "office-sheet-copy", async () => {
+      await navigator.clipboard.writeText(sheetTsv(current()));
+      copied();
+    }),
+    barButton("table", t("轉成 Markdown 表格"), "office-sheet-markdown", async () => {
+      const sheet = current();
+      app.openDocument(`${name.replace(/\.xlsx$/i, "")}-${sheet.name}.md`, sheetMarkdown(sheet), null, { kind: "markdown", fromFile: false });
+    }),
+  );
+  box.replaceChildren(tabs, tools, view);
+  select(0);
+}
+
+/** 工作表的文字（Tab 分隔，貼到 Excel、Word 會分成欄）。 */
+function sheetTsv(sheet: Sheet): string {
+  return sheet.rows.map((r) => (r ?? []).map((c) => (c ?? "").replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
+}
+
+/** 工作表轉成 Markdown 表格（第一列當標題）。 */
+function sheetMarkdown(sheet: Sheet): string {
+  const width = Math.max(1, ...sheet.rows.map((r) => (r ?? []).length));
+  const cell = (v: string | undefined) => (v ?? "").replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>");
+  const line = (r: string[] | undefined) => `| ${Array.from({ length: width }, (_, i) => cell(r?.[i])).join(" | ")} |`;
+  const [head, ...rest] = sheet.rows.length ? sheet.rows : [[]];
+  return [line(head), `|${" --- |".repeat(width)}`, ...rest.map(line)].join("\n") + "\n";
+}
+
+/** 在分頁裡顯示 Office 文件（已經開著就切過去）。 */
+export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void> {
+  const d = desktop;
+  const kind = officeKind(path);
+  if (!d || !kind) return Promise.resolve();
+  const name = basename(path);
+  const key = `office:${path}`;
+  rendered.delete(key);
+  const openExternally = opts.openExternally ?? (() => d.openWithDefault(path));
+  const load = () => {
+    let hit = rendered.get(key);
+    if (!hit) {
+      hit = d.readOffice(opts.local ?? path).then((data) => render(kind, data));
+      rendered.set(key, hit);
+      hit.catch(() => rendered.delete(key));
+    }
+    return hit;
+  };
+  return openItem({
+    key,
+    origin: { kind: "office", icon: ICONS[kind], text: NAMES[kind] },
+    label: opts.label ?? whereLabel(path),
+    title: name,
+    webUrl: "",
+    fileName: `${name}.md`,
+    load: () => Promise.resolve(""),
+    insertLink: () => {
+      if (opts.linkable === false) return;
+      insertAtCursor(fileLink(path, app.cur.fileHandle?.path));
+      announce(t("已插入「{name}」的連結", { name }));
+    },
+    decorate: (body) => {
+      body.classList.add("office-view", `office-${kind}`);
+      const bar = document.createElement("div");
+      bar.className = "office-view-bar";
+      const saveAs = opts.contained?.saveAs;
+      if (!opts.contained) bar.append(barButton("external-link", t("用預設的程式開啟"), "office-view-external", () => openExternally()));
+      else if (saveAs) bar.append(barButton("download", t("另存到電腦…"), "office-view-save", () => saveAs()));
+      if (kind === "word") {
+        bar.append(
+          barButton("file-pen-line", t("轉成 Markdown 編輯"), "office-view-convert", async () => {
+            const data = await d.readOffice(opts.local ?? path);
+            const { importDocxData } = await import("./activity-bar.ts");
+            await importDocxData(name, data, null);
+          }),
+        );
+      }
+      const content = document.createElement("div");
+      content.className = "office-view-content markdown-body";
+      content.textContent = t("讀取中…");
+      body.replaceChildren(bar, content);
+      load().then(
+        (data) => {
+          show(data, content, name, !!opts.contained, key);
+          // 郵件：連上 Azure DevOps 時可以用主旨和內文建立工作項目。
+          if (data.kind === "mail" && app.ado?.account && !bar.querySelector(".office-view-workitem")) {
+            bar.append(
+              barButton("square-plus", t("建立工作項目"), "office-view-workitem", async () => {
+                const { createWorkItemDialog } = await import("./new-work-item.ts");
+                createWorkItemDialog({ title: data.subject, description: data.text });
+              }),
+            );
+          }
+          if (viewedFile(key)) viewedText.set(key, { name, text: plainText(data) });
+        },
+        (e) => {
+          content.replaceChildren(
+            Object.assign(document.createElement("p"), {
+              className: "office-view-error",
+              textContent: opts.contained
+                ? t("沒辦法在 oMarker 裡顯示「{name}」：{error}。可以另存到電腦再開啟。", { name, error: e instanceof Error ? e.message : String(e) })
+                : t("沒辦法在 oMarker 裡顯示「{name}」：{error}。可以用預設的程式開啟。", { name, error: e instanceof Error ? e.message : String(e) }),
+            }),
+          );
+        },
+      );
+    },
+  });
+}
+
+function barButton(iconName: string, label: string, className: string, run: () => Promise<void>): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = className;
+  b.append(icon(iconName), document.createTextNode(label));
+  b.addEventListener("click", () => void run().catch(reportError));
+  return b;
+}

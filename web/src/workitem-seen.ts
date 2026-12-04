@@ -1,6 +1,6 @@
 /**
  * 工作項目「上次看過之後有沒有更新」：記住每個項目看過時的最後更新時間（不碰畫面，方便測試）。
- * 第一次使用時，目前清單上的項目都當成看過了，免得全部都標示成新的。
+ * 第一次記下指派給你的清單時，上面的項目都當成看過了，免得全部都標示成新的。
  */
 
 /** 工作項目編號 → 看過時的最後更新時間（毫秒）。 */
@@ -30,10 +30,12 @@ export function markOf(seen: SeenMap | null, item: Item): "new" | "updated" | nu
 /**
  * 記下清單上的項目。`mine` 是「指派給你、還沒結束」的清單：上面沒看過的項目要標示成新的；
  * 其他清單（搜尋、看別人的）沒看過的直接當成看過，不然會滿滿都是新的。
+ * `first` 是第一次記下「指派給你」的清單：上面的都當成看過（預設是還沒有記錄的時候）。
+ * 不能只看有沒有記錄：先開了一張工作項目、先看了搜尋結果，記錄就有了，卻還沒有指派給你的那些，
+ * 接著第一次檢查就會把指派給你的全部當成新的。所以呼叫端另外記「指派給你的清單記過了沒」。
  * 回傳新的記錄與有沒有改變（要不要存檔）。
  */
-export function remember(seen: SeenMap | null, items: readonly Item[], mine: boolean): { seen: SeenMap; changed: boolean } {
-  const first = !seen;
+export function remember(seen: SeenMap | null, items: readonly Item[], mine: boolean, first = !seen): { seen: SeenMap; changed: boolean } {
   const out: SeenMap = { ...seen };
   let changed = first;
   for (const it of items) {

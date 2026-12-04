@@ -77,6 +77,47 @@ pub fn with_document<R>(markdown: &str, f: impl for<'a> FnOnce(Node<'a>) -> R) -
     f(root)
 }
 
+/// 文件裡直接寫的 HTML 表格（`<table>…</table>` 區塊）換成 Markdown 的表格，其他內容照原樣。
+/// 匯出 Word 用：Word 的轉換只認得 Markdown 的表格。
+pub fn html_tables_to_markdown(markdown: &str) -> String {
+    // 連續的 HTML 區塊（中間只隔空行）合成一段：(開始行, 結束行, 內容)，行號從 1 開始。
+    let groups: Vec<(usize, usize, String)> = with_document(markdown, |root| {
+        let mut groups: Vec<(usize, usize, String)> = Vec::new();
+        let mut open = false;
+        for node in root.children() {
+            let data = node.data();
+            match data.value {
+                NodeValue::HtmlBlock(ref b) if details_parts(&b.literal).is_none() => {
+                    let (start, end) = (data.sourcepos.start.line, data.sourcepos.end.line);
+                    match groups.last_mut().filter(|_| open) {
+                        Some(g) => {
+                            g.1 = end;
+                            g.2.push('\n');
+                            g.2.push_str(&b.literal);
+                        }
+                        None => groups.push((start, end, b.literal.clone())),
+                    }
+                    open = true;
+                }
+                _ => open = false,
+            }
+        }
+        groups
+    });
+    let mut lines: Vec<String> = markdown.lines().map(str::to_string).collect();
+    for (start, end, html) in groups.into_iter().rev() {
+        let Some(table) = crate::raw_html::table_to_markdown(&crate::raw_html::clean(&html)) else {
+            continue;
+        };
+        if start == 0 || end > lines.len() || start > end {
+            continue;
+        }
+        // HTML 區塊的最後一行可能是空行（區塊以空行結束）：留一行空行和後面的內容分開。
+        lines.splice(start - 1..end, [String::new(), table, String::new()]);
+    }
+    lines.join("\n")
+}
+
 /// 文件中的圖片網址（照文件裡寫的，依出現順序、不重複）。
 pub fn image_urls(markdown: &str) -> Vec<String> {
     with_document(markdown, |root| {
@@ -92,7 +133,8 @@ pub fn image_urls(markdown: &str) -> Vec<String> {
     })
 }
 
-/// 輸出 HTML：原始 HTML 區塊一律不輸出，只有可收合區塊（`<details>`、`<summary>…</summary>`、`</details>`）例外。
+/// 輸出 HTML：可收合區塊（`<details>`、`<summary>…</summary>`、`</details>`）另外處理；
+/// 其他 HTML 區塊整理成安全的 HTML（見 raw_html.rs）。
 fn format_node<'a>(
     context: &mut Context<()>,
     node: Node<'a>,
@@ -112,8 +154,100 @@ fn format_node<'a>(
             }
             return Ok(ChildRendering::HTML);
         }
+        // 其他 HTML 區塊：連續的幾塊（中間只隔空行，例如表格裡有空行時會被拆開）合在一起，整理成安全的 HTML 再輸出。
+        if entering && !follows_raw_html(node) {
+            let mut literal = block.literal.clone();
+            let mut next = node.next_sibling();
+            while let Some(n) = next.filter(|n| is_raw_html(n)) {
+                if let NodeValue::HtmlBlock(ref b) = n.data().value {
+                    literal.push('\n');
+                    literal.push_str(&b.literal);
+                }
+                next = n.next_sibling();
+            }
+            // 包一層，預覽捲動同步用得到原文的行號。
+            context.cr()?;
+            if context.options.render.sourcepos {
+                let start = node.data().sourcepos.start;
+                let end = next
+                    .and_then(|n| n.previous_sibling())
+                    .unwrap_or(node)
+                    .data()
+                    .sourcepos
+                    .end;
+                write!(
+                    context,
+                    "<div class=\"md-html\" data-sourcepos=\"{}:{}-{}:{}\">",
+                    start.line, start.column, end.line, end.column
+                )?;
+            } else {
+                context.write_str("<div class=\"md-html\">")?;
+            }
+            context.write_str(&crate::raw_html::clean(&literal))?;
+            context.write_str("</div>")?;
+            context.cr()?;
+        }
+        return Ok(ChildRendering::HTML);
+    }
+    // 段落裡的錨點 `<a id="…"></a>`（目錄的連結跳到這裡）：整理後輸出；緊接著的 `</a>` 已經一起輸出了。
+    if let NodeValue::HtmlInline(ref literal) = node.data().value {
+        // 段落裡的圖片 `<img src="media/圖.png" style="width:6in">`（Word 轉出來的文件常見）：整理後輸出。
+        if is_img_tag(literal) {
+            if entering {
+                context.write_str(&crate::raw_html::clean(literal))?;
+            }
+            return Ok(ChildRendering::HTML);
+        }
+        if entering && is_anchor_open(literal) {
+            let close = node.next_sibling().filter(
+                |n| matches!(n.data().value, NodeValue::HtmlInline(ref l) if is_anchor_close(l)),
+            );
+            if close.is_some() {
+                context.write_str(&crate::raw_html::clean(&format!("{literal}</a>")))?;
+                return Ok(ChildRendering::HTML);
+            }
+        }
+        if is_anchor_close(literal)
+            && node.previous_sibling().is_some_and(
+                |n| matches!(n.data().value, NodeValue::HtmlInline(ref l) if is_anchor_open(l)),
+            )
+        {
+            return Ok(ChildRendering::HTML);
+        }
     }
     format_node_default(context, node, entering)
+}
+
+/// 一個完整的 `<img …>` 標籤。
+fn is_img_tag(literal: &str) -> bool {
+    let t = literal.trim();
+    t.len() > 5
+        && t[..4].eq_ignore_ascii_case("<img")
+        && t[4..].starts_with(|c: char| c.is_whitespace() || c == '/')
+        && t.ends_with('>')
+}
+
+/// 只有 `id`／`name` 的 `<a …>`（沒有 href，只是讓連結跳到這裡的錨點）。
+fn is_anchor_open(literal: &str) -> bool {
+    let lower = literal.trim().to_ascii_lowercase();
+    lower.starts_with("<a ")
+        && lower.ends_with('>')
+        && !lower.contains("href")
+        && (lower.contains("id=") || lower.contains("name="))
+}
+
+fn is_anchor_close(literal: &str) -> bool {
+    literal.trim().eq_ignore_ascii_case("</a>")
+}
+
+/// 不是可收合區塊的 HTML 區塊。
+fn is_raw_html<'a>(node: Node<'a>) -> bool {
+    matches!(node.data().value, NodeValue::HtmlBlock(ref b) if details_parts(&b.literal).is_none())
+}
+
+/// 前一塊也是 HTML 區塊：已經和前一塊一起輸出了。
+fn follows_raw_html<'a>(node: Node<'a>) -> bool {
+    node.previous_sibling().is_some_and(is_raw_html)
 }
 
 /// 區塊裡夾帶的 Markdown（標籤和內容之間沒有空行時，整段會被當成同一個 HTML 區塊）：照一般規則渲染。
@@ -388,6 +522,67 @@ fn allow_formatting_tags<'a>(arena: &'a Arena<'a>, root: Node<'a>) {
             start.detach();
             end.detach();
         }
+        allow_styled_tags(parent);
+    }
+}
+
+/// 可以帶屬性的行內標籤（`<span style="color: red">`、`<font color="red">`、`<a href="…">`…）。
+const STYLED_TAGS: &[&str] = &[
+    "span", "font", "a", "small", "kbd", "code", "strong", "b", "em", "i", "s", "del",
+];
+
+/// 行內 HTML 標籤的名稱與是不是結尾標籤（可以帶屬性）。
+fn inline_tag(literal: &str) -> Option<(bool, String)> {
+    let inner = literal.trim().strip_prefix('<')?.strip_suffix('>')?;
+    let (closing, rest) = match inner.strip_prefix('/') {
+        Some(r) => (true, r),
+        None => (false, inner),
+    };
+    let name: String = rest
+        .chars()
+        .take_while(char::is_ascii_alphanumeric)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    (!name.is_empty() && !rest.trim_end().ends_with('/')).then_some((closing, name))
+}
+
+/// 段落裡成對的行內標籤（[`STYLED_TAGS`]）：開頭的標籤整理成安全的寫法（只留允許的屬性，見 raw_html.rs）
+/// 再輸出，中間的 Markdown 照常處理。沒有成對的、不在清單裡的照舊不輸出。
+fn allow_styled_tags<'a>(parent: Node<'a>) {
+    let mut open: Vec<(String, Node<'a>)> = Vec::new();
+    let mut pairs: Vec<(Node<'a>, Node<'a>, String)> = Vec::new();
+    for child in parent.children() {
+        let tag = match child.data().value {
+            NodeValue::HtmlInline(ref literal) => inline_tag(literal),
+            _ => None,
+        };
+        let Some((closing, name)) = tag else { continue };
+        if !STYLED_TAGS.contains(&name.as_str()) {
+            continue;
+        }
+        if !closing {
+            open.push((name, child));
+        } else if open.last().is_some_and(|(n, _)| *n == name) {
+            let (_, start) = open.pop().unwrap();
+            pairs.push((start, child, name));
+        }
+    }
+    for (start, end, name) in pairs {
+        let literal = match start.data().value {
+            NodeValue::HtmlInline(ref l) => l.clone(),
+            _ => continue,
+        };
+        let close = format!("</{name}>");
+        let cleaned = crate::raw_html::clean(&format!("{literal}{close}"));
+        // 整理後還是同一個標籤才輸出（被拿掉的就照舊不輸出）。
+        let Some(head) = cleaned
+            .strip_suffix(&close)
+            .filter(|h| h.starts_with(&format!("<{name}")))
+        else {
+            continue;
+        };
+        start.data_mut().value = NodeValue::Raw(head.to_string());
+        end.data_mut().value = NodeValue::Raw(close);
     }
 }
 

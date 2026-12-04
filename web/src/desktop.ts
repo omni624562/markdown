@@ -2,9 +2,12 @@
  * 桌面版（Tauri）專用的橋接：原生對話框、資料夾工作區、檔案監看、全文搜尋、圖片存檔、AI 協作。
  * 在一般瀏覽器裡 `desktop` 為 null，其餘程式碼照常走網頁 API。
  */
+import { isMobileApp } from "./platform.ts";
 import type { UsageHistory } from "./usage-summary.ts";
 import type { DocInfo } from "./doc-index.ts";
 import type { FileRef } from "./links.ts";
+import type { FolderListing } from "./folder-list.ts";
+import type { ZipExtracted, ZipListing, ZipOpened } from "./zip-list.ts";
 import { adoOnline } from "./ado-online.ts";
 import { t } from "./i18n.ts";
 import type { WikiPageInfo } from "./wiki-coedit.ts";
@@ -274,6 +277,8 @@ export interface UpdateManifest {
   url: string;
   sha256: string;
   size: number;
+  /** 壓縮過的下載（實際下載的大小；舊的更新資訊沒有）。 */
+  packed?: { url: string; size: number };
 }
 
 export interface GitChange {
@@ -392,6 +397,8 @@ export interface AdoWorkItem {
   /** 剩餘、已完成工時（小時；Task 才有，流程範本沒有這些欄位時沒有）。 */
   remaining?: number | null;
   completed?: number | null;
+  /** 目標日期（Target Date，ISO 8601）；沒有填、流程範本沒有，或更新前存下的離線副本沒有。 */
+  targetDate?: string | null;
 }
 
 export interface AdoWorkItemDetail extends AdoWorkItem {
@@ -401,6 +408,14 @@ export interface AdoWorkItemDetail extends AdoWorkItem {
   /** 區域、反覆項目（例如「產品\\前端」）。 */
   area: string | null;
   iteration: string | null;
+  /** 開始、完成、目標日期（ISO 8601；流程範本沒有這些欄位或沒有填時沒有）。 */
+  startDate?: string | null;
+  finishDate?: string | null;
+  targetDate?: string | null;
+  /** 規劃：活動（例如 Development）、原始估計（小時）、整合的組建；這個類型沒有或沒有填時沒有。剩餘、已完成工時在上面。 */
+  activity?: string | null;
+  originalEstimate?: number | null;
+  integrationBuild?: string | null;
   tags: string[];
   /** 說明（HTML）。 */
   description: string | null;
@@ -444,6 +459,10 @@ export interface AdoWorkItemChange {
   /** 剩餘工時、已完成工時（小時）。 */
   remaining?: number;
   completed?: number;
+  /** 開始、完成、目標日期（ISO 8601）；空字串表示清除。 */
+  startDate?: string;
+  finishDate?: string;
+  targetDate?: string;
   /** 換上層（原本的上層拿掉）；0 表示移除上層。 */
   parent?: number;
   /** 加入、移除的關聯。 */
@@ -557,6 +576,8 @@ export interface AdoWorkItemFilter {
   role: "assigned" | "created";
   /** `@me`（我）、空字串（不限）或名字（部分符合即可）。 */
   person: string;
+  /** 指定的幾個人（名字，部分符合；例如「我的成員」）：符合其中一個就算。有值時不看 `person`。 */
+  people: string[];
   state: "open" | "closed" | "all";
   /** 指定的狀態（例如 New、Active）；空的是照 `state`。 */
   states: string[];
@@ -659,24 +680,6 @@ export interface StatCommit {
   offset: number;
 }
 
-export interface GitHubIssue {
-  number: number;
-  title: string;
-  state: string;
-  labels: string[];
-  author: string;
-  comments: number;
-  updated: string | null;
-  webUrl: string;
-}
-
-export interface GitHubIssueDetail extends GitHubIssue {
-  assignees: string[];
-  /** 內容（Markdown）。 */
-  body: string;
-  commentList: { author: string; created: string | null; body: string }[];
-}
-
 export interface FileVersion {
   /** 保存時間（Unix 毫秒）。 */
   id: number;
@@ -705,6 +708,8 @@ export interface AssistantMessage {
   images?: AssistantImage[];
   /** 目前的文件（一般問答）：送成可以標出處的區塊，回答會指出根據的是哪一段。 */
   doc?: { name: string; text: string };
+  /** 問整個專案時挑出的筆記：一篇一個可以標出處的區塊，標題是筆記在專案裡的位置。 */
+  notes?: { name: string; text: string }[];
 }
 
 /** 助理的一個批次（見 desktop/src/assistant_batch.rs）。 */
@@ -832,6 +837,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
     openFile: () => core.invoke<DesktopFile | null>("open_file"),
     /** 拖進視窗的檔案（依代號與順序）用原本的路徑開啟；拿不到路徑時是 null。 */
     droppedFile: (id: string, index: number) => core.invoke<DesktopFile | null>("dropped_file", { id, index }),
+    /** 拖進來的 PDF、Office 文件、郵件：回傳路徑給分頁檢視（拿不到路徑或不是這些類型時是 null）。 */
+    droppedViewPath: (id: string, index: number) => core.invoke<string | null>("dropped_view_path", { id, index }),
     reopenFile: (path: string) =>
       route(
         path,
@@ -927,7 +934,7 @@ function bridge(core: TauriCore, event: TauriEvent) {
      * 刪除專案：從清單移除；`trashFolder` 時把資料夾移到資源回收筒，原生端會先用系統的對話框再確認一次，
      * 使用者選「否」時回傳 false（什麼都沒做）。
      */
-    projectDelete: (path: string, trashFolder: boolean) => core.invoke<boolean>("project_delete", { path, trashFolder }),
+    projectDelete: (path: string, trashFolder: boolean) => core.invoke<void>("project_delete", { path, trashFolder }),
     /** 在 Codex 桌面版開啟專案（專案清單裡的本機資料夾）。 */
     projectOpenCodex: (path: string) => core.invoke<void>("project_open_codex", { path }),
     /** 在 Claude 桌面版的 Claude Code 開啟專案（專案清單裡的本機資料夾）。 */
@@ -967,6 +974,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
         () => core.invoke<string>("rename_entry", { path, newName }),
         () => core.invoke<string>("dav_rename", { path, newName }),
       ),
+    /** 把檔案或資料夾移到專案裡的另一個資料夾（只有本機的專案）；回傳移動後的路徑。 */
+    moveEntry: (path: string, dir: string) => core.invoke<string>("move_entry", { path, dir }),
     /** 從電腦上傳檔案到遠端資料夾；同名時自動加上編號，回傳上傳後的路徑。 */
     davUpload: (dir: string, name: string, data: ArrayBuffer) =>
       core.invoke<string>("dav_upload", new Uint8Array(data), {
@@ -1071,6 +1080,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
     davForget: (id: string) => core.invoke<void>("dav_forget", { id }),
     /** 遠端圖片（預覽用），回傳 data: 網址。 */
     davImage: (path: string) => core.invoke<string>("dav_image", { path }),
+    /** 遠端資料夾裡的 PDF、Office 文件、郵件下載到本機暫存資料夾給分頁檢視；回傳本機的位置。 */
+    davViewFile: (path: string) => core.invoke<string>("dav_view_file", { path }),
     /** 關掉了遠端檔案的分頁：不再檢查它有沒有被改過。 */
     davClose: (path: string) => core.invoke<void>("dav_close", { path }),
 
@@ -1140,9 +1151,6 @@ function bridge(core: TauriCore, event: TauriEvent) {
     gitFileHistory: (path: string) => core.invoke<FileCommit[]>("git_file_history", { path }),
     gitFileAt: (path: string, id: string) => core.invoke<string>("git_file_at", { path, id }),
     gitWebUrl: (path: string, from?: number, to?: number) => core.invoke<string>("git_web_url", { path, from, to }),
-    githubIssues: (search: string) => core.invoke<GitHubIssue[]>("github_issues", { search }),
-    githubIssue: (number: number) => core.invoke<GitHubIssueDetail>("github_issue", { number }),
-    githubWorkspaceRepo: () => core.invoke<string | null>("github_workspace_repo"),
     gitLog: (skip: number, limit: number, all: boolean, path: string | null, text: string | null) =>
       core.invoke<LogPage>("git_log", { skip, limit, all, path, text }),
     gitCommitDetail: (id: string) => core.invoke<CommitDetail>("git_commit_detail", { id }),
@@ -1172,11 +1180,6 @@ function bridge(core: TauriCore, event: TauriEvent) {
     gitMergeAbort: () => core.invoke<string>("git_merge_abort"),
     gitCreatePr: (title: string, body: string, newBranch: string | null) =>
       core.invoke<string>("git_create_pr", { title, body, newBranch }),
-    /** 網站是公開的，原生端會用系統的對話框再確認一次；使用者選「否」時是 null。 */
-    githubPages: () => core.invoke<string | null>("github_pages"),
-    /** 公開的 Gist 原生端會用系統的對話框再確認一次；使用者選「否」時是 null。 */
-    githubGist: (fileName: string, content: string, description: string, isPublic: boolean) =>
-      core.invoke<string | null>("github_gist", { fileName, content, description, public: isPublic }),
     adoAccount: () => core.invoke<AdoAccount | null>("ado_account"),
     /** 連線狀態（狀態列用）。 */
     adoPing: () =>
@@ -1216,6 +1219,9 @@ function bridge(core: TauriCore, event: TauriEvent) {
       core.invoke<{ links: [number, number][]; items: AdoWorkItem[] }>("ado_work_item_children", { parents, search, filter }),
     /** 這個類型的工作項目可以設定的狀態。 */
     adoWorkItemStates: (project: string, kind: string) => core.invoke<string[]>("ado_work_item_states", { project, kind }),
+    /** 這個類型有哪些日期欄位（startDate、finishDate、targetDate）。 */
+    adoWorkItemTypeDates: (project: string, kind: string) =>
+      core.invoke<("startDate" | "finishDate" | "targetDate")[]>("ado_work_item_type_dates", { project, kind }),
     /** 建立工作項目（`description` 是 HTML）。 */
     adoWorkItemCreate: (item: {
       project: string;
@@ -1253,6 +1259,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
     adoProjectMembers: (project: string) => core.invoke<AdoTeamMember[]>("ado_project_members", { project }),
     /** 用伺服器的身分搜尋找人（找得到團隊以外的人）。 */
     adoSearchPeople: (query: string) => core.invoke<AdoTeamMember[]>("ado_search_people", { query }),
+    /** 用顯示名稱找那個人的信箱（在 Teams 開對話用）；找不到或同名的有好幾個信箱時是 null。 */
+    adoPersonMail: (name: string) => core.invoke<string | null>("ado_person_mail", { name }),
     /** 團隊選用的 Sprint（依開始日期排）。 */
     adoTeamIterations: (project: string, team: string) => core.invoke<AdoTeamIteration[]>("ado_team_iterations", { project, team }),
     /** 專案的反覆項目（Sprint），第一個是專案本身。 */
@@ -1292,8 +1300,62 @@ function bridge(core: TauriCore, event: TauriEvent) {
       }),
     /** 工作項目的附件（文字檔）。 */
     adoAttachmentText: (url: string) => core.invoke<string>("ado_attachment_text", { url }),
+    /** 附件的內容裡寫的資料夾路徑（原生端自己從附件讀出來並記下，之後才列得出來）；不是路徑時是 null。 */
+    adoAttachmentFolder: (url: string) => core.invoke<string | null>("ado_attachment_folder", { url }),
+    /** 在檔案總管開啟附件寫的資料夾（或它底下的資料夾）。 */
+    adoBrowseReveal: (path: string) => core.invoke<void>("ado_browse_reveal", { path }),
+    /** 列出附件寫的資料夾，或它底下的子資料夾（別的位置不行）。 */
+    adoBrowseFolder: (path: string) => core.invoke<FolderListing>("ado_browse_folder", { path }),
+    /** 從清單開了這個檔案：記成開過的檔案（重開程式後分頁還開得回來、列在最近開啟）。 */
+    adoBrowseOpened: (path: string) => core.invoke<void>("ado_browse_opened", { path }),
     /** 附件下載到暫存資料夾，標上「從網際網路下載」，用預設的程式開啟（只開允許清單裡的類型）。 */
     adoAttachmentOpen: (url: string, name: string) => core.invoke<void>("ado_attachment_open", { url, name }),
+    /** 讀取 Office 文件（.docx、.xlsx、.pptx）的內容給分頁檢視（只限工作區、開過的檔案與下載的附件）。 */
+    readOffice: (path: string) => core.invoke<ArrayBuffer>("read_office", { path }),
+    /**
+     * 準備在分頁裡檢視 PDF、Office 文件（授權和 `readOffice`、`openWithDefault` 一樣）：回傳大小，以及這次複製過、
+     * 可以直接用的暫存檔（`local`），或要先複製（`copy`）；兩者都沒有時照原本的方式直接開（小檔案）。
+     */
+    viewPrepare: (path: string) => core.invoke<{ size: number; local: string | null; copy: boolean } | null>("view_prepare", { path }),
+    /**
+     * 大檔案分段複製到本機的暫存資料夾給分頁檢視，回傳暫存檔的位置。進度從 `onViewCopyProgress` 送來（帶著 `id`），
+     * `viewCancel(id)` 取消。`keep`：還開著分頁的暫存檔（清理舊的暫存檔時不刪）。
+     */
+    viewCopy: (path: string, id: string, keep: string[]) => core.invoke<string>("view_copy", { path, id, keep }),
+    viewCancel: (id: string) => core.invoke<void>("view_cancel", { id }),
+    onViewCopyProgress: (fn: (p: { id: string; done: number; total: number }) => void) =>
+      event.listen<{ id: string; done: number; total: number }>("view-copy-progress", (e) => fn(e.payload)),
+    /** 手上的檔案內容（郵件裡的附件、遠端資料夾下載的檔案；Base64）寫到暫存資料夾給分頁檢視；回傳檔案位置。 */
+    /** `isolated`：這封郵件是從 ZIP 壓縮檔裡開的，附件放到壓縮檔的暫存資料夾（只能在分頁裡看，不能交給預設的程式）。 */
+    viewTempFile: (name: string, data: string, isolated = false) => core.invoke<string>("view_temp_file", isolated ? { name, data, isolated } : { name, data }),
+    /**
+     * ZIP 壓縮檔的內容（desktop/src/zip_view.rs）：先開啟（回傳編號），再用編號列出資料夾、讀裡面的檔案。
+     * 開啟：工作項目的附件、儲存庫裡的檔案（Wiki 的附件）、專案或附件資料夾裡的檔案、手上的內容（郵件的附件；Base64）、
+     * 壓縮檔裡的壓縮檔。解出來的檔案只在 oMarker 裡看，原生端不會交給預設的程式開啟。
+     */
+    adoZipAttachment: (url: string, name: string) => core.invoke<ZipOpened>("ado_zip_attachment", { url, name }),
+    adoZipRepoFile: (project: string, repo: string, path: string, version: string | null) =>
+      core.invoke<ZipOpened>("ado_zip_repo_file", { projectId: project, repositoryId: repo, path, version }),
+    zipOpenFile: (path: string) => core.invoke<ZipOpened>("zip_open_file", { path }),
+    zipOpenData: (name: string, data: string) => core.invoke<ZipOpened>("zip_open_data", { name, data }),
+    zipOpenNested: (id: string, index: number) => core.invoke<ZipOpened>("zip_open_nested", { id, index }),
+    /** 列出壓縮檔裡的一個資料夾（`dir` 用 `/` 分隔，最上層是空字串）。 */
+    zipList: (id: string, dir: string) => core.invoke<ZipListing>("zip_list", { id, dir }),
+    /** 壓縮檔裡的文字檔（最多 2 MB）。 */
+    zipText: (id: string, index: number) => core.invoke<string>("zip_text", { id, index }),
+    /** 壓縮檔裡的圖片，回傳 data: 網址。 */
+    zipImage: (id: string, index: number) => core.invoke<string>("zip_image", { id, index }),
+    /** 壓縮檔裡的 PDF、Office 文件、郵件解到暫存資料夾給分頁檢視；回傳檔案位置。 */
+    zipViewFile: (id: string, index: number) => core.invoke<string>("zip_view_file", { id, index }),
+    /** 「另存到電腦…」：跳出存檔對話框；按取消時回傳 null。 */
+    zipSaveEntry: (id: string, index: number) => core.invoke<string | null>("zip_save_entry", { id, index }),
+    /** 「全部解壓縮到資料夾…」：用系統的對話框選資料夾；按取消時回傳 null。 */
+    zipExtractAll: (id: string) => core.invoke<ZipExtracted | null>("zip_extract_all", { id }),
+    /** 儲存庫裡的 PDF、Office 文件、郵件（例如 Wiki 的附件）下載到暫存資料夾給分頁檢視；回傳檔案位置。 */
+    adoRepoFileView: (project: string, repo: string, path: string, version: string | null) =>
+      core.invoke<string>("ado_repo_file_view", { projectId: project, repositoryId: repo, path, version }),
+    /** 附件下載到暫存資料夾，讓 oMarker 的分頁可以檢視（PDF、Office 文件）；回傳檔案位置。 */
+    adoAttachmentView: (url: string, name: string) => core.invoke<string>("ado_attachment_view", { url, name }),
     /** 附件另存新檔；按取消時回傳 null。 */
     adoAttachmentSave: (url: string, name: string) => core.invoke<string | null>("ado_attachment_save", { url, name }),
     /** Git 儲存庫裡的圖片，回傳 data: 網址（儲存庫檔案內容裡的相對路徑圖片）。 */
@@ -1356,12 +1418,17 @@ function bridge(core: TauriCore, event: TauriEvent) {
       core.invoke<string>("ado_wiki_attach", { projectId: w.projectId, wikiId: w.wikiId, name, ext, data }),
     adoWikiImage: (w: AdoWiki, path: string) =>
       core.invoke<string>("ado_wiki_image", { projectId: w.projectId, repositoryId: w.repositoryId, path, version: w.version }),
-    gitCommit: (message: string) => core.invoke<string>("git_commit", { message }),
+    /** `paths`：只提交這幾個檔案（變更清單裡勾選的）；省略時提交全部。 */
+    gitCommit: (message: string, paths?: string[]) => core.invoke<string>("git_commit", { message, paths: paths ?? null }),
     gitPull: () => core.invoke<string>("git_pull"),
     /** 只向遠端抓取最新的提交（不合併），回傳更新後的狀態（知道遠端多了幾個提交）。 */
     /** `background`：背景的自動檢查，只連到 GitHub 與已連線的 Azure DevOps。 */
     gitFetch: (background = false) => core.invoke<GitStatus>("git_fetch", { background }),
     /** 一個檔案的 Git 狀態（存檔後只更新這一個）；沒有變更時是 null。 */
+    /** 已經提交、還沒推送的檔案（和遠端分支比起來有改的）。 */
+    gitUnpushed: () => core.invoke<GitChange[]>("git_unpushed"),
+    /** 刪除（或改過）的檔案換回上次提交時的內容。 */
+    gitRestore: (path: string) => core.invoke<void>("git_restore", { path }),
     gitStatusFile: (path: string) => core.invoke<GitChange | null>("git_status_file", { path }),
     gitPush: () => core.invoke<string>("git_push"),
     historyList: (path: string) => core.invoke<FileVersion[]>("history_list", { path }),
@@ -1372,6 +1439,21 @@ function bridge(core: TauriCore, event: TauriEvent) {
     updateRestart: () => core.invoke<void>("update_restart"),
     /** 「新指派給你」的系統通知（Windows）。 */
     notifyWorkItems: (items: { id: number; title: string; kind: string; updated?: boolean }[]) => core.invoke<void>("notify_work_items", { items }),
+    /** 指派給我、還沒結束、目標日期在 `before`（`YYYY-MM-DD`）以前的工作項目（到期提醒用，一次查出來）。 */
+    adoWorkItemsDue: (before: string) => core.invoke<AdoWorkItem[]>("ado_work_items_due", { before }),
+    /**
+     * 目標日期到了的系統通知（好幾個合成一則）。`soon` 是「到期前多久」那一次：每一張帶著還有幾分鐘（`minutes`），
+     * `flash` 時視窗不在最前面就讓工作列的圖示閃。點一下送出 `notification-due`。
+     */
+    notifyDueItems: (items: { id: number; title: string; kind: string; days: number; time: string | null; minutes?: number }[], soon = false, flash = false) =>
+      core.invoke<void>("notify_due_items", { items, soon, flash }),
+    /**
+     * 沒看過的通知有幾則（和鈴鐺上的數字一樣）：畫在工作列的圖示上、系統匣的圖示加紅點，`summary` 寫在系統匣的提示文字裡
+     * （「今天到期 2、已過期 1」）。0 就拿掉。
+     */
+    setNoticeBadge: (count: number, summary: string) => core.invoke<void>("set_notice_badge", { count, summary }),
+    /** 點了到期的通知、系統匣的「通知」：`id` 是要打開的工作項目（0 是打開通知清單）。 */
+    onNotificationDue: (fn: (id: number) => void) => event.listen<number>("notification-due", (e) => fn(e.payload)),
     /** 有新版本時的系統通知；點一下送出 `notification-update`。 */
     notifyAppUpdate: (version: string) => core.invoke<void>("notify_app_update", { version }),
     onNotificationUpdate: (fn: () => void) => event.listen("notification-update", () => fn()),
@@ -1389,6 +1471,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
 
     /** 本機圖片在預覽中可以使用的網址（原生端的 mdimg 協定，只提供工作區與已開啟檔案資料夾內的圖片）。 */
     fileUrl: (path: string) => core.convertFileSrc(path, "mdimg"),
+    /** 存檔留下的版本寫好了（版本在背景寫入，存檔回來時可能還沒寫好）。 */
+    onHistoryChanged: (fn: (path: string) => void) => event.listen<string>("history-changed", (e) => fn(e.payload)),
     onFileChanged: (fn: (p: { path: string; text: string }) => void) =>
       event.listen<{ path: string; text: string }>("file-changed", (e) => fn(e.payload)),
     /** 又開了一次 exe（例如在檔案總管雙擊另一個檔案）：在原本的視窗開啟。 */
@@ -1421,5 +1505,13 @@ function offlineAware(core: TauriCore): TauriCore {
   };
 }
 
+// Android 版也有 `window.__TAURI__`，但沒有桌面版的原生指令：當成網頁版（見 platform.ts）。
 export const desktop: Desktop | null =
-  typeof window !== "undefined" && window.__TAURI__ ? bridge(offlineAware(window.__TAURI__.core), window.__TAURI__.event) : null;
+  typeof window !== "undefined" && window.__TAURI__ && !isMobileApp ? bridge(offlineAware(window.__TAURI__.core), window.__TAURI__.event) : null;
+
+/**
+ * 有原生端的殼（桌面版或 Android 版）。Android 版的原生端只有 Claude API 助理（`assistant_*`）與 `save_settings`
+ * （android/src/lib.rs）；其他指令只有桌面版有，所以其他功能照舊看 `desktop`。
+ */
+export const native: Desktop | null =
+  desktop ?? (typeof window !== "undefined" && window.__TAURI__ && isMobileApp ? bridge(window.__TAURI__.core, window.__TAURI__.event) : null);

@@ -17,6 +17,7 @@ use crate::confirm::Question;
 use crate::git::{AdoCred, Identity};
 
 mod access;
+mod browse;
 mod diagnose;
 mod files;
 mod repos;
@@ -28,6 +29,7 @@ mod wiki;
 mod workitems;
 
 pub use access::*;
+pub use browse::*;
 pub use diagnose::*;
 pub use files::*;
 pub use repos::*;

@@ -23,6 +23,9 @@ pub struct WorkItem {
     pub(super) remaining: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) completed: Option<f64>,
+    /// 目標日期（Target Date，ISO 8601）：清單上的「今天到期」「過期 2 天」與到期提醒用；沒有填或流程範本沒有時是空的。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) target_date: Option<String>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -35,6 +38,15 @@ pub struct WorkItemDetail {
     pub(super) reason: Option<String>,
     /// 反覆項目（例如「產品\Sprint 3」）；區域在 `item` 裡（清單也要用）。
     pub(super) iteration: Option<String>,
+    /// 開始、完成、目標日期（ISO 8601；流程範本沒有這些欄位或沒有填時是 None）。
+    pub(super) start_date: Option<String>,
+    pub(super) finish_date: Option<String>,
+    pub(super) target_date: Option<String>,
+    /// 規劃資訊（網頁右側「Planning」那一區）：活動（例如 Development）、原始估計（小時）、整合的組建。
+    /// 剩餘、已完成工時在 `item` 裡。這個類型沒有這些欄位或沒有填時是 None。
+    pub(super) activity: Option<String>,
+    pub(super) original_estimate: Option<f64>,
+    pub(super) integration_build: Option<String>,
     pub(super) tags: Vec<String>,
     /// 說明（HTML，前端轉成 Markdown 顯示）。
     pub(super) description: Option<String>,
@@ -174,14 +186,21 @@ pub(super) const FIELDS: &str = "System.Id,System.Title,System.State,System.Work
 /// 優先順序欄位（清單排序用）；自訂的流程範本可能沒有。
 pub(super) const PRIORITY: &str = "Microsoft.VSTS.Common.Priority";
 pub(super) const REMAINING: &str = "Microsoft.VSTS.Scheduling.RemainingWork";
+pub(super) const START_DATE: &str = "Microsoft.VSTS.Scheduling.StartDate";
+pub(super) const FINISH_DATE: &str = "Microsoft.VSTS.Scheduling.FinishDate";
+pub(super) const TARGET_DATE: &str = "Microsoft.VSTS.Scheduling.TargetDate";
 pub(super) const COMPLETED: &str = "Microsoft.VSTS.Scheduling.CompletedWork";
+pub(super) const ORIGINAL_ESTIMATE: &str = "Microsoft.VSTS.Scheduling.OriginalEstimate";
+pub(super) const ACTIVITY: &str = "Microsoft.VSTS.Common.Activity";
+pub(super) const INTEGRATION_BUILD: &str = "Microsoft.VSTS.Build.IntegrationBuild";
 
 /// 讀清單時要的欄位，從多到少：流程範本沒有某個欄位時伺服器整個回錯誤（例如 Scrum 沒有已完成工時、
 /// Basic 沒有工時），就改用下一組。
-pub(super) fn field_sets() -> [String; 4] {
+pub(super) fn field_sets() -> [String; 5] {
     [
-        format!("{FIELDS},{PRIORITY},{REMAINING},{COMPLETED}"),
-        format!("{FIELDS},{PRIORITY},{REMAINING}"),
+        format!("{FIELDS},{PRIORITY},{TARGET_DATE},{REMAINING},{COMPLETED}"),
+        format!("{FIELDS},{PRIORITY},{TARGET_DATE},{REMAINING}"),
+        format!("{FIELDS},{PRIORITY},{TARGET_DATE}"),
         format!("{FIELDS},{PRIORITY}"),
         FIELDS.to_string(),
     ]
@@ -202,6 +221,8 @@ pub struct WorkItemFilter {
     pub role: String,
     /// `@me`（我）、空字串（不限）或名字（部分符合即可）。
     pub person: String,
+    /// 指定的幾個人（名字，部分符合即可；例如「我的成員」）：符合其中一個就算。有值時不看 `person`。
+    pub people: Vec<String>,
     /// `open`（還沒結束）、`closed`（已結束）或 `all`。`states` 有值時不看這個。
     pub state: String,
     /// 指定的狀態（例如 `New`、`Active`）；空的是照 `state`。
@@ -222,6 +243,7 @@ impl Default for WorkItemFilter {
         WorkItemFilter {
             role: "assigned".into(),
             person: "@me".into(),
+            people: vec![],
             state: "open".into(),
             states: vec![],
             kinds: vec![],
@@ -279,10 +301,25 @@ fn conditions(search: &str, f: &WorkItemFilter, content: &[&str], p: &str) -> Ve
     } else {
         "System.AssignedTo"
     };
-    match f.person.trim() {
-        "" => {}
-        "@me" => cond.push(format!("{p}[{role}] = @Me")),
-        name => cond.push(format!("{p}[{role}] CONTAINS {}", wiql_string(name))),
+    let mut people: Vec<&str> = vec![];
+    for name in f.people.iter().map(|n| n.trim()).filter(|n| !n.is_empty()) {
+        if !people.contains(&name) {
+            people.push(name);
+        }
+    }
+    if people.is_empty() {
+        match f.person.trim() {
+            "" => {}
+            "@me" => cond.push(format!("{p}[{role}] = @Me")),
+            name => cond.push(format!("{p}[{role}] CONTAINS {}", wiql_string(name))),
+        }
+    } else {
+        // 幾個人裡的任何一個（名字部分符合）。
+        let any: Vec<String> = people
+            .iter()
+            .map(|n| format!("{p}[{role}] CONTAINS {}", wiql_string(n)))
+            .collect();
+        cond.push(format!("({})", any.join(" OR ")));
     }
     let closed: Vec<String> = CLOSED_STATES.iter().map(|s| wiql_string(s)).collect();
     if let Some(states) = any_of(&f.states) {
@@ -415,6 +452,10 @@ pub(super) fn item_of(base: &str, v: &Value) -> Option<WorkItem> {
         area: Some(field_str(v, "System.AreaPath")).filter(|a| !a.trim().is_empty()),
         remaining: field(v, REMAINING).and_then(Value::as_f64),
         completed: field(v, COMPLETED).and_then(Value::as_f64),
+        target_date: field(v, TARGET_DATE)
+            .and_then(Value::as_str)
+            .filter(|d| !d.trim().is_empty())
+            .map(str::to_string),
     })
 }
 
@@ -484,6 +525,61 @@ pub async fn ado_work_items(
             return Ok(vec![]);
         }
         fetch_work_items(&base, &pat, &ids)
+    })
+    .await
+}
+
+/// 到期提醒的查詢：指派給我、還沒結束（和清單的「還沒結束」同一組狀態）、有目標日期、目標日期在 `before`
+/// （`YYYY-MM-DD`）以前的工作項目，目標日期早的在前面。`before` 不是日期時回傳 None。
+///
+/// WIQL 的日期只比到「天」，而且用的是伺服器（或帳號設定）的時區：前端傳來的 `before` 已經多留了緩衝，
+/// 讀回來之後再用電腦的當地日期精確地分今天、明天、過期。
+pub(super) fn due_wiql(before: &str) -> Option<String> {
+    let b = before.as_bytes();
+    let date = b.len() == 10
+        && b.iter().enumerate().all(|(i, c)| match i {
+            4 | 7 => *c == b'-',
+            _ => c.is_ascii_digit(),
+        });
+    if !date {
+        return None;
+    }
+    let mut cond = conditions("", &WorkItemFilter::default(), &[], "");
+    cond.push(format!("[{TARGET_DATE}] <> ''"));
+    cond.push(format!("[{TARGET_DATE}] <= {}", wiql_string(before)));
+    Some(format!(
+        "SELECT [System.Id] FROM WorkItems WHERE {} ORDER BY [{TARGET_DATE}] ASC",
+        cond.join(" AND ")
+    ))
+}
+
+/// 目標日期到了或快到的工作項目（指派給我、還沒結束；最多 200 個）：一次查出來，不一張一張讀。
+#[tauri::command]
+pub async fn ado_work_items_due(app: AppHandle, before: String) -> Result<Vec<WorkItem>, String> {
+    let (a, pat) = require(&app)?;
+    let query = due_wiql(before.trim()).ok_or_else(|| tr!("日期格式不對"))?;
+    crate::io::blocking_for(TIMEOUT, move || {
+        let res = post(
+            &a.url,
+            &pat,
+            "/_apis/wit/wiql?$top=200",
+            &serde_json::json!({ "query": query }),
+            &tr!("查詢工作項目"),
+        )?;
+        let ids: Vec<u64> = res
+            .get("workItems")
+            .and_then(Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter_map(|w| w.get("id").and_then(Value::as_u64))
+                    .take(200)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        fetch_work_items(&a.url, &pat, &ids)
     })
     .await
 }
@@ -1637,6 +1733,49 @@ pub async fn ado_work_item_states(
     .await
 }
 
+/// 這個類型的工作項目有哪些日期欄位（`startDate`、`finishDate`、`targetDate`）：沒填的日期也能在 oMarker 新增。
+#[tauri::command]
+pub async fn ado_work_item_type_dates(
+    app: AppHandle,
+    project: String,
+    kind: String,
+) -> Result<Vec<String>, String> {
+    let (a, pat) = require(&app)?;
+    crate::io::blocking_for(TIMEOUT, move || {
+        let v = get(
+            &a.url,
+            &pat,
+            &format!(
+                "/{}/_apis/wit/workitemtypes/{}",
+                encode_segment(&project),
+                encode_segment(&kind)
+            ),
+            &tr!("讀取工作項目類型"),
+        )?;
+        Ok(type_dates(&v))
+    })
+    .await
+}
+
+/// 類型定義裡的日期欄位（`fields` 或舊版的 `fieldInstances`），依開始、完成、目標的順序。
+pub(super) fn type_dates(v: &Value) -> Vec<String> {
+    let names: Vec<&str> = ["fields", "fieldInstances"]
+        .iter()
+        .filter_map(|k| v.get(*k).and_then(Value::as_array))
+        .flatten()
+        .filter_map(|f| f.get("referenceName").and_then(Value::as_str))
+        .collect();
+    [
+        (START_DATE, "startDate"),
+        (FINISH_DATE, "finishDate"),
+        (TARGET_DATE, "targetDate"),
+    ]
+    .into_iter()
+    .filter(|(field, _)| names.iter().any(|n| n.eq_ignore_ascii_case(field)))
+    .map(|(_, key)| key.to_string())
+    .collect()
+}
+
 /// 狀態在流程裡的階段（狀態選單依這個排）：提議、進行中、已解決、已完成、已移除。
 fn stage_of_category(category: &str) -> u8 {
     match category {
@@ -1751,6 +1890,10 @@ pub struct WorkItemChange {
     pub remaining: Option<f64>,
     /// 已完成工時（小時）。
     pub completed: Option<f64>,
+    /// 開始、完成、目標日期（ISO 8601）；空字串表示清除。
+    pub start_date: Option<String>,
+    pub finish_date: Option<String>,
+    pub target_date: Option<String>,
     /// 設定上層（換掉原本的上層）；0 表示移除上層。
     pub parent: Option<u64>,
     /// 加入的關聯（子項目、相關、前置、後續…）。
@@ -1896,6 +2039,15 @@ pub(super) fn check_change(change: &WorkItemChange) -> Result<(), String> {
     {
         return Err(tr!("工時要是 0 或正數"));
     }
+    let bad_date =
+        |d: &str| !d.trim().is_empty() && chrono::DateTime::parse_from_rfc3339(d.trim()).is_err();
+    if [&change.start_date, &change.finish_date, &change.target_date]
+        .into_iter()
+        .flatten()
+        .any(|d| bad_date(d))
+    {
+        return Err(tr!("日期的格式不對"));
+    }
     Ok(())
 }
 
@@ -1986,6 +2138,21 @@ pub(super) fn change_ops(change: &WorkItemChange, me: &str) -> Vec<Value> {
             ops.push(
                 serde_json::json!({ "op": "add", "path": format!("/fields/{field}"), "value": h }),
             );
+        }
+    }
+    for (field, date) in [
+        (START_DATE, &change.start_date),
+        (FINISH_DATE, &change.finish_date),
+        (TARGET_DATE, &change.target_date),
+    ] {
+        match date.as_deref().map(str::trim) {
+            Some("") => {
+                ops.push(serde_json::json!({ "op": "remove", "path": format!("/fields/{field}") }))
+            }
+            Some(d) => ops.push(
+                serde_json::json!({ "op": "add", "path": format!("/fields/{field}"), "value": d }),
+            ),
+            None => {}
         }
     }
     if let Some(comment) = change.comment.as_deref().filter(|c| !c.trim().is_empty()) {

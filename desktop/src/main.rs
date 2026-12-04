@@ -16,6 +16,7 @@ mod ado;
 mod ai;
 mod ai_apps;
 mod assistant;
+mod badge;
 mod chatgpt;
 mod comet;
 mod confirm;
@@ -43,8 +44,10 @@ mod login;
 mod navigation;
 mod new_project;
 mod notify;
+mod office_text;
 mod offline;
 mod pdf;
+mod pointer;
 mod projects;
 mod secrets;
 mod settings;
@@ -52,11 +55,14 @@ mod text_encoding;
 mod tray;
 mod trust;
 mod update;
+mod view_copy;
 mod watch;
 mod webview_settings;
 mod window_state;
 mod winhttp;
 mod workspace;
+mod zip_read;
+mod zip_view;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -110,6 +116,7 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<Window> {
         let was_maximized = MAXIMIZED_BEFORE_FULLSCREEN.load(std::sync::atomic::Ordering::Relaxed);
         window_state::track(&tracked, event, was_maximized);
         tray::on_window_event(&tracked, event);
+        badge::on_window_event(&tracked, event);
     });
     let webview = tauri::webview::WebviewBuilder::from_config(&config)
         .auto_resize()
@@ -338,6 +345,7 @@ fn main() {
         // 只給 open_external 使用；沒有在 capabilities 開放給網頁直接呼叫。
         .plugin(tauri_plugin_opener::init())
         .manage(KnownFiles::default())
+        .manage(ado::Browsed::default())
         .manage(Workspace::default())
         .manage(new_project::ProjectParents::default())
         .manage(comet::CometRun::default())
@@ -350,6 +358,8 @@ fn main() {
         .manage(dav::Dav::default())
         .manage(pdf::PdfTarget::default())
         .manage(image_protocol::ImageRoots::default())
+        .manage(view_copy::ViewCopies::default())
+        .manage(zip_view::ZipViews::default())
         .manage(window_state::Remembered::default())
         .manage(dropped::Dropped::default())
         .register_asynchronous_uri_scheme_protocol(
@@ -365,6 +375,8 @@ fn main() {
             ));
             history::maintain(app.handle());
             std::thread::spawn(update::remove_leftovers);
+            std::thread::spawn(view_copy::remove_leftovers);
+            std::thread::spawn(zip_view::remove_leftovers);
             create_main_window(app)?;
             tray::create(app.handle())?;
             if CUSTOM_TITLE_BAR {
@@ -401,6 +413,7 @@ fn main() {
             files::open_file,
             files::reopen_file,
             dropped::dropped_file,
+            dropped::dropped_view_path,
             new_project::project_default_parent,
             new_project::pick_project_parent,
             new_project::create_project,
@@ -446,11 +459,6 @@ fn main() {
             git_log::git_reset,
             git_log::git_amend_message,
             git_log::git_undo,
-            github::github_pages,
-            github::github_gist,
-            github::github_issues,
-            github::github_issue,
-            github::github_workspace_repo,
             ado::ado_account,
             ado::ado_connect,
             ado::ado_disconnect,
@@ -465,6 +473,10 @@ fn main() {
             ado::ado_work_item_scope,
             ado::ado_wikis,
             ado::ado_wiki_pages,
+            ado::ado_attachment_folder,
+            ado::ado_browse_folder,
+            ado::ado_browse_opened,
+            ado::ado_browse_reveal,
             ado::ado_wiki_page,
             ado::ado_wiki_page_path,
             offline::offline_put,
@@ -480,12 +492,32 @@ fn main() {
             ado::ado_check,
             ado::ado_project_members,
             ado::ado_search_people,
+            ado::ado_person_mail,
             ado::ado_diagnostics_save,
             ado::ado_repo_text,
             ado::ado_attachment_text,
             ado::ado_attachment_open,
+            ado::ado_attachment_view,
+            ado::ado_repo_file_view,
+            ado::view_temp_file,
+            ado::ado_zip_attachment,
+            ado::ado_zip_repo_file,
+            zip_view::zip_open_file,
+            zip_view::zip_open_data,
+            zip_view::zip_open_nested,
+            zip_view::zip_list,
+            zip_view::zip_text,
+            zip_view::zip_image,
+            zip_view::zip_view_file,
+            zip_view::zip_save_entry,
+            zip_view::zip_extract_all,
+            workspace::read_office,
+            view_copy::view_prepare,
+            view_copy::view_copy,
+            view_copy::view_cancel,
             ado::ado_attachment_save,
             ado::ado_work_item_states,
+            ado::ado_work_item_type_dates,
             ado::ado_work_item_update,
             ado::ado_comment_update,
             ado::ado_comment_delete,
@@ -494,6 +526,9 @@ fn main() {
             ado::ado_iterations,
             notify::notify_work_items,
             notify::notify_wiki_pages,
+            notify::notify_due_items,
+            badge::set_notice_badge,
+            ado::ado_work_items_due,
             ado::ado_work_item_create,
             ado::ado_work_item_delete,
             ado::ado_wiki_save,
@@ -533,6 +568,7 @@ fn main() {
             workspace::create_entry,
             workspace::create_workflow,
             workspace::rename_entry,
+            workspace::move_entry,
             workspace::trash_entry,
             workspace::reveal_entry,
             workspace::open_with_default,
@@ -561,12 +597,15 @@ fn main() {
             dav::dav_delete,
             dav::dav_save_image,
             dav::dav_image,
+            dav::dav_view_file,
             dav::dav_close,
             dav::dav_peek,
             dav::dav_probe,
             ssh::ssh_connect,
             git::git_status,
             git::git_status_file,
+            git::git_unpushed,
+            git::git_restore,
             git::git_commit,
             git::git_pull,
             git::git_fetch,
@@ -620,12 +659,17 @@ fn main() {
         .expect("無法啟動應用程式") // i18n-ignore：程式錯誤，不是介面文字
         .run(|app, event| {
             if let RunEvent::Exit = event {
-                // 關閉 app 時，終端機裡的程式（含 Claude Code、Codex）一併結束。
-                app.state::<ai::term::Terminals>().kill_all();
-                ai::mcp::mcp_stop(app.state());
-                window_state::save(app);
+                before_exit(app);
             }
         });
+}
+
+/// 程式結束前：終端機裡的程式（含 Claude Code、Codex）一併結束，存下視窗的大小與位置。
+/// 更新後重新啟動不經過一般的結束流程，也會呼叫這裡（見 `update::update_restart`）。
+pub fn before_exit(app: &AppHandle) {
+    app.state::<ai::term::Terminals>().kill_all();
+    ai::mcp::mcp_stop(app.state());
+    window_state::save(app);
 }
 
 #[cfg(test)]

@@ -18,7 +18,7 @@ import { refreshLivePreview } from "./live-preview.ts";
 import { proofread } from "./proofread.ts";
 import { spellcheck } from "./spellcheck.ts";
 import { type DocKind, KINDS, isTextFileName } from "./kinds.ts";
-import { basename, dirname, localImagePath, resolvePath } from "./paths.ts";
+import { basename, dirname, localImagePath } from "./paths.ts";
 import { HtmlPreview, isHtmlName } from "./html-preview.ts";
 import { highlightPlugin } from "./plugins/highlight.ts";
 import { localImagesPlugin } from "./plugins/local-images.ts";
@@ -53,7 +53,7 @@ import { projectInitials } from "./projects.ts";
 import { Review } from "./ui/review.ts";
 import { imageRepoPath } from "./wiki-text.ts";
 import { type RepoFileLink } from "./repo-links.ts";
-import { openLightbox } from "./ui/lightbox.ts";
+import { openImageGallery, openLightbox } from "./ui/lightbox.ts";
 import { dateCompletion } from "./date-complete.ts";
 import { docLinksPlugin, wikiTarget } from "./plugins/doc-links.ts";
 import { resolveWiki } from "./links.ts";
@@ -72,10 +72,10 @@ import { pasteLink } from "./app/paste-link.ts";
 import { clearOffline, isOffline, offline, renderOffline, resolveConflict, showOffline, initOfflineDrive } from "./app/offline-drive.ts";
 import { initWikiHistory } from "./app/wiki-history.ts";
 import { offlineImage, initOfflineCopies } from "./app/offline-copies.ts";
-import { openRemoteLink, remoteCard, remoteLinkOf, initAdoLinks } from "./app/ado-links.ts";
-import { historyView, initGitHistory } from "./app/git-history.ts";
+import { remoteCard, remoteLinkOf, initAdoLinks } from "./app/ado-links.ts";
+import { initGitHistory } from "./app/git-history.ts";
 import { buildFormatBar, initNewWorkItem } from "./app/new-work-item.ts";
-import { markBarShortcuts, renderAdoTab, renderIssuesTab, wikiPanel, workItemsPanel, initWorkItemsPanel } from "./app/work-items-panel.ts";
+import { markBarShortcuts, renderAdoTab, wikiPanel, workItemsPanel, initWorkItemsPanel } from "./app/work-items-panel.ts";
 import { initAdoStatus } from "./app/ado-status.ts";
 import { gitPanel, initWorkItemUpdates } from "./app/work-item-updates.ts";
 import { reportError, showExternalChanges, switchBranch, initGitActions } from "./app/git-actions.ts";
@@ -87,12 +87,13 @@ import { type ClosedItem, closeItem, closeItems, docClosing, findItemTab, focuse
 import { checkWikiNewer, issueSide, renderWikiBar, renderWikiMine, rerenderIssue, wikiCheckedAt, wikiNewer, initWikiEdit } from "./app/wiki-edit.ts";
 import { commands, initCommands } from "./app/commands.ts";
 import { NOT_CONNECTED, canRenameFile, closeProject, fileSaved, openPath, openRecentFolder, openRemote, openTag, renameEntry, rightColumnOn, pendingPanel, placeOutline, refreshIndexPanels, renderFilesEmpty, setWorkspace, showPanel, suggestReconnect, treeAction, uploadFiles, initWorkspaceUi } from "./app/workspace-ui.ts";
-import { openRepoFileLink, saveWikiPage } from "./app/ado-files.ts";
+import { saveWikiPage } from "./app/ado-files.ts";
+import { followLink } from "./app/follow-link.ts";
 import { markdownFiles, openWiki, wikiExists } from "./app/wiki-links.ts";
 import { renderSaveState, updateActiveHeading, initOutline, markBlankTab, onlyBlankDoc } from "./app/outline.ts";
 import { docName, docTooltip, renumber, saveFileName } from "./app/doc-names.ts";
 import { wikiLinkPages, workItemIdCompletion } from "./app/quick-open.ts";
-import { availableRightTabs } from "./app/right-tabs.ts";
+import { rightSideUsable } from "./app/right-tabs.ts";
 import { initDocStats, renderStats } from "./app/doc-stats.ts";
 import { provideApp } from "./app/context.ts";
 import { initMainMenu } from "./app/main-menu.ts";
@@ -100,7 +101,6 @@ import { initTitleSearch, renderTitleSearch } from "./app/title-search.ts";
 import { initPreviewDrag } from "./app/preview-drag.ts";
 import { initUndoKeys } from "./app/undo-keys.ts";
 import { closeSide, initSideBySide, refreshOtherPane, renderPaneHeads } from "./app/side-by-side.ts";
-import { initFileHistory } from "./app/file-history.ts";
 import { initStatusView } from "./app/status-view.ts";
 import { autoSaveNow, autoSavePending, exclusiveSave, resumeAutoSave, scheduleDiskSave } from "./app/autosave.ts";
 import { forgetOutlineCollapse, initOutlineList, renderOutline } from "./app/outline-list.ts";
@@ -111,6 +111,7 @@ import { initErrorHandling } from "./app/error-handling.ts";
 import { refreshRepoNotes, repoSources } from "./app/repo-sources.ts";
 
 import { type ViewMode, applyViewSwitch, chooseView, currentView } from "./view-modes.ts";
+import { posAt } from "./editor-pos.ts";
 type ThemePref = "system" | "light" | "dark";
 
 /** 範例文件（英文介面用英文版）。 */
@@ -1050,7 +1051,7 @@ function editorOptions(): EditorOptions {
         contextmenu(e, v) {
           // 右鍵選單：剪下、複製、貼上、格式、插入符號、縮排，以及 AI。
           // 點在選取範圍外時，先把游標移到點的位置（和一般編輯器一樣）。
-          const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
+          const pos = posAt(v, e.clientX, e.clientY);
           const { from, to } = v.state.selection.main;
           if (pos !== null && (pos < from || pos > to)) v.dispatch({ selection: { anchor: pos } });
           e.preventDefault();
@@ -1065,7 +1066,7 @@ function editorOptions(): EditorOptions {
           if (!e.dataTransfer?.files.length) return false;
           // 檔案交給視窗的 drop 處理（文字檔開新分頁、圖片插入），不讓編輯器把檔案內容當成文字插入。
           // 圖片要插入在放開的位置，先把游標移過去。
-          const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
+          const pos = posAt(v, e.clientX, e.clientY);
           if (pos !== null && imageFiles(e.dataTransfer.files).length) v.dispatch({ selection: { anchor: pos } });
           return true;
         },
@@ -1256,8 +1257,8 @@ function renderEmptyState(text: string): void {
     tips: [
       { keys: keysOf("quick-open"), label: t("找檔案"), run: run("quick-open") },
       { keys: keysOf("palette"), label: t("所有指令"), run: run("palette") },
-      { keys: keysOf("show-shortcuts"), label: t("快速鍵一覽"), run: () => showShortcuts() },
-      { label: t("把檔案拖進視窗就能開啟") },
+      { keys: keysOf("show-shortcuts"), label: t("快速鍵一覽"), run: () => showShortcuts(), keyboard: true },
+      { label: t("把檔案拖進視窗就能開啟"), keyboard: true },
     ],
     tour: () => openWelcome(),
   });
@@ -1297,51 +1298,6 @@ function scrollToAnchor(id: string): void {
   if (previewVisible()) document.getElementById(id)?.scrollIntoView({ block: "start" });
 }
 
-function decodeHref(part: string): string {
-  try {
-    return decodeURIComponent(part);
-  } catch {
-    return part;
-  }
-}
-
-/** 點預覽中的連結：錨點在文件內捲動、外部網址用瀏覽器開啟、相對路徑的文件開成分頁。 */
-async function followLink(href: string): Promise<void> {
-  if (href.startsWith("#")) {
-    scrollToAnchor(decodeHref(href.slice(1)));
-    return;
-  }
-  if (/^(https?:|mailto:)/i.test(href)) {
-    // 連到 Azure DevOps 儲存庫裡的 Markdown 等文字檔：在 oMarker 裡閱讀，不下載。
-    if (openRepoFileLink(href)) return;
-    // 連到工作項目、Wiki 頁面的連結在 oMarker 裡開啟（讀不到就照舊用瀏覽器）。
-    if (await openRemoteLink(href)) return;
-    if (desktop) await desktop.openExternal(href);
-    else window.open(href, "_blank", "noopener,noreferrer");
-    return;
-  }
-  // 其他協定（file: 等）一律不處理。
-  if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//")) return;
-  const hashAt = href.indexOf("#");
-  const rel = decodeHref(hashAt >= 0 ? href.slice(0, hashAt) : href);
-  const anchor = hashAt >= 0 ? decodeHref(href.slice(hashAt + 1)) : "";
-  const base = cur.fileHandle?.path;
-  if (!desktop || !base) {
-    toast(desktop ? t("存檔之後才能開啟相對路徑的連結。") : t("網頁版無法開啟相對路徑的檔案，請改用桌面版。"));
-    return;
-  }
-  const target = resolvePath(dirname(base), rel);
-  if (!/\.(md|markdown|txt|json)$/i.test(target)) {
-    toast(t("只能在編輯器中開啟 Markdown、純文字與 JSON 檔。"));
-    return;
-  }
-  await openPath(target);
-  if (anchor) {
-    renderNow();
-    scrollToAnchor(anchor);
-  }
-}
-
 /** 使用者按過「載入遠端圖片」的分頁（只限這次開啟期間）。 */
 const remoteAllowed = new Set<string>();
 
@@ -1366,7 +1322,7 @@ previewEl.addEventListener("click", (e) => {
     return;
   }
   if (image instanceof HTMLImageElement && !image.closest("a[href]")) {
-    openLightbox(image.currentSrc || image.src, image.alt);
+    openImageGallery(previewEl, image);
     return;
   }
   const tag = (e.target as HTMLElement).closest?.<HTMLElement>(".tag[data-tag]");
@@ -1615,8 +1571,8 @@ function renameDoc(id: string, name: string): void {
 
 // ---- 側邊欄：檔案、大綱、搜尋 ---------------------------------------------
 
-export type SidePanel = "files" | "outline" | "search" | "tasks" | "tags" | "issues" | "workitems" | "wiki" | "git";
-const SIDE_PANELS: SidePanel[] = ["files", "outline", "search", "tasks", "tags", "issues", "workitems", "wiki", "git"];
+export type SidePanel = "files" | "outline" | "search" | "tasks" | "tags" | "workitems" | "wiki" | "git";
+const SIDE_PANELS: SidePanel[] = ["files", "outline", "search", "tasks", "tags", "workitems", "wiki", "git"];
 const sideTabs = [...document.querySelectorAll<HTMLButtonElement>(".activity-tabs [role=tab]")];
 /** 前幾版的「Azure DevOps」面板（裡面切換工作項目與 Wiki）；現在拆成「工作項目」「Wiki」兩個面板。 */
 const LEGACY_ADO_PANEL = "ado";
@@ -1655,7 +1611,7 @@ const projectUi = desktop
       newProject: () => void commands.run("new-project").catch(reportError),
       aiAppInstalled: aiAppPresent,
       close: () => void commands.run("close-folder").catch(reportError),
-      closeAndWait: () => closeProject(),
+      closeAndWait: () => closeProject(true),
       remotes: () => (features.remote ? desktop!.davConnections() : Promise.resolve([])),
       openRemote: (c) => void openRemote(c).catch(reportError),
       changed: () => void renderProjectName().then(renderFilesEmpty),
@@ -1725,7 +1681,6 @@ const github = desktop && features.git
       },
       changed: () => {
         void gitPanel?.refresh();
-        void renderIssuesTab();
         settingsDialog.refresh();
         renderEmptyState(editor.text);
         refreshRepoNotes();
@@ -1765,7 +1720,7 @@ void Promise.all([ado?.ready(), github?.ready()]).then(() => {
 let wikiListCache: Promise<AdoWiki[]> | null = null;
 initAdoLinks();
 
-// ---- 工作項目、GitHub issue：開在主要區域的唯讀檢視 ------------------------------
+// ---- 工作項目、Wiki 頁面：開在主要區域的唯讀檢視 ------------------------------
 
 /** 工作項目內文裡的圖片放在 Azure DevOps 伺服器上，要帶權杖才讀得到：改由原生端讀取。 */
 const adoImagesPlugin: PreviewPlugin = {
@@ -2017,9 +1972,8 @@ initSideBySide();
 mainEditor.view.dom.addEventListener("focusin", () => focusPane("main"));
 
 function activate(doc: Doc): void {
-  // 點分頁（包括目前的分頁）就回到文件，收起工作項目等（分頁留著；並排顯示時留在右邊）與 Git 歷史。
+  // 點分頁（包括目前的分頁）就回到文件，收起工作項目等（分頁留著；並排顯示時留在右邊）；Git 歷史在下方，照常開著。
   if (!issueSide) hideItem();
-  historyView?.close();
   // 並排的其中一份文件已經關掉（例如切換專案）：先關閉並排。
   if (paneDocs.side && (!docs.includes(paneDocs.side) || !docs.includes(paneDocs.main))) closeSide();
   // 另一邊顯示的文件：換到那一邊（同一份文件不會在兩邊各開一個）。
@@ -2315,7 +2269,8 @@ async function saveNow(saveAs: boolean, force: boolean): Promise<{ name: string;
   if (!out) return;
   if (out.status === "conflict") return { name: out.name, diskText: out.diskText };
   if (out.status === "unencodable") return out;
-  cur.fileHandle = fileSaved(cur.fileHandle?.path, out.handle); // 新檔案：檔案樹要自己更新
+  const before = cur.fileHandle?.path;
+  cur.fileHandle = fileSaved(before, out.handle); // 新檔案：檔案樹要自己更新
   // 另存成本機檔案之後，這個分頁就是那個檔案，不再對應 Wiki 頁面。
   if (out.handle) active.wiki = undefined;
   active.missing = false;
@@ -2328,7 +2283,9 @@ async function saveNow(saveAs: boolean, force: boolean): Promise<{ name: string;
   gitPanel?.refreshSoon(300);
   setBaseline(text, true);
   setFileName(out.name);
-  toast(out.handle ? t("已存檔為「{name}」", { name: out.name }) : t("已下載「{name}」", { name: out.name }), { tone: "success" });
+  // 存回原本的檔案不跳通知（分頁上的圓點消失就代表存好了）；存成新檔案、下載才說存到哪裡。
+  if (!out.handle) toast(t("已下載「{name}」", { name: out.name }), { tone: "success" });
+  else if (saveAs || out.handle.path !== before) toast(t("已存檔為「{name}」", { name: out.name }), { tone: "success" });
 }
 
 initOfflineDrive();
@@ -2336,7 +2293,6 @@ initOfflineDrive();
 initCommands();
 initAiTerminal();
 
-initFileHistory();
 
 initGitActions();
 initErrorHandling();
@@ -2456,8 +2412,7 @@ function applyLayout(): void {
   applyViewSwitch(document, cur.kind, effective, cur.fileName);
   // 標題列右上角的右側欄開關（◨）：右側欄沒有任何分頁時藏起來。
   const rightToggle = $("[data-command='toggle-outline-right']");
-  rightToggle.hidden = availableRightTabs().length === 0;
-  $(".top-actions").hidden = rightToggle.hidden;
+  rightToggle.hidden = !rightSideUsable();
   if (rightToggle.getAttribute("aria-pressed") !== String(rightOutlineShown)) {
     rightToggle.setAttribute("aria-pressed", String(rightOutlineShown));
     rightToggle.replaceChildren(icon(rightOutlineShown ? "panel-right-on" : "panel-right"));
@@ -2479,7 +2434,6 @@ function setView(mode: ViewMode): void {
   // 分割、只看預覽要用到右半邊：先關閉並排。
   if (paneDocs.side && (mode === "split" || mode === "preview")) closeSide();
   if (!issueSide) hideItem();
-  historyView?.close();
   chooseView(mode);
   applyLayout();
   // 預覽之前沒有顯示、內容是舊的：現在補畫。

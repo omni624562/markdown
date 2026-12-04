@@ -325,6 +325,51 @@ fn upstream_of(repo: &Repository, refname: &str) -> Option<(String, Oid)> {
     Some((up.trim_start_matches("refs/remotes/").to_string(), oid))
 }
 
+/// 目前分支追蹤的遠端分支上的提交（還沒有追蹤的遠端分支時是 None）。
+pub(crate) fn upstream_commit(repo: &Repository) -> Option<git2::Commit<'_>> {
+    let head = repo.head().ok()?;
+    let (_, oid) = upstream_of(repo, head.name().ok()?)?;
+    repo.find_commit(oid).ok()
+}
+
+/// 已經提交、還沒推送的檔案：遠端分支和目前的提交比起來有改的檔案（只列工作區資料夾裡的）。
+pub fn unpushed_at(dir: &Path) -> Result<Vec<Change>, String> {
+    let repo = open(dir)?;
+    let root = workdir(&repo)?;
+    let dir = dunce::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let Some(up) = upstream_commit(&repo) else {
+        return Ok(vec![]);
+    };
+    let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(err)?;
+    let (up_tree, head_tree) = (up.tree().map_err(err)?, head.tree().map_err(err)?);
+    let mut diff = repo
+        .diff_tree_to_tree(Some(&up_tree), Some(&head_tree), None)
+        .map_err(err)?;
+    diff.find_similar(None).map_err(err)?;
+    let mut out = Vec::new();
+    for d in diff.deltas() {
+        let status = match d.status() {
+            git2::Delta::Added | git2::Delta::Copied => FileStatus::Added,
+            git2::Delta::Deleted => FileStatus::Deleted,
+            git2::Delta::Renamed => FileStatus::Renamed,
+            git2::Delta::Modified | git2::Delta::Typechange => FileStatus::Modified,
+            _ => continue,
+        };
+        let Some(rel) = d.new_file().path().or_else(|| d.old_file().path()) else {
+            continue;
+        };
+        let abs = root.join(rel);
+        if abs.starts_with(&dir) {
+            out.push(Change {
+                path: path_string(&abs),
+                status,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(out)
+}
+
 fn origin_url(repo: &Repository) -> Option<String> {
     repo.find_remote("origin")
         .ok()?
@@ -395,7 +440,13 @@ pub(crate) fn signature(
 }
 
 /// 提交工作區資料夾內的所有變更（工作區是儲存庫的子資料夾時，只提交那個子資料夾）。
-pub fn commit_at(dir: &Path, message: &str, who: Option<&Identity>) -> Result<String, String> {
+/// `only`：只提交這幾個檔案（絕對路徑，變更清單裡勾選的），其他的變更留在工作區不提交。
+pub fn commit_at(
+    dir: &Path,
+    message: &str,
+    who: Option<&Identity>,
+    only: Option<&[String]>,
+) -> Result<String, String> {
     let message = message.trim();
     if message.is_empty() {
         return Err(tr!("請輸入提交說明"));
@@ -409,11 +460,16 @@ pub fn commit_at(dir: &Path, message: &str, who: Option<&Identity>) -> Result<St
         _ => "*".to_string(),
     };
     let mut index = repo.index().map_err(err)?;
-    index
-        .add_all([scope.as_str()], IndexAddOption::DEFAULT, None)
-        .map_err(err)?;
-    // add_all 不會記錄刪除的檔案。
-    index.update_all([scope.as_str()], None).map_err(err)?;
+    match only {
+        None => {
+            index
+                .add_all([scope.as_str()], IndexAddOption::DEFAULT, None)
+                .map_err(err)?;
+            // add_all 不會記錄刪除的檔案。
+            index.update_all([scope.as_str()], None).map_err(err)?;
+        }
+        Some(paths) => stage_only(&repo, &root, &dir, &mut index, paths)?,
+    }
     index.write().map_err(err)?;
     let tree_id = index.write_tree().map_err(err)?;
     let parent = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
@@ -432,6 +488,84 @@ pub fn commit_at(dir: &Path, message: &str, who: Option<&Identity>) -> Result<St
         .map_err(|e| tr!("提交失敗：{e}", e = e.message()))?;
     let first = message.lines().next().unwrap_or_default();
     Ok(format!("{} {first}", &oid.to_string()[..7]))
+}
+
+/// 把檔案換回上次提交時的內容（原始碼控制裡刪除的檔案「復原這個檔案」）。路徑必須在工作區資料夾裡。
+pub fn restore_at(dir: &Path, file: &str) -> Result<(), String> {
+    let repo = open(dir)?;
+    let root = workdir(&repo)?;
+    let dir = dunce::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let path = Path::new(file);
+    let rel = match (path.strip_prefix(&dir), path.strip_prefix(&root)) {
+        (Ok(_), Ok(rel)) if !rel.as_os_str().is_empty() => rel.to_path_buf(),
+        _ => return Err(tr!("這個檔案不在目前的資料夾裡：{path}", path = file)),
+    };
+    let mut co = git2::build::CheckoutBuilder::new();
+    co.force().path(&rel);
+    repo.checkout_head(Some(&mut co)).map_err(err)
+}
+
+/// 只把勾選的檔案放進這次的提交：從上次提交的內容開始，加入（或拿掉已經刪除的）這幾個檔案；
+/// 改名的檔案連舊的路徑一起拿掉。路徑必須在工作區資料夾裡。
+fn stage_only(
+    repo: &Repository,
+    root: &Path,
+    dir: &Path,
+    index: &mut git2::Index,
+    paths: &[String],
+) -> Result<(), String> {
+    if paths.is_empty() {
+        return Err(tr!("請勾選要提交的檔案"));
+    }
+    match repo.head().ok().and_then(|h| h.peel_to_tree().ok()) {
+        Some(tree) => index.read_tree(&tree).map_err(err)?,
+        None => index.clear().map_err(err)?,
+    }
+    let mut rels = Vec::new();
+    for p in paths {
+        let path = Path::new(p);
+        let rel = match (path.strip_prefix(dir), path.strip_prefix(root)) {
+            (Ok(_), Ok(rel)) if !rel.as_os_str().is_empty() => {
+                rel.to_string_lossy().replace('\\', "/")
+            }
+            _ => return Err(tr!("這個檔案不在目前的資料夾裡：{path}", path = p)),
+        };
+        rels.push(rel);
+    }
+    // 改名：新的路徑勾了，舊的路徑也要從提交裡拿掉。
+    let mut opts = StatusOptions::new();
+    opts.include_untracked(true)
+        .renames_head_to_index(true)
+        .renames_index_to_workdir(true);
+    if let Ok(statuses) = repo.statuses(Some(&mut opts)) {
+        for e in statuses.iter() {
+            for d in [e.head_to_index(), e.index_to_workdir()]
+                .into_iter()
+                .flatten()
+            {
+                let (Some(old), Some(new)) = (d.old_file().path(), d.new_file().path()) else {
+                    continue;
+                };
+                let (old, new) = (
+                    old.to_string_lossy().to_string(),
+                    new.to_string_lossy().to_string(),
+                );
+                if old != new && rels.contains(&new) && !rels.contains(&old) {
+                    rels.push(old);
+                }
+            }
+        }
+    }
+    for rel in &rels {
+        let rel_path = Path::new(rel);
+        if root.join(rel_path).is_file() {
+            index.add_path(rel_path).map_err(err)?;
+        } else {
+            // 已經刪除的檔案：從提交裡拿掉（本來就不在上次提交裡也沒關係）。
+            let _ = index.remove_path(rel_path);
+        }
+    }
+    Ok(())
 }
 
 // ---- 遠端 -------------------------------------------------------------------
@@ -860,7 +994,7 @@ pub fn publish_at(
         }
     }
     drop(repo);
-    match commit_at(dir, &tr!("初始版本"), who) {
+    match commit_at(dir, &tr!("初始版本"), who, None) {
         Ok(_) => {}
         Err(e) if e == tr!("沒有需要提交的變更") => {}
         Err(e) => return Err(e),
@@ -883,6 +1017,20 @@ pub async fn git_status(app: AppHandle) -> Result<Status, String> {
 }
 
 /// 一個檔案的 Git 狀態：存檔後只更新這一個，不必重新掃描整個資料夾（大儲存庫要掃很久）。
+/// 把刪除（或改過）的檔案換回上次提交時的內容。
+#[tauri::command]
+pub async fn git_restore(app: AppHandle, path: String) -> Result<(), String> {
+    let dir = workspace_root(&app)?;
+    crate::io::blocking(move || restore_at(&dir, &path)).await
+}
+
+/// 已經提交、還沒推送的檔案（原始碼控制面板的「還沒推送」）。
+#[tauri::command]
+pub async fn git_unpushed(app: AppHandle) -> Result<Vec<Change>, String> {
+    let dir = workspace_root(&app)?;
+    crate::io::blocking(move || unpushed_at(&dir)).await
+}
+
 /// 沒有變更時回傳 None；檔案不在儲存庫裡時回傳錯誤（前端改成重新整理全部）。
 #[tauri::command]
 pub async fn git_status_file(app: AppHandle, path: String) -> Result<Option<Change>, String> {
@@ -916,10 +1064,14 @@ pub async fn git_fetch(app: AppHandle, background: Option<bool>) -> Result<Statu
 }
 
 #[tauri::command]
-pub async fn git_commit(app: AppHandle, message: String) -> Result<String, String> {
+pub async fn git_commit(
+    app: AppHandle,
+    message: String,
+    paths: Option<Vec<String>>,
+) -> Result<String, String> {
     let dir = workspace_root(&app)?;
     let who = identity_for(&app, &dir);
-    crate::io::blocking(move || commit_at(&dir, &message, who.as_ref())).await
+    crate::io::blocking(move || commit_at(&dir, &message, who.as_ref(), paths.as_deref())).await
 }
 
 #[tauri::command]
@@ -1111,22 +1263,22 @@ mod tests {
         let dir = temp("commit");
         init(&dir);
         assert_eq!(
-            commit_at(&dir, "  ", Some(&me())).unwrap_err(),
+            commit_at(&dir, "  ", Some(&me()), None).unwrap_err(),
             "請輸入提交說明"
         );
         assert_eq!(
-            commit_at(&dir, "空的", Some(&me())).unwrap_err(),
+            commit_at(&dir, "空的", Some(&me()), None).unwrap_err(),
             "沒有需要提交的變更"
         );
         fs::write(dir.join("a.md"), "a\n").unwrap();
         fs::write(dir.join("b.md"), "b\n").unwrap();
         // 沒有 Git 設定也沒有登入：提示登入。
         if Repository::open(&dir).unwrap().signature().is_err() {
-            assert!(commit_at(&dir, "第一版", None)
+            assert!(commit_at(&dir, "第一版", None, None)
                 .unwrap_err()
                 .contains("登入"));
         }
-        assert!(commit_at(&dir, "第一版", Some(&me()))
+        assert!(commit_at(&dir, "第一版", Some(&me()), None)
             .unwrap()
             .ends_with(" 第一版"));
         assert!(status_at(&dir).changes.is_empty());
@@ -1134,8 +1286,95 @@ mod tests {
         let s = status_at(&dir);
         assert_eq!(s.changes.len(), 1);
         assert_eq!(s.changes[0].status, FileStatus::Deleted);
-        commit_at(&dir, "刪掉 b", Some(&me())).unwrap();
+        commit_at(&dir, "刪掉 b", Some(&me()), None).unwrap();
         assert!(status_at(&dir).changes.is_empty());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn restores_a_deleted_file_from_the_last_commit() {
+        let dir = temp("restore");
+        init(&dir);
+        fs::write(dir.join("a.md"), "a\n").unwrap();
+        commit_at(&dir, "第一版", Some(&me()), None).unwrap();
+        fs::remove_file(dir.join("a.md")).unwrap();
+        let a = status_at(&dir).changes[0].path.clone();
+        restore_at(&dir, &a).unwrap();
+        // Windows 上 Git 的 core.autocrlf 會把換行換成 CRLF（和一般的 git checkout 一樣）。
+        assert_eq!(
+            fs::read_to_string(dir.join("a.md"))
+                .unwrap()
+                .replace("\r\n", "\n"),
+            "a\n"
+        );
+        assert!(status_at(&dir).changes.is_empty());
+        let outside = std::env::temp_dir()
+            .join("別的.md")
+            .to_string_lossy()
+            .to_string();
+        assert!(restore_at(&dir, &outside).is_err());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn commits_only_the_selected_files() {
+        let dir = temp("commit-only");
+        init(&dir);
+        fs::write(dir.join("a.md"), "a\n").unwrap();
+        fs::write(dir.join("b.md"), "b\n").unwrap();
+        fs::write(dir.join("d.md"), "d\n").unwrap();
+        commit_at(&dir, "第一版", Some(&me()), None).unwrap();
+        fs::write(dir.join("a.md"), "a2\n").unwrap();
+        fs::write(dir.join("b.md"), "b2\n").unwrap();
+        fs::write(dir.join("c.md"), "c\n").unwrap();
+        fs::remove_file(dir.join("d.md")).unwrap();
+        let path_of = |name: &str| {
+            status_at(&dir)
+                .changes
+                .into_iter()
+                .find(|c| c.path.ends_with(name))
+                .unwrap()
+                .path
+        };
+        let (a, d) = (path_of("a.md"), path_of("d.md"));
+        // 沒勾任何檔案：不提交。
+        assert_eq!(
+            commit_at(&dir, "空", Some(&me()), Some(&[])).unwrap_err(),
+            "請勾選要提交的檔案"
+        );
+        // 只提交 a 和刪掉的 d：b 的修改、新的 c 留在工作區。
+        commit_at(&dir, "只改 a", Some(&me()), Some(&[a, d])).unwrap();
+        let mut left: Vec<_> = status_at(&dir)
+            .changes
+            .into_iter()
+            .map(|c| {
+                (
+                    Path::new(&c.path)
+                        .file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .to_string(),
+                    c.status,
+                )
+            })
+            .collect();
+        left.sort_by(|x, y| x.0.cmp(&y.0));
+        assert_eq!(
+            left,
+            [
+                ("b.md".to_string(), FileStatus::Modified),
+                ("c.md".to_string(), FileStatus::Untracked)
+            ]
+        );
+        assert_eq!(fs::read_to_string(dir.join("b.md")).unwrap(), "b2\n");
+        // 資料夾外面的路徑不收。
+        let outside = std::env::temp_dir()
+            .join("別的.md")
+            .to_string_lossy()
+            .to_string();
+        assert!(commit_at(&dir, "外面", Some(&me()), Some(&[outside]))
+            .unwrap_err()
+            .contains("不在目前的資料夾裡"));
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -1176,7 +1415,7 @@ mod tests {
         fs::remove_dir_all(&b).unwrap();
         clone(&remote, &b);
         fs::write(b.join("週報.md"), "# 週報\n\nb 的修改\n").unwrap();
-        commit_at(&b, "b 的修改", Some(&me())).unwrap();
+        commit_at(&b, "b 的修改", Some(&me()), None).unwrap();
         assert_eq!(push_at(&b, &none).unwrap(), "已推送");
         // 檢查遠端：知道遠端多了 1 個提交，但檔案還沒變。
         assert_eq!(status_at(&a).branch.unwrap().behind, 0);
@@ -1199,10 +1438,19 @@ mod tests {
 
         // 兩邊改同一行：推送被拒、拉取時衝突 → 取消，檔案維持原樣。
         fs::write(b.join("週報.md"), "# 週報\n\nb 又改了\n").unwrap();
-        commit_at(&b, "b 第二次", Some(&me())).unwrap();
+        commit_at(&b, "b 第二次", Some(&me()), None).unwrap();
         push_at(&b, &none).unwrap();
         fs::write(a.join("週報.md"), "# 週報\n\na 也改了\n").unwrap();
-        commit_at(&a, "a 的修改", Some(&me())).unwrap();
+        commit_at(&a, "a 的修改", Some(&me()), None).unwrap();
+        // 還沒推送的檔案：和遠端分支比起來改了週報；遠端的版本是上次拉取時的內容。
+        let unpushed = unpushed_at(&a).unwrap();
+        assert_eq!(unpushed.len(), 1);
+        assert!(unpushed[0].path.ends_with("週報.md"));
+        assert_eq!(unpushed[0].status, FileStatus::Modified);
+        assert_eq!(
+            crate::git_files::file_at(Path::new(&unpushed[0].path), "UPSTREAM").unwrap(),
+            "# 週報\n\nb 的修改\n"
+        );
         assert!(push_at(&a, &none).unwrap_err().contains("先拉取"));
         assert_eq!(
             pull_at(&a, &none, Some(&me())).unwrap_err(),
@@ -1216,9 +1464,9 @@ mod tests {
         fs::remove_dir_all(&c).unwrap();
         clone(&remote, &c);
         fs::write(c.join("另一份.md"), "c\n").unwrap();
-        commit_at(&c, "c 新增檔案", Some(&me())).unwrap();
+        commit_at(&c, "c 新增檔案", Some(&me()), None).unwrap();
         fs::write(b.join("週報.md"), "# 週報\n\nb 第三次\n").unwrap();
-        commit_at(&b, "b 第三次", Some(&me())).unwrap();
+        commit_at(&b, "b 第三次", Some(&me()), None).unwrap();
         push_at(&b, &none).unwrap();
         assert!(pull_at(&c, &none, Some(&me())).unwrap().contains("合併"));
         assert_eq!(push_at(&c, &none).unwrap(), "已推送");

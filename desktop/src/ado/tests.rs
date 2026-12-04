@@ -540,6 +540,24 @@ fn builds_wiql_for_each_search() {
     assert!(q.contains("[System.CreatedBy] CONTAINS '王小明'"));
     assert!(!q.contains("AssignedTo"));
     assert!(q.contains("([System.AreaPath] UNDER '產品\\前端')"));
+    // 幾個人（我的成員）：符合其中一個就算，不看 person；重複與空白的名字略過。
+    let team = WorkItemFilter {
+        people: vec![
+            "王小明".into(),
+            " 李大同 ".into(),
+            "".into(),
+            "王小明".into(),
+        ],
+        ..Default::default()
+    };
+    let q = wiql_for("", &team, &[]).unwrap();
+    assert!(
+        q.contains(
+            "([System.AssignedTo] CONTAINS '王小明' OR [System.AssignedTo] CONTAINS '李大同')"
+        ),
+        "{q}"
+    );
+    assert!(!q.contains("@Me"));
     // 多選：類型、專案用 IN，區域用 OR；重複與空白的值略過。
     let many = WorkItemFilter {
         kinds: vec!["Bug".into(), "Task".into(), "Bug".into()],
@@ -783,6 +801,25 @@ fn builds_work_item_field_changes() {
         ops[4],
         json!({"op": "add", "path": "/fields/System.Tags", "value": "UAT; a b; AI 聊天"})
     );
+    // 日期：設定完成日期、清除開始日期；格式不對的不送出。
+    let dates = WorkItemChange {
+        finish_date: Some("2026-12-03T16:00:00.000Z".into()),
+        start_date: Some(String::new()),
+        ..Default::default()
+    };
+    assert!(check_change(&dates).is_ok());
+    let ops = change_ops(&dates, "me");
+    assert!(ops
+        .contains(&json!({"op": "remove", "path": "/fields/Microsoft.VSTS.Scheduling.StartDate"})));
+    assert!(ops.contains(&json!({"op": "add", "path": "/fields/Microsoft.VSTS.Scheduling.FinishDate", "value": "2026-12-03T16:00:00.000Z"})));
+    assert!(!ops
+        .iter()
+        .any(|o| o["path"] == "/fields/Microsoft.VSTS.Scheduling.TargetDate"));
+    let bad = WorkItemChange {
+        finish_date: Some("12/4".into()),
+        ..Default::default()
+    };
+    assert!(check_change(&bad).is_err());
     // 空的標籤清單：清除所有標籤。
     let clear = WorkItemChange {
         tags: Some(vec![]),
@@ -1075,7 +1112,6 @@ fn only_allowed_attachment_types_open_directly() {
         "簡報.pptx",
         "舊版.doc",
         "舊版.XLS",
-        "原始檔.zip",
         "x.pdf.",
         "x.pdf. . ",
         "x.exe.pdf",
@@ -1083,6 +1119,8 @@ fn only_allowed_attachment_types_open_directly() {
         assert!(opens_directly(name), "{name} 應該可以直接開啟");
     }
     for name in [
+        // ZIP 改在 oMarker 的分頁裡列出內容（見 zip_view），不再交給預設的程式（檔案總管）。
+        "原始檔.zip",
         // 會自己執行、安裝或交給其他程式解讀的類型（原本的封鎖清單漏掉的也一樣）。
         "setup.EXE",
         "run.bat. ",
@@ -1264,6 +1302,34 @@ fn reads_people_from_identity_search() {
         ]
     );
     assert!(picked_people(&json!({})).is_empty());
+}
+
+#[test]
+fn finds_mail_by_display_name() {
+    // 名稱要完全一樣；先用 mail，沒有時用像信箱的登入帳號；網域帳號不算信箱。
+    let res = |ids: Value| json!({ "results": [{ "identities": ids }] });
+    let v = res(json!([
+        { "displayName": "王小明二號", "mail": "ming2@contoso.test" },
+        { "displayName": "王小明", "scopeName": "CORP", "samAccountName": "ming", "mail": "ming@contoso.test" },
+        { "displayName": "王小明", "mail": "MING@contoso.test" }
+    ]));
+    assert_eq!(mail_of(&v, "王小明").as_deref(), Some("ming@contoso.test"));
+    let sign_in =
+        res(json!([{ "displayName": "Li Da", "signInAddress": "li@contoso.test", "mail": "" }]));
+    assert_eq!(
+        mail_of(&sign_in, "li da").as_deref(),
+        Some("li@contoso.test")
+    );
+    // 同名但信箱不同：不猜。
+    let two = res(json!([
+        { "displayName": "李大同", "mail": "datong@contoso.test" },
+        { "displayName": "李大同", "mail": "datong2@contoso.test" }
+    ]));
+    assert_eq!(mail_of(&two, "李大同"), None);
+    // 只有網域帳號、找不到這個人。
+    let domain = res(json!([{ "displayName": "李大同", "signInAddress": "CORP\\datong" }]));
+    assert_eq!(mail_of(&domain, "李大同"), None);
+    assert_eq!(mail_of(&json!({}), "李大同"), None);
 }
 
 #[test]
@@ -1619,6 +1685,48 @@ fn deletes_work_items_to_the_recycle_bin_only() {
 }
 
 #[test]
+fn work_item_detail_reads_planning_fields() {
+    let v = json!({"id": 1002, "rev": 7, "fields": {
+        "System.Title": "串接登入 API", "System.State": "Closed", "System.WorkItemType": "Task",
+        "System.TeamProject": "產品",
+        "Microsoft.VSTS.Common.Activity": "Development",
+        "Microsoft.VSTS.Scheduling.OriginalEstimate": 4,
+        "Microsoft.VSTS.Scheduling.CompletedWork": 1.560278,
+        "Microsoft.VSTS.Scheduling.RemainingWork": 0,
+        "Microsoft.VSTS.Build.IntegrationBuild": "20261203.4"
+    }});
+    let d = detail_of("https://ado.test/c", &v).unwrap();
+    assert_eq!(d.activity.as_deref(), Some("Development"));
+    assert_eq!(d.original_estimate, Some(4.0));
+    assert_eq!(d.integration_build.as_deref(), Some("20261203.4"));
+    // 剩餘、已完成工時和清單共用同一個欄位；0 也是有填。
+    assert_eq!(
+        (d.item.remaining, d.item.completed),
+        (Some(0.0), Some(1.560278))
+    );
+    let out = serde_json::to_value(&d).unwrap();
+    assert_eq!(out["activity"], "Development");
+    assert_eq!(out["originalEstimate"], 4.0);
+    assert_eq!(out["completed"], 1.560278);
+    assert_eq!(out["remaining"], 0.0);
+    assert_eq!(out["integrationBuild"], "20261203.4");
+    // 這個類型沒有這些欄位（例如 Epic）、沒有填或是空白：都是 null，前端不顯示。
+    let bare = json!({"id": 201, "fields": {
+        "System.Title": "登入與註冊", "System.WorkItemType": "Epic", "System.TeamProject": "產品",
+        "Microsoft.VSTS.Common.Activity": " ", "Microsoft.VSTS.Build.IntegrationBuild": ""
+    }});
+    let d = detail_of("https://ado.test/c", &bare).unwrap();
+    assert_eq!(
+        (d.activity, d.original_estimate, d.integration_build),
+        (None, None, None)
+    );
+    assert_eq!((d.item.remaining, d.item.completed), (None, None));
+    let out = serde_json::to_value(detail_of("https://ado.test/c", &bare).unwrap()).unwrap();
+    assert!(out["activity"].is_null() && out["originalEstimate"].is_null());
+    assert!(out["integrationBuild"].is_null());
+}
+
+#[test]
 fn work_items_carry_hours_when_the_process_has_them() {
     let v = json!({"id": 1002, "fields": {
         "System.Title": "串接登入 API", "System.State": "Active", "System.WorkItemType": "Task",
@@ -1638,7 +1746,44 @@ fn work_items_carry_hours_when_the_process_has_them() {
     let sets = field_sets();
     assert!(sets[0].contains(REMAINING) && sets[0].contains(COMPLETED));
     assert!(sets[1].contains(REMAINING) && !sets[1].contains(COMPLETED));
-    assert_eq!(sets[3], FIELDS);
+    assert_eq!(sets[4], FIELDS);
+    // 目標日期排在工時前面：沒有工時的流程範本（Scrum、Basic）也讀得到目標日期。
+    assert!(sets[2].contains(TARGET_DATE) && !sets[2].contains(REMAINING));
+    assert!(!sets[3].contains(TARGET_DATE));
+}
+
+#[test]
+fn work_items_carry_the_target_date() {
+    let v = json!({"id": 7, "fields": {
+        "System.Title": "部署到正式環境", "System.State": "Active", "System.WorkItemType": "Task",
+        "System.TeamProject": "產品", "Microsoft.VSTS.Scheduling.TargetDate": "2026-12-04T14:00:00Z"
+    }});
+    let w = item_of("https://ado.test/c", &v).unwrap();
+    assert_eq!(w.target_date.as_deref(), Some("2026-12-04T14:00:00Z"));
+    assert_eq!(
+        serde_json::to_value(&w).unwrap()["targetDate"],
+        "2026-12-04T14:00:00Z"
+    );
+    let bare = json!({"id": 8, "fields": {"System.Title": "寫文件", "System.TeamProject": "產品"}});
+    let out = serde_json::to_value(item_of("https://ado.test/c", &bare).unwrap()).unwrap();
+    assert!(out.get("targetDate").is_none());
+}
+
+#[test]
+fn builds_the_due_query() {
+    let q = due_wiql("2026-12-08").unwrap();
+    // 只查指派給我、還沒結束的（和清單同一組「結束」狀態），有目標日期、在指定的日期以前。
+    assert!(q.contains("[System.AssignedTo] = @Me"));
+    assert!(q.contains("[System.State] NOT IN ('Closed', 'Done', 'Removed'"));
+    assert!(q.contains("'已關閉'"));
+    assert!(q.contains("[Microsoft.VSTS.Scheduling.TargetDate] <> ''"));
+    assert!(q.contains("[Microsoft.VSTS.Scheduling.TargetDate] <= '2026-12-08'"));
+    assert!(q.ends_with("ORDER BY [Microsoft.VSTS.Scheduling.TargetDate] ASC"));
+    assert!(!q.contains("CreatedBy"));
+    // 不是日期的不查（也不會被塞進別的條件）。
+    assert_eq!(due_wiql("2026-12-08' OR 1=1"), None);
+    assert_eq!(due_wiql("2026-12-8"), None);
+    assert_eq!(due_wiql(""), None);
 }
 
 #[test]
@@ -1715,4 +1860,19 @@ fn reads_the_revision_from_new_and_old_servers() {
         Some(5)
     );
     assert_eq!(rev_of(&json!({"id": 1})), None);
+}
+
+#[test]
+fn type_dates_lists_the_date_fields_the_type_has() {
+    let v = json!({"fields": [
+        {"referenceName": "System.Title"},
+        {"referenceName": "Microsoft.VSTS.Scheduling.TargetDate"},
+        {"referenceName": "Microsoft.VSTS.Scheduling.StartDate"},
+    ]});
+    assert_eq!(type_dates(&v), ["startDate", "targetDate"]);
+    // 舊版伺服器：fieldInstances。
+    let old =
+        json!({"fieldInstances": [{"referenceName": "Microsoft.VSTS.Scheduling.FinishDate"}]});
+    assert_eq!(type_dates(&old), ["finishDate"]);
+    assert!(type_dates(&json!({})).is_empty());
 }

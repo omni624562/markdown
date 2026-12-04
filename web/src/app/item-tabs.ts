@@ -1,5 +1,5 @@
 /**
- * 工作項目、Wiki 頁面、GitHub issue 等唯讀內容的分頁：和文件的分頁排在同一列，新的放在目前分頁的右邊，
+ * 工作項目、Wiki 頁面等唯讀內容的分頁：和文件的分頁排在同一列，新的放在目前分頁的右邊，
  * 也可以固定；右鍵選單、Ctrl+Tab、Ctrl+Shift+T、Ctrl+P 和文件一樣。
  * 從側邊欄清單、Ctrl+P、圖示列捷徑開的，每一項各自一個分頁（已經開著就切過去）；
  * 分頁內容裡的連結（不管連到 Wiki 頁面還是工作項目）都在同一個分頁往下走，可以按「上一頁」回來。
@@ -15,13 +15,13 @@ import {
   neighborAfterClose,
   parseSavedItemTabs,
   placeNewItem,
+  viewedFile,
 } from "../item-tabs.ts";
 import * as storage from "../storage.ts";
 import type { IssueSource, IssueViewState } from "../ui/issue-view.ts";
 import type { TabInfo } from "../ui/tabbar.ts";
 import type { ItemShortcut } from "../wiki-shortcuts.ts";
 import { app } from "./context.ts";
-import { historyView } from "./git-history.ts";
 import { offlineRefs } from "./offline-copies.ts";
 import { issueView } from "./wiki-edit.ts";
 import { openBarShortcut } from "./work-items-panel.ts";
@@ -33,7 +33,7 @@ export interface ItemTab {
   name: string;
   /** 滑鼠提示，例如「Task 123：標題」。 */
   title: string;
-  /** 來源（`ado`、`wiki`、`github`、`repo`）。 */
+  /** 來源（`ado`、`wiki`、`repo`）。 */
   origin: string;
   icon: string;
   /** 上次顯示時的狀態；從上次還原、還沒開過的是 null。 */
@@ -56,7 +56,7 @@ export interface ClosedItem {
   ref: ItemShortcut | null;
 }
 
-const ORIGIN_ICONS: Record<string, string> = { ado: "square-kanban", wiki: "book-open-text", github: "circle-dot", repo: "git-branch", image: "image" };
+const ORIGIN_ICONS: Record<string, string> = { ado: "square-kanban", wiki: "book-open-text", repo: "git-branch", image: "image", pdf: "file-text", office: "file-text" };
 
 let seq = 0;
 const newId = () => `item-${Date.now().toString(36)}-${++seq}`;
@@ -80,7 +80,7 @@ export let shownItem: ItemTab | null = null;
 
 function persist(): void {
   const saved: SavedItemTab[] = itemTabs
-    .filter((tab): tab is ItemTab & { ref: ItemShortcut; origin: "ado" | "wiki" } => !!tab.ref && (tab.origin === "ado" || tab.origin === "wiki"))
+    .filter((tab): tab is ItemTab & { origin: SavedItemTab["origin"] } => (!!tab.ref && (tab.origin === "ado" || tab.origin === "wiki")) || viewedFile(tab.key) !== null)
     .slice(0, SAVED_ITEM_TABS_LIMIT)
     .map(({ key, name, title, origin, ref, after, pinned }) => ({ key, name, title, origin, ref, after, pinned }));
   storage.save("item-tabs", JSON.stringify(saved));
@@ -138,10 +138,14 @@ function stashShown(): void {
 }
 
 async function showTab(tab: ItemTab, state = tab.state): Promise<void> {
-  historyView?.close();
   if (!state) {
     // 從上次還原、還沒開過：重新開啟（讀到後依 key 找回這個分頁）。
     if (tab.ref) await openBarShortcut(tab.ref);
+    else {
+      // 檢視本機檔案的分頁（圖片、PDF、Office 文件）：依路徑重新開啟。
+      const file = viewedFile(tab.key);
+      if (file) await (await import("./workspace-ui.ts")).openPath(file);
+    }
     return;
   }
   if (tab !== shownItem) stashShown();
@@ -156,7 +160,6 @@ async function showTab(tab: ItemTab, state = tab.state): Promise<void> {
  * - 其他（側邊欄清單、Ctrl+P、圖示列捷徑）：已經開著就切過去，否則新開一個分頁。
  */
 export function openItem(source: IssueSource): Promise<void> {
-  historyView?.close();
   // 指定了位置（例如 Wiki 頁面結束編輯，換回閱讀）：新開的分頁放在那裡。
   const near = besideNext;
   besideNext = undefined;

@@ -1,3 +1,4 @@
+import { PHONE_HIDDEN_ROWS, PhoneSettings, isPhone } from "./settings-phone.ts";
 import {
   DEFAULTS,
   FONT_SIZE_RANGE,
@@ -6,6 +7,9 @@ import {
   type Settings,
   type SettingsStore,
   termCheckLabel,
+  DUE_LEADS,
+  DUE_SOONS,
+  DUE_TIMES,
 } from "../settings.ts";
 import { desktop } from "../desktop.ts";
 import { fontStack, installedFonts } from "../fonts.ts";
@@ -37,6 +41,8 @@ export interface AiHooks {
   chatgptDesktop?(): boolean;
   /** 「Claude API 助理」那一頁的說明與內容（見 app/assistant-settings.ts）。 */
   assistant?(): { desc: string; content: HTMLElement[] } | null;
+  /** 只有 Claude API 助理（Android 版）：沒有 AI 協作（Claude Code、Codex）。 */
+  assistantOnly?: boolean;
 }
 
 const SELECT_OPTIONS: Partial<Record<keyof Settings, [string, string][]>> = {
@@ -55,6 +61,12 @@ const SELECT_OPTIONS: Partial<Record<keyof Settings, [string, string][]>> = {
     ["30", t("每 30 分鐘")],
     ["60", t("每小時")],
   ],
+  dueNotifyAt: DUE_TIMES.map((v): [string, string] => [v, v === "09:00" ? t("{time}（預設）", { time: v }) : v]),
+  dueNotifyLead: DUE_LEADS.map((v): [string, string] => [v, v === "0" ? t("不提前") : v === "1" ? t("1 個工作天（預設）") : t("{n} 個工作天", { n: v })]),
+  dueNotifySoon: DUE_SOONS.map((v): [string, string] => {
+    const n = Number(v);
+    return [v, n === 0 ? t("不提醒") : n < 60 ? t("{n} 分鐘", { n }) : n === 60 ? t("1 小時（預設）") : t("{n} 小時", { n: n / 60 })];
+  }),
   previewWidth: [
     ["narrow", t("窄")],
     ["medium", t("中")],
@@ -97,6 +109,10 @@ const SELECT_OPTIONS: Partial<Record<keyof Settings, [string, string][]>> = {
     ["desktop", t("ChatGPT 桌面版")],
     ["web", t("網頁版（chatgpt.com）")],
   ],
+  gitCompareLayout: [
+    ["side", t("左右並排（預設）")],
+    ["stacked", t("上下對照")],
+  ],
   gitSyncMinutes: [
     ["5", t("每 {n} 分鐘", { n: 5 })],
     ["10", t("每 {n} 分鐘", { n: 10 })],
@@ -136,6 +152,8 @@ export interface UpdateHooks {
   pending(): string | null;
   /** 正在檢查更新（按鈕暫時不能按）。 */
   checking(): boolean;
+  /** 正在下載的新版本與進度（百分比）；沒有在下載時是 null。 */
+  downloading(): { version: string; percent: number } | null;
   /** 更新狀態改變時呼叫 `fn`。 */
   onChange(fn: () => void): void;
   check(): void;
@@ -154,12 +172,12 @@ export interface AboutHooks {
   report(): void;
 }
 
-/** 「版面」頁的左側圖示列：面板圖示的順序與顯示、釘上去的指令按鈕。 */
+/** 「版面」頁的左側圖示列：面板圖示的順序與顯示；釘在標題列的指令按鈕也在這裡調整。 */
 export interface ActivityHooks {
   /** 面板圖示（依目前的順序）。`available` 是這台電腦、這個資料夾能不能用。 */
   panels(): { id: string; label: string; icon: string; available: boolean }[];
   command(id: string): { title: string; icon: string } | null;
-  /** 選一個指令新增到圖示列。 */
+  /** 選一個指令釘到標題列。 */
   add(): void;
 }
 
@@ -313,6 +331,8 @@ export class SettingsDialog {
   /** 重新整理 Git 與 Azure DevOps 頁的帳號狀態（登入、登出、連線後）。 */
   #refreshGit = () => {};
   #page = 0;
+  /** 手機版面的兩層設定（分類清單 → 那一頁）。 */
+  #phone: PhoneSettings | null = null;
   /** 依搜尋文字篩選選項（空白時回到分類頁）。 */
   #filter: (query: string) => void = () => {};
   /** 每一頁的舊名稱（見 #section）。 */
@@ -359,7 +379,12 @@ export class SettingsDialog {
       search.value = "";
       this.#filter("");
     });
-    header.append(h, search, close);
+    // 手機版面：左上角「←」（在分類清單時關閉設定，在某一頁時回到分類清單）；電腦版不顯示。
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "btn icon-only settings-back";
+    back.append(icon("arrow-left"));
+    header.append(back, h, search, close);
     d.append(header);
 
     // 左邊是分類，右邊一次只顯示一個分類的選項。
@@ -468,7 +493,8 @@ export class SettingsDialog {
     d.addEventListener("toggle", () => this.#refreshGit());
 
     body.append(this.#aboutSection(update, about, d));
-    this.#buildNav(nav, body);
+    const { tabs, sections } = this.#buildNav(nav, body);
+    this.#phone = new PhoneSettings({ dialog: d, title: h, back, search, tabs, sections, shown });
 
     d.addEventListener("click", (e) => {
       if (e.target === d) d.close();
@@ -490,12 +516,13 @@ export class SettingsDialog {
     // 焦點放在目前的分類上（不要一打開就把框框畫在「完成」按鈕上）。
     this.#dialog.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus();
     void this.#refreshTools();
+    this.#phone?.opened();
     if (page) {
       // 呼叫端可能傳中文原文或翻譯過的名稱，也可能是改名、合併前的舊名稱。
       const names = [page, t(page)];
       const tab = [...this.#dialog.querySelectorAll<HTMLButtonElement>("[role=tab]")].find((b) => {
         const section = this.#dialog.querySelector<HTMLElement>(`#${b.getAttribute("aria-controls")}`);
-        return [b.textContent ?? "", ...(section ? (this.#aliases.get(section) ?? []) : [])].some((n) => names.includes(n));
+        return [b.querySelector(".settings-tab-name")?.textContent ?? "", ...(section ? (this.#aliases.get(section) ?? []) : [])].some((n) => names.includes(n));
       });
       if (tab) {
         tab.click();
@@ -506,7 +533,7 @@ export class SettingsDialog {
   }
 
   /** 每個 section 成為左邊的一個分類；方向鍵上下切換。 */
-  #buildNav(nav: HTMLElement, body: HTMLElement): void {
+  #buildNav(nav: HTMLElement, body: HTMLElement): { tabs: HTMLButtonElement[]; sections: HTMLElement[] } {
     const sections = [...body.querySelectorAll<HTMLElement>(":scope > section")];
     const tabs = sections.map((section, i) => {
       const id = `settings-page-${i}`;
@@ -518,8 +545,15 @@ export class SettingsDialog {
       tab.id = `${id}-tab`;
       tab.setAttribute("aria-controls", id);
       section.setAttribute("aria-labelledby", tab.id);
-      tab.append(icon(section.dataset.icon ?? "settings"), section.querySelector("h3")?.textContent ?? "");
-      tab.addEventListener("click", () => show(i));
+      const name = document.createElement("span");
+      name.className = "settings-tab-name";
+      name.textContent = section.querySelector("h3")?.textContent ?? "";
+      tab.append(icon(section.dataset.icon ?? "settings"), name);
+      if (section.classList.contains("phone-hide")) tab.classList.add("phone-hide");
+      tab.addEventListener("click", () => {
+        show(i);
+        this.#phone?.entered();
+      });
       return tab;
     });
     const show = (i: number) => {
@@ -529,6 +563,8 @@ export class SettingsDialog {
         t.setAttribute("aria-selected", String(j === i));
         t.tabIndex = j === i ? 0 : -1;
       });
+      // 手機上分類排成一列可以左右捲：選到的那個捲進畫面裡。
+      tabs[i]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
       body.scrollTop = 0;
     };
     nav.addEventListener("keydown", (e) => {
@@ -556,6 +592,7 @@ export class SettingsDialog {
       tabs.forEach((tab) => tab.setAttribute("aria-selected", "false"));
       body.scrollTop = 0;
     };
+    return { tabs, sections };
   }
 
   /** 卡片裡的選項都藏起來時（還沒連線、搜尋不到），卡片連同上方的小標題一起藏起來，不留一張空卡片。 */
@@ -574,6 +611,8 @@ export class SettingsDialog {
       "sparkles",
       t("使用你自己安裝並登入的 Claude Code 或 Codex。編輯器不會儲存帳號或金鑰；AI 提出的修改一律先標示差異，由你決定是否套用。"),
     );
+    // 手機版面不放：Claude Code／Codex 需要電腦版，「傳給 ChatGPT」也是電腦上的流程。
+    section.classList.add("phone-hide");
     // 傳給 ChatGPT：和上面的 AI 協作無關（不用開啟），網頁版也能用。
     const chatgpt = this.#group(t("傳給 ChatGPT"), [
       this.#row(
@@ -583,7 +622,7 @@ export class SettingsDialog {
         () => this.#control("chatgptSend"),
       ),
     ]);
-    if (!this.#ai) {
+    if (!this.#ai || this.#ai.assistantOnly) {
       const p = document.createElement("p");
       p.className = "settings-note";
       p.textContent = t("AI 協作（Claude Code／Codex）需要桌面版。");
@@ -718,7 +757,7 @@ export class SettingsDialog {
       desktopOpt.disabled = !found && gpt.value !== "desktop";
       desktopOpt.textContent = found ? t("ChatGPT 桌面版") : t("ChatGPT 桌面版（未偵測到）");
     }
-    if (!this.#ai) return;
+    if (!this.#ai || this.#ai.assistantOnly) return;
     const sel = this.#dialog.querySelector<HTMLSelectElement>("select[data-key=aiTool]");
     try {
       const found = await this.#ai.available();
@@ -765,17 +804,35 @@ export class SettingsDialog {
       });
       const label = versionRow.querySelector("label")!;
       const hint = versionRow.querySelector("small")!;
+      // 下載中：說明下面一條細的進度條（和狀態列的百分比同步）。
+      const bar = document.createElement("div");
+      bar.className = "settings-progress";
+      bar.setAttribute("role", "progressbar");
+      bar.setAttribute("aria-label", t("下載進度"));
+      bar.hidden = true;
+      const fill = document.createElement("i");
+      bar.append(fill);
+      hint.after(bar);
       // 新版已經下載好時，版本列直接說明，按鈕改成「重新啟動並更新」。
       const refresh = async () => {
         const v = await update.version();
         const pending = update.pending();
+        const down = pending ? null : update.downloading();
         label.textContent = t("版本 {version}", { version: v.label });
         label.title = v.title;
-        hint.textContent = pending ? t("{version} 已下載完成，重新啟動即可更新（未存檔的內容會保留）", { version: pending }) : v.detail;
+        hint.textContent = pending
+          ? t("{version} 已下載完成，重新啟動即可更新（未存檔的內容會保留）", { version: pending })
+          : down
+            ? t("正在下載 {version}（{percent}%）", down)
+            : v.detail;
         hint.classList.toggle("settings-ready", !!pending);
-        const checking = !pending && update.checking();
-        checkBtn.textContent = pending ? t("重新啟動並更新") : checking ? t("檢查中…") : t("檢查更新");
-        checkBtn.disabled = checking;
+        bar.hidden = !down;
+        fill.style.width = `${down?.percent ?? 0}%`;
+        bar.setAttribute("aria-valuenow", String(down?.percent ?? 0));
+        // 下載中、檢查中：按鈕暫時不能按（下載完才換成「重新啟動並更新」）。
+        const checking = !pending && !down && update.checking();
+        checkBtn.textContent = pending ? t("重新啟動並更新") : down ? t("下載中…") : checking ? t("檢查中…") : t("檢查更新");
+        checkBtn.disabled = checking || !!down;
         checkBtn.classList.toggle("btn-primary", !!pending);
       };
       d.addEventListener("toggle", () => {
@@ -831,7 +888,7 @@ export class SettingsDialog {
     return section;
   }
 
-  /** 左側圖示列：可以上下移動、隱藏面板圖示，新增或移除指令按鈕。 */
+  /** 左側圖示列：可以上下移動、隱藏面板圖示；釘在標題列的指令按鈕可以新增、移除、調整順序。 */
   /** 外觀 → 配色：配色風格（附小縮圖的卡片）、強調色、明暗。挑了馬上套用。 */
   #paletteGroup(look: LookHooks, d: HTMLDialogElement): HTMLElement[] {
     // ---- 配色風格：每張卡片的縮圖用那個配色自己的顏色畫（data-palette，見 palettes.css）。
@@ -1048,7 +1105,7 @@ export class SettingsDialog {
       if (cmds.length) {
         const sep = document.createElement("p");
         sep.className = "activity-setting-sep";
-        sep.textContent = t("釘選的按鈕");
+        sep.textContent = t("標題列上釘選的按鈕");
         rows.push(sep);
       }
       cmds.forEach((id, i) => {
@@ -1063,7 +1120,7 @@ export class SettingsDialog {
           name,
           button(t("往上移"), "arrow-up", () => this.#store.update({ activityCommands: move(cmds, i, -1) }), i === 0),
           button(t("往下移"), "arrow-down", () => this.#store.update({ activityCommands: move(cmds, i, 1) }), i === cmds.length - 1),
-          button(t("從圖示列移除"), "x", () => this.#store.update({ activityCommands: cmds.filter((x) => x !== id) })),
+          button(t("取消釘選"), "x", () => this.#store.update({ activityCommands: cmds.filter((x) => x !== id) })),
         );
         rows.push(row);
       });
@@ -1095,7 +1152,7 @@ export class SettingsDialog {
     const hint = this.#row(
       "activity",
       t("圖示與順序"),
-      t("勾選要顯示的圖示、調整順序，也可以把常用的指令（例如 Git 歷史）放上去。在圖示列上按右鍵或直接拖曳圖示也可以調整。"),
+      t("勾選要顯示的圖示、調整順序；在圖示列上按右鍵或直接拖曳圖示也可以調整。常用的指令（例如 Git 歷史）可以釘到標題列（「☰」的右邊）。"),
       () => list,
     );
     hint.classList.add("settings-row-block");
@@ -1135,6 +1192,7 @@ export class SettingsDialog {
   #row(id: string, label: string, hint: string | undefined, control: () => HTMLElement): HTMLElement {
     const row = document.createElement("div");
     row.className = "settings-row";
+    if (PHONE_HIDDEN_ROWS.has(id)) row.classList.add("phone-hide");
     const text = document.createElement("div");
     const l = document.createElement("label");
     l.htmlFor = `setting-${id}`;
@@ -1223,6 +1281,14 @@ export class SettingsDialog {
         ),
         this.#row("gitSyncMinutes", t("同步頻率"), undefined, () => this.#control("gitSyncMinutes")),
       ]),
+      ...this.#group(t("看改了哪些地方"), [
+        this.#row(
+          "gitCompareLayout",
+          t("比較的方式"),
+          t("原始碼控制的變更清單、提交歷史與版本紀錄的比較：上下對照是在文件裡標出原本和現在；左右並排是左邊舊的、右邊現在"),
+          () => this.#control("gitCompareLayout"),
+        ),
+      ]),
       ...this.#group(t("帳號"), [accountRow]),
     );
     const refresh = () => {
@@ -1310,6 +1376,39 @@ export class SettingsDialog {
       t("oMarker 在背景、縮小或在系統匣時，有新的工作項目指派給你、或你的工作項目被別人改了，就跳出 Windows 通知，點一下就開啟它"),
       () => this.#control("adoNotify"),
     );
+    // 目標日期的提醒（app/notifications.ts）：關掉時底下幾項用不到，一起藏起來。
+    const dueRow = this.#row(
+      "dueNotify",
+      t("目標日期到了提醒我"),
+      t("指派給你、還沒結束的工作項目，目標日期（Target Date）當天提醒；已過期的每天提醒一次。列在標題列的鈴鐺裡，也跳出 Windows 通知（好幾個合成一則）"),
+      () => this.#control("dueNotify"),
+    );
+    const dueAtRow = this.#row("dueNotifyAt", t("每天幾點之後提醒"), t("過了這個時間才發當天的提醒；oMarker 比較晚才開的話，開了之後第一次檢查時發"), () => this.#control("dueNotifyAt"));
+    const dueLeadRow = this.#row(
+      "dueNotifyLead",
+      t("提前幾個工作天開始提醒"),
+      t("從到期前這麼多個工作天起列在鈴鐺裡，每天提醒一次，直到到期。例如選「1 個工作天」，週一到期的從週五開始提醒（工作天只看週一到週五，不含假日）"),
+      () => this.#control("dueNotifyLead"),
+    );
+    const dueSoonRow = this.#row(
+      "dueNotifySoon",
+      t("有時刻的，提前多久再提醒一次"),
+      t("目標日期有填時刻的，到期前這麼久再跳一次通知（可能晚幾分鐘）。例如 22:00 的部署要在下班前核完：選「5 小時」就在 17:00 提醒"),
+      () => this.#control("dueNotifySoon"),
+    );
+    // 「不提醒」時沒有那一則，這個開關用不到。
+    const dueFlashRow = this.#row(
+      "dueNotifyFlash",
+      t("到期前的提醒讓工作列圖示閃一下"),
+      t("上面那一次提醒發出時，oMarker 不在最前面就讓工作列上的圖示閃幾下、亮著，點開視窗就停；每天早上那一次不閃"),
+      () => this.#control("dueNotifyFlash"),
+    );
+    const viewNamesRow = this.#row(
+      "viewShortcutNames",
+      t("標題列上的篩選捷徑：正在看的那一組顯示完整名稱"),
+      t("關閉時每一組都只顯示名稱第一個字的彩色方塊，正在看的那一組加上外框；開啟後，正在看的那一組換成寫著名稱的標籤，其他的還是方塊"),
+      () => this.#control("viewShortcutNames"),
+    );
     // 權限檢查：逐項列出權杖能做什麼，缺的告訴使用者怎麼補。
     const results = document.createElement("ul");
     results.className = "ado-check-list";
@@ -1378,7 +1477,10 @@ export class SettingsDialog {
       urlRow.hidden = patRow.hidden = !asking;
       // 上面兩列藏起來時，帳號是第一列，不需要分隔線。
       statusRow.style.borderTop = asking ? "" : "0";
-      notifyRow.hidden = checkRow.hidden = diagnoseRow.hidden = colors.row.hidden = colors.grid.hidden = !a;
+      dueRow.hidden = !a;
+      dueAtRow.hidden = dueLeadRow.hidden = dueSoonRow.hidden = !a || !this.#store.value.dueNotify;
+      dueFlashRow.hidden = dueSoonRow.hidden || this.#store.value.dueNotifySoon === "0";
+      notifyRow.hidden = viewNamesRow.hidden = checkRow.hidden = diagnoseRow.hidden = colors.row.hidden = colors.grid.hidden = !a;
       for (const r of defaults.rows) r.hidden = !a;
       colors.account(a?.url ?? null);
       defaults.account(a?.url ?? null);
@@ -1395,10 +1497,14 @@ export class SettingsDialog {
       this.#hideEmptyGroups();
     };
     refresh();
+    this.#store.subscribe((_s, changed) => {
+      if (changed.includes("dueNotify") || changed.includes("dueNotifySoon")) refresh();
+    });
     section.append(
       ...this.#group(t("連線"), [urlRow, patRow, statusRow, checkRow, results, diagnoseRow]),
       // 沒連線時這一組都藏起來，連小標題一起（見 #hideEmptyGroups）。
-      ...this.#group(t("工作項目"), [notifyRow, colors.row, colors.grid]),
+      ...this.#group(t("通知"), [notifyRow, dueRow, dueAtRow, dueLeadRow, dueSoonRow, dueFlashRow]),
+      ...this.#group(t("工作項目"), [viewNamesRow, colors.row, colors.grid]),
       ...this.#group(t("COMET 設定"), defaults.rows),
     );
     return { section, refresh };
@@ -1672,7 +1778,7 @@ export class SettingsDialog {
 
 /** 選項列看得到：沒有依狀態藏起來，也沒有被搜尋篩掉。 */
 function shown(row: HTMLElement): boolean {
-  return !row.hidden && !row.classList.contains("search-miss");
+  return !row.hidden && !row.classList.contains("search-miss") && !(isPhone() && row.classList.contains("phone-hide"));
 }
 
 /** 字型欄位用輸入的字型顯示；名稱不完整時退回介面字型。 */

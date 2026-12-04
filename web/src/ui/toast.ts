@@ -1,4 +1,5 @@
 /** 非阻斷式通知，取代 alert()。可附一個動作按鈕（例如「復原」）。 */
+import { t } from "../i18n.ts";
 
 export interface ToastAction {
   label: string;
@@ -49,7 +50,7 @@ let errorAction: ((message: string) => ToastAction | undefined) | null = null;
 
 /**
  * 錯誤通知自動附上的按鈕（例如「GitHub 登入已過期」附上「重新登入」）。
- * 錯誤訊息來自很多地方（拉取、推送、Issues、Gist…），在這裡統一處理，不用每個地方各自加。
+ * 錯誤訊息來自很多地方（拉取、推送、工作項目…），在這裡統一處理，不用每個地方各自加。
  */
 export function setErrorAction(fn: (message: string) => ToastAction | undefined): void {
   errorAction = fn;
@@ -103,6 +104,72 @@ export function toast(message: string, opts: ToastOptions = {}): { dismiss(): vo
   return { dismiss: close };
 }
 
+export interface ProgressToast {
+  /** 更新進度（0 到 1）。 */
+  set(fraction: number): void;
+  dismiss(): void;
+}
+
+/**
+ * 要等一陣子的工作（例如讀取很大的檔案）：一則不會自己消失的通知，有進度條與百分比，下面是按鈕
+ * （例如「取消」；按了就關掉通知）。還不知道進度時（沒呼叫過 `set`）進度條是來回跑的樣子。完成或失敗時呼叫 `dismiss()`。
+ * 百分比每次更新都會變，不讓螢幕閱讀器逐一念出來（`aria-hidden`）：只在每多 25% 時念一次。
+ */
+export function progressToast(message: string, actions: ToastAction[] = []): ProgressToast {
+  const el = document.createElement("div");
+  el.className = "toast toast-info toast-progress";
+  const head = document.createElement("div");
+  head.className = "toast-progress-head";
+  const text = document.createElement("span");
+  text.textContent = message;
+  const percent = document.createElement("span");
+  percent.className = "toast-progress-percent";
+  percent.setAttribute("aria-hidden", "true");
+  head.append(text, percent);
+  const bar = document.createElement("progress");
+  bar.max = 1;
+  bar.setAttribute("aria-label", message);
+  el.append(head, bar);
+
+  const close = () => {
+    el.classList.add("leaving");
+    el.addEventListener("animationend", () => el.remove(), { once: true });
+    setTimeout(() => el.remove(), 300);
+  };
+  if (actions.length) {
+    const row = document.createElement("div");
+    row.className = "toast-progress-actions";
+    for (const action of actions) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = action.label;
+      if (action.primary) btn.className = "primary";
+      btn.addEventListener("click", () => {
+        action.run();
+        close();
+      });
+      row.append(btn);
+    }
+    el.append(row);
+  }
+  region.append(el);
+  raise();
+
+  let spokenStep = 0;
+  return {
+    set(fraction) {
+      const value = Math.min(1, Math.max(0, fraction));
+      const n = Math.floor(value * 100);
+      bar.value = value;
+      percent.textContent = `${n}%`;
+      const step = Math.floor(n / 25);
+      if (step > spokenStep && n < 100) announce(`${message} ${n}%`);
+      spokenStep = Math.max(spokenStep, step);
+    },
+    dismiss: close,
+  };
+}
+
 /** 只給螢幕閱讀器的說明區（畫面上看不到）。 */
 const spoken = document.createElement("div");
 spoken.className = "sr-only";
@@ -118,4 +185,15 @@ export function announce(message: string): void {
   spoken.textContent = "";
   // 換一個畫面再填：同一句連續出現時螢幕閱讀器也會再念一次。
   requestAnimationFrame(() => (spoken.textContent = message));
+}
+
+/**
+ * 按了「複製」按鈕：不跳通知，按鈕上打一個勾一秒半（螢幕閱讀器念「已複製」）。
+ * 從選單、指令面板複製（沒有看得到的按鈕）的仍然用 {@link toast}。
+ */
+export function copied(button: Element | null = document.activeElement): void {
+  announce(t("已複製"));
+  if (!(button instanceof HTMLElement) || !button.matches("button, [role=menuitem]")) return;
+  button.classList.add("just-copied");
+  window.setTimeout(() => button.classList.remove("just-copied"), 1500);
 }

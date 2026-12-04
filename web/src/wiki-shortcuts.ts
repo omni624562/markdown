@@ -1,8 +1,13 @@
 /**
- * 左側圖示列上的捷徑：常看的 Wiki 頁面、工作項目（例如 User Story、Feature）、本機的文字檔放到圖示列，點一下開啟。
- * 這裡只有資料的處理（讀寫、去重、顯示的字與顏色），畫面在 app/work-items-panel.ts 與 app/file-shortcuts.ts。
+ * 捷徑：常看的 Wiki 頁面、工作項目（例如 User Story、Feature）、本機的文字檔放到左側圖示列，
+ * 工作項目面板的一組篩選（專案、Sprint、人、區域、類型、狀態、排列方式）放到標題列，點一下開啟。
+ * 兩種存在同一份清單裡（順序各排各的），上限各算各的。
+ * 這裡只有資料的處理（讀寫、去重、顯示的字與顏色），畫面在 app/work-items-panel.ts、app/file-shortcuts.ts、
+ * app/work-item-views.ts 與 app/title-pins.ts。
  */
+import type { AdoWorkItemFilter } from "./desktop.ts";
 import { basename, isAbsolutePath } from "./paths.ts";
+import { parseWorkItemFilter } from "./work-item-filter.ts";
 
 export interface WikiShortcut {
   /** Wiki 的 id。 */
@@ -27,12 +32,38 @@ export interface FileShortcut {
   file: string;
 }
 
+/** 工作項目面板的一組篩選（不含 Sprint：另外記在 `sprint`）。 */
+export type ViewFilter = Omit<AdoWorkItemFilter, "iterations">;
+
+/** 一組篩選的內容（不含識別與名稱）：比較兩個捷徑是不是同一組設定時用。 */
+export interface ViewSettings {
+  filter: ViewFilter;
+  /** `current`：跟著本週的 Sprint（下週打開就是新的）；陣列：指定的 Sprint 路徑，空的是所有 Sprint。 */
+  sprint: "current" | string[];
+  /** 排列方式的 id（例如 `area-parent`）；沒記的時候不動。 */
+  arrange?: string;
+  /** 編號由大到小。 */
+  desc?: boolean;
+}
+
+export interface ViewShortcut extends ViewSettings {
+  /** 識別（建立時產生）。 */
+  view: string;
+  /** 名稱：滑鼠提示、圖示上的字（可以改）。 */
+  name: string;
+}
+
 /** 在項目分頁開啟的捷徑（Wiki 頁面、工作項目）。 */
 export type ItemShortcut = WikiShortcut | WorkItemShortcut;
-export type Shortcut = ItemShortcut | FileShortcut;
+export type Shortcut = ItemShortcut | FileShortcut | ViewShortcut;
 
-/** 圖示列最多放幾個捷徑。 */
+/** 左側圖示列最多放幾個捷徑（Wiki 頁面、工作項目、檔案；篩選捷徑另外算）。 */
 export const SHORTCUT_LIMIT = 12;
+/**
+ * 標題列最多放幾組篩選捷徑（不佔左側圖示列的名額）。
+ * 和舊版全部捷徑共用的上限一樣多：舊版存的篩選捷徑搬到標題列時一個都不會少。
+ */
+export const VIEW_SHORTCUT_LIMIT = 12;
 
 /** 拖曳 Wiki 頁面、工作項目、檔案時帶的資料型別（放到圖示列上變成捷徑）。 */
 export const SHORTCUT_DRAG_TYPE = "application/x-omarker-shortcut";
@@ -47,6 +78,51 @@ export function isWikiShortcut(s: Shortcut): s is WikiShortcut {
 
 export function isFileShortcut(s: Shortcut): s is FileShortcut {
   return "file" in s;
+}
+
+export function isViewShortcut(s: Shortcut): s is ViewShortcut {
+  return "view" in s;
+}
+
+/** 在項目分頁開啟的捷徑（不是檔案、也不是一組篩選）。 */
+export function isItemShortcut(s: Shortcut): s is ItemShortcut {
+  return !isFileShortcut(s) && !isViewShortcut(s);
+}
+
+/** 這一類捷徑的上限：篩選捷徑（標題列）和其他捷徑（左側圖示列）各算各的。 */
+export function shortcutLimit(item: Shortcut): number {
+  return isViewShortcut(item) ? VIEW_SHORTCUT_LIMIT : SHORTCUT_LIMIT;
+}
+
+/** 篩選捷徑名稱最長幾個字。 */
+export const VIEW_NAME_LIMIT = 60;
+
+/** 兩組篩選的設定一樣（名稱不算）。 */
+export function sameViewSettings(a: ViewSettings, b: ViewSettings): boolean {
+  const key = (v: ViewSettings) => JSON.stringify([v.filter.role, v.filter.person, v.filter.people, v.filter.state, v.filter.states, v.filter.kinds, v.filter.projects, v.filter.areas, v.sprint, v.arrange ?? null, !!v.desc]);
+  return key(a) === key(b);
+}
+
+/** 檢查一組篩選的格式（條件用 parseWorkItemFilter 整理過，壞掉的欄位回到預設）；格式不對回傳 null。 */
+function toViewShortcut(o: Record<string, unknown>): ViewShortcut | null {
+  if (typeof o.view !== "string" || !o.view || o.view.length > 40 || typeof o.name !== "string") return null;
+  const name = o.name.trim().slice(0, VIEW_NAME_LIMIT);
+  if (!name || !o.filter || typeof o.filter !== "object") return null;
+  const { iterations: _, ...filter } = parseWorkItemFilter(JSON.stringify(o.filter));
+  let sprint: ViewShortcut["sprint"];
+  if (o.sprint === "current") sprint = "current";
+  else if (Array.isArray(o.sprint) && o.sprint.length <= 50 && o.sprint.every((x) => typeof x === "string" && x.length <= 400)) sprint = o.sprint as string[];
+  else return null;
+  // Sprint 是專案自己的：只選一個專案時才有。
+  if (filter.projects.length !== 1) sprint = [];
+  return {
+    view: o.view,
+    name,
+    filter,
+    sprint,
+    ...(typeof o.arrange === "string" && o.arrange.length <= 40 ? { arrange: o.arrange } : {}),
+    ...(o.desc === true ? { desc: true } : {}),
+  };
 }
 
 /** 路徑最長幾個字（Windows 的長路徑上限）。 */
@@ -66,6 +142,7 @@ export function isShortcutFile(path: string): boolean {
 export function toShortcut(v: unknown): Shortcut | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
+  if ("view" in o) return toViewShortcut(o);
   if (typeof o.workItem === "number") {
     if (!Number.isInteger(o.workItem) || o.workItem <= 0 || typeof o.kind !== "string" || typeof o.title !== "string") return null;
     return { workItem: o.workItem, kind: o.kind, title: o.title };
@@ -77,16 +154,17 @@ export function toShortcut(v: unknown): Shortcut | null {
   return { wiki: o.wiki, wikiName, path: o.path };
 }
 
-/** 讀取存下的捷徑；格式不對的略過。 */
+/** 讀取存下的捷徑；格式不對的略過。兩類各自只留到上限（順序不變）。 */
 export function parseShortcuts(raw: string | null): Shortcut[] {
   if (!raw) return [];
   try {
     const v = JSON.parse(raw) as unknown;
     if (!Array.isArray(v)) return [];
+    const count = { view: 0, other: 0 };
     return v
       .map(toShortcut)
       .filter((s): s is Shortcut => s !== null)
-      .slice(0, SHORTCUT_LIMIT);
+      .filter((s) => ++count[isViewShortcut(s) ? "view" : "other"] <= shortcutLimit(s));
   } catch {
     return [];
   }
@@ -102,6 +180,7 @@ export function parseDraggedShortcut(raw: string): Shortcut | null {
 }
 
 export function sameShortcut(a: Shortcut, b: Shortcut): boolean {
+  if (isViewShortcut(a) || isViewShortcut(b)) return isViewShortcut(a) && isViewShortcut(b) && a.view === b.view;
   if (isWorkItemShortcut(a) || isWorkItemShortcut(b)) return isWorkItemShortcut(a) && isWorkItemShortcut(b) && a.workItem === b.workItem;
   if (isFileShortcut(a) || isFileShortcut(b)) return isFileShortcut(a) && isFileShortcut(b) && a.file === b.file;
   return a.wiki === b.wiki && a.path === b.path;
@@ -109,15 +188,27 @@ export function sameShortcut(a: Shortcut, b: Shortcut): boolean {
 
 /**
  * 把頁面放到第 `index` 個位置（沒給放最後面）；已經有的移過去。
- * 滿了回傳 null（已經有的不算新增，不會滿）。
+ * 這一類滿了回傳 null（篩選捷徑和其他捷徑各算各的；已經有的不算新增，不會滿）。
  */
 export function placeShortcut(list: Shortcut[], item: Shortcut, index = list.length): Shortcut[] | null {
   const at = list.findIndex((s) => sameShortcut(s, item));
-  if (at < 0 && list.length >= SHORTCUT_LIMIT) return null;
+  if (at < 0 && list.filter((s) => isViewShortcut(s) === isViewShortcut(item)).length >= shortcutLimit(item)) return null;
   const rest = list.filter((s) => !sameShortcut(s, item));
   // 原本在前面的移走後，後面的位置往前一格。
   const pos = Math.max(0, Math.min(at >= 0 && at < index ? index - 1 : index, rest.length));
   return [...rest.slice(0, pos), item, ...rest.slice(pos)];
+}
+
+/**
+ * 只調整其中一類的順序：`pick` 選中的那些依 `ordered` 的順序放回它們原本佔的位置，其他的不動。
+ * （左側圖示列的捷徑、標題列的篩選捷徑存在同一份清單，拖曳排序時各排各的。）
+ * `ordered` 和選中的不是同一批時不動，回傳原本的清單。
+ */
+export function reorderShortcuts(list: Shortcut[], pick: (s: Shortcut) => boolean, ordered: Shortcut[]): Shortcut[] {
+  const picked = list.filter(pick);
+  if (ordered.length !== picked.length || !picked.every((s) => ordered.some((o) => sameShortcut(o, s)))) return list;
+  let i = 0;
+  return list.map((s) => (pick(s) ? ordered[i++] : s));
 }
 
 /** 舊版每個 Wiki 各自的「已釘選」搬到圖示列（依序、去重、最多 SHORTCUT_LIMIT 個）。 */

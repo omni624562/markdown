@@ -3,7 +3,8 @@
  *
  * 不啟動伺服器：攔截瀏覽器的請求，直接回應 dist/ 裡的檔案；其他網址一律擋掉（也確認不會連到外部）。
  * `open({ desktop })` 會在頁面載入前放一個假的 Tauri 介面（`window.__TAURI__`），用來測試桌面版才有的畫面：
- * 原生指令的回應由 `desktop` 決定（也可以用 `{ $by: 參數名稱, values }` 依參數回應、`{ $delay: 毫秒, value }` 慢一點回應、
+ * 原生指令的回應由 `desktop` 決定（也可以用 `{ $by: 參數名稱, values }` 依參數回應，參數名稱可以用「.」往裡面取，
+ * 例如 `filter.iterations`；陣列用逗號接起來當鍵，空陣列是空字串、`{ $delay: 毫秒, value }` 慢一點回應、
  * `{ $error: 訊息 }` 回應失敗），呼叫過的指令與參數記在 `window.__fake.calls`，
  * 測試可以用 `window.__fake.emit(事件, 內容)` 模擬原生端送來的事件。
  * 終端機頁面（`open({ desktop, page: "terminal.html" })`）不收聽事件，原生端的資料只從它交給 `term_ready` 的
@@ -67,6 +68,10 @@ function fakeTauri(respond) {
     emit(event, payload) {
       for (const fn of listeners.get(event) ?? []) fn({ payload });
     },
+    /** 換掉某個指令之後的回應（例如背景檢查的下一次多了一張新指派的工作項目）。 */
+    respond(cmd, ...values) {
+      queues.set(cmd, values);
+    },
     /** 收聽過的事件名稱。 */
     listened: () => [...listeners.keys()],
     channel(event, payload) {
@@ -83,8 +88,17 @@ function fakeTauri(respond) {
         const queue = queues.get(cmd);
         if (!queue) return cmd in DEFAULTS ? DEFAULTS[cmd] : null;
         const next = queue.length > 1 ? queue.shift() : queue[0];
+        // `{ $base64: "…" }`：回傳二進位內容（ArrayBuffer，例如讀取 Word 檔）。
+        const bytes = (v) => (v && typeof v === "object" && "$base64" in v ? Uint8Array.from(atob(v.$base64), (c) => c.charCodeAt(0)).buffer : v);
         // `{ $by: "id", values: { 42: … } }`：依參數決定回應（例如依工作項目編號）。
-        if (next && typeof next === "object" && "$by" in next) return next.values[String(args?.[next.$by])] ?? null;
+        // `$by: "filter.iterations"`：往參數裡面取（依篩選條件的其中一項回應）。
+        if (next && typeof next === "object" && "$by" in next) {
+          const arg = String(next.$by)
+            .split(".")
+            .reduce((v, k) => v?.[k], args);
+          return bytes(next.values[String(arg)] ?? null);
+        }
+        if (next && typeof next === "object" && "$base64" in next) return bytes(next);
         // `{ $delay: 毫秒, value }`：慢一點才回應（模擬伺服器很慢）；`{ $error: 訊息 }`：失敗（模擬連不上）。
         if (next && typeof next === "object" && "$delay" in next) {
           await new Promise((r) => setTimeout(r, next.$delay));
@@ -111,13 +125,46 @@ function fakeTauri(respond) {
 }
 
 /**
+ * 把 `new Date()`、`Date.now()` 固定在一個時間（其餘照舊）。不用 Playwright 的 clock：它在 sandbox 的 iframe 裡會留下錯誤訊息。
+ * 撥過的時間記在 localStorage，重新載入之後還是那個時間。
+ */
+function fixedNow(start) {
+  const Real = Date;
+  const KEY = "__e2e-now";
+  let now = Number(localStorage.getItem(KEY)) || start;
+  function Fixed(...args) {
+    if (!new.target) return new Real(now).toString();
+    return args.length ? new Real(...args) : new Real(now);
+  }
+  Fixed.prototype = Real.prototype;
+  Fixed.now = () => now;
+  Fixed.parse = Real.parse;
+  Fixed.UTC = Real.UTC;
+  window.Date = Fixed;
+  window.__setNow = (ms) => {
+    now = ms;
+    localStorage.setItem(KEY, String(ms));
+  };
+}
+
+/** 把頁面裡的「現在」撥到 `time`（要先用 `open({ now })` 開）。 */
+export const setNow = (page, time) => page.evaluate((ms) => window.__setNow(ms), new Date(time).getTime());
+
+/**
  * 開一個新頁面；回傳頁面、頁面上的錯誤，以及被擋下的外部請求。
  * `desktop` 是假原生端的回應（指令名稱 → 回傳值，或依序回傳的陣列）；不給就是網頁版。
  * `page: "terminal.html"` 開終端機的頁面（桌面版的終端機 webview），等 `ready` 選到的元素出現。
  */
-export async function open({ desktop, page: path = "index.html", ready = ".cm-editor .cm-content" } = {}) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "zh-TW" });
-  if (desktop) await context.addInitScript(fakeTauri, desktop);
+export async function open({ desktop, android, settings, viewport = { width: 1280, height: 800 }, page: path = "index.html", ready = ".cm-editor .cm-content", timezoneId, now } = {}) {
+  // `timezoneId`：測試和時區有關的顯示（例如工作項目的日期）時固定時區。
+  const context = await browser.newContext({ viewport, locale: "zh-TW", ...(timezoneId ? { timezoneId } : {}) });
+  // `now`：把頁面裡的「現在」固定在這個時間（計時器照常走）；之後用 `setNow(page, 時間)` 往後撥（例如到期提醒）。
+  if (now) await context.addInitScript(fixedNow, new Date(now).getTime());
+  // 網頁版、Android 版的設定存在瀏覽器裡：先放好。
+  if (settings) await context.addInitScript((s) => localStorage.setItem("md-editor:settings", JSON.stringify(s)), settings);
+  // Android 版：有 `window.__TAURI__`，但原生端只有助理等少數指令（見 platform.ts）。
+  if (android) await context.addInitScript(() => (window.__OMARKER_ANDROID__ = true));
+  if (desktop || android) await context.addInitScript(fakeTauri, desktop ?? (android === true ? {} : android));
   const page = await context.newPage();
   const errors = [];
   const external = [];

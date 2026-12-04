@@ -119,7 +119,7 @@ test("圓角區塊：沒有右側欄時，分頁列一路到內文的右緣（�
   await ready(page);
   const b = await boxes(page);
   const s = JSON.stringify(b);
-  assert.equal(b.topActions, null, s);
+  assert.equal(await page.locator('.top-actions [data-command="toggle-outline-right"]').isVisible(), false, s);
   assert.equal(b.tabBar.top, b.topbar.bottom, s);
   assert.equal(b.tabBar.right, b.preview.right, s);
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".tab-bar")).borderTopRightRadius), "8px");
