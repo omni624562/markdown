@@ -44,6 +44,7 @@ import { cometBadge } from "./ui/comet-badge.ts";
 import { cometFileGuard, cometTreeMark } from "./app/comet-files.ts";
 import { hydrateIcons, icon } from "./ui/icons.ts";
 import { type StartAction, buildStartPage } from "./ui/start-page.ts";
+import { checklistKey, gettingStartedFirstLaunch, setAccountsReady, startChecklist, startConnect } from "./app/getting-started.ts";
 import { KindPicker } from "./ui/kind-picker.ts";
 import { initDocLanguage } from "./app/doc-language.ts";
 import { askUtf8, encodingLabel, initFileFormat } from "./app/file-format.ts";
@@ -705,6 +706,7 @@ let docs: Doc[] = docsFrom(restored);
 /** 第一次使用（沒有可以還原的分頁）。 */
 const firstLaunch = !docs.length;
 if (firstLaunch) {
+  gettingStartedFirstLaunch();
   // 第一次使用：空白文件，畫面上是起始頁（新增、開啟、連線、「3 分鐘認識 oMarker」）。
   // 「3 分鐘認識 oMarker」很長，不再一開始就塞給使用者；想看時從起始頁或「說明」開啟。
   docs = [makeDoc({ name: t("未命名.md"), kind: "markdown", baseline: hash("") })];
@@ -1175,18 +1177,6 @@ let emptyStateKey = "";
 const startDismissed = new Set<string>();
 /** 起始頁正顯示著（目前的分頁是還沒寫任何字的空白文件）。 */
 let startOpen = false;
-/** Azure DevOps、GitHub 的帳號讀到了沒（讀到之前不列「連線」，免得已連線的人看到一閃而過的連結）。 */
-let accountsReady = false;
-
-/** 還沒連線的 Azure DevOps、GitHub（起始頁的「連線」）。功能關掉時不列。 */
-function startConnect(): StartAction[] {
-  if (!desktop || !accountsReady) return [];
-  const list: StartAction[] = [];
-  if (ado && !ado.account)
-    list.push({ icon: "briefcase-business", label: t("連線 Azure DevOps／TFS…"), run: () => settingsDialog.open("Azure DevOps") });
-  if (github && !github.account) list.push({ icon: "github", label: t("登入 GitHub…"), run: () => settingsDialog.open("GitHub") });
-  return list;
-}
 
 /**
  * 空白文件的起始頁：開始（新增、開啟檔案、開啟資料夾、從範本新增）、連線、專案與最近開啟的檔案、小提示。
@@ -1211,7 +1201,7 @@ function renderEmptyState(text: string): void {
   if (emptyStateEl.parentElement !== host) host.append(emptyStateEl);
   emptyStateEl.classList.toggle("in-editor", inEditor);
   const connect = startConnect();
-  const key = `${cur.kind}|${view}|${inEditor}|${currentLang()}|${connect.map((c) => c.icon).join()}`;
+  const key = `${cur.kind}|${view}|${inEditor}|${currentLang()}|${connect.map((c) => c.icon).join()}|${checklistKey()}`;
   if (key === emptyStateKey) return;
   emptyStateKey = key;
   // 只有預覽時旁邊沒有編輯區，第一個動作改成切換到可以打字的檢視。
@@ -1261,6 +1251,7 @@ function renderEmptyState(text: string): void {
       { label: t("把檔案拖進視窗就能開啟"), keyboard: true },
     ],
     tour: () => openWelcome(),
+    checklist: startChecklist(),
   });
   emptyStateEl.replaceChildren(page);
   void renderStartRecent(page, () => key !== emptyStateKey);
@@ -1711,7 +1702,7 @@ const ado = desktop && features.ado
   : null;
 // 帳號讀到後，起始頁才列出還沒連線的 Azure DevOps、GitHub。
 void Promise.all([ado?.ready(), github?.ready()]).then(() => {
-  accountsReady = true;
+  setAccountsReady();
   renderTitleSearch();
   renderEmptyState(editor.text);
   refreshRepoNotes();

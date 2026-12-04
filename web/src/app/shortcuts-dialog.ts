@@ -9,6 +9,7 @@ import { icon } from "../ui/icons.ts";
 import { sortByGroup } from "../ui/palette.ts";
 import { app } from "./context.ts";
 import { commands } from "./commands.ts";
+import { markStep } from "./getting-started.ts";
 
 /** 錄製中的按法有問題（沒有修飾鍵、基本按鍵），或跟別的指令撞到。 */
 type Note =
@@ -31,6 +32,7 @@ function button(label: string, className = "btn", iconName?: string): HTMLButton
 const noModifiers = (e: KeyboardEvent) => !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
 
 export function showShortcuts(): void {
+  markStep("shortcuts");
   const dialog = document.createElement("dialog");
   dialog.className = "choice shortcuts-dialog";
   dialog.setAttribute("aria-label", t("快速鍵"));
