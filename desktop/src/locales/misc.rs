@@ -19,10 +19,6 @@ pub static EN: &[(&str, &str)] = &[
     ("oMarker — {n} 個通知", "oMarker — {n} notifications"),
     ("oMarker — {n} 個通知：{summary}", "oMarker — {n} notifications: {summary}"),
     ("結束", "Quit"),
-    ("{group}（{n}）", "{group} ({n})"),
-    ("還有 {n} 則…", "{n} more…"),
-    ("全部標示為已讀", "Mark All as Read"),
-    ("在 oMarker 裡看全部…", "View All in oMarker…"),
     ("找不到這個版本", "Couldn't find this version."),
     (
         "無法查看這個檔案的版本紀錄",

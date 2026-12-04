@@ -459,28 +459,11 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
 
 /// 沒看過的通知有幾則（前端在數字變動時呼叫）：更新工作列圖示上的數字與系統匣（紅點、提示文字、選單）。
 /// 不歸在任何整合功能底下：Azure DevOps 關掉之後還要能把數字清掉。
-/// `items` 是沒看過的前幾則（系統匣選單的「通知」子選單列出來）；`jump` 時也列在工作列圖示的右鍵選單（jumplist.rs）。
 #[tauri::command]
-pub fn set_notice_badge(
-    app: AppHandle,
-    count: u32,
-    summary: Option<String>,
-    items: Option<Vec<crate::tray::NoticeMenuItem>>,
-    jump: Option<bool>,
-) {
+pub fn set_notice_badge(app: AppHandle, count: u32, summary: Option<String>) {
     let summary = clean_summary(summary.as_deref().unwrap_or(""));
-    let items = items.unwrap_or_default();
     set_overlay(&app, count);
-    crate::tray::set_notices(&app, count, &summary, &items);
-    let jump_items = if jump.unwrap_or(false) {
-        items
-            .iter()
-            .map(|i| (i.key.clone(), crate::tray::short_label(&i.label)))
-            .collect()
-    } else {
-        Vec::new()
-    };
-    crate::jumplist::set_notices(jump_items);
+    crate::tray::set_notices(&app, count, &summary);
 }
 
 /// 用 GDI 以系統字型畫字。**只有 Windows 會編譯與執行**，Linux 上的單元測試不會跑到這裡。

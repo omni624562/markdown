@@ -548,8 +548,7 @@ test("不提前、提前 12 小時：明天一早到期的在前一晚提醒，�
 
 test("沒看過的數字告訴原生端（工作列的數字、系統匣的紅點與提示文字）：變了才呼叫，不重複", async () => {
   const { page, context, errors } = await open({ desktop: desktop(), timezoneId: TZ, now: at("09:05") });
-  const badges = async () =>
-    (await calls(page)).filter((c) => c.cmd === "set_notice_badge").map(({ args }) => ({ count: args.count, summary: args.summary }));
+  const badges = async () => (await calls(page)).filter((c) => c.cmd === "set_notice_badge").map((c) => c.args);
   await badge(page).getByText("4").waitFor();
   assert.deepEqual(await badges(), [{ count: 4, summary: "今天到期 2、已過期 1、即將到期 1" }]);
   // 再檢查幾次、打開清單：數字沒變就不再呼叫。

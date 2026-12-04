@@ -96,8 +96,6 @@ export interface Settings {
   dueNotifySoon: DueSoon;
   /** 到期前的那一次提醒發出時，視窗不在最前面就讓工作列的圖示閃一下。 */
   dueNotifyFlash: boolean;
-  /** 桌面版：工作列圖示的右鍵選單（跳躍清單）最上面列出沒看過的通知。清單由 Windows 保存，關掉時清掉。預設開啟。 */
-  noticeJumpList: boolean;
   /** 桌面版：按關閉時縮到系統匣，繼續在背景檢查工作項目與新版本（要結束從系統匣的選單）。預設開啟。 */
   closeToTray: boolean;
   /** 桌面版：登入 Windows 時自動啟動 oMarker（縮在系統匣，在背景檢查）。預設關閉。 */
@@ -247,7 +245,6 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   dueNotifyLead: "1",
   dueNotifySoon: "60",
   dueNotifyFlash: true,
-  noticeJumpList: true,
   closeToTray: true,
   launchAtLogin: false,
   backgroundCheck: "10",
@@ -402,7 +399,6 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   bool("adoNotify");
   bool("dueNotify");
   bool("dueNotifyFlash");
-  bool("noticeJumpList");
   // 舊版是兩個開關（`dueNotifyBefore`、`dueNotifyHourBefore`）：換成新的選單（開 → 1 個工作天／1 小時，關 → 不提前／不提醒）。
   // 舊的鍵不在 Settings 裡，下次存檔就不會再寫出；已經有新的鍵時以新的為準。
   if ("dueNotifyLead" in input) {
