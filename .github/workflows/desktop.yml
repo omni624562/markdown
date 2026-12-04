@@ -282,10 +282,11 @@ jobs:
             --arg date "$(TZ=Asia/Taipei date +%Y-%m-%d)" \
             --arg notes "$notes" \
             --arg changes "$(node scripts/version.mjs notes "$version" || true)" \
+            --argjson history "$(node scripts/version.mjs history "$version" || echo '[]')" \
             --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/latest/omarker.exe" \
             --arg sha256 "$(sha256sum omarker.exe | cut -d' ' -f1)" \
             --argjson size "$(stat -c%s omarker.exe)" \
-            '{build: $build, version: $version, commit: $commit, date: $date, notes: $notes, changes: $changes, url: $url, sha256: $sha256, size: $size}' \
+            '{build: $build, version: $version, commit: $commit, date: $date, notes: $notes, changes: $changes, history: $history, url: $url, sha256: $sha256, size: $size}' \
             > plain.json
           # 壓縮過的下載（omarker.exe.br，大約三分之一大）：新版程式下載它再解開，解開後要和上面的大小、檢查碼一樣；
           # 舊版程式不認得 packed 這個欄位，照舊下載 omarker.exe。

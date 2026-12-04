@@ -279,6 +279,8 @@ export interface UpdateManifest {
   size: number;
   /** 壓縮過的下載（實際下載的大小；舊的更新資訊沒有）。 */
   packed?: { url: string; size: number };
+  /** 最近幾版的說明（新的在前）：一次跳過好幾版時合起來列出。舊的更新資訊沒有。 */
+  history?: { version: string; notes: string }[];
 }
 
 export interface GitChange {

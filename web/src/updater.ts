@@ -6,13 +6,15 @@
  */
 import type { AppVersion, Desktop, UpdateManifest } from "./desktop.ts";
 import { t } from "./i18n.ts";
-import { notesForVersion } from "./release-notes.ts";
+import { changelogVersions, notesBetween } from "./release-notes.ts";
 import type { SettingsStore } from "./settings.ts";
 import * as storage from "./storage.ts";
 import { showRelease } from "./ui/release-dialog.ts";
 import { announce, toast } from "./ui/toast.ts";
 
 const FIRST_CHECK_DELAY = 8000;
+/** 更新後列出改動時最多列幾個版本（從很舊的版本更新上來時不要列一大串）。 */
+const MAX_VERSIONS = 30;
 /** 手動檢查超過這個時間還沒結果，就說明還在連線（公司網路可能要等比較久）。 */
 const SLOW_CHECK = 3000;
 
@@ -143,11 +145,16 @@ export class Updater {
     if (!seen || seen === current.version || !current.build) return;
     // 更新說明只有更新後第一次開啟才用到：這時才載入，平常啟動不必多讀。
     const { default: changelog } = await import("../../CHANGELOG.md?raw");
-    const changes = notesForVersion(changelog, current.version);
+    // 一次跳過好幾版（例如穩定版）：列出上次用的版本之後每一版的改動；上次的版本認不得（很舊的版本）時只列這一版。
+    const all = changelogVersions(changelog);
+    const from = /^\d+\.\d+\.\d+$/.test(seen) ? seen : null;
+    const { changes, count } = from
+      ? notesBetween(all.slice(0, MAX_VERSIONS), from, current.version)
+      : { changes: all.find((v) => v.version === current.version)?.notes ?? "", count: 1 };
     if (!changes) return;
     await showRelease({
       title: t("已更新到 {version}", { version: current.version }),
-      subtitle: t("這一版改了這些："),
+      subtitle: count > 1 ? t("從 {from} 到這一版（{n} 個版本）改了這些：", { from: from ?? "", n: count }) : t("這一版改了這些："),
       changes,
       buttons: [{ id: "ok", label: t("知道了"), primary: true }],
     });
@@ -246,12 +253,20 @@ export class Updater {
     // 有壓縮過的下載時，實際下載的是它（原生端在它不能用時才下載原檔）。
     const bytes = m.packed && m.packed.size > 0 && m.packed.size < m.size ? m.packed.size : m.size;
     const size = `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    // 跳過好幾版時（例如穩定版）：列出目前版本之後每一版的改動（更新資訊附了最近幾版的說明）。
+    const current = (await this.#d.appVersion().catch(() => null))?.version;
+    const between = current && m.history?.length ? notesBetween(m.history, current, m.version) : { changes: "", count: 0 };
     const choice = await showRelease({
       title: t("有新版本 {version}", { version: m.version }),
-      subtitle: [m.date && t("{date} 發佈", { date: m.date }), t("下載 {size}", { size }), t("更新時未存檔的內容會保留")]
+      subtitle: [
+        between.count > 1 && current && t("包含 {from} 之後 {n} 個版本的改動", { from: current, n: between.count }),
+        m.date && t("{date} 發佈", { date: m.date }),
+        t("下載 {size}", { size }),
+        t("更新時未存檔的內容會保留"),
+      ]
         .filter(Boolean)
         .join("・"),
-      changes: m.changes,
+      changes: between.count > 1 ? between.changes : m.changes,
       summary: m.notes,
       buttons: [
         { id: "skip", label: t("略過這一版") },
