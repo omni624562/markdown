@@ -13,6 +13,8 @@
  * - 沒看過的數字變了就告訴原生端（工作列圖示上的數字、系統匣的紅點與提示文字）：縮小、縮到系統匣時也看得到。
  * - 查詢失敗時清單最上面寫出原因與「重試」（仍顯示上次查到的），不會無聲無息。
  * - 判斷的規則（哪一天、工作天、什麼時候發）都在 due-reminders.ts。
+ * - 在 oMarker 裡改了、打開時讀到最新的內容（`workItemSettled`）：已經不是你的、已經結束的馬上從到期的幾組拿掉，
+ *   「新指派或有更新」那一筆算已讀並寫出原因；存檔成功後也重新查一次到期的清單（`dueChanged`）。在網頁上改的等下一次背景檢查。
  * - 這些工作項目只留在這台電腦（清單與通知），不會送給助理。
  */
 import {
@@ -34,8 +36,9 @@ import {
 } from "../due-reminders.ts";
 import { type AdoWorkItem, desktop } from "../desktop.ts";
 import { errorMessage } from "../error-log.ts";
-import { addNotices, collapse, NOTICE_SHOWN, noticeCount, type NoticeEntry, noticeKeys, noticeUnread, parseNotices, tidyNotices } from "../notice-list.ts";
+import { addNotices, collapse, NOTICE_SHOWN, noticeCount, type NoticeEntry, noticeKeys, noticeUnread, parseNotices, settleNotices, tidyNotices } from "../notice-list.ts";
 import { timeAgo } from "../history-label.ts";
+import { stateTone } from "../work-item-state.ts";
 import { t } from "../i18n.ts";
 import * as storage from "../storage.ts";
 import { containWheel } from "../ui/contain-wheel.ts";
@@ -282,6 +285,48 @@ function markAllRead(): void {
   render();
 }
 
+/**
+ * 讀到一張工作項目最新的內容（打開、在 oMarker 裡改了之後重新讀取）：跟查到的時候比，指派給別人（或取消指派）、
+ * 已經結束的，馬上從到期的幾組拿掉，「新指派或有更新」那一筆算已讀並寫出原因；還是你的就換上最新的狀態、目標日期與標題。
+ * 只看到期清單或背景檢查查到的（指派給你的）那幾張，別人的工作項目打開了也不動。
+ */
+export function workItemSettled(item: AdoWorkItem): void {
+  const was = dueItems.find((w) => w.id === item.id) ?? app.pollItems.find((w) => w.id === item.id);
+  if (!was) return;
+  const tone = stateTone(item.state);
+  const reassigned = (was.assignedTo ?? "") !== (item.assignedTo ?? "");
+  const note = reassigned
+    ? item.assignedTo
+      ? t("已改派給 {name}", { name: item.assignedTo })
+      : t("已取消指派")
+    : tone === "closed"
+      ? t("已完成")
+      : tone === "removed"
+        ? t("已移除")
+        : null;
+  if (dueItems.some((w) => w.id === item.id)) {
+    dueItems = note
+      ? dueItems.filter((w) => w.id !== item.id)
+      : dueItems.map((w) => (w.id === item.id ? { ...w, state: item.state, title: item.title, targetDate: item.targetDate !== undefined ? item.targetDate : w.targetDate } : w));
+    storage.save("due-items", JSON.stringify(dueItems));
+  }
+  if (note) {
+    const settled = settleNotices(notices, item.id, note);
+    if (settled.keys.length) {
+      notices = settled.list;
+      storage.save("notices", JSON.stringify(notices));
+      for (const k of settled.keys) read.add(k);
+      saveRead();
+    }
+  }
+  render();
+}
+
+/** 在 oMarker 裡改了工作項目（一張或好幾張）：重新查一次到期的清單，不等下一次背景檢查。 */
+export function dueChanged(): void {
+  if (available() && dueOn()) void checkDue();
+}
+
 /** 這一張不再提醒（不列在清單、不發通知）；目標日期之後被改了才重新算。 */
 function dismiss(e: Due): void {
   dismissed = { ...dismissed, [String(e.item.id)]: e.item.targetDate ?? "" };
@@ -365,7 +410,7 @@ function noticeMark(n: NoticeEntry): string {
 function noticeRow(n: NoticeEntry): HTMLElement {
   const ago = timeAgo(new Date(n.at).getTime() || Date.now());
   const what = n.type === "wiki" ? t("Wiki 頁面") : t("{kind} {id}", { kind: n.kind ?? "", id: n.id ?? "" });
-  const item = row(n.title, [what, noticeMark(n), ago].join("・"), noticeUnread(n, read), () => openNotice(n));
+  const item = row(n.title, [what, n.note ?? noticeMark(n), ago].join("・"), noticeUnread(n, read), () => openNotice(n));
   if (n.id) item.dataset.id = String(n.id);
   return item;
 }
