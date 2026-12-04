@@ -5417,3 +5417,13 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .state-graph-more { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 4px 6px; border: 0; border-radius: 4px; background: none; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; }
 .state-graph-more:hover, .state-graph-more:focus-visible { background: var(--active-line); }
 .state-graph-more svg { width: 14px; height: 14px; }
+
+/* 導覽（ui/tour.ts）：四周變暗、框出目標，旁邊一張說明卡片。 */
+.tour { position: fixed; inset: 0; z-index: 2000; }
+.tour-ring { position: fixed; border-radius: 8px; box-shadow: 0 0 0 3px var(--accent), 0 0 0 9999px rgb(0 0 0 / 45%); pointer-events: none; transition: left 0.15s, top 0.15s, width 0.15s, height 0.15s; }
+.tour-card { position: fixed; box-sizing: border-box; padding: 14px 16px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--fg); box-shadow: 0 10px 30px rgb(0 0 0 / 25%); font-family: var(--font-ui); }
+.tour-card h3 { margin: 0 0 6px; font-size: 14px; }
+.tour-card p { margin: 0 0 12px; color: var(--fg); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.tour-foot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.tour-count { margin-right: auto; color: var(--muted); font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .tour-ring { transition: none; } }

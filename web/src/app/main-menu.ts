@@ -54,7 +54,7 @@ export function initMainMenu(): void {
     {
       label: t("說明"),
       icon: "circle-help",
-      items: ["show-shortcuts", "show-welcome", "show-changelog", "-", "check-update", "report-issue", "copy-error-log", "-", "about"],
+      items: ["screen-tour", "show-shortcuts", "show-welcome", "show-changelog", "-", "check-update", "report-issue", "copy-error-log", "-", "about"],
     },
     "pin-manage", "palette",
     "settings",

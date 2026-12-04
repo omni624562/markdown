@@ -17,6 +17,7 @@ import { toast, announce } from "../ui/toast.ts";
 import { templatePicker, saveAsTemplate, deleteTemplatePicker, openWelcome, openChangelog, exportDocx, importDocx, copyRich, insertToc, openInsertMenu } from "./activity-bar.ts";
 import { aiAppPresent } from "./ai-app-presence.ts";
 import { showShortcuts } from "./shortcuts-dialog.ts";
+import { startScreenTour } from "./screen-tour.ts";
 import { openDailyNote, openNeighborNote } from "./daily-notes.ts";
 import { showDocStats, statsShown } from "./doc-stats.ts";
 import { checkLinks } from "./link-check-ui.ts";
@@ -440,6 +441,13 @@ export function initCommands(): void {
         await setWorkspace(folder);
         showPanel("files");
       },
+    },
+    {
+      id: "screen-tour",
+      title: t("說明：認識畫面"),
+      group: t("說明"),
+      icon: "sparkles",
+      run: () => startScreenTour(),
     },
     {
       id: "show-shortcuts",
