@@ -447,6 +447,7 @@ export function initCommands(): void {
       title: t("說明：開始使用"),
       group: t("說明"),
       icon: "list-checks",
+      when: () => !!desktop,
       run: () => openGettingStarted(),
     },
     {
