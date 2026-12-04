@@ -29,6 +29,7 @@ import { deleteWorkItem } from "./work-item-delete.ts";
 import { app } from "./context.ts";
 import { workItemLoaded } from "./work-item-updates.ts";
 import { stateGraphLoaded } from "./state-graph-panel.ts";
+import { dueChanged } from "./notifications.ts";
 import { issueView } from "./wiki-edit.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { reportError } from "./git-actions.ts";
@@ -71,6 +72,7 @@ function workItemEditing(item: AdoWorkItem): {
       else await issueView.reload();
       forgetListCopies("wi-");
       void workItemsPanel?.refresh(true);
+      dueChanged();
       return true;
     } catch (e) {
       reportError(e);

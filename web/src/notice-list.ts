@@ -27,6 +27,8 @@ export interface NoticeEntry {
   /** Wiki 頁面：分頁的識別與重新開啟的方式。 */
   tab?: string;
   ref?: unknown;
+  /** 工作項目已經不是你的、已經結束了（「已改派給李大同」「已完成」）：清單上寫出來，不再算沒讀。之後又有新的一次就拿掉。 */
+  note?: string;
 }
 
 /** 最多保留幾筆（合併之後）。 */
@@ -100,6 +102,17 @@ export function tidyNotices(list: readonly NoticeEntry[], read: ReadonlySet<stri
   return out.filter((n) => !drop.has(n));
 }
 
+/** 這張工作項目已經不是你的、已經結束了：清單上那一筆寫出原因（`note`）。回傳新的清單與那一筆每一次的識別（要算已讀）。 */
+export function settleNotices(list: readonly NoticeEntry[], id: number, note: string): { list: NoticeEntry[]; keys: string[] } {
+  const keys: string[] = [];
+  const out = list.map((n) => {
+    if (n.type === "wiki" || n.id !== id) return n;
+    keys.push(...noticeKeys(n));
+    return { ...n, note };
+  });
+  return { list: keys.length ? out : [...list], keys };
+}
+
 /** 一組要先列哪幾項：收合時最多 `limit` 項，其餘幾項收起來（`hidden`）；展開時全部。 */
 export function collapse<T>(rows: readonly T[], expanded: boolean, limit = NOTICE_SHOWN): { shown: T[]; hidden: number } {
   if (expanded || rows.length <= limit) return { shown: [...rows], hidden: 0 };
@@ -122,6 +135,7 @@ export function parseNotices(raw: string | null): NoticeEntry[] {
         const n = { ...e };
         if (!isStrings(n.keys)) delete n.keys;
         if (typeof n.since !== "string") delete n.since;
+        if (typeof n.note !== "string") delete n.note;
         return n;
       }),
     );
