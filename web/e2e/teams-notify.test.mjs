@@ -60,7 +60,7 @@ async function openItem(more) {
 const chatUrl = async (page, n = 1) => {
   await page.waitForFunction((n) => window.__fake.calls.filter((c) => c.cmd === "ado_open_teams_chat").length >= n, n);
   const args = (await calls(page)).filter((c) => c.cmd === "ado_open_teams_chat")[n - 1].args;
-  return { web: new URL(args.webUrl), app: args.appUrl };
+  return { web: new URL(args.webUrl), app: args.appUrl, paste: args.paste };
 };
 const teamsUrl = async (page) => {
   await page.waitForFunction(() =>
@@ -73,8 +73,8 @@ const teamsUrl = async (page) => {
 
 const banner = (page) => page.locator(".ado-hero .wi-teams-banner");
 
-test("右上角的「Teams」列出建立者（自己不列），選了打開 Teams 跟對方的對話，訊息已經寫好；屬性那一排沒有 Teams", async () => {
-  const { page, context, errors } = await openItem();
+test("右上角的「Teams」列出建立者（自己不列），選了打開 Teams 跟對方的對話，訊息自動貼上；屬性那一排沒有 Teams", async () => {
+  const { page, context, errors } = await openItem({ ado_open_teams_chat: "pasted" });
   const button = page.locator("button#issue-teams");
   await button.waitFor();
   assert.equal(await page.locator('.ado-facts [data-field="teams"]').count(), 0);
@@ -88,18 +88,22 @@ test("右上角的「Teams」列出建立者（自己不列），選了打開 Te
   await menu.waitFor();
   assert.deepEqual(await menu.locator("button").allTextContents(), ["李大同（建立者）"]);
   await menu.locator("button", { hasText: "李大同" }).click();
-  const { web: url, app } = await chatUrl(page);
+  const { web: url, app, paste } = await chatUrl(page);
   assert.equal((await calls(page)).find((c) => c.cmd === "ado_person_mail").args.name, "李大同");
   assert.equal(url.origin + url.pathname, "https://teams.microsoft.com/l/chat/0/0");
-  // 裝了 Teams 時直接開 App：msteams: 網址，參數和網頁版一樣。
-  assert.equal(app, `msteams:/l/chat/0/0${url.search}`);
+  // 裝了 Teams 時直接開 App：msteams: 網址不帶訊息，由 oMarker 等 Teams 出現後自動貼上（免得重複）。
+  assert.equal(paste, true);
+  const appUrl = new URL(app.replace("msteams:", "https://x.test"));
+  assert.equal(app.startsWith("msteams:/l/chat/0/0?"), true);
+  assert.equal(appUrl.searchParams.get("users"), "datong@contoso.test");
+  assert.equal(appUrl.searchParams.has("message"), false);
   assert.equal(url.searchParams.get("users"), "datong@contoso.test");
   assert.equal(
     url.searchParams.get("message"),
     "User Story 4218「產品首頁效能調整」目前的狀態是 Active。 https://ado.test/c/產品/_workitems/edit/4218",
   );
-  // 一律先複製起來，打開後一定提示：輸入框是空的就按 Ctrl+V 貼上；提示上可以再複製一次。
-  const hint = page.locator(".toast", { hasText: "已打開跟李大同的對話。訊息已經複製" });
+  // 先複製起來再自動貼上；貼上後提醒看過再按送出，提示上可以再複製一次。
+  const hint = page.locator(".toast", { hasText: "已打開跟李大同的對話並貼上訊息：看過後在 Teams 按送出" });
   await hint.waitFor();
   assert.equal(await page.evaluate(() => window.__copied), url.searchParams.get("message"));
   await page.evaluate(() => (window.__copied = ""));

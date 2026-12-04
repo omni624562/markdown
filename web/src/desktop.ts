@@ -1261,8 +1261,9 @@ function bridge(core: TauriCore, event: TauriEvent) {
     adoSearchPeople: (query: string) => core.invoke<AdoTeamMember[]>("ado_search_people", { query }),
     /** 用顯示名稱找那個人的信箱（在 Teams 開對話用）；找不到或同名的有好幾個信箱時是 null。 */
     adoPersonMail: (name: string) => core.invoke<string | null>("ado_person_mail", { name }),
-    /** 打開 Teams 的對話：裝了 Teams 開 App（"app"），否則開網頁版（"web"）。 */
-    adoOpenTeamsChat: (appUrl: string, webUrl: string) => core.invoke<"app" | "web">("ado_open_teams_chat", { appUrl, webUrl }),
+    /** 打開 Teams 的對話：裝了 Teams 開 App（"app"；`paste` 時等 Teams 到最前面後貼上剪貼簿，貼了是 "pasted"），否則開網頁版（"web"）。 */
+    adoOpenTeamsChat: (appUrl: string, webUrl: string, paste = false) =>
+      core.invoke<"app" | "web" | "pasted">("ado_open_teams_chat", { appUrl, webUrl, paste }),
     /** 團隊選用的 Sprint（依開始日期排）。 */
     adoTeamIterations: (project: string, team: string) => core.invoke<AdoTeamIteration[]>("ado_team_iterations", { project, team }),
     /** 專案的反覆項目（Sprint），第一個是專案本身。 */
