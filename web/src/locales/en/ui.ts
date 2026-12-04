@@ -89,8 +89,15 @@ export const ui: Record<string, Translation> = {
   "正在下載 {version}（{percent}%）": "Downloading {version} ({percent}%)",
   "自動檢查更新": "Check for Updates Automatically",
   "更新管道": "Update Channel",
-  "穩定版是確認過的版本；搶先版是每次修改後的最新版，比較快拿到新功能，也比較可能有問題":
-    "Stable is a version that has been checked; Early Access is the newest build after every change, with new features sooner but more likely to have problems.",
+  "穩定版：確認沒問題後才更新。目前還沒有穩定版，暫時跟著搶先版更新":
+    "Stable: updates only after a version has been checked. There is no stable version yet, so updates follow Early Access for now.",
+  "穩定版：確認沒問題後才更新，不會每次修改都通知你。目前的穩定版是 {version}":
+    "Stable: updates only after a version has been checked, not after every change. The current stable version is {version}.",
+  "穩定版：確認沒問題後才更新，不會每次修改都通知你": "Stable: updates only after a version has been checked, not after every change.",
+  "搶先版：每次修改後就更新，比較快拿到新功能，也比較可能有問題。目前的搶先版是 {version}":
+    "Early Access: updates after every change, with new features sooner but more likely to have problems. The current Early Access version is {version}.",
+  "搶先版：每次修改後就更新，比較快拿到新功能，也比較可能有問題":
+    "Early Access: updates after every change, with new features sooner but more likely to have problems.",
   "穩定版（建議）": "Stable (recommended)",
   "搶先版": "Early Access",
   "重設": "Reset",

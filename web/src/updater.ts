@@ -34,6 +34,15 @@ export function versionTooltip(v: AppVersion): string {
   return v.commit ? `${build}・${v.commit}` : build;
 }
 
+/** 上一次檢查時，設定的管道（`asked`）、實際跟的管道（`used`，還沒有穩定版時是搶先版）與那個管道目前的版本。 */
+export interface ChannelInfo {
+  asked: string;
+  used: "stable" | "early";
+  version: string;
+}
+
+const CHANNEL_KEY = "update-channel";
+
 export type UpdateState =
   | { kind: "idle" }
   | { kind: "downloading"; version: string; percent: number }
@@ -75,6 +84,32 @@ export class Updater {
   /** 是否正在手動檢查（設定頁的按鈕暫時不能按）。 */
   get checking(): boolean {
     return this.#checking;
+  }
+
+  /** 上一次檢查得到的更新管道資訊（設定頁「更新管道」的說明）。 */
+  channel(): ChannelInfo | null {
+    try {
+      const v = JSON.parse(storage.load(CHANNEL_KEY) ?? "null") as ChannelInfo | null;
+      return v && typeof v.version === "string" && (v.used === "stable" || v.used === "early") ? v : null;
+    } catch {
+      return null;
+    }
+  }
+
+  #saveChannel(r: { channel?: "stable" | "early" | null; channelVersion?: string | null }): void {
+    if (!r.channel || !r.channelVersion) return;
+    const info: ChannelInfo = { asked: this.#settings.value.updateChannel, used: r.channel, version: r.channelVersion };
+    storage.save(CHANNEL_KEY, JSON.stringify(info));
+    this.#notify();
+  }
+
+  /** 換了更新管道：只查一下那個管道目前是哪一版（設定頁說明用），不跳提示。 */
+  async probeChannel(): Promise<void> {
+    try {
+      this.#saveChannel(await this.#d.updateCheck());
+    } catch {
+      // 沒有網路：說明只顯示管道的意思。
+    }
   }
 
   /** 狀態改變時通知（設定頁的版本列用）。回傳取消訂閱的函式。 */
@@ -129,8 +164,10 @@ export class Updater {
     // 計時器不會剛好準時：差一分鐘以內也算到了。
     if (!now && Date.now() - last < interval - 60_000) return;
     try {
-      const { latest } = await this.#d.updateCheck();
+      const result = await this.#d.updateCheck();
+      const { latest } = result;
       storage.save("update-checked", String(Date.now()));
+      this.#saveChannel(result);
       if (!latest || String(latest.build) === storage.load("update-skipped")) return;
       if (document.hidden || !document.hasFocus()) {
         if (storage.load("update-notified") === String(latest.build)) return;
@@ -182,8 +219,10 @@ export class Updater {
       this.#notify();
     };
     try {
-      const { current, latest } = await this.#d.updateCheck().finally(done);
+      const result = await this.#d.updateCheck().finally(done);
+      const { current, latest } = result;
       storage.save("update-checked", String(Date.now()));
+      this.#saveChannel(result);
       if (!current.updatable) {
         toast(t("這個版本是自行編譯的，不支援自動更新。"), { duration: 6000 });
       } else if (latest) {

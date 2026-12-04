@@ -1434,7 +1434,11 @@ function bridge(core: TauriCore, event: TauriEvent) {
     historyList: (path: string) => core.invoke<FileVersion[]>("history_list", { path }),
     historyRead: (path: string, id: number) => core.invoke<string>("history_read", { path, id }),
     appVersion: () => core.invoke<AppVersion>("app_version"),
-    updateCheck: () => core.invoke<{ current: AppVersion; latest: UpdateManifest | null }>("update_check"),
+    // 等設定存好再檢查：剛換了更新管道時，原生端讀到的是新的管道。
+    updateCheck: () =>
+      afterSettings(() => core.invoke<{ current: AppVersion; latest: UpdateManifest | null; channel?: "stable" | "early" | null; channelVersion?: string | null }>(
+        "update_check",
+      )),
     updateInstall: () => core.invoke<void>("update_install"),
     updateRestart: () => core.invoke<void>("update_restart"),
     /** 「新指派給你」的系統通知（Windows）。 */
