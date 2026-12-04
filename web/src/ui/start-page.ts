@@ -29,6 +29,8 @@ export interface StartPageOptions {
   tips: { keys?: string; label: string; run?(): void; keyboard?: boolean }[];
   /** 「3 分鐘認識 oMarker」。 */
   tour?(): void;
+  /** 「開始使用」清單（放在最上面；不顯示時是 null）。 */
+  checklist?: HTMLElement | null;
 }
 
 export interface StartRecent {
@@ -113,7 +115,7 @@ export function buildStartPage(o: StartPageOptions): HTMLElement {
     tips.append(tour);
   }
 
-  page.append(head, cols, tips);
+  page.append(head, ...(o.checklist ? [o.checklist] : []), cols, tips);
   return page;
 }
 

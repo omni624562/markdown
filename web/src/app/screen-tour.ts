@@ -1,9 +1,10 @@
 /**
  * 「認識畫面」：用導覽（ui/tour.ts）一步一步標出主要的地方：圖示列、搜尋框、左右側欄的開關、通知、☰。
- * 從「☰ → 說明 → 認識畫面」、指令面板或「開始使用」清單開始；不會一啟動就擋在畫面前面。
+ * 從「開始使用」清單、「☰ → 說明 → 認識畫面」或指令面板開始；不會一啟動就擋在畫面前面。
  */
 import { t } from "../i18n.ts";
 import { type TourStep, startTour } from "../ui/tour.ts";
+import { markStep } from "./getting-started.ts";
 
 function steps(): TourStep[] {
   return [
@@ -37,5 +38,9 @@ function steps(): TourStep[] {
 
 /** 開始「認識畫面」；結束時 `done(finished)`（做完或略過）。 */
 export function startScreenTour(done?: (finished: boolean) => void): void {
-  startTour(steps(), done);
+  // 走完或略過都算看過（「開始使用」清單的那一項打勾，不再催）。
+  startTour(steps(), (finished) => {
+    markStep("tour");
+    done?.(finished);
+  });
 }
