@@ -16,8 +16,9 @@ export function teamsAppUrl(email: string, message: string, nonce: string = Date
   return `msteams:/l/chat/0/0?${chatQuery(email, message, nonce)}`;
 }
 
+/** 訊息是空的時不帶 `message`（由 oMarker 自動貼上）。 */
 const chatQuery = (email: string, message: string, nonce: string) =>
-  `users=${encodeURIComponent(email)}&message=${encodeURIComponent(message)}&n=${encodeURIComponent(nonce)}`;
+  `users=${encodeURIComponent(email)}${message ? `&message=${encodeURIComponent(message)}` : ""}&n=${encodeURIComponent(nonce)}`;
 
 /** 可以通知的人：建立者、指派的人（同一個人只列一次，自己不列）。 */
 export function teamsPeople(

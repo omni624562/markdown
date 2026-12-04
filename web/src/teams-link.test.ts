@@ -33,6 +33,8 @@ test("直接開 App 的 msteams: 網址：和網頁版的參數一樣", () => {
   const web = teamsChatUrl("datong@contoso.test", "訊息 & 連結", "a1");
   assert.ok(app.startsWith("msteams:/l/chat/0/0?"));
   assert.equal(app.split("?")[1], web.split("?")[1]);
+  // 訊息由 oMarker 自動貼上時不帶 message（免得 Teams 有帶入又貼一次）。
+  assert.equal(new URL(teamsAppUrl("datong@contoso.test", "", "a1").replace("msteams:", "https://x.test")).searchParams.has("message"), false);
 });
 
 test("可以通知的人：建立者、指派的人；同一個人只列一次，自己不列", () => {

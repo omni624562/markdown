@@ -5,9 +5,9 @@
  * - 人名上：「指派給」的選單裡、「建立者」旁邊的小圖示。
  * - 分頁右上角的「Teams」按鈕：列出建立者與指派的人。
  * 對方的信箱用伺服器的身分搜尋找（同名又有兩個信箱時不猜）；找不到時把訊息複製起來、打開 Teams，自己選人貼上。
- * 裝了 Teams 時直接用 `msteams:` 開 App（不經過瀏覽器那一頁，訊息比較穩定地帶進輸入框），沒裝時開網頁版。
- * Teams 還是可能不把訊息放進輸入框：所以訊息寫成一行（換行可能整段被丟掉），
- * 而且一律先複製起來，打開後一定提示「輸入框是空的就按 Ctrl+V 貼上」，提示上也可以再複製一次。
+ * 裝了 Teams 時直接用 `msteams:` 開 App，沒裝時開網頁版。Teams 常常不理連結帶的訊息，所以先把訊息複製起來，
+ * Windows 上由原生端等 Teams 的視窗到最前面、對話出現後自動按 Ctrl+V 貼進輸入框（不按送出，看過再自己送）。
+ * 沒貼成（Teams 沒到最前面、網頁版）時提示自己按 Ctrl+V，提示上也可以再複製一次。訊息寫成一行（換行可能整段被丟掉）。
  */
 import { type AdoWorkItemDetail, desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
@@ -66,18 +66,29 @@ export async function notifyInTeams(
   const copied = await copying;
   if (mail) {
     const nonce = Date.now().toString(36);
+    // 複製好了：開 App 的連結不帶訊息，由原生端等 Teams 到最前面後自動貼上（Teams 有時也會帶入，帶了又貼就重複）。
+    const appUrl = copied ? teamsAppUrl(mail, "", nonce) : teamsAppUrl(mail, message, nonce);
+    const opening = copied ? toast(t("正在打開 Teams，對話出現後會自動貼上訊息…"), { duration: 20_000 }) : null;
+    let how: "app" | "web" | "pasted";
     try {
-      await desktop!.adoOpenTeamsChat(teamsAppUrl(mail, message, nonce), teamsChatUrl(mail, message, nonce));
+      how = await desktop!.adoOpenTeamsChat(appUrl, teamsChatUrl(mail, message, nonce), copied);
     } catch (e) {
       toast(t("無法打開 Teams：{error}", { error: e instanceof Error ? e.message : String(e) }), { tone: "error", duration: 8000 });
       return;
+    } finally {
+      opening?.dismiss();
     }
-    // 不管 Teams 有沒有把訊息帶進去，都說清楚怎麼補：訊息已經在剪貼簿裡，或按一下再複製。
+    const again = { label: copied ? t("再複製一次") : t("複製訊息"), run: () => void copyMessage(message) };
+    // 貼上了：提醒看過再按送出（oMarker 不會替你送出）。沒貼上：說清楚怎麼補。
     toast(
-      copied
-        ? t("已打開跟{name}的對話。訊息已經複製：輸入框是空的就按 Ctrl+V 貼上。", { name })
-        : t("已打開跟{name}的對話。輸入框是空的話，按「複製訊息」再貼上。", { name }),
-      { duration: 15000, action: { label: copied ? t("再複製一次") : t("複製訊息"), run: () => void copyMessage(message) } },
+      how === "pasted"
+        ? t("已打開跟{name}的對話並貼上訊息：看過後在 Teams 按送出。", { name })
+        : !copied
+          ? t("已打開跟{name}的對話。輸入框是空的話，按「複製訊息」再貼上。", { name })
+          : how === "app"
+            ? t("已打開跟{name}的對話。訊息已經複製：在 Teams 的輸入框按 Ctrl+V 貼上。", { name })
+            : t("已打開跟{name}的對話。訊息已經複製：輸入框是空的就按 Ctrl+V 貼上。", { name }),
+      { duration: 15000, action: again },
     );
     return;
   }
