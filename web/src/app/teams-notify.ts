@@ -28,6 +28,44 @@ export function teamsMessage(d: AdoWorkItemDetail): string {
   return `${line} ${d.webUrl}`;
 }
 
+/** 查過的信箱記多久（換了信箱的人很少；記錯時對話開錯人，所以不要記太久）。 */
+const MAIL_DAYS = 30;
+const MAIL_KEY = "teams-mail";
+const pendingMail = new Map<string, Promise<string | null>>();
+
+function mailCache(): Record<string, { mail: string; at: number }> {
+  try {
+    const v = JSON.parse(storage.load(MAIL_KEY) ?? "{}") as unknown;
+    return v && typeof v === "object" ? (v as Record<string, { mail: string; at: number }>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** 找 `name` 的信箱：查過的直接用（不用等伺服器），同一個人同時只查一次；找不到的不記。 */
+function personMail(name: string): Promise<string | null> {
+  const hit = mailCache()[name];
+  if (hit && typeof hit.mail === "string" && Date.now() - hit.at < MAIL_DAYS * 86_400_000) return Promise.resolve(hit.mail);
+  const running = pendingMail.get(name);
+  if (running) return running;
+  const p = desktop!
+    .adoPersonMail(name)
+    .catch(() => null)
+    .then((mail) => {
+      if (mail) storage.save(MAIL_KEY, JSON.stringify({ ...mailCache(), [name]: { mail, at: Date.now() } }));
+      return mail;
+    })
+    .finally(() => pendingMail.delete(name));
+  pendingMail.set(name, p);
+  return p;
+}
+
+/** 先在背景查好信箱（打開「Teams」選單、出現「要在 Teams 告訴對方嗎？」時），按下去就不用等。 */
+export function prefetchMail(names: string[]): void {
+  if (!desktop) return;
+  for (const n of names) void personMail(n);
+}
+
 /** 再複製一次訊息（例如剪貼簿被別的東西蓋掉了）。 */
 async function copyMessage(message: string): Promise<void> {
   try {
@@ -52,17 +90,13 @@ export async function notifyInTeams(
       () => true,
       () => false,
     );
-  const finding = toast(t("正在找{name}的 Teams 帳號…", { name }), {
-    duration: 60_000,
-  });
-  let mail: string | null = null;
-  try {
-    mail = await desktop!.adoPersonMail(name);
-  } catch {
-    mail = null;
-  } finally {
-    finding.dismiss();
-  }
+  // 查過或先查好的信箱馬上有；還要等伺服器時才顯示「正在找…」。
+  const looking = personMail(name);
+  let finding: { dismiss(): void } | null = null;
+  const slow = setTimeout(() => (finding = toast(t("正在找{name}的 Teams 帳號…", { name }), { duration: 60_000 })), 300);
+  const mail = await looking;
+  clearTimeout(slow);
+  (finding as { dismiss(): void } | null)?.dismiss();
   const copied = await copying;
   if (mail) {
     const nonce = Date.now().toString(36);
@@ -117,7 +151,9 @@ export function teamsEntries(
   me: string,
 ): MenuEntry[] {
   if (!d) return [];
-  return teamsPeople(d, me).map((p) => ({
+  const people = teamsPeople(d, me);
+  prefetchMail(people.map((p) => p.name));
+  return people.map((p) => ({
     label: t("{name}（{roles}）", { name: p.name, roles: roleText(p.roles) }),
     icon: "message-square",
     run: () => void notifyInTeams(p.name, d),
@@ -126,6 +162,7 @@ export function teamsEntries(
 
 /** 「在 Teams 傳訊息給{name}」（人名的選單裡用）。 */
 export function teamsPersonEntry(name: string, d: AdoWorkItemDetail): MenuEntry {
+  prefetchMail([name]);
   return { label: t("在 Teams 傳訊息給 {name}", { name }), icon: "message-square", run: () => void notifyInTeams(name, d) };
 }
 
@@ -157,6 +194,7 @@ export function teamsDoneBanner(d: AdoWorkItemDetail, me: string): HTMLElement |
   }
   const people = teamsPeople(d, me);
   if (!people.length || ids.includes(d.id)) return null;
+  prefetchMail(people.map((p) => p.name));
   const bar = document.createElement("div");
   bar.className = "wi-teams-banner";
   bar.setAttribute("role", "status");

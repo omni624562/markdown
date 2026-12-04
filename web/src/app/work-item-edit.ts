@@ -17,7 +17,7 @@ import { applyMentions, mentionsIn } from "../mentions.ts";
 import { mentionPicker } from "./work-item-mentions.ts";
 import { editableDates } from "./work-item-dates.ts";
 import { showStateGraph } from "./state-graph-panel.ts";
-import { notifyInTeams, teamsDoneBanner, teamsPersonEntry } from "./teams-notify.ts";
+import { notifyInTeams, prefetchMail, teamsDoneBanner, teamsPersonEntry } from "./teams-notify.ts";
 import { teamsPeople } from "../teams-link.ts";
 
 export interface WorkItemEditHooks {
@@ -192,6 +192,8 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
     b.title = t("在 Teams 傳訊息給 {name}", { name: creatorName });
     b.setAttribute("aria-label", b.title);
     b.append(icon("message-square"));
+    // 滑鼠移上去就先查信箱，按下去不用等。
+    b.addEventListener("pointerenter", () => prefetchMail([creatorName]), { once: true });
     b.addEventListener("click", () => void notifyInTeams(creatorName, item));
     creator.append(b);
   }

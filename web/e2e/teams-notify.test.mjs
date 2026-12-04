@@ -203,3 +203,26 @@ test("建立者、指派的人都是自己：沒有 Teams 的入口，完成了�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("查過的信箱記起來：打開選單就先查好，再通知同一個人不用再查", async () => {
+  const { page, context, errors } = await openItem({ ado_open_teams_chat: "pasted" });
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => {} } });
+  });
+  const button = page.locator("button#issue-teams");
+  await button.click();
+  const menu = page.locator("#issue-teams-popover:popover-open");
+  await menu.waitFor();
+  // 選單一打開就先查。
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_person_mail"));
+  await menu.locator("button", { hasText: "李大同" }).click();
+  await chatUrl(page, 1);
+  await button.click();
+  await menu.waitFor();
+  await menu.locator("button", { hasText: "李大同" }).click();
+  const second = await chatUrl(page, 2);
+  assert.equal(second.web.searchParams.get("users"), "datong@contoso.test");
+  assert.equal((await calls(page)).filter((c) => c.cmd === "ado_person_mail").length, 1, "同一個人只查一次");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
