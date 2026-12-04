@@ -72,6 +72,10 @@ test("右上角的「Teams」列出建立者（自己不列），選了打開 Te
   await button.waitFor();
   assert.equal(await page.locator('.ado-facts [data-field="teams"]').count(), 0);
   assert.equal(await banner(page).count(), 0, "還沒完成：沒有提示列");
+  // 假的剪貼簿：記下複製的內容。
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (v) => void (window.__copied = v) } });
+  });
   await button.click();
   const menu = page.locator("#issue-teams-popover:popover-open");
   await menu.waitFor();
@@ -83,8 +87,11 @@ test("右上角的「Teams」列出建立者（自己不列），選了打開 Te
   assert.equal(url.searchParams.get("users"), "datong@contoso.test");
   assert.equal(
     url.searchParams.get("message"),
-    "User Story 4218「產品首頁效能調整」目前的狀態是 Active。\nhttps://ado.test/c/產品/_workitems/edit/4218",
+    "User Story 4218「產品首頁效能調整」目前的狀態是 Active。 https://ado.test/c/產品/_workitems/edit/4218",
   );
+  // 一律先複製起來：Teams 沒把訊息帶進輸入框時按 Ctrl+V 貼上。
+  await page.locator(".toast", { hasText: "已打開跟李大同的對話，訊息也複製好了" }).waitFor();
+  assert.equal(await page.evaluate(() => window.__copied), url.searchParams.get("message"));
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -100,7 +107,7 @@ test("改成完成：標題下面出現「要在 Teams 告訴對方嗎？」，�
   assert.deepEqual(await banner(page).locator("button").allTextContents(), ["通知 李大同（建立者）", "不用"]);
   await banner(page).locator("button", { hasText: "通知 李大同" }).click();
   const url = await teamsUrl(page);
-  assert.match(url.searchParams.get("message"), /^User Story 4218「產品首頁效能調整」已完成。\n/);
+  assert.match(url.searchParams.get("message"), /^User Story 4218「產品首頁效能調整」已完成。 https:\/\/ado\.test\//);
   assert.equal(await banner(page).count(), 0);
   // 重新整理之後也不再出現。
   await page.locator('.issue-actions button[aria-label="重新整理"]').click();

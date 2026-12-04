@@ -1099,4 +1099,5 @@ export const main: Record<string, Translation> = {
   "通知 {name}（{roles}）": "Notify {name} ({roles})",
   "{who} 在 {date} 建立（{state}）": "Created by {who} on {date} ({state})",
   "{date} 建立（{state}）": "Created on {date} ({state})",
+  "已打開跟{name}的對話，訊息也複製好了：輸入框是空的就按 Ctrl+V 貼上。": "Opened a chat with {name}. The message is also copied; if the box is empty, press Ctrl+V.",
 };

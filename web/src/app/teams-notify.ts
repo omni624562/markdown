@@ -5,6 +5,8 @@
  * - 人名上：「指派給」的選單裡、「建立者」旁邊的小圖示。
  * - 分頁右上角的「Teams」按鈕：列出建立者與指派的人。
  * 對方的信箱用伺服器的身分搜尋找（同名又有兩個信箱時不猜）；找不到時把訊息複製起來、打開 Teams，自己選人貼上。
+ * 新版的 Teams 桌面版有時不把連結帶的訊息放進輸入框：所以訊息寫成一行（換行可能整段被丟掉），
+ * 而且一律先複製起來，沒帶進去時按 Ctrl+V 貼上。
  */
 import { type AdoWorkItemDetail, desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
@@ -15,14 +17,14 @@ import * as storage from "../storage.ts";
 import type { MenuEntry } from "../ui/menu.ts";
 import { stateTone } from "../work-item-state.ts";
 
-/** 帶給對方的訊息。 */
+/** 帶給對方的訊息（一行：連結接在後面）。 */
 export function teamsMessage(d: AdoWorkItemDetail): string {
   const what = { kind: d.kind, id: d.id, title: d.title, state: d.state };
   const line =
     stateTone(d.state) === "closed"
       ? t("{kind} {id}「{title}」已完成。", what)
       : t("{kind} {id}「{title}」目前的狀態是 {state}。", what);
-  return `${line}\n${d.webUrl}`;
+  return `${line} ${d.webUrl}`;
 }
 
 /** 打開 Teams 跟 `name` 的對話，訊息先寫好。 */
@@ -31,6 +33,14 @@ export async function notifyInTeams(
   d: AdoWorkItemDetail,
 ): Promise<void> {
   const message = teamsMessage(d);
+  // 先複製（按下去的當下，還沒等伺服器）：Teams 沒把訊息帶進輸入框時按 Ctrl+V 貼上。
+  // 沒有剪貼簿可以用（例如沒有權限）時當成沒複製到。
+  const copying = Promise.resolve()
+    .then(() => navigator.clipboard.writeText(message))
+    .then(
+      () => true,
+      () => false,
+    );
   const finding = toast(t("正在找{name}的 Teams 帳號…", { name }), {
     duration: 60_000,
   });
@@ -42,17 +52,13 @@ export async function notifyInTeams(
   } finally {
     finding.dismiss();
   }
+  const copied = await copying;
   if (mail) {
     await desktop!.openExternal(teamsChatUrl(mail, message));
+    if (copied)
+      toast(t("已打開跟{name}的對話，訊息也複製好了：輸入框是空的就按 Ctrl+V 貼上。", { name }), { duration: 8000 });
     return;
   }
-  // 沒有剪貼簿可以用（例如沒有權限）時當成沒複製到。
-  const copied = await Promise.resolve()
-    .then(() => navigator.clipboard.writeText(message))
-    .then(
-      () => true,
-      () => false,
-    );
   toast(
     copied
       ? t("找不到{name}的信箱：訊息已經複製，在 Teams 找到對方後貼上。", {
