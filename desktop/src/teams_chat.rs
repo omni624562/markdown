@@ -10,6 +10,8 @@
 //! 什麼時候貼（`should_paste`）：看 Teams 視窗的標題。打開前先記下 Teams 視窗的標題，
 //! 到最前面之後標題換了（換到那個對話）、而且停了一下沒再變，就馬上貼，不用固定等好幾秒；
 //! 也不會在還停在上一個對話時就貼。Teams 原本沒開著（要啟動）時至少等一段時間讓它載入完。
+//! 更快的是看游標（UI Automation 的焦點）：Teams 到最前面之後，游標移到另一個可以輸入的欄位
+//! （換到那個對話時，Teams 會把游標放進輸入框）、停 `FOCUS_STABLE` 沒再動就貼，不用等標題。
 
 use std::time::Duration;
 
@@ -19,6 +21,9 @@ const WEB_PREFIX: &str = "https://teams.microsoft.com/l/chat/";
 /// 等 Teams 到最前面最多等多久（Teams 沒開著時要先啟動）。
 #[cfg(windows)]
 const WAIT_FRONT: Duration = Duration::from_secs(15);
+/// 游標移到新的輸入欄位後，停多久沒再動就貼（讓對話畫好）。
+#[cfg(windows)]
+const FOCUS_STABLE: Duration = Duration::from_millis(120);
 /// 標題停住多久沒再變才算換好對話。
 const STABLE: Duration = Duration::from_millis(300);
 /// Teams 原本開著：最多等多久（標題沒換，例如本來就在那個對話，或這個版本的標題不帶對話名稱）。
@@ -131,7 +136,79 @@ mod imp {
     };
 
     /// 每隔多久看一次。
-    const POLL: Duration = Duration::from_millis(50);
+    const POLL: Duration = Duration::from_millis(40);
+
+    /// 看游標在哪裡（UI Automation）。建不起來（例如系統沒有 UI Automation）時是 None，只看標題。
+    mod focus {
+        use windows::Win32::System::Com::{
+            CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
+            COINIT_MULTITHREADED,
+        };
+        use windows::Win32::UI::Accessibility::{
+            CUIAutomation, IUIAutomation, IUIAutomationElement, UIA_DocumentControlTypeId,
+            UIA_EditControlTypeId,
+        };
+
+        pub struct Focus {
+            /// Drop 時先放掉（在 CoUninitialize 之前），所以用 Option。
+            uia: Option<IUIAutomation>,
+            com: bool,
+        }
+
+        impl Focus {
+            pub fn new() -> Option<Focus> {
+                // SAFETY: 這個執行緒上初始化 COM；成功才在 Drop 配對呼叫 CoUninitialize。
+                let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
+                // SAFETY: 建立系統的 UI Automation 物件。
+                match unsafe {
+                    CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER)
+                } {
+                    Ok(uia) => Some(Focus {
+                        uia: Some(uia),
+                        com,
+                    }),
+                    Err(_) => {
+                        if com {
+                            // SAFETY: 和上面成功的 CoInitializeEx 配對。
+                            unsafe { CoUninitialize() };
+                        }
+                        None
+                    }
+                }
+            }
+
+            /// 目前有游標的元素。
+            pub fn current(&self) -> Option<IUIAutomationElement> {
+                // SAFETY: uia 是有效的 UI Automation 物件。
+                unsafe { self.uia.as_ref()?.GetFocusedElement() }.ok()
+            }
+
+            /// 這個元素可以輸入文字（輸入框、可編輯的文件區）。
+            pub fn editable(&self, el: &IUIAutomationElement) -> bool {
+                // SAFETY: el 是 GetFocusedElement 給的元素。
+                let kind = unsafe { el.CurrentControlType() }.unwrap_or_default();
+                kind == UIA_EditControlTypeId || kind == UIA_DocumentControlTypeId
+            }
+
+            /// 兩個是同一個元素。
+            pub fn same(&self, a: &IUIAutomationElement, b: &IUIAutomationElement) -> bool {
+                let Some(uia) = &self.uia else { return false };
+                // SAFETY: a、b 都是有效的元素。
+                unsafe { uia.CompareElements(a, b) }.is_ok_and(|r| r.as_bool())
+            }
+        }
+
+        impl Drop for Focus {
+            fn drop(&mut self) {
+                // 先放掉 UI Automation 物件，再結束 COM。
+                self.uia = None;
+                if self.com {
+                    // SAFETY: 和 new 裡成功的 CoInitializeEx 配對。
+                    unsafe { CoUninitialize() };
+                }
+            }
+        }
+    }
 
     /// 前景視窗所屬程式的完整路徑。
     fn foreground_exe() -> Option<String> {
@@ -233,6 +310,10 @@ mod imp {
         let front = Instant::now();
         let mut title = foreground_title();
         let mut since = Instant::now();
+        let focus = focus::Focus::new();
+        // Teams 剛到最前面時游標所在的地方（可能是上一個對話的輸入框）：游標離開這裡、移到新的輸入欄位，才算換好對話。
+        let first = focus.as_ref().and_then(|f| f.current());
+        let mut moved: Option<Instant> = None;
         loop {
             // 這段時間使用者切到別的視窗了：不貼，免得貼到別的地方。
             if !teams_front() {
@@ -242,6 +323,17 @@ mod imp {
             if now != title {
                 title = now;
                 since = Instant::now();
+            }
+            if let Some(f) = &focus {
+                let ready = f.current().is_some_and(|el| {
+                    f.editable(&el) && first.as_ref().is_none_or(|first| !f.same(first, &el))
+                });
+                match (ready, moved) {
+                    (true, None) => moved = Some(Instant::now()),
+                    (true, Some(at)) if at.elapsed() >= super::FOCUS_STABLE => break,
+                    (false, _) => moved = None,
+                    _ => {}
+                }
             }
             if should_paste(before.as_deref(), &title, front.elapsed(), since.elapsed()) {
                 break;
