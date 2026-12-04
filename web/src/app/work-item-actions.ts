@@ -1,10 +1,20 @@
 /**
  * 工作項目：在主要區域開啟，內容上方的欄位直接改（狀態、指派、優先順序、Sprint、標題、標籤），留言框在留言段落。
  */
-import { type AdoWorkItem, type AdoWorkItemChange, type AdoWorkItemDetail, desktop } from "../desktop.ts";
+import {
+  type AdoWorkItem,
+  type AdoWorkItemChange,
+  type AdoWorkItemDetail,
+  desktop,
+} from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { timeAgo } from "../history-label.ts";
-import { issueFileName, stateTone, workItemMarkdown, workItemIdOf } from "../issue-doc.ts";
+import {
+  issueFileName,
+  stateTone,
+  workItemMarkdown,
+  workItemIdOf,
+} from "../issue-doc.ts";
 import type { IssueFact } from "../ui/issue-view.ts";
 import { announce } from "../ui/toast.ts";
 import { decorateAttachments } from "../ui/work-item-attachments.ts";
@@ -20,23 +30,35 @@ import { openAttachment, saveAttachment, showIssue } from "./ado-files.ts";
 import { insertIssueLink } from "./ado-links.ts";
 import { forgetListCopies, offlineRefs } from "./offline-copies.ts";
 import { workItemSeen } from "./work-item-updates.ts";
-import { workItemsPanel, barShortcuts, toggleWorkItemShortcut } from "./work-items-panel.ts";
+import {
+  workItemsPanel,
+  barShortcuts,
+  toggleWorkItemShortcut,
+} from "./work-items-panel.ts";
 import { setAttachTarget, uploadAttachments } from "./work-item-attach.ts";
 import { readPlan, renderPlan } from "./work-item-plan.ts";
-import { enhanceWorkItem, lazy, type Loaded, type WorkItemEditHooks } from "./work-item-edit.ts";
+import {
+  enhanceWorkItem,
+  lazy,
+  type Loaded,
+  type WorkItemEditHooks,
+} from "./work-item-edit.ts";
 import { editableRelations } from "./work-item-links-edit.ts";
 import { deleteWorkItem } from "./work-item-delete.ts";
 import { app } from "./context.ts";
 import { workItemLoaded } from "./work-item-updates.ts";
+import { stateGraphLoaded } from "./state-graph-panel.ts";
 import { issueView } from "./wiki-edit.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { reportError } from "./git-actions.ts";
 
-
 /** 每種工作項目可以設定的狀態（同一個專案、類型只讀一次）。 */
 const workItemStates = new Map<string, Loaded<string[]>>();
 /** 每個專案、類型的日期欄位（讀過一次就記住）。 */
-const workItemDateFields = new Map<string, Loaded<("startDate" | "finishDate" | "targetDate")[]>>();
+const workItemDateFields = new Map<
+  string,
+  Loaded<("startDate" | "finishDate" | "targetDate")[]>
+>();
 /** 每個專案的 Sprint（只讀一次）。 */
 const projectIterations = new Map<string, Loaded<Iteration[]>>();
 
@@ -50,14 +72,33 @@ function workItemEditing(item: AdoWorkItem): {
   let busy = false;
   const statesKey = `${item.project}|${item.kind}`;
   let states = workItemStates.get(statesKey);
-  if (!states) workItemStates.set(statesKey, (states = lazy(() => desktop!.adoWorkItemStates(item.project, item.kind))));
+  if (!states)
+    workItemStates.set(
+      statesKey,
+      (states = lazy(() =>
+        desktop!.adoWorkItemStates(item.project, item.kind),
+      )),
+    );
   let dateFields = workItemDateFields.get(statesKey);
-  if (!dateFields) workItemDateFields.set(statesKey, (dateFields = lazy(() => desktop!.adoWorkItemTypeDates(item.project, item.kind).catch(() => []))));
+  if (!dateFields)
+    workItemDateFields.set(
+      statesKey,
+      (dateFields = lazy(() =>
+        desktop!.adoWorkItemTypeDates(item.project, item.kind).catch(() => []),
+      )),
+    );
   let iterations = projectIterations.get(item.project);
-  if (!iterations) projectIterations.set(item.project, (iterations = lazy(() => desktop!.adoIterations(item.project))));
+  if (!iterations)
+    projectIterations.set(
+      item.project,
+      (iterations = lazy(() => desktop!.adoIterations(item.project))),
+    );
 
   /** 送出變更；成功後重新讀取內容與清單。 */
-  const apply = async (change: AdoWorkItemChange, done: string): Promise<boolean> => {
+  const apply = async (
+    change: AdoWorkItemChange,
+    done: string,
+  ): Promise<boolean> => {
     if (busy || !detail) return false;
     busy = true;
     document.querySelector(".issue-body .ado-hero")?.classList.add("busy");
@@ -80,12 +121,18 @@ function workItemEditing(item: AdoWorkItem): {
     }
   };
   /** 改或刪除一則留言（`html` 為 null 時刪除）；成功後重新讀取內容。 */
-  const editComment = async (commentId: number, html: string | null, done: string): Promise<boolean> => {
+  const editComment = async (
+    commentId: number,
+    html: string | null,
+    done: string,
+  ): Promise<boolean> => {
     if (busy || !detail) return false;
     busy = true;
     try {
-      if (html === null) await desktop!.adoCommentDelete(item.project, item.id, commentId);
-      else await desktop!.adoCommentUpdate(item.project, item.id, commentId, html);
+      if (html === null)
+        await desktop!.adoCommentDelete(item.project, item.id, commentId);
+      else
+        await desktop!.adoCommentUpdate(item.project, item.id, commentId, html);
       announce(done);
       await issueView.reload();
       return true;
@@ -104,7 +151,9 @@ function workItemEditing(item: AdoWorkItem): {
       if (!done.length) return false;
       return await apply(
         { attachments: done.map((d) => d.url) },
-        done.length === 1 ? t("已加入附件「{name}」", { name: done[0].name }) : t("已加入 {n} 個附件", { n: done.length }),
+        done.length === 1
+          ? t("已加入附件「{name}」", { name: done[0].name })
+          : t("已加入 {n} 個附件", { n: done.length }),
       );
     } catch (e) {
       reportError(e);
@@ -137,7 +186,10 @@ function workItemEditing(item: AdoWorkItem): {
 }
 
 /** 依 `key` 分組（組的順序依第一次出現；組裡維持原本的順序）。 */
-export function groupItems<T>(items: T[], key: (item: T) => string): { title: string; items: T[] }[] {
+export function groupItems<T>(
+  items: T[],
+  key: (item: T) => string,
+): { title: string; items: T[] }[] {
   const groups = new Map<string, T[]>();
   for (const it of items) {
     const k = key(it);
@@ -150,7 +202,11 @@ export function groupItems<T>(items: T[], key: (item: T) => string): { title: st
 function foldedSections(): Set<SectionKind> {
   try {
     const v = JSON.parse(storage.load("workitem-folded") ?? "[]") as unknown;
-    return new Set(Array.isArray(v) ? v.filter((k): k is SectionKind => typeof k === "string") : []);
+    return new Set(
+      Array.isArray(v)
+        ? v.filter((k): k is SectionKind => typeof k === "string")
+        : [],
+    );
   } catch {
     return new Set();
   }
@@ -159,16 +215,24 @@ function foldedSections(): Set<SectionKind> {
 /** 在主要區域開啟工作項目；內容裡的相關工作項目點一下在這裡切換。 */
 /** 狀態列上的摘要：狀態、留言、附件、相關項目的數目，最後更新時間。 */
 function workItemFacts(d: AdoWorkItemDetail): IssueFact[] {
-  const facts: IssueFact[] = [{ text: d.state, title: t("狀態"), dot: stateTone(d.state) }];
+  const facts: IssueFact[] = [
+    { text: d.state, title: t("狀態"), dot: stateTone(d.state) },
+  ];
   const count = (n: number, text: string) => {
     if (n) facts.push({ text });
   };
   count(d.comments.length, t("留言 {n}", { n: d.comments.length }));
-  count(d.attachments?.length ?? 0, t("附件 {n}", { n: d.attachments?.length ?? 0 }));
+  count(
+    d.attachments?.length ?? 0,
+    t("附件 {n}", { n: d.attachments?.length ?? 0 }),
+  );
   count(d.relations.length, t("相關 {n}", { n: d.relations.length }));
   const changed = d.changed ? Date.parse(d.changed) : NaN;
   if (Number.isFinite(changed)) {
-    facts.push({ text: t("更新於 {ago}", { ago: timeAgo(changed) }), title: new Date(changed).toLocaleString() });
+    facts.push({
+      text: t("更新於 {ago}", { ago: timeAgo(changed) }),
+      title: new Date(changed).toLocaleString(),
+    });
   }
   return facts;
 }
@@ -183,16 +247,24 @@ export function showWorkItem(item: AdoWorkItem): void {
   const editing = workItemEditing(item);
   void showIssue({
     key: `ado:${item.id}`,
-    origin: { kind: "ado", icon: "square-kanban", text: t("Azure DevOps 工作項目") },
+    origin: {
+      kind: "ado",
+      icon: "square-kanban",
+      text: t("Azure DevOps 工作項目"),
+    },
     label: `${item.kind} ${item.id}`,
     title: item.title,
     webUrl: item.webUrl,
     fileName: issueFileName(`${item.kind} ${item.id}`, item.title),
     // 切換分頁回來：只問修訂版本，和上次讀到的一樣就不重讀（相關項目的狀態另外改了不會發現，按「重新整理」）。
-    unchanged: async () => !!detail && detail.rev !== null && (await desktop!.adoWorkItemRev(item.id)) === detail.rev,
+    unchanged: async () =>
+      !!detail &&
+      detail.rev !== null &&
+      (await desktop!.adoWorkItemRev(item.id)) === detail.rev,
     load: async () => {
       const d = await desktop!.adoWorkItem(item.id);
       workItemLoaded(d);
+      stateGraphLoaded(d);
       related = new Map(d.relations.map((r) => [r.id, r]));
       detail = d;
       editing.update(d);
@@ -219,14 +291,25 @@ export function showWorkItem(item: AdoWorkItem): void {
           storage.save("workitem-folded", JSON.stringify([...set]));
         },
         newestFirst: storage.load("workitem-comment-order") !== "oldest",
-        onOrder: (newest) => storage.save("workitem-comment-order", newest ? "newest" : "oldest"),
+        onOrder: (newest) =>
+          storage.save("workitem-comment-order", newest ? "newest" : "oldest"),
         // 沒有內容也要有的段落：可以新增說明、驗收條件或重現步驟；留言框在留言段落裡。
         ensureSections: [
-          ...longFields(item.kind, { desc: false, details: false }).always.map((f) => ({
-            kind: f.section,
-            title: f.section === "desc" ? t("工作項目說明") : f.field === "reproSteps" ? t("重現步驟") : t("驗收條件"),
-          })),
-          { kind: "relations" as const, title: t("相關工作項目（{n}）", { n: 0 }) },
+          ...longFields(item.kind, { desc: false, details: false }).always.map(
+            (f) => ({
+              kind: f.section,
+              title:
+                f.section === "desc"
+                  ? t("工作項目說明")
+                  : f.field === "reproSteps"
+                    ? t("重現步驟")
+                    : t("驗收條件"),
+            }),
+          ),
+          {
+            kind: "relations" as const,
+            title: t("相關工作項目（{n}）", { n: 0 }),
+          },
           { kind: "comments" as const, title: t("留言（{n}）", { n: 0 }) },
           // 沒有附件也要有：「加入附件…」放在這一段。
           { kind: "attachments" as const, title: t("附件（{n}）", { n: 0 }) },
@@ -243,7 +326,10 @@ export function showWorkItem(item: AdoWorkItem): void {
     history: () => showWorkItemHistory(item),
     deleteItem: () => void deleteWorkItem(item, detail).catch(reportError),
     shortcut: {
-      has: () => barShortcuts.some((s) => isWorkItemShortcut(s) && s.workItem === item.id),
+      has: () =>
+        barShortcuts.some(
+          (s) => isWorkItemShortcut(s) && s.workItem === item.id,
+        ),
       toggle: () => toggleWorkItemShortcut(item),
     },
     link: (href) => {
@@ -263,12 +349,20 @@ function showWorkItemHistory(item: AdoWorkItem): void {
   void issueView
     .show({
       key: `ado-history:${item.id}`,
-      origin: { kind: "ado", icon: "history", text: t("Azure DevOps 工作項目") },
+      origin: {
+        kind: "ado",
+        icon: "history",
+        text: t("Azure DevOps 工作項目"),
+      },
       label: t("修改紀錄"),
       title: t("修改紀錄：{label}", { label: `${item.kind} ${item.id}` }),
       webUrl: item.webUrl,
-      fileName: issueFileName(t("修改紀錄 {label}", { label: `${item.kind} ${item.id}` }), item.title),
-      load: async () => historyMarkdown(item, await desktop!.adoWorkItemHistory(item.id)),
+      fileName: issueFileName(
+        t("修改紀錄 {label}", { label: `${item.kind} ${item.id}` }),
+        item.title,
+      ),
+      load: async () =>
+        historyMarkdown(item, await desktop!.adoWorkItemHistory(item.id)),
       decorate: (body) => {
         decorateHistory(body);
         linkWorkItemRefs(body);
