@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addNotices, collapse, mergeNotices, noticeCount, noticeKeys, noticeUnread, type NoticeEntry, parseNotices, tidyNotices } from "./notice-list.ts";
+import { addNotices, collapse, mergeNotices, noticeCount, noticeKeys, noticeUnread, type NoticeEntry, parseNotices, settleNotices, tidyNotices } from "./notice-list.ts";
 
 const now = new Date("2026-12-03T10:00:00Z");
 /** 幾小時前（ISO）。 */
@@ -90,4 +90,19 @@ test("讀存下來的：舊版每一次各一筆的合併、格式不對的略�
   assert.deepEqual(parseNotices(null), []);
   // 存了再讀回來一樣。
   assert.deepEqual(parseNotices(JSON.stringify(list)), list);
+});
+
+test("改派給別人、已經結束：同一張的那一筆寫出原因，回傳要算已讀的識別", () => {
+  const two = addNotices([], [wi(1, "updated", 5), wi(1, "updated", 2)]);
+  const list = [...two, wi(2, "assigned", 1)];
+  const { list: out, keys } = settleNotices(list, 1, "已改派給 李大同");
+  assert.equal(out.find((n) => n.id === 1)?.note, "已改派給 李大同");
+  assert.equal(out.find((n) => n.id === 2)?.note, undefined);
+  assert.deepEqual(keys.sort(), noticeKeys(two[0]).sort());
+  assert.equal(keys.length, 2);
+  // 沒有這一張：不變。
+  assert.deepEqual(settleNotices(list, 9, "已完成"), { list, keys: [] });
+  // 存了再讀回來還在；格式不對的拿掉。
+  assert.equal(parseNotices(JSON.stringify(out)).find((n) => n.id === 1)?.note, "已改派給 李大同");
+  assert.equal(parseNotices(JSON.stringify([{ ...wi(3, "assigned", 1), note: 5 }]))[0].note, undefined);
 });

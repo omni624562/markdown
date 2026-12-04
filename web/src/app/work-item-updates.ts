@@ -26,7 +26,7 @@ import { issueView } from "./wiki-edit.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { refreshTitlePins } from "./title-pins.ts";
 import { settingsDialog } from "./settings-ui.ts";
-import { recordWorkItemNotices } from "./notifications.ts";
+import { recordWorkItemNotices, workItemSettled } from "./notifications.ts";
 
 
 export let workItemSeen: SeenMap | null = (() => {
@@ -87,6 +87,8 @@ export function workItemOpened(id: number): void {
  */
 export function workItemLoaded(item: AdoWorkItem): void {
   setBounded(knownWorkItems, item.id, item, app.CACHE_MAX);
+  // 鈴鐺：已經不是你的、已經結束的馬上拿掉。
+  workItemSettled(item);
   const { seen, changed } = markSeen(workItemSeen, item);
   if (changed) saveSeen(seen);
   // 圖示上的數字用的清單也換成最新的更新時間。
