@@ -3,9 +3,12 @@
  * 用 Teams 的深層連結開對話、訊息先寫好，由使用者自己按送出；oMarker 不經過 Teams 的 API，也不用公司另外核准。
  */
 
-/** 跟 `email` 開對話、訊息先填好的網址（https 的連結：裝了 Teams 會開 Teams，沒裝時開網頁版）。 */
-export function teamsChatUrl(email: string, message: string): string {
-  return `https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(email)}&message=${encodeURIComponent(message)}`;
+/**
+ * 跟 `email` 開對話、訊息先填好的網址（https 的連結：裝了 Teams 會開 Teams，沒裝時開網頁版）。
+ * 最後加一個每次都不一樣的 `n`：同一個連結按第二次時，Teams 常常只切到對話、不再把訊息放進輸入框。
+ */
+export function teamsChatUrl(email: string, message: string, nonce: string = Date.now().toString(36)): string {
+  return `https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(email)}&message=${encodeURIComponent(message)}&n=${encodeURIComponent(nonce)}`;
 }
 
 /** 可以通知的人：建立者、指派的人（同一個人只列一次，自己不列）。 */
