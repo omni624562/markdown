@@ -1,5 +1,6 @@
 /**
- * 右側欄「歷史」在工作項目的分頁上：列出狀態變化（直的，最新的在上），每一步寫原因、誰、日期、停了幾天，
+ * 右側欄「歷史」在工作項目的分頁上：列出狀態變化（直的，照時間順序、目前的狀態在最下面，和上面的色帶同一個方向），
+ * 每一步寫原因、誰、日期、停了幾天；建立時的狀態不到一天就改掉的，只在上面寫一行「建立」，不另列一步。
  * 上面一條色帶照時間比例畫出每個狀態停多久，最下面連到完整的修改紀錄。
  * 資料是「修改紀錄」那一份（`adoWorkItemHistory`），只在這一頁看得到時讀；同一個修訂版本讀過就不重讀。
  * 狀態標籤的選單裡有「狀態變化…」打開這一頁。
@@ -131,9 +132,19 @@ function draw(el: HTMLElement, steps: StateStep[]): void {
       );
       box.append(bar, ends);
     }
+    // 建立時的狀態馬上就改掉了（不到一天）：寫成一行「建立」，不列成一步（「不到 1 天」容易看成整段從建立就開始算）。
+    const created = steps.length > 1 && stayedDays(steps[0].stayed) === 0 ? steps[0] : null;
+    if (created) {
+      const line = document.createElement("p");
+      line.className = "state-graph-created";
+      line.textContent = created.who
+        ? t("{who} 在 {date} 建立（{state}）", { who: created.who, date: fmtDate(created.at), state: created.state })
+        : t("{date} 建立（{state}）", { date: fmtDate(created.at), state: created.state });
+      box.append(line);
+    }
     const list = document.createElement("ol");
     list.className = "state-graph-steps";
-    for (const s of [...steps].reverse()) {
+    for (const s of created ? steps.slice(1) : steps) {
       const li = document.createElement("li");
       if (s.current) li.className = "current";
       const dot = document.createElement("span");

@@ -1095,4 +1095,6 @@ export const main: Record<string, Translation> = {
   "在 Teams 通知": "Tell in Teams",
   "在 Teams 跟對方開對話，訊息已經寫好": "Open a Teams chat with a message ready to send",
   "都沒勾：關上時看全部": "Nothing checked. Closing shows all.",
+  "{who} 在 {date} 建立（{state}）": "Created by {who} on {date} ({state})",
+  "{date} 建立（{state}）": "Created on {date} ({state})",
 };
