@@ -92,6 +92,14 @@ test("右上角的「Teams」列出建立者（自己不列），選了打開 Te
   // 一律先複製起來：Teams 沒把訊息帶進輸入框時按 Ctrl+V 貼上。
   await page.locator(".toast", { hasText: "已打開跟李大同的對話，訊息也複製好了" }).waitFor();
   assert.equal(await page.evaluate(() => window.__copied), url.searchParams.get("message"));
+  // 按第二次：連結不一樣（Teams 才會再把訊息帶進輸入框），訊息一樣。
+  await button.click();
+  await menu.waitFor();
+  await menu.locator("button", { hasText: "李大同" }).click();
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "open_external").length === 2);
+  const urls = (await calls(page)).filter((c) => c.cmd === "open_external").map((c) => new URL(c.args.url));
+  assert.notEqual(urls[1].href, urls[0].href);
+  assert.equal(urls[1].searchParams.get("message"), urls[0].searchParams.get("message"));
   assert.deepEqual(errors, []);
   await context.close();
 });

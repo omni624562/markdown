@@ -19,6 +19,15 @@ test("開對話的網址：信箱與訊息都編碼（中文、換行、& 都不
   );
 });
 
+test("每次的網址都不一樣（Teams 按第二次也會再帶入訊息）", () => {
+  const a = new URL(teamsChatUrl("datong@contoso.test", "訊息", "a1"));
+  const b = new URL(teamsChatUrl("datong@contoso.test", "訊息", "b2"));
+  assert.notEqual(a.href, b.href);
+  assert.equal(a.searchParams.get("message"), "訊息");
+  assert.equal(a.searchParams.get("n"), "a1");
+  assert.ok(new URL(teamsChatUrl("datong@contoso.test", "訊息")).searchParams.get("n"));
+});
+
 test("可以通知的人：建立者、指派的人；同一個人只列一次，自己不列", () => {
   assert.deepEqual(
     teamsPeople({ createdBy: "李大同", assignedTo: "王小明" }, "王小明"),
