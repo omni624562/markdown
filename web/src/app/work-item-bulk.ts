@@ -12,6 +12,7 @@ import { changeFor, commonStates } from "../work-item-bulk-model.ts";
 import { forgetListCopies } from "./offline-copies.ts";
 import { issueView } from "./wiki-edit.ts";
 import { workItemsPanel } from "./work-items-panel.ts";
+import { dueChanged } from "./notifications.ts";
 
 /** 「不變」的選項值。 */
 const KEEP = "";
@@ -155,6 +156,7 @@ export function bulkEditWorkItems(items: AdoWorkItem[], done: () => void): void 
       forgetListCopies("wi-");
       void workItemsPanel?.refresh(true);
       void issueView.reload();
+      dueChanged();
       if (!failed.length) announce(t("已修改 {n} 個工作項目", { n: changed }));
       else
         toast(t("改好 {ok} 個，{fail} 個沒改成：{details}", { ok: changed, fail: failed.length, details: failed.join(t("；")) }), {
