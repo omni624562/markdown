@@ -1259,6 +1259,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
     adoProjectMembers: (project: string) => core.invoke<AdoTeamMember[]>("ado_project_members", { project }),
     /** 用伺服器的身分搜尋找人（找得到團隊以外的人）。 */
     adoSearchPeople: (query: string) => core.invoke<AdoTeamMember[]>("ado_search_people", { query }),
+    /** 用顯示名稱找那個人的信箱（在 Teams 開對話用）；找不到或同名的有好幾個信箱時是 null。 */
+    adoPersonMail: (name: string) => core.invoke<string | null>("ado_person_mail", { name }),
     /** 團隊選用的 Sprint（依開始日期排）。 */
     adoTeamIterations: (project: string, team: string) => core.invoke<AdoTeamIteration[]>("ado_team_iterations", { project, team }),
     /** 專案的反覆項目（Sprint），第一個是專案本身。 */

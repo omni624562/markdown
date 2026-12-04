@@ -492,6 +492,7 @@ fn main() {
             ado::ado_check,
             ado::ado_project_members,
             ado::ado_search_people,
+            ado::ado_person_mail,
             ado::ado_diagnostics_save,
             ado::ado_repo_text,
             ado::ado_attachment_text,

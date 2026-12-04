@@ -12,10 +12,19 @@ import { choose } from "../ui/choice.ts";
 import { shortcutHue, shortcutInitial } from "../wiki-shortcuts.ts";
 import { htmlToMarkdown } from "../html-paste.ts";
 import { pasteImagesInto } from "./work-item-attach.ts";
-import { type Iteration, type LongField, iterationGroups, longFields, lossyHtml, parseTags } from "../work-item-fields.ts";
+import {
+  type Iteration,
+  type LongField,
+  iterationGroups,
+  longFields,
+  lossyHtml,
+  parseTags,
+} from "../work-item-fields.ts";
 import { applyMentions, mentionsIn } from "../mentions.ts";
 import { mentionPicker } from "./work-item-mentions.ts";
 import { editableDates } from "./work-item-dates.ts";
+import { doneToast, teamsEntries } from "./teams-notify.ts";
+import { stateTone } from "../work-item-state.ts";
 
 export interface WorkItemEditHooks {
   /** 讀到的最新內容（還沒讀到是 null，這時不能改）。 */
@@ -23,7 +32,11 @@ export interface WorkItemEditHooks {
   /** 送出變更；成功時回傳 true（之後會重新讀取、重畫）。 */
   apply(change: AdoWorkItemChange, done: string): Promise<boolean>;
   /** 改一則留言（`html` 為 null 時刪除）；成功時回傳 true（之後會重新讀取、重畫）。 */
-  editComment(commentId: number, html: string | null, done: string): Promise<boolean>;
+  editComment(
+    commentId: number,
+    html: string | null,
+    done: string,
+  ): Promise<boolean>;
   /** 這個類型可以設定的狀態。 */
   states(): Promise<string[]>;
   /** 專案的 Sprint。 */
@@ -68,7 +81,13 @@ function lazy<T>(get: () => Promise<T>): Loaded<T> {
 const RECENT_PAST = 8;
 
 /** 小標籤換成按鈕（內容不變），點一下打開選單；選單的項目在打開時才依目前的值產生。 */
-function chipMenu(chip: HTMLElement, id: string, label: string, entries: () => MenuEntry[], prefetch?: () => void): HTMLButtonElement {
+function chipMenu(
+  chip: HTMLElement,
+  id: string,
+  label: string,
+  entries: () => MenuEntry[],
+  prefetch?: () => void,
+): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.id = id;
@@ -83,7 +102,9 @@ function chipMenu(chip: HTMLElement, id: string, label: string, entries: () => M
   const list: MenuEntry[] = [];
   const menu = setupMenu(button, null, list);
   // 點的時候（打開選單之前）產生項目。
-  button.addEventListener("click", () => list.splice(0, list.length, ...entries()));
+  button.addEventListener("click", () =>
+    list.splice(0, list.length, ...entries()),
+  );
   if (prefetch) {
     button.addEventListener("pointerenter", prefetch, { once: true });
     button.addEventListener("focus", prefetch, { once: true });
@@ -99,7 +120,10 @@ function chipMenu(chip: HTMLElement, id: string, label: string, entries: () => M
 }
 
 /** 讀到之後通知選單重新產生項目。 */
-function refreshWhenLoaded<T>(data: Loaded<T>, button: () => HTMLElement | null): () => void {
+function refreshWhenLoaded<T>(
+  data: Loaded<T>,
+  button: () => HTMLElement | null,
+): () => void {
   return () => {
     if (data.value) return;
     void data
@@ -109,10 +133,18 @@ function refreshWhenLoaded<T>(data: Loaded<T>, button: () => HTMLElement | null)
   };
 }
 
-const loading = (): MenuEntry => ({ label: t("讀取中…"), icon: "loader", run: () => {} });
+const loading = (): MenuEntry => ({
+  label: t("讀取中…"),
+  icon: "loader",
+  run: () => {},
+});
 
 /** 在工作項目的內容（已經整理成標題、小標籤、卡片）上加上修改的方式。重畫之後要再呼叫一次。 */
-export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: { states: Loaded<string[]>; iterations: Loaded<Iteration[]> }): void {
+export function enhanceWorkItem(
+  body: HTMLElement,
+  h: WorkItemEditHooks,
+  cache: { states: Loaded<string[]>; iterations: Loaded<Iteration[]> },
+): void {
   // 留言卡片每次重畫都是新的（上方的欄位區塊沒變時會沿用舊的），所以每次都補上編輯、刪除。
   manageComments(body, h);
   attachmentsSection(body, h);
@@ -123,7 +155,9 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
   const facts = hero.querySelector<HTMLElement>(".ado-facts");
 
   // 狀態
-  const stateChip = hero.querySelector<HTMLElement>('.ado-fact[data-field="state"]');
+  const stateChip = hero.querySelector<HTMLElement>(
+    '.ado-fact[data-field="state"]',
+  );
   if (stateChip) {
     const states = cache.states;
     chipMenu(
@@ -138,18 +172,28 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
             label: s,
             checked: () => s === current,
             run: () => {
-              if (s !== current) void h.apply({ state: s }, t("已把狀態改成「{state}」", { state: s }));
+              if (s === current) return;
+              const done = t("已把狀態改成「{state}」", { state: s });
+              // 改成完成：通知上加「在 Teams 通知…」（建立者或指派的人）。
+              void h.apply({ state: s }, done).then((ok) => {
+                if (ok && stateTone(s) === "closed")
+                  doneToast(done, h.detail(), h.me());
+              });
             },
           })),
           ...(states.value ? [] : [loading()]),
         ];
       },
-      refreshWhenLoaded(states, () => document.querySelector<HTMLElement>("button#wi-edit-state")),
+      refreshWhenLoaded(states, () =>
+        document.querySelector<HTMLElement>("button#wi-edit-state"),
+      ),
     );
   }
 
   // 指派：還沒指派給自己時可以「改成指派給我」。
-  let assigneeChip = hero.querySelector<HTMLElement>('.ado-fact[data-field="assignee"]');
+  let assigneeChip = hero.querySelector<HTMLElement>(
+    '.ado-fact[data-field="assignee"]',
+  );
   if (!assigneeChip && facts) {
     // 還沒指派：放一個「未指派」的標籤，一樣可以點。
     assigneeChip = document.createElement("span");
@@ -164,26 +208,49 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
   const mine = () => (d()?.assignedTo ?? "") === h.me();
   if (assigneeChip && h.me() && !mine()) {
     chipMenu(assigneeChip, "wi-edit-assignee", t("指派給"), () => [
-      { label: t("改成指派給我"), icon: "user-check", run: () => void h.apply({ assignToMe: true }, t("已指派給你")) },
+      {
+        label: t("改成指派給我"),
+        icon: "user-check",
+        run: () => void h.apply({ assignToMe: true }, t("已指派給你")),
+      },
     ]);
   }
 
+  // 在 Teams 通知：建立者、指派的人（都是自己時不放）。
+  if (facts && teamsEntries(d(), h.me()).length) {
+    const chip = document.createElement("span");
+    chip.className = "ado-fact";
+    chip.dataset.field = "teams";
+    chip.append(icon("message-square"), "Teams");
+    facts.append(chip);
+    const button = chipMenu(chip, "wi-teams", t("在 Teams 通知"), () =>
+      teamsEntries(d(), h.me()),
+    );
+    button.title = t("在 Teams 跟對方開對話，訊息已經寫好");
+    button.setAttribute("aria-label", t("在 Teams 通知"));
+  }
+
   // 優先順序（流程範本沒有這個欄位時不顯示）
-  const priorityChip = hero.querySelector<HTMLElement>('.ado-fact[data-field="priority"]');
+  const priorityChip = hero.querySelector<HTMLElement>(
+    '.ado-fact[data-field="priority"]',
+  );
   if (priorityChip) {
     chipMenu(priorityChip, "wi-edit-priority", t("優先順序"), () =>
       [1, 2, 3, 4].map((n) => ({
         label: `P${n}`,
         checked: () => d()?.priority === n,
         run: () => {
-          if (d()?.priority !== n) void h.apply({ priority: n }, t("已把優先順序改成 P{n}", { n }));
+          if (d()?.priority !== n)
+            void h.apply({ priority: n }, t("已把優先順序改成 P{n}", { n }));
         },
       })),
     );
   }
 
   // Sprint：沒有設定時放一個「沒有 Sprint」的標籤。
-  let sprintChip = hero.querySelector<HTMLElement>('.ado-fact[data-field="iteration"]');
+  let sprintChip = hero.querySelector<HTMLElement>(
+    '.ado-fact[data-field="iteration"]',
+  );
   if (!sprintChip && facts) {
     sprintChip = document.createElement("span");
     sprintChip.className = "ado-fact ado-fact-muted";
@@ -204,13 +271,21 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
         const list = its.value;
         if (!list) return [loading()];
         const current = d()?.iteration ?? "";
-        const entry = (o: { path: string; label: string; current: boolean }): MenuEntry => {
+        const entry = (o: {
+          path: string;
+          label: string;
+          current: boolean;
+        }): MenuEntry => {
           const name = o.label || t("（不放在任何 Sprint）");
           return {
             label: o.current ? t("{name}（目前）", { name }) : name,
             checked: () => o.path === current,
             run: () => {
-              if (o.path !== current) void h.apply({ iteration: o.path }, t("已移到「{name}」", { name }));
+              if (o.path !== current)
+                void h.apply(
+                  { iteration: o.path },
+                  t("已移到「{name}」", { name }),
+                );
             },
           };
         };
@@ -219,12 +294,18 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
           if (out.length) out.push("-");
           if (g.kind === "past" && g.items.length > RECENT_PAST) {
             out.push(...g.items.slice(0, RECENT_PAST).map(entry));
-            out.push({ label: t("更早的 Sprint"), icon: "history", items: g.items.slice(RECENT_PAST).map(entry) });
+            out.push({
+              label: t("更早的 Sprint"),
+              icon: "history",
+              items: g.items.slice(RECENT_PAST).map(entry),
+            });
           } else out.push(...g.items.map(entry));
         }
         return out;
       },
-      refreshWhenLoaded(its, () => document.querySelector<HTMLElement>("button#wi-edit-iteration")),
+      refreshWhenLoaded(its, () =>
+        document.querySelector<HTMLElement>("button#wi-edit-iteration"),
+      ),
     );
   }
 
@@ -240,14 +321,24 @@ const drafts = new Map<string, string>();
 
 /** 說明、驗收條件、重現步驟：段落標題列有「編輯」，在卡片裡用 Markdown 改，存回時轉成 HTML。 */
 function editableLongFields(body: HTMLElement, h: WorkItemEditHooks): void {
-  const has = (kind: string) => !!body.querySelector(`.ado-sec[data-kind="${kind}"] > .ado-sec-body > *`);
-  for (const f of longFields(h.kind, { desc: has("desc"), details: has("details") }).editable) {
-    const sec = body.querySelector<HTMLDetailsElement>(`.ado-sec[data-kind="${f.section}"]`);
+  const has = (kind: string) =>
+    !!body.querySelector(`.ado-sec[data-kind="${kind}"] > .ado-sec-body > *`);
+  for (const f of longFields(h.kind, {
+    desc: has("desc"),
+    details: has("details"),
+  }).editable) {
+    const sec = body.querySelector<HTMLDetailsElement>(
+      `.ado-sec[data-kind="${f.section}"]`,
+    );
     if (sec) editableSection(sec, f, h);
   }
 }
 
-function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditHooks): void {
+function editableSection(
+  sec: HTMLDetailsElement,
+  f: LongField,
+  h: WorkItemEditHooks,
+): void {
   const head = sec.querySelector<HTMLElement>(":scope > .ado-sec-head");
   const box = sec.querySelector<HTMLElement>(":scope > .ado-sec-body");
   if (!head || !box) return;
@@ -274,7 +365,8 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
     if (box.querySelector(".ado-edit")) return;
     // 還沒讀到內容（剛打開時先顯示上次的內容）：等一下再試。
     if (!h.detail()) {
-      if (draft !== undefined && tries < 20) setTimeout(() => start(draft, tries + 1), 300);
+      if (draft !== undefined && tries < 20)
+        setTimeout(() => start(draft, tries + 1), 300);
       return;
     }
     sec.open = true;
@@ -286,7 +378,10 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
     if (lossyHtml(html)) {
       const note = document.createElement("p");
       note.className = "ado-edit-note";
-      note.append(icon("circle-alert"), t("這段有文字顏色、字型或合併儲存格，存回後會變成一般格式。"));
+      note.append(
+        icon("circle-alert"),
+        t("這段有文字顏色、字型或合併儲存格，存回後會變成一般格式。"),
+      );
       editor.append(note);
     }
     if (draft !== undefined) {
@@ -300,7 +395,10 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
     pasteImagesInto(textarea, h.project);
     textarea.value = draft ?? markdown;
     textarea.setAttribute("aria-label", name);
-    textarea.rows = Math.min(24, Math.max(6, textarea.value.split("\n").length + 2));
+    textarea.rows = Math.min(
+      24,
+      Math.max(6, textarea.value.split("\n").length + 2),
+    );
     const actions = document.createElement("div");
     actions.className = "ado-compose-actions";
     const hint = document.createElement("span");
@@ -333,7 +431,9 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
       const value = text ? renderMarkdown(text, { kind: "markdown" }).html : "";
       // 存成功後內容會重畫：先拿掉暫存，免得重畫時又打開編輯；沒存成功（編輯框還在）再放回去。
       drafts.delete(key);
-      if (!(await h.apply({ [f.field]: value }, t("已更新「{name}」", { name })))) {
+      if (
+        !(await h.apply({ [f.field]: value }, t("已更新「{name}」", { name })))
+      ) {
         drafts.set(key, textarea.value);
         save.disabled = false;
       }
@@ -392,7 +492,13 @@ function editableTitle(hero: HTMLElement, h: WorkItemEditHooks): void {
       if (done) return;
       done = true;
       const title = input.value.trim();
-      if (save && title && title !== d.title && (await h.apply({ title }, t("已更新標題")))) return;
+      if (
+        save &&
+        title &&
+        title !== d.title &&
+        (await h.apply({ title }, t("已更新標題")))
+      )
+        return;
       h1.replaceChildren(...old);
     };
     input.addEventListener("keydown", (e) => {
@@ -424,7 +530,9 @@ function editableTags(hero: HTMLElement, h: WorkItemEditHooks): void {
     hero.append(meta);
   }
   const save = (tags: string[], done: string) => void h.apply({ tags }, done);
-  for (const chip of meta.querySelectorAll<HTMLElement>(".ado-field-tag[data-tag]")) {
+  for (const chip of meta.querySelectorAll<HTMLElement>(
+    ".ado-field-tag[data-tag]",
+  )) {
     const tag = chip.dataset.tag!;
     const remove = document.createElement("button");
     remove.type = "button";
@@ -434,7 +542,11 @@ function editableTags(hero: HTMLElement, h: WorkItemEditHooks): void {
     remove.append(icon("x"));
     remove.addEventListener("click", () => {
       const d = h.detail();
-      if (d) save(d.tags.filter((x) => x.toLowerCase() !== tag.toLowerCase()), t("已移除標籤「{tag}」", { tag }));
+      if (d)
+        save(
+          d.tags.filter((x) => x.toLowerCase() !== tag.toLowerCase()),
+          t("已移除標籤「{tag}」", { tag }),
+        );
     });
     chip.append(remove);
   }
@@ -458,7 +570,8 @@ function editableTags(hero: HTMLElement, h: WorkItemEditHooks): void {
       const extra = parseTags(input.value);
       const known = new Set(d?.tags.map((x) => x.toLowerCase()));
       const fresh = extra.filter((x) => !known.has(x.toLowerCase()));
-      if (commit && d && fresh.length) save([...d.tags, ...fresh], t("已新增標籤"));
+      if (commit && d && fresh.length)
+        save([...d.tags, ...fresh], t("已新增標籤"));
       else input.replaceWith(add);
     };
     input.addEventListener("keydown", (e) => {
@@ -479,7 +592,9 @@ function editableTags(hero: HTMLElement, h: WorkItemEditHooks): void {
 
 /** 留言框：放在留言段落的最上面。平常是一行，點一下展開；可以用 Markdown，Ctrl+Enter 送出。 */
 function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
-  const box = body.querySelector<HTMLElement>('.ado-sec[data-kind="comments"] > .ado-sec-body');
+  const box = body.querySelector<HTMLElement>(
+    '.ado-sec[data-kind="comments"] > .ado-sec-body',
+  );
   if (!box) return;
   const wrap = document.createElement("div");
   wrap.className = "ado-compose";
@@ -524,14 +639,18 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
   textarea.addEventListener("blur", () => {
     // 沒有寫東西就收回一行（按「送出」時焦點會先離開，等一下再判斷）。
     setTimeout(() => {
-      if (!textarea.value.trim() && !wrap.contains(document.activeElement)) open(false);
+      if (!textarea.value.trim() && !wrap.contains(document.activeElement))
+        open(false);
     }, 150);
   });
   const submit = async () => {
     const text = textarea.value.trim();
     if (!text) return textarea.focus();
     send.disabled = true;
-    const html = applyMentions(renderMarkdown(text, { kind: "markdown" }).html, people.mentions());
+    const html = applyMentions(
+      renderMarkdown(text, { kind: "markdown" }).html,
+      people.mentions(),
+    );
     if (await h.apply({ comment: html }, t("已新增留言"))) {
       textarea.value = "";
       open(false);
@@ -554,14 +673,18 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
 
 /** 附件段落：標題列的「加入附件…」（可以一次選好幾個），沒有附件時說明可以把檔案拖進來。 */
 function attachmentsSection(body: HTMLElement, h: WorkItemEditHooks): void {
-  const sec = body.querySelector<HTMLDetailsElement>('.ado-sec[data-kind="attachments"]');
+  const sec = body.querySelector<HTMLDetailsElement>(
+    '.ado-sec[data-kind="attachments"]',
+  );
   const head = sec?.querySelector<HTMLElement>(":scope > .ado-sec-head");
   const box = sec?.querySelector<HTMLElement>(":scope > .ado-sec-body");
   if (!sec || !head || !box || head.querySelector(".ado-attach-add")) return;
   if (!box.childElementCount) {
     const empty = document.createElement("p");
     empty.className = "ado-sec-empty";
-    empty.textContent = t("還沒有附件。把檔案拖到工作項目上，或按「加入附件…」。");
+    empty.textContent = t(
+      "還沒有附件。把檔案拖到工作項目上，或按「加入附件…」。",
+    );
     box.append(empty);
   }
   const input = document.createElement("input");
@@ -588,7 +711,8 @@ function attachmentsSection(body: HTMLElement, h: WorkItemEditHooks): void {
 }
 
 /** 同一個人（顯示名稱可能大小寫、空白不同）。 */
-const samePerson = (a: string, b: string) => !!a.trim() && a.trim().toLowerCase() === b.trim().toLowerCase();
+const samePerson = (a: string, b: string) =>
+  !!a.trim() && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * 自己的留言：卡片標題列加上「編輯」「刪除」。伺服器不支援編輯留言（TFS 2019，留言沒有編號）時不顯示；
@@ -598,14 +722,17 @@ function manageComments(body: HTMLElement, h: WorkItemEditHooks): void {
   const d = h.detail();
   if (!d) return;
   const me = h.me();
-  for (const wrap of body.querySelectorAll<HTMLElement>(".ado-comment[data-index]")) {
+  for (const wrap of body.querySelectorAll<HTMLElement>(
+    ".ado-comment[data-index]",
+  )) {
     const c = d.comments[Number(wrap.dataset.index)];
     if (!c || c.id === null || !samePerson(c.author, me)) continue;
     const id = c.id;
     const card = wrap.querySelector<HTMLDetailsElement>(".ado-card");
     const head = card?.querySelector<HTMLElement>(".ado-card-head");
     const cardBody = card?.querySelector<HTMLElement>(".ado-card-body");
-    if (!card || !head || !cardBody || head.querySelector(".ado-comment-tools")) continue;
+    if (!card || !head || !cardBody || head.querySelector(".ado-comment-tools"))
+      continue;
     const tools = document.createElement("span");
     tools.className = "ado-comment-tools";
     const button = (label: string, iconName: string, run: () => void) => {
@@ -626,15 +753,25 @@ function manageComments(body: HTMLElement, h: WorkItemEditHooks): void {
     tools.append(
       button(t("編輯留言"), "pencil", () => {
         card.open = true;
-        editComment(cardBody, c.text, async (html) => h.editComment(id, html, t("已修改留言")), () => h.detail()?.project ?? "");
+        editComment(
+          cardBody,
+          c.text,
+          async (html) => h.editComment(id, html, t("已修改留言")),
+          () => h.detail()?.project ?? "",
+        );
       }),
       button(t("刪除留言"), "trash", () => {
         void (async () => {
-          const answer = await choose(t("刪除留言"), t("要刪除這則留言嗎？刪除後無法復原。"), [
-            { id: "delete", label: t("刪除"), danger: true },
-            { id: "cancel", label: t("取消"), primary: true },
-          ]);
-          if (answer === "delete") await h.editComment(id, null, t("已刪除留言"));
+          const answer = await choose(
+            t("刪除留言"),
+            t("要刪除這則留言嗎？刪除後無法復原。"),
+            [
+              { id: "delete", label: t("刪除"), danger: true },
+              { id: "cancel", label: t("取消"), primary: true },
+            ],
+          );
+          if (answer === "delete")
+            await h.editComment(id, null, t("已刪除留言"));
         })();
       }),
     );
@@ -643,7 +780,12 @@ function manageComments(body: HTMLElement, h: WorkItemEditHooks): void {
 }
 
 /** 在留言卡片裡用 Markdown 改留言；存檔成功後整個工作項目會重新讀取、重畫。 */
-function editComment(cardBody: HTMLElement, html: string, save: (html: string) => Promise<boolean>, project: () => string): void {
+function editComment(
+  cardBody: HTMLElement,
+  html: string,
+  save: (html: string) => Promise<boolean>,
+  project: () => string,
+): void {
   if (cardBody.querySelector(".ado-comment-edit")) return;
   const original = [...cardBody.childNodes];
   const form = document.createElement("div");
@@ -652,7 +794,10 @@ function editComment(cardBody: HTMLElement, html: string, save: (html: string) =
   textarea.value = htmlToMarkdown(html, { keepImages: true }).trim();
   // 原本的 @ 存回去還是 @；也可以再 @ 別人。
   const people = mentionPicker(textarea, project, mentionsIn(html));
-  textarea.rows = Math.min(12, Math.max(3, textarea.value.split("\n").length + 1));
+  textarea.rows = Math.min(
+    12,
+    Math.max(3, textarea.value.split("\n").length + 1),
+  );
   textarea.setAttribute("aria-label", t("編輯留言"));
   const actions = document.createElement("div");
   actions.className = "ado-compose-actions";
@@ -679,7 +824,15 @@ function editComment(cardBody: HTMLElement, html: string, save: (html: string) =
     const text = textarea.value.trim();
     if (!text) return textarea.focus();
     ok.disabled = true;
-    if (!(await save(applyMentions(renderMarkdown(text, { kind: "markdown" }).html, people.mentions())))) ok.disabled = false;
+    if (
+      !(await save(
+        applyMentions(
+          renderMarkdown(text, { kind: "markdown" }).html,
+          people.mentions(),
+        ),
+      ))
+    )
+      ok.disabled = false;
   };
   cancel.addEventListener("click", close);
   ok.addEventListener("click", () => void submit());

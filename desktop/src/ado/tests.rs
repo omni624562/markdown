@@ -1305,6 +1305,34 @@ fn reads_people_from_identity_search() {
 }
 
 #[test]
+fn finds_mail_by_display_name() {
+    // 名稱要完全一樣；先用 mail，沒有時用像信箱的登入帳號；網域帳號不算信箱。
+    let res = |ids: Value| json!({ "results": [{ "identities": ids }] });
+    let v = res(json!([
+        { "displayName": "王小明二號", "mail": "ming2@contoso.test" },
+        { "displayName": "王小明", "scopeName": "CORP", "samAccountName": "ming", "mail": "ming@contoso.test" },
+        { "displayName": "王小明", "mail": "MING@contoso.test" }
+    ]));
+    assert_eq!(mail_of(&v, "王小明").as_deref(), Some("ming@contoso.test"));
+    let sign_in =
+        res(json!([{ "displayName": "Li Da", "signInAddress": "li@contoso.test", "mail": "" }]));
+    assert_eq!(
+        mail_of(&sign_in, "li da").as_deref(),
+        Some("li@contoso.test")
+    );
+    // 同名但信箱不同：不猜。
+    let two = res(json!([
+        { "displayName": "李大同", "mail": "datong@contoso.test" },
+        { "displayName": "李大同", "mail": "datong2@contoso.test" }
+    ]));
+    assert_eq!(mail_of(&two, "李大同"), None);
+    // 只有網域帳號、找不到這個人。
+    let domain = res(json!([{ "displayName": "李大同", "signInAddress": "CORP\\datong" }]));
+    assert_eq!(mail_of(&domain, "李大同"), None);
+    assert_eq!(mail_of(&json!({}), "李大同"), None);
+}
+
+#[test]
 fn new_task_goes_into_the_sprint_with_hours() {
     let task = NewWorkItem {
         kind: "Task".into(),
