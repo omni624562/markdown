@@ -3840,6 +3840,9 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-body h1 .title-keep { display: inline-block; max-width: 100%; }
 .issue-actions .btn-primary { margin-right: 4px; }
 /* 內容的動作和檢視的動作（並排、找字、重新整理、關閉）中間的分隔線。 */
+.issue-actions .issue-teams { color: #5b5fc7; background: color-mix(in srgb, #5b5fc7 12%, transparent); font-weight: 600; }
+.issue-actions .issue-teams:hover, .issue-actions .issue-teams:focus-visible { background: color-mix(in srgb, #5b5fc7 20%, transparent); }
+:root[data-theme="dark"] .issue-actions .issue-teams { color: #a5a8ff; }
 .issue-actions-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
 .issue-find { display: flex; flex: none; gap: 4px; align-items: center; padding: 6px 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .issue-find[hidden] { display: none; }
@@ -3909,6 +3912,13 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-body .ado-hero-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; color: var(--muted); font-size: 13px; }
 .issue-body .ado-hero-meta > span { display: inline-flex; gap: 4px; align-items: center; min-width: 0; }
 .issue-body .ado-hero-meta .icon { width: 13px; height: 13px; }
+.issue-body .wi-teams-person { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: 2px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, #5b5fc7 14%, transparent); color: #5b5fc7; cursor: pointer; }
+.issue-body .wi-teams-person:hover, .issue-body .wi-teams-person:focus-visible { background: color-mix(in srgb, #5b5fc7 26%, transparent); }
+.issue-body .wi-teams-person .icon { width: 12px; height: 12px; }
+.issue-body .wi-teams-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 0; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--success) 35%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--success) 9%, var(--bg)); }
+.issue-body .wi-teams-banner-text { flex: 1 1 220px; }
+.issue-body .wi-teams-banner .wi-teams-notify { background: #5b5fc7; border-color: #5b5fc7; color: #fff; font-weight: 600; }
+.issue-body .wi-teams-banner .wi-teams-notify:hover, .issue-body .wi-teams-banner .wi-teams-notify:focus-visible { background: #4a4eb5; }
 .issue-body .ado-field-tag { padding: 0 8px; border-radius: 999px; background: var(--active-line); color: var(--fg); font-size: 12px; line-height: 20px; }
 /* 在哪裡看到就在哪裡改：狀態、指派、優先順序、Sprint 的小標籤是按鈕，點一下出現選單（後面有向下的箭頭）。 */
 .issue-body .ado-fact-edit { color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; }

@@ -1,12 +1,17 @@
 /**
- * 在 Teams 通知對方：工作項目上方的「Teams」列出建立者與指派的人，選了就打開 Teams 跟對方的對話，
- * 訊息（哪一張、目前的狀態、連結）已經寫好，自己按送出。狀態改成完成時，完成的通知上也有一個按鈕。
+ * 在 Teams 通知對方：打開 Teams 跟對方的對話，訊息（哪一張、目前的狀態、連結）已經寫好，自己按送出。入口有三個：
+ * - 工作項目完成（或已解決）時，標題下面一條提示列「要在 Teams 告訴對方嗎？」，按了或按「不用」之後這一張不再出現
+ *   （之後重新打開、又完成時再出現）。
+ * - 人名上：「指派給」的選單裡、「建立者」旁邊的小圖示。
+ * - 分頁右上角的「Teams」按鈕：列出建立者與指派的人。
  * 對方的信箱用伺服器的身分搜尋找（同名又有兩個信箱時不猜）；找不到時把訊息複製起來、打開 Teams，自己選人貼上。
  */
 import { type AdoWorkItemDetail, desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { teamsChatUrl, teamsPeople } from "../teams-link.ts";
 import { toast } from "../ui/toast.ts";
+import { icon } from "../ui/icons.ts";
+import * as storage from "../storage.ts";
 import type { MenuEntry } from "../ui/menu.ts";
 import { stateTone } from "../work-item-state.ts";
 
@@ -80,23 +85,66 @@ export function teamsEntries(
   }));
 }
 
-/** 狀態改成完成之後：通知上加「在 Teams 通知{name}」（先找建立者，再找指派的人；都是自己時不加）。 */
-export function doneToast(
-  done: string,
-  d: AdoWorkItemDetail | null,
-  me: string,
-): void {
-  const who = d ? teamsPeople(d, me)[0] : undefined;
-  toast(
-    done,
-    who && d
-      ? {
-          duration: 8000,
-          action: {
-            label: t("在 Teams 通知{name}", { name: who.name }),
-            run: () => void notifyInTeams(who.name, d),
-          },
-        }
-      : {},
-  );
+/** 「在 Teams 傳訊息給{name}」（人名的選單裡用）。 */
+export function teamsPersonEntry(name: string, d: AdoWorkItemDetail): MenuEntry {
+  return { label: t("在 Teams 傳訊息給 {name}", { name }), icon: "message-square", run: () => void notifyInTeams(name, d) };
+}
+
+/** 完成時的提示列已經處理過（通知了或按了「不用」）的工作項目；重新打開（不再是完成）時拿掉。 */
+const ASKED_KEY = "teams-done-asked";
+const ASKED_MAX = 300;
+function asked(): number[] {
+  try {
+    const v = JSON.parse(storage.load(ASKED_KEY) ?? "[]") as unknown;
+    return Array.isArray(v) ? v.filter((n): n is number => typeof n === "number") : [];
+  } catch {
+    return [];
+  }
+}
+function saveAsked(ids: number[]): void {
+  storage.save(ASKED_KEY, JSON.stringify(ids.slice(-ASKED_MAX)));
+}
+
+/**
+ * 完成（或已解決）時標題下面的提示列：「已完成。要在 Teams 告訴對方嗎？」，每個可以通知的人一個按鈕，另有「不用」。
+ * 不是完成、沒有人可以通知、已經處理過時回傳 null。
+ */
+export function teamsDoneBanner(d: AdoWorkItemDetail, me: string): HTMLElement | null {
+  const tone = stateTone(d.state);
+  const ids = asked();
+  if (tone !== "closed" && tone !== "resolved") {
+    if (ids.includes(d.id)) saveAsked(ids.filter((n) => n !== d.id));
+    return null;
+  }
+  const people = teamsPeople(d, me);
+  if (!people.length || ids.includes(d.id)) return null;
+  const bar = document.createElement("div");
+  bar.className = "wi-teams-banner";
+  bar.setAttribute("role", "status");
+  const done = () => {
+    if (!asked().includes(d.id)) saveAsked([...asked(), d.id]);
+    bar.remove();
+  };
+  const msg = document.createElement("span");
+  msg.className = "wi-teams-banner-text";
+  msg.textContent = tone === "closed" ? t("已完成。要在 Teams 告訴對方嗎？") : t("已解決。要在 Teams 告訴對方嗎？");
+  bar.append(msg);
+  for (const p of people) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn btn-small wi-teams-notify";
+    b.append(icon("message-square"), t("通知 {name}（{roles}）", { name: p.name, roles: roleText(p.roles) }));
+    b.addEventListener("click", () => {
+      done();
+      void notifyInTeams(p.name, d);
+    });
+    bar.append(b);
+  }
+  const skip = document.createElement("button");
+  skip.type = "button";
+  skip.className = "btn btn-small";
+  skip.textContent = t("不用");
+  skip.addEventListener("click", done);
+  bar.append(skip);
+  return bar;
 }

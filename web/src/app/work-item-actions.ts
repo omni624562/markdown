@@ -30,6 +30,7 @@ import { app } from "./context.ts";
 import { workItemLoaded } from "./work-item-updates.ts";
 import { stateGraphLoaded } from "./state-graph-panel.ts";
 import { dueChanged } from "./notifications.ts";
+import { teamsEntries } from "./teams-notify.ts";
 import { issueView } from "./wiki-edit.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { reportError } from "./git-actions.ts";
@@ -245,6 +246,7 @@ export function showWorkItem(item: AdoWorkItem): void {
     },
     insertLink: () => insertIssueLink(item),
     history: () => showWorkItemHistory(item),
+    teams: () => teamsEntries(detail, app.ado?.account?.name ?? ""),
     deleteItem: () => void deleteWorkItem(item, detail).catch(reportError),
     shortcut: {
       has: () => barShortcuts.some((s) => isWorkItemShortcut(s) && s.workItem === item.id),
