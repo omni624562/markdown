@@ -1,0 +1,173 @@
+/**
+ * 右側欄「歷史」在工作項目的分頁上：列出狀態變化（直的，最新的在上），每一步寫原因、誰、日期、停了幾天，
+ * 上面一條色帶照時間比例畫出每個狀態停多久，最下面連到完整的修改紀錄。
+ * 資料是「修改紀錄」那一份（`adoWorkItemHistory`），只在這一頁看得到時讀；同一個修訂版本讀過就不重讀。
+ * 狀態標籤的選單裡有「狀態變化…」打開這一頁。
+ */
+import { type AdoWorkItemDetail, desktop } from "../desktop.ts";
+import { t } from "../i18n.ts";
+import { type StateStep, stateSteps, stayedDays } from "../state-graph.ts";
+import { icon } from "../ui/icons.ts";
+import { stateTone } from "../work-item-state.ts";
+import { app } from "./context.ts";
+import { issueView } from "./wiki-edit.ts";
+
+/** 每張工作項目最後讀到的修訂版本（讀到內容時更新）與讀過的狀態變化。 */
+const latestRev = new Map<number, number | null>();
+const cache = new Map<number, { rev: number | null; steps: StateStep[] }>();
+
+/** 讀到工作項目的內容（打開、改了之後重新讀取）：修訂版本變了，右側欄開著這一張就重讀。 */
+export function stateGraphLoaded(d: AdoWorkItemDetail): void {
+  const before = latestRev.get(d.id);
+  latestRev.set(d.id, d.rev);
+  if (
+    before !== undefined &&
+    before !== d.rev &&
+    app.issueKey === `ado:${d.id}`
+  ) {
+    void import("./history-panel.ts").then((m) => m.refreshHistory());
+  }
+}
+
+/** 狀態標籤選單裡的「狀態變化…」：打開右側欄並切到「歷史」。 */
+export async function showStateGraph(): Promise<void> {
+  const { setRightOutline } = await import("./workspace-ui.ts");
+  const { selectRightTab } = await import("./right-tabs.ts");
+  if (!app.rightOutlineShown) setRightOutline(true);
+  selectRightTab("history");
+}
+
+/** 在 `el`（右側欄「歷史」）畫出工作項目 `id` 的狀態變化；`stillHere` 為 false 時（換了分頁）不畫。 */
+export async function renderStateGraph(
+  el: HTMLElement,
+  id: number,
+  stillHere: () => boolean,
+): Promise<void> {
+  const rev = latestRev.get(id) ?? null;
+  const known = cache.get(id);
+  if (known && known.rev === rev && rev !== null) {
+    draw(el, known.steps);
+    return;
+  }
+  if (el.dataset.path !== `ado:${id}`) el.replaceChildren(note(t("讀取中…")));
+  el.dataset.path = `ado:${id}`;
+  let steps: StateStep[];
+  try {
+    steps = stateSteps(await desktop!.adoWorkItemHistory(id), Date.now());
+  } catch (e) {
+    if (stillHere())
+      el.replaceChildren(
+        note(
+          t("讀不到修改紀錄：{error}", {
+            error: e instanceof Error ? e.message : String(e),
+          }),
+        ),
+      );
+    return;
+  }
+  cache.set(id, { rev, steps });
+  if (stillHere()) draw(el, steps);
+}
+
+function note(text: string): HTMLElement {
+  return Object.assign(document.createElement("p"), {
+    className: "side-empty",
+    textContent: text,
+  });
+}
+
+const fmtDate = (ms: number) =>
+  new Date(ms).toLocaleDateString(undefined, {
+    month: "numeric",
+    day: "numeric",
+  });
+const stayText = (s: StateStep) => {
+  const days = stayedDays(s.stayed);
+  if (s.current) return days ? t("已經 {n} 天", { n: days }) : t("今天");
+  return days ? t("停 {n} 天", { n: days }) : t("不到 1 天");
+};
+
+function draw(el: HTMLElement, steps: StateStep[]): void {
+  const box = document.createElement("div");
+  box.className = "state-graph";
+  const head = document.createElement("h3");
+  head.textContent = t("狀態變化");
+  box.append(head);
+  if (!steps.length) {
+    box.append(note(t("修改紀錄裡沒有狀態的變化。")));
+  } else {
+    const first = steps[0].at;
+    const total = steps.reduce((sum, s) => sum + s.stayed, 0);
+    const sub = document.createElement("p");
+    sub.className = "state-graph-sub";
+    sub.textContent =
+      steps.length > 1
+        ? t("建立至今 {days} 天，改了 {n} 次狀態", {
+            days: stayedDays(Date.now() - first),
+            n: steps.length - 1,
+          })
+        : t("建立至今 {days} 天", { days: stayedDays(Date.now() - first) });
+    box.append(sub);
+    // 色帶：每個狀態照停留的時間比例（至少看得到一點）。
+    if (total > 0) {
+      const bar = document.createElement("div");
+      bar.className = "state-graph-bar";
+      for (const s of steps) {
+        const seg = document.createElement("span");
+        seg.className = `ado-state-dot ${stateTone(s.state)}`;
+        seg.style.flexGrow = String(Math.max(s.stayed / total, 0.01));
+        seg.title = `${s.state}：${stayText(s)}`; // i18n-ignore
+        bar.append(seg);
+      }
+      const ends = document.createElement("div");
+      ends.className = "state-graph-ends";
+      ends.append(
+        Object.assign(document.createElement("span"), {
+          textContent: fmtDate(first),
+        }),
+        Object.assign(document.createElement("span"), {
+          textContent: t("今天"),
+        }),
+      );
+      box.append(bar, ends);
+    }
+    const list = document.createElement("ol");
+    list.className = "state-graph-steps";
+    for (const s of [...steps].reverse()) {
+      const li = document.createElement("li");
+      if (s.current) li.className = "current";
+      const dot = document.createElement("span");
+      dot.className = `ado-state-dot ${stateTone(s.state)}`;
+      const text = document.createElement("div");
+      const name = Object.assign(document.createElement("b"), {
+        textContent: s.state,
+      });
+      const stay = Object.assign(document.createElement("span"), {
+        className: "state-graph-stay",
+        textContent: ` · ${stayText(s)}`,
+      });
+      text.append(name, stay);
+      if (s.reason)
+        text.append(
+          Object.assign(document.createElement("small"), {
+            textContent: s.reason,
+          }),
+        );
+      text.append(
+        Object.assign(document.createElement("small"), {
+          textContent: [s.who, fmtDate(s.at)].filter(Boolean).join(" · "),
+        }),
+      );
+      li.append(dot, text);
+      list.append(li);
+    }
+    box.append(list);
+  }
+  const more = document.createElement("button");
+  more.type = "button";
+  more.className = "state-graph-more";
+  more.append(icon("history"), t("完整的修改紀錄"));
+  more.addEventListener("click", () => issueView.source?.history?.());
+  box.append(more);
+  el.replaceChildren(box);
+}
