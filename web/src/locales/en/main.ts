@@ -1097,4 +1097,6 @@ export const main: Record<string, Translation> = {
   "已完成。要在 Teams 告訴對方嗎？": "Done. Let them know in Teams?",
   "已解決。要在 Teams 告訴對方嗎？": "Resolved. Let them know in Teams?",
   "通知 {name}（{roles}）": "Notify {name} ({roles})",
+  "{who} 在 {date} 建立（{state}）": "Created by {who} on {date} ({state})",
+  "{date} 建立（{state}）": "Created on {date} ({state})",
 };
