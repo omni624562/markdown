@@ -21,16 +21,7 @@ import { type WikiPageInfo, myChanges } from "../wiki-coedit.ts";
 import { isWikiShortcut } from "../wiki-shortcuts.ts";
 import { pageName, wikiMarkdown, wikiPageLink } from "../wiki-text.ts";
 import { openDiagram, copyDiagram, openUrl } from "./activity-bar.ts";
-import {
-  createWikiPage,
-  deleteWikiPage,
-  editWikiPage,
-  finishWikiEdit,
-  openRepoFileLink,
-  repoImagesPlugin,
-  showIssue,
-  wikiServerEtag,
-} from "./ado-files.ts";
+import { createWikiPage, deleteWikiPage, editWikiPage, finishWikiEdit, openRepoFileLink, repoImagesPlugin, showIssue, wikiServerEtag } from "./ado-files.ts";
 import { openRemoteLink } from "./ado-links.ts";
 import { linkWorkItemRefs } from "./work-item-refs.ts";
 import { markPageHero } from "../ui/page-hero.ts";
@@ -43,13 +34,7 @@ import { openWikiHistory } from "./wiki-history.ts";
 import { openWikiBacklinks } from "./wiki-backlinks.ts";
 import { moveWikiPage } from "./wiki-move.ts";
 import { workItemOpened } from "./work-item-updates.ts";
-import {
-  barShortcuts,
-  toggleWikiShortcut,
-  wikiPanel,
-  workItemsPanel,
-  markBarShortcuts,
-} from "./work-items-panel.ts";
+import { barShortcuts, toggleWikiShortcut, wikiPanel, workItemsPanel, markBarShortcuts } from "./work-items-panel.ts";
 import type { Doc } from "../main.ts";
 import { chatgptButton, chatgptIssueHooks } from "./chatgpt.ts";
 import { app } from "./context.ts";
@@ -58,6 +43,7 @@ import { commands } from "./commands.ts";
 import { renderOutline } from "./outline-list.ts";
 import { renderSaveState, updateActiveHeading } from "./outline.ts";
 import { workItemChipsPlugin } from "./work-item-chips.ts";
+
 
 // 在 init 時建立。
 let wikiBar: HTMLElement;
@@ -70,10 +56,7 @@ const WIKI_CHECK_MS = 90_000;
 /** 切回視窗、切換分頁時，距離上次檢查至少多久才再檢查。 */
 const WIKI_RECHECK_MS = 20_000;
 /** 伺服器上比開始編輯（或上次存回）時新的版本；按「稍後」後，同一個版本不再提示。 */
-export const wikiNewer = new Map<
-  string,
-  { info: WikiPageInfo; dismissed: boolean }
->();
+export const wikiNewer = new Map<string, { info: WikiPageInfo; dismissed: boolean }>();
 export const wikiCheckedAt = new Map<string, number>();
 /** 「我的修改」面板收合起來的分頁。 */
 const wikiMineCollapsed = new Set<string>();
@@ -95,18 +78,12 @@ export async function checkWikiNewer(doc: Doc, force = false): Promise<void> {
   const last = wikiCheckedAt.get(doc.id) ?? 0;
   if (!force && Date.now() - last < WIKI_RECHECK_MS) return;
   wikiCheckedAt.set(doc.id, Date.now());
-  const [info, me] = await Promise.all([
-    desktop.adoWikiPageInfo(target).catch(() => null),
-    adoMe(),
-  ]);
+  const [info, me] = await Promise.all([desktop.adoWikiPageInfo(target).catch(() => null), adoMe()]);
   // 檢查期間存回了或分頁關掉了：以目前的版本為準。
   if (!info?.etag || !app.docs.includes(doc) || !doc.wiki) return;
-  const newer =
-    info.etag !== doc.wiki.etag &&
-    !(info.author && me && sameUser(info.author, me));
+  const newer = info.etag !== doc.wiki.etag && !(info.author && me && sameUser(info.author, me));
   if (!newer) wikiNewer.delete(doc.id);
-  else if (wikiNewer.get(doc.id)?.info.etag !== info.etag)
-    wikiNewer.set(doc.id, { info, dismissed: false });
+  else if (wikiNewer.get(doc.id)?.info.etag !== info.etag) wikiNewer.set(doc.id, { info, dismissed: false });
   if (doc === app.active) renderWikiBar();
 }
 
@@ -125,34 +102,22 @@ export function renderWikiBar(): void {
   const msg = document.createElement("p");
   msg.append(
     icon("users"),
-    Object.assign(document.createElement("strong"), {
-      textContent: t("這一頁有新版本"),
-    }),
+    Object.assign(document.createElement("strong"), { textContent: t("這一頁有新版本") }),
     Object.assign(document.createElement("span"), {
       textContent:
         author && Number.isFinite(at)
-          ? t("{who} {ago}存了新的內容（在你開始編輯之後）。", {
-              who: author,
-              ago: timeAgo(at),
-            })
+          ? t("{who} {ago}存了新的內容（在你開始編輯之後）。", { who: author, ago: timeAgo(at) })
           : t("有人在你開始編輯之後存了新的內容。"),
     }),
   );
   const actions = document.createElement("div");
   actions.className = "wiki-bar-actions";
-  const button = (
-    label: string,
-    run: () => Promise<void> | void,
-    primary = false,
-  ) => {
+  const button = (label: string, run: () => Promise<void> | void, primary = false) => {
     const b = document.createElement("button");
     b.type = "button";
     b.className = `btn${primary ? " btn-primary" : ""}`;
     b.textContent = label;
-    b.addEventListener(
-      "click",
-      () => void Promise.resolve(run()).catch(reportError),
-    );
+    b.addEventListener("click", () => void Promise.resolve(run()).catch(reportError));
     return b;
   };
   const doc = app.active;
@@ -175,16 +140,9 @@ export function renderWikiBar(): void {
 }
 
 /** 讀伺服器上最新的內容與版本。 */
-async function fetchWikiLatest(
-  doc: Doc,
-): Promise<{ content: string; etag: string | null }> {
+async function fetchWikiLatest(doc: Doc): Promise<{ content: string; etag: string | null }> {
   const target = doc.wiki!;
-  const wiki = {
-    id: target.wikiId,
-    projectId: target.projectId,
-    code: false,
-    version: null,
-  } as AdoWiki;
+  const wiki = { id: target.wikiId, projectId: target.projectId, code: false, version: null } as AdoWiki;
   const page = await desktop!.adoWikiPage(wiki, target.path);
   return { content: page.content.replace(/\r\n?/g, "\n"), etag: page.etag };
 }
@@ -210,10 +168,7 @@ async function compareWikiLatest(doc: Doc): Promise<void> {
  * 換成伺服器上的最新版；自己還沒存回的修改另外保留在「我的修改」面板，可以一段一段複製、插入回去
  * （也可以按 Ctrl+Z 回到換之前的內容）。`latest` 是已經讀到的最新版（存檔衝突時）。
  */
-export async function loadWikiLatest(
-  doc: Doc,
-  latest?: { content: string; etag: string | null },
-): Promise<void> {
+export async function loadWikiLatest(doc: Doc, latest?: { content: string; etag: string | null }): Promise<void> {
   if (doc !== app.active) return;
   // 比較差異還沒處理完：結束比較會存檔，先讓使用者處理完。
   if (app.review.active) {
@@ -221,26 +176,15 @@ export async function loadWikiLatest(
     return;
   }
   latest ??= await fetchWikiLatest(doc);
-  if (!latest.etag)
-    throw new Error(
-      t(
-        "伺服器沒有提供這一頁的版本，無法確認存回時有沒有蓋掉別人的修改，所以不能在這裡編輯。",
-      ),
-    );
+  if (!latest.etag) throw new Error(t("伺服器沒有提供這一頁的版本，無法確認存回時有沒有蓋掉別人的修改，所以不能在這裡編輯。"));
   const mine = app.editor.text;
   const base = storage.load(`wiki-base:${doc.id}`);
   const kept = app.hash(mine) !== app.cur.baseline && mine !== latest.content;
   if (kept) {
-    storage.save(
-      `wiki-mine:${doc.id}`,
-      JSON.stringify({ text: mine, base, at: Date.now() }),
-    );
+    storage.save(`wiki-mine:${doc.id}`, JSON.stringify({ text: mine, base, at: Date.now() }));
     wikiMineCollapsed.delete(doc.id);
   }
-  app.editor.replaceAll(latest.content, {
-    userEvent: "input.reload",
-    isolate: true,
-  });
+  app.editor.replaceAll(latest.content, { userEvent: "input.reload", isolate: true });
   wikiServerEtag.delete(doc.id);
   wikiNewer.delete(doc.id);
   doc.wiki = { ...doc.wiki!, etag: latest.etag };
@@ -252,15 +196,10 @@ export async function loadWikiLatest(
   renderWikiMine();
   // 內容換成最新版就看得到：只有保留了你的修改時才說明在哪裡。
   if (kept)
-    toast(
-      t(
-        "已載入 Wiki 上的最新版。你的修改保留在上方的「我的修改」，可以複製或插入回去；按 Ctrl+Z 可以回到你原本的內容。",
-      ),
-      {
-        tone: "success",
-        duration: 10000,
-      },
-    );
+    toast(t("已載入 Wiki 上的最新版。你的修改保留在上方的「我的修改」，可以複製或插入回去；按 Ctrl+Z 可以回到你原本的內容。"), {
+      tone: "success",
+      duration: 10000,
+    });
   else announce(t("已載入 Wiki 上的最新版。"));
 }
 
@@ -272,9 +211,7 @@ interface WikiMine {
 
 function loadWikiMine(id: string): WikiMine | null {
   try {
-    const v = JSON.parse(
-      storage.load(`wiki-mine:${id}`) ?? "null",
-    ) as WikiMine | null;
+    const v = JSON.parse(storage.load(`wiki-mine:${id}`) ?? "null") as WikiMine | null;
     return v && typeof v.text === "string" ? v : null;
   } catch {
     return null;
@@ -290,32 +227,18 @@ export function renderWikiMine(): void {
     return;
   }
   const doc = app.active;
-  const changes =
-    mine.base === null
-      ? [{ before: "", after: mine.text }]
-      : myChanges(mine.base, mine.text);
+  const changes = mine.base === null ? [{ before: "", after: mine.text }] : myChanges(mine.base, mine.text);
   const collapsed = wikiMineCollapsed.has(doc.id);
   wikiMine.classList.toggle("collapsed", collapsed);
 
-  const btn = (
-    label: string,
-    iconName: string,
-    run: () => void | Promise<void>,
-    cls = "btn",
-  ) => {
+  const btn = (label: string, iconName: string, run: () => void | Promise<void>, cls = "btn") => {
     const b = document.createElement("button");
     b.type = "button";
     b.className = cls;
     b.title = label;
     b.setAttribute("aria-label", label);
-    b.append(
-      icon(iconName),
-      Object.assign(document.createElement("span"), { textContent: label }),
-    );
-    b.addEventListener(
-      "click",
-      () => void Promise.resolve(run()).catch(reportError),
-    );
+    b.append(icon(iconName), Object.assign(document.createElement("span"), { textContent: label }));
+    b.addEventListener("click", () => void Promise.resolve(run()).catch(reportError));
     return b;
   };
   const copy = async (text: string, item?: HTMLElement) => {
@@ -328,14 +251,9 @@ export function renderWikiMine(): void {
   const title = document.createElement("p");
   title.append(
     icon("history"),
-    Object.assign(document.createElement("strong"), {
-      textContent: t("我的修改（{n} 段）", { n: changes.length }),
-    }),
+    Object.assign(document.createElement("strong"), { textContent: t("我的修改（{n} 段）", { n: changes.length }) }),
     Object.assign(document.createElement("span"), {
-      textContent: t(
-        "{time}載入最新版前保留的。把需要的段落複製或插入回去，再按 Ctrl+S 存回。",
-        { time: timeAgo(mine.at) },
-      ),
+      textContent: t("{time}載入最新版前保留的。把需要的段落複製或插入回去，再按 Ctrl+S 存回。", { time: timeAgo(mine.at) }),
     }),
   );
   const tools = document.createElement("div");
@@ -348,32 +266,20 @@ export function renderWikiMine(): void {
     btn(t("複製我的完整版本"), "copy", () => copy(mine.text)),
     ...(gpt ? [gpt] : []),
     btn(t("在新分頁開啟"), "file-plus", () => {
-      const copyDoc = app.makeDoc({
-        name: t("{name}（我的版本）.md", { name: pageName(doc.wiki!.path) }),
-        kind: "markdown",
-        baseline: app.hash(""),
-      });
+      const copyDoc = app.makeDoc({ name: t("{name}（我的版本）.md", { name: pageName(doc.wiki!.path) }), kind: "markdown", baseline: app.hash("") });
       saveDraft(copyDoc.id, mine.text);
       app.addTab(copyDoc);
     }),
-    btn(
-      collapsed ? t("展開") : t("收合"),
-      collapsed ? "chevron-down" : "chevron-up",
-      () => {
-        if (collapsed) wikiMineCollapsed.delete(doc.id);
-        else wikiMineCollapsed.add(doc.id);
-        renderWikiMine();
-      },
-    ),
+    btn(collapsed ? t("展開") : t("收合"), collapsed ? "chevron-down" : "chevron-up", () => {
+      if (collapsed) wikiMineCollapsed.delete(doc.id);
+      else wikiMineCollapsed.add(doc.id);
+      renderWikiMine();
+    }),
     btn(t("關閉"), "x", async () => {
-      const choice = await choose(
-        t("關閉「我的修改」？"),
-        t("關閉後就不再保留這份修改（還沒貼回去的內容會不見）。"),
-        [
-          { id: "close", label: t("關閉"), danger: true },
-          { id: "cancel", label: t("取消"), primary: true },
-        ],
-      );
+      const choice = await choose(t("關閉「我的修改」？"), t("關閉後就不再保留這份修改（還沒貼回去的內容會不見）。"), [
+        { id: "close", label: t("關閉"), danger: true },
+        { id: "cancel", label: t("取消"), primary: true },
+      ]);
       if (choice !== "close") return;
       storage.remove(`wiki-mine:${doc.id}`);
       renderWikiMine();
@@ -388,14 +294,8 @@ export function renderWikiMine(): void {
     if (change.before) {
       const label = change.after ? t("原本") : t("你刪除了");
       item.append(
-        Object.assign(document.createElement("div"), {
-          className: "wiki-mine-label",
-          textContent: label,
-        }),
-        Object.assign(document.createElement("pre"), {
-          className: "wiki-mine-before",
-          textContent: change.before,
-        }),
+        Object.assign(document.createElement("div"), { className: "wiki-mine-label", textContent: label }),
+        Object.assign(document.createElement("pre"), { className: "wiki-mine-before", textContent: change.before }),
       );
     }
     if (change.after) {
@@ -404,94 +304,62 @@ export function renderWikiMine(): void {
           className: "wiki-mine-label",
           textContent: change.before ? t("改成") : t("你新增了"),
         }),
-        Object.assign(document.createElement("pre"), {
-          className: "wiki-mine-after",
-          textContent: change.after,
-        }),
+        Object.assign(document.createElement("pre"), { className: "wiki-mine-after", textContent: change.after }),
       );
     }
     const actions = document.createElement("div");
     actions.className = "wiki-mine-actions";
     if (change.before && change.after) {
       actions.append(
-        btn(
-          t("取代原本這段"),
-          "replace",
-          () => {
-            const view = app.editor.view;
-            const at = view.state.doc.toString().indexOf(change.before);
-            if (at < 0) {
-              toast(
-                t(
-                  "最新版裡找不到原本這段（可能已經被別人改掉了），請改用「複製」或「插入到游標處」。",
-                ),
-              );
-              return;
-            }
-            view.dispatch({
-              changes: {
-                from: at,
-                to: at + change.before.length,
-                insert: change.after,
-              },
-              selection: { anchor: at + change.after.length },
-              scrollIntoView: true,
-              userEvent: "input.paste",
-            });
-            view.focus();
-            item.classList.add("used");
-          },
-          "btn btn-small",
-        ),
+        btn(t("取代原本這段"), "replace", () => {
+          const view = app.editor.view;
+          const at = view.state.doc.toString().indexOf(change.before);
+          if (at < 0) {
+            toast(t("最新版裡找不到原本這段（可能已經被別人改掉了），請改用「複製」或「插入到游標處」。"));
+            return;
+          }
+          view.dispatch({
+            changes: { from: at, to: at + change.before.length, insert: change.after },
+            selection: { anchor: at + change.after.length },
+            scrollIntoView: true,
+            userEvent: "input.paste",
+          });
+          view.focus();
+          item.classList.add("used");
+        }, "btn btn-small"),
       );
     }
     if (change.after) {
       actions.append(
         btn(t("複製"), "copy", () => copy(change.after, item), "btn btn-small"),
-        btn(
-          t("插入到游標處"),
-          "corner-down-left",
-          () => {
-            const view = app.editor.view;
-            const sel = view.state.selection.main;
-            const line = view.state.doc.lineAt(sel.from);
-            // 游標在一段文字的結尾或開頭時，插入成獨立的一段。
-            let text = change.after;
-            if (sel.empty && line.text.trim()) {
-              if (sel.from === line.to) text = `\n\n${text}`;
-              else if (sel.from === line.from) text = `${text}\n\n`;
-            }
-            view.dispatch(view.state.replaceSelection(text), {
-              scrollIntoView: true,
-              userEvent: "input.paste",
-            });
-            view.focus();
-            item.classList.add("used");
-          },
-          "btn btn-small",
-        ),
+        btn(t("插入到游標處"), "corner-down-left", () => {
+          const view = app.editor.view;
+          const sel = view.state.selection.main;
+          const line = view.state.doc.lineAt(sel.from);
+          // 游標在一段文字的結尾或開頭時，插入成獨立的一段。
+          let text = change.after;
+          if (sel.empty && line.text.trim()) {
+            if (sel.from === line.to) text = `\n\n${text}`;
+            else if (sel.from === line.from) text = `${text}\n\n`;
+          }
+          view.dispatch(view.state.replaceSelection(text), { scrollIntoView: true, userEvent: "input.paste" });
+          view.focus();
+          item.classList.add("used");
+        }, "btn btn-small"),
       );
     }
     if (change.before) {
       actions.append(
-        btn(
-          t("找到原本的位置"),
-          "search",
-          () => {
-            const view = app.editor.view;
-            const at = view.state.doc.toString().indexOf(change.before);
-            if (at < 0) {
-              toast(t("最新版裡找不到原本這段（可能已經被別人改掉了）。"));
-              return;
-            }
-            view.dispatch({
-              selection: { anchor: at, head: at + change.before.length },
-              scrollIntoView: true,
-            });
-            view.focus();
-          },
-          "btn btn-small",
-        ),
+        btn(t("找到原本的位置"), "search", () => {
+          const view = app.editor.view;
+          const at = view.state.doc.toString().indexOf(change.before);
+          if (at < 0) {
+            toast(t("最新版裡找不到原本這段（可能已經被別人改掉了）。"));
+            return;
+          }
+          view.dispatch({ selection: { anchor: at, head: at + change.before.length }, scrollIntoView: true });
+          view.focus();
+        }, "btn btn-small"),
       );
     }
     item.append(actions);
@@ -503,9 +371,7 @@ export function renderWikiMine(): void {
 /** 在主要區域開啟 Wiki 頁面；內容裡連到其他頁面的連結直接在這裡切換。 */
 export function showWikiPage(wiki: AdoWiki, path: string): void {
   // 正在編輯這一頁：切換到編輯的分頁（同一頁只有一個分頁）。
-  const editing = app.docs.find(
-    (d) => d.wiki?.wikiId === wiki.id && d.wiki.path === path,
-  );
+  const editing = app.docs.find((d) => d.wiki?.wikiId === wiki.id && d.wiki.path === path);
   if (editing) {
     app.activate(editing);
     return;
@@ -524,36 +390,16 @@ export function showWikiPage(wiki: AdoWiki, path: string): void {
     },
     fileName: issueFileName(wiki.name, title),
     // 程式碼 Wiki 的內容在 Git 儲存庫裡，要用 Git 改；專案 Wiki 可以直接編輯、存回。
-    edit: wiki.code
-      ? undefined
-      : () => void editWikiPage(wiki, path).catch(reportError),
+    edit: wiki.code ? undefined : () => void editWikiPage(wiki, path).catch(reportError),
     history: wiki.code
       ? undefined
-      : () =>
-          openWikiHistory(
-            {
-              projectId: wiki.projectId,
-              wikiId: wiki.id,
-              repositoryId: wiki.repositoryId,
-              path,
-            },
-            wiki,
-          ),
-    addChild: wiki.code
-      ? undefined
-      : () => void createWikiPage(wiki, path).catch(reportError),
-    remove: wiki.code
-      ? undefined
-      : () => void deleteWikiPage(wiki, path).catch(reportError),
+      : () => openWikiHistory({ projectId: wiki.projectId, wikiId: wiki.id, repositoryId: wiki.repositoryId, path }, wiki),
+    addChild: wiki.code ? undefined : () => void createWikiPage(wiki, path).catch(reportError),
+    remove: wiki.code ? undefined : () => void deleteWikiPage(wiki, path).catch(reportError),
     backlinks: () => void openWikiBacklinks(wiki, path).catch(reportError),
-    move: wiki.code
-      ? undefined
-      : () => void moveWikiPage(wiki, path).catch(reportError),
+    move: wiki.code ? undefined : () => void moveWikiPage(wiki, path).catch(reportError),
     shortcut: {
-      has: () =>
-        barShortcuts.some(
-          (s) => isWikiShortcut(s) && s.wiki === wiki.id && s.path === path,
-        ),
+      has: () => barShortcuts.some((s) => isWikiShortcut(s) && s.wiki === wiki.id && s.path === path),
       toggle: () => toggleWikiShortcut(wiki, path),
     },
     // 標頭顯示所在位置：Wiki 名稱 › 上層頁面…（點上層頁面切換過去）。
@@ -577,8 +423,7 @@ export function showWikiPage(wiki: AdoWiki, path: string): void {
       return wikiMarkdown(page.content);
     },
     // 切換回來時只問版本（ETag，不讀內容）：沒被改過就不用再讀整頁、重畫。
-    unchanged: async () =>
-      !!etag && (await desktop!.adoWikiPageEtag(wiki, path)) === etag,
+    unchanged: async () => !!etag && (await desktop!.adoWikiPageEtag(wiki, path)) === etag,
     newerVersion: async () => {
       if (!etag) return null;
       const now = await desktop!.adoWikiPageEtag(wiki, path);
@@ -612,11 +457,7 @@ export function toggleIssueSide(): void {
   issueSide = !issueSide;
   storage.save("issue-side", issueSide ? "1" : "");
   app.applyLayout();
-  announce(
-    issueSide
-      ? t("已改成並排顯示：文件在左邊，工作項目等內容在右邊")
-      : t("已改成佔滿整個區域：點分頁切換文件與工作項目"),
-  );
+  announce(issueSide ? t("已改成並排顯示：文件在左邊，工作項目等內容在右邊") : t("已改成佔滿整個區域：點分頁切換文件與工作項目"));
 }
 
 export // 在 init 時建立。
@@ -628,50 +469,30 @@ export function initWikiEdit(): void {
   wikiDone.type = "button";
   wikiDone.className = "status-btn wiki-done";
   wikiDone.hidden = true;
-  wikiDone.title = t(
-    "結束編輯，在同一個位置換回閱讀（還沒存回的修改會先問要不要存）",
-  );
-  wikiDone.append(
-    icon("book-open-text"),
-    Object.assign(document.createElement("span"), {
-      textContent: t("完成編輯"),
-    }),
-  );
-  wikiDone.addEventListener(
-    "click",
-    () => void finishWikiEdit().catch(reportError),
-  );
+  wikiDone.title = t("結束編輯，在同一個位置換回閱讀（還沒存回的修改會先問要不要存）");
+  wikiDone.append(icon("book-open-text"), Object.assign(document.createElement("span"), { textContent: t("完成編輯") }));
+  wikiDone.addEventListener("click", () => void finishWikiEdit().catch(reportError));
   app.$("#status-save").before(wikiDone);
   wikiMine = app.$("#wiki-mine");
   wikiMine.setAttribute("aria-label", t("我的修改"));
   window.setInterval(() => {
-    if (!document.hidden && app.active.wiki)
-      void checkWikiNewer(app.active, true);
+    if (!document.hidden && app.active.wiki) void checkWikiNewer(app.active, true);
   }, WIKI_CHECK_MS);
   window.addEventListener("focus", () => {
     if (app.active.wiki) void checkWikiNewer(app.active);
   });
   issueView = new IssueView(app.$(".workspace"), {
     decorateFailed: (error) =>
-      toast(
-        t(
-          "畫面有一部分沒辦法顯示（{error}），內容照常顯示。可以用「{command}」回報。",
-          { error, command: commands.title("copy-error-log") },
-        ),
-        {
-          tone: "error",
-        },
-      ),
+      toast(t("畫面有一部分沒辦法顯示（{error}），內容照常顯示。可以用「{command}」回報。", { error, command: commands.title("copy-error-log") }), {
+        tone: "error",
+      }),
     render(markdown, into) {
       issuePreview ??= new Preview(into, [
         highlightPlugin(),
         workItemChipsPlugin,
         // Wiki 常用流程圖與數學式：和本機預覽一樣畫出來（依同樣的設定）。
         mathPlugin(() => app.settings.value.math),
-        mermaidPlugin(() => app.settings.value.mermaid, {
-          open: (svg) => openDiagram(svg),
-          copy: (svg) => void copyDiagram(svg),
-        }),
+        mermaidPlugin(() => app.settings.value.mermaid, { open: (svg) => openDiagram(svg), copy: (svg) => void copyDiagram(svg) }),
         tablesPlugin(),
         app.adoImagesPlugin,
         app.wikiImagesPlugin,
@@ -680,29 +501,20 @@ export function initWikiEdit(): void {
           name: "remote-images",
           apply() {},
           prepare(content) {
-            if (app.settings.value.blockRemoteImages)
-              blockRemoteImages(content);
+            if (app.settings.value.blockRemoteImages) blockRemoteImages(content);
           },
         },
       ]);
       const result = issuePreview.update(markdown, "markdown");
       // 大綱改列這一頁的標題；捲動內容時標示目前讀到的段落。
       if (app.outlineView) {
-        app.outlineView = {
-          ...app.outlineView,
-          headings: result.headings,
-          body: into,
-        };
+        app.outlineView = { ...app.outlineView, headings: result.headings, body: into };
         renderOutline(result.headings);
         updateActiveHeading();
       }
       if (!into.dataset.outlineScroll) {
         into.dataset.outlineScroll = "1";
-        into.parentElement?.addEventListener(
-          "scroll",
-          () => app.outlineView && updateActiveHeading(),
-          { passive: true },
-        );
+        into.parentElement?.addEventListener("scroll", () => app.outlineView && updateActiveHeading(), { passive: true });
       }
       return result.headings;
     },
@@ -723,11 +535,7 @@ export function initWikiEdit(): void {
     follow: (href) => openRepoFileLink(href),
     chatgpt: chatgptIssueHooks,
     copyAsDocument(name, markdown) {
-      const doc = app.makeDoc({
-        name,
-        kind: "markdown",
-        baseline: app.hash(""),
-      });
+      const doc = app.makeDoc({ name, kind: "markdown", baseline: app.hash("") });
       saveDraft(doc.id, markdown);
       app.addTab(doc);
       toast(t("已複製成新的 Markdown 分頁，修改不會回寫到伺服器"));

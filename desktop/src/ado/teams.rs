@@ -132,24 +132,73 @@ pub async fn ado_search_people(app: AppHandle, query: String) -> Result<Vec<Team
     }
     let (a, pat) = require(&app)?;
     crate::io::blocking_for(TIMEOUT, move || {
-        let body = serde_json::json!({
-            "query": query,
-            "identityTypes": ["user"],
-            "operationScopes": ["ims", "source"],
-            "properties": ["DisplayName", "SignInAddress", "SamAccountName", "ScopeName", "Mail"],
-            "options": { "MinResults": 5, "MaxResults": 20 },
-        });
-        let res = post_version(
-            &a.url,
-            &pat,
-            "/_apis/IdentityPicker/Identities",
-            &body,
-            "5.0-preview.1",
-            &tr!("找人"),
-        )?;
-        Ok(picked_people(&res))
+        Ok(picked_people(&identity_search(&a.url, &pat, &query)?))
     })
     .await
+}
+
+/// 用顯示名稱找那個人的電子郵件（在 Teams 跟對方開對話用）：名稱完全一樣、而且只找到一個信箱時才回傳。
+#[tauri::command]
+pub async fn ado_person_mail(app: AppHandle, name: String) -> Result<Option<String>, String> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Ok(None);
+    }
+    let (a, pat) = require(&app)?;
+    crate::io::blocking_for(TIMEOUT, move || {
+        Ok(mail_of(&identity_search(&a.url, &pat, &name)?, &name))
+    })
+    .await
+}
+
+fn identity_search(base: &str, pat: &str, query: &str) -> Result<Value, String> {
+    let body = serde_json::json!({
+        "query": query,
+        "identityTypes": ["user"],
+        "operationScopes": ["ims", "source"],
+        "properties": ["DisplayName", "SignInAddress", "SamAccountName", "ScopeName", "Mail"],
+        "options": { "MinResults": 5, "MaxResults": 20 },
+    });
+    post_version(
+        base,
+        pat,
+        "/_apis/IdentityPicker/Identities",
+        &body,
+        "5.0-preview.1",
+        &tr!("找人"),
+    )
+}
+
+/// 身分搜尋的結果裡，顯示名稱是 `name` 的人的信箱（`mail`，沒有時用登入帳號，要像信箱）；
+/// 同名的有兩個不同的信箱時不猜，回傳 None。
+pub(super) fn mail_of(res: &Value, name: &str) -> Option<String> {
+    let mut found: Option<String> = None;
+    let identities = res
+        .get("results")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|r| r.get("identities").and_then(Value::as_array))
+        .flatten();
+    for who in identities {
+        if !str_of(who, "displayName").is_some_and(|n| n.trim().eq_ignore_ascii_case(name)) {
+            continue;
+        }
+        let Some(mail) = [str_of(who, "mail"), str_of(who, "signInAddress")]
+            .into_iter()
+            .flatten()
+            .map(str::trim)
+            .find(|m| m.contains('@') && !m.contains(char::is_whitespace))
+        else {
+            continue;
+        };
+        match &found {
+            Some(f) if !f.eq_ignore_ascii_case(mail) => return None,
+            Some(_) => {}
+            None => found = Some(mail.to_string()),
+        }
+    }
+    found
 }
 
 /// 身分搜尋的結果：沒有伺服器上的身分（從來沒登入過，`localId` 是空的）的人 @ 了也收不到，不列出。

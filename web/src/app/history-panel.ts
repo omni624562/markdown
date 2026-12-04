@@ -13,9 +13,7 @@ import { reportError } from "./git-actions.ts";
 import { storeName } from "./offline-drive.ts";
 import { gitPanel } from "./work-item-updates.ts";
 
-type Item =
-  | { at: number; kind: "save"; version: FileVersion }
-  | { at: number; kind: "commit"; commit: FileCommit };
+type Item = { at: number; kind: "save"; version: FileVersion } | { at: number; kind: "commit"; commit: FileCommit };
 
 let box: HTMLElement | null = null;
 /** 最後一次讀取的檔案與順序（換檔案、存檔後重讀；舊的回應不蓋掉新的）。 */
@@ -60,11 +58,7 @@ export async function refreshHistory(): Promise<void> {
   if (wi && desktop) {
     const key = app.issueKey;
     const { renderStateGraph } = await import("./state-graph-panel.ts");
-    await renderStateGraph(
-      el,
-      Number(wi[1]),
-      () => seq === loading && app.issueKey === key,
-    );
+    await renderStateGraph(el, Number(wi[1]), () => seq === loading && app.issueKey === key);
     return;
   }
   const path = app.cur.fileHandle?.path ?? null;
@@ -78,50 +72,25 @@ export async function refreshHistory(): Promise<void> {
   el.dataset.path = path;
   const [versions, commits] = await Promise.all([
     desktop.historyList(path).catch(() => [] as FileVersion[]),
-    repo
-      ? desktop.gitFileHistory(path).catch(() => [] as FileCommit[])
-      : Promise.resolve([] as FileCommit[]),
+    repo ? desktop.gitFileHistory(path).catch(() => [] as FileCommit[]) : Promise.resolve([] as FileCommit[]),
   ]);
   if (seq !== loading || app.cur.fileHandle?.path !== path) return;
   const items: Item[] = [
-    ...(versions ?? []).map((version) => ({
-      at: version.id,
-      kind: "save" as const,
-      version,
-    })),
-    ...(commits ?? []).map((commit) => ({
-      at: commit.time * 1000,
-      kind: "commit" as const,
-      commit,
-    })),
+    ...(versions ?? []).map((version) => ({ at: version.id, kind: "save" as const, version })),
+    ...(commits ?? []).map((commit) => ({ at: commit.time * 1000, kind: "commit" as const, commit })),
   ].sort((a, b) => b.at - a.at);
   if (!items.length) {
-    el.replaceChildren(
-      note(
-        repo
-          ? t("這個檔案還沒有存檔的版本或提交。存檔時會自動保存版本。")
-          : t("這個檔案還沒有版本紀錄。存檔時會自動保存。"),
-      ),
-    );
+    el.replaceChildren(note(repo ? t("這個檔案還沒有存檔的版本或提交。存檔時會自動保存版本。") : t("這個檔案還沒有版本紀錄。存檔時會自動保存。")));
     return;
   }
   const list = document.createElement("ul");
   list.className = "history-list";
   for (const item of items) list.append(row(path, item));
-  el.replaceChildren(
-    Object.assign(document.createElement("p"), {
-      className: "history-hint",
-      textContent: t("點一下和現在的內容比較"),
-    }),
-    list,
-  );
+  el.replaceChildren(Object.assign(document.createElement("p"), { className: "history-hint", textContent: t("點一下和現在的內容比較") }), list);
 }
 
 function note(text: string): HTMLElement {
-  return Object.assign(document.createElement("p"), {
-    className: "side-empty",
-    textContent: text,
-  });
+  return Object.assign(document.createElement("p"), { className: "side-empty", textContent: text });
 }
 
 function row(path: string, item: Item): HTMLElement {
@@ -135,32 +104,17 @@ function row(path: string, item: Item): HTMLElement {
   if (item.kind === "save") {
     const v = item.version;
     title.textContent = versionTitle(v.id);
-    detail.textContent =
-      v.kind === "disk"
-        ? t("存檔前{store}上的內容", { store: storeName(path) })
-        : t("存檔");
+    detail.textContent = v.kind === "disk" ? t("存檔前{store}上的內容", { store: storeName(path) }) : t("存檔");
     b.title = t("和 {version} 的版本比較", { version: versionTitle(v.id) });
     b.append(icon("history"));
-    b.addEventListener(
-      "click",
-      () => void compareWithVersion({ ...v, path }).catch(reportError),
-    );
+    b.addEventListener("click", () => void compareWithVersion({ ...v, path }).catch(reportError));
   } else {
     const c = item.commit;
     title.textContent = versionTitle(item.at);
-    detail.textContent = t("提交：{summary} · {author}", {
-      summary: c.summary || t("（沒有說明）"),
-      author: c.author,
-    });
-    b.title = t("和提交 {commit}（{summary}）比較", {
-      commit: c.short,
-      summary: c.summary,
-    });
+    detail.textContent = t("提交：{summary} · {author}", { summary: c.summary || t("（沒有說明）"), author: c.author });
+    b.title = t("和提交 {commit}（{summary}）比較", { commit: c.short, summary: c.summary });
     b.append(icon("git-commit-horizontal"));
-    b.addEventListener(
-      "click",
-      () => void compareWithCommit({ ...c, path }).catch(reportError),
-    );
+    b.addEventListener("click", () => void compareWithCommit({ ...c, path }).catch(reportError));
   }
   const text = document.createElement("span");
   text.className = "history-text";

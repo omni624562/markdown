@@ -1,0 +1,30 @@
+/**
+ * 在 Teams 跟對方開對話（app/teams-notify.ts）：網址與要通知誰。
+ * 用 Teams 的深層連結開對話、訊息先寫好，由使用者自己按送出；oMarker 不經過 Teams 的 API，也不用公司另外核准。
+ */
+
+/** 跟 `email` 開對話、訊息先填好的網址（https 的連結：裝了 Teams 會開 Teams，沒裝時開網頁版）。 */
+export function teamsChatUrl(email: string, message: string): string {
+  return `https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(email)}&message=${encodeURIComponent(message)}`;
+}
+
+/** 可以通知的人：建立者、指派的人（同一個人只列一次，自己不列）。 */
+export function teamsPeople(
+  d: { createdBy?: string | null; assignedTo?: string | null },
+  me: string,
+): { name: string; roles: ("created" | "assigned")[] }[] {
+  const list: { name: string; roles: ("created" | "assigned")[] }[] = [];
+  const add = (
+    name: string | null | undefined,
+    role: "created" | "assigned",
+  ) => {
+    const n = name?.trim();
+    if (!n || n === me.trim()) return;
+    const found = list.find((p) => p.name === n);
+    if (found) found.roles.push(role);
+    else list.push({ name: n, roles: [role] });
+  };
+  add(d.createdBy, "created");
+  add(d.assignedTo, "assigned");
+  return list;
+}
