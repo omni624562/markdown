@@ -5,12 +5,13 @@
  * - 人名上：「指派給」的選單裡、「建立者」旁邊的小圖示。
  * - 分頁右上角的「Teams」按鈕：列出建立者與指派的人。
  * 對方的信箱用伺服器的身分搜尋找（同名又有兩個信箱時不猜）；找不到時把訊息複製起來、打開 Teams，自己選人貼上。
- * 新版的 Teams 桌面版有時不把連結帶的訊息放進輸入框：所以訊息寫成一行（換行可能整段被丟掉），
- * 而且一律先複製起來，沒帶進去時按 Ctrl+V 貼上。
+ * 裝了 Teams 時直接用 `msteams:` 開 App（不經過瀏覽器那一頁，訊息比較穩定地帶進輸入框），沒裝時開網頁版。
+ * Teams 還是可能不把訊息放進輸入框：所以訊息寫成一行（換行可能整段被丟掉），
+ * 而且一律先複製起來，打開後一定提示「輸入框是空的就按 Ctrl+V 貼上」，提示上也可以再複製一次。
  */
 import { type AdoWorkItemDetail, desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
-import { teamsChatUrl, teamsPeople } from "../teams-link.ts";
+import { teamsAppUrl, teamsChatUrl, teamsPeople } from "../teams-link.ts";
 import { toast } from "../ui/toast.ts";
 import { icon } from "../ui/icons.ts";
 import * as storage from "../storage.ts";
@@ -25,6 +26,16 @@ export function teamsMessage(d: AdoWorkItemDetail): string {
       ? t("{kind} {id}「{title}」已完成。", what)
       : t("{kind} {id}「{title}」目前的狀態是 {state}。", what);
   return `${line} ${d.webUrl}`;
+}
+
+/** 再複製一次訊息（例如剪貼簿被別的東西蓋掉了）。 */
+async function copyMessage(message: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(message);
+    toast(t("訊息已經複製，在 Teams 的輸入框按 Ctrl+V 貼上。"), { tone: "success" });
+  } catch {
+    toast(t("無法複製訊息。"), { tone: "error" });
+  }
 }
 
 /** 打開 Teams 跟 `name` 的對話，訊息先寫好。 */
@@ -54,9 +65,20 @@ export async function notifyInTeams(
   }
   const copied = await copying;
   if (mail) {
-    await desktop!.openExternal(teamsChatUrl(mail, message));
-    if (copied)
-      toast(t("已打開跟{name}的對話，訊息也複製好了：輸入框是空的就按 Ctrl+V 貼上。", { name }), { duration: 8000 });
+    const nonce = Date.now().toString(36);
+    try {
+      await desktop!.adoOpenTeamsChat(teamsAppUrl(mail, message, nonce), teamsChatUrl(mail, message, nonce));
+    } catch (e) {
+      toast(t("無法打開 Teams：{error}", { error: e instanceof Error ? e.message : String(e) }), { tone: "error", duration: 8000 });
+      return;
+    }
+    // 不管 Teams 有沒有把訊息帶進去，都說清楚怎麼補：訊息已經在剪貼簿裡，或按一下再複製。
+    toast(
+      copied
+        ? t("已打開跟{name}的對話。訊息已經複製：輸入框是空的就按 Ctrl+V 貼上。", { name })
+        : t("已打開跟{name}的對話。輸入框是空的話，按「複製訊息」再貼上。", { name }),
+      { duration: 15000, action: { label: copied ? t("再複製一次") : t("複製訊息"), run: () => void copyMessage(message) } },
+    );
     return;
   }
   toast(
