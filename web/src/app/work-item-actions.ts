@@ -28,6 +28,7 @@ import { editableRelations } from "./work-item-links-edit.ts";
 import { deleteWorkItem } from "./work-item-delete.ts";
 import { app } from "./context.ts";
 import { workItemLoaded } from "./work-item-updates.ts";
+import { stateGraphLoaded } from "./state-graph-panel.ts";
 import { issueView } from "./wiki-edit.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { reportError } from "./git-actions.ts";
@@ -193,6 +194,7 @@ export function showWorkItem(item: AdoWorkItem): void {
     load: async () => {
       const d = await desktop!.adoWorkItem(item.id);
       workItemLoaded(d);
+      stateGraphLoaded(d);
       related = new Map(d.relations.map((r) => [r.id, r]));
       detail = d;
       editing.update(d);

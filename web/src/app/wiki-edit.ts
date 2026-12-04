@@ -557,6 +557,8 @@ export function initWikiEdit(): void {
       if (kind === "wiki") wikiPanel?.reveal(id, rest.join(":"));
       else wikiPanel?.select(null);
       markBarShortcuts();
+      // 右側欄「歷史」開著：換成這一頁的（工作項目是狀態變化）。
+      void import("./history-panel.ts").then((m) => m.refreshHistory());
     },
     // Esc 回到文件：游標放回編輯器。
     dismiss: () => {
@@ -572,6 +574,7 @@ export function initWikiEdit(): void {
       updateActiveHeading();
       workItemsPanel?.select(null);
       wikiPanel?.select(null);
+      void import("./history-panel.ts").then((m) => m.refreshHistory());
     },
   });
 }

@@ -5386,3 +5386,23 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .issue-body a.folder-action { color: var(--accent); font-size: 13px; text-decoration: none; white-space: nowrap; }
 .issue-body a.folder-action .icon { display: inline-block; width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
 .issue-body a.folder-action:hover { text-decoration: underline; }
+
+/* ---- 右側欄「歷史」在工作項目的分頁上：狀態變化（app/state-graph-panel.ts） ---- */
+.state-graph { padding: 8px 10px 14px; font-size: 13px; }
+.state-graph h3 { margin: 2px 0 2px; font-size: 13px; }
+.state-graph-sub { margin: 0 0 10px; color: var(--subtle); font-size: 12px; }
+.state-graph-bar { display: flex; gap: 0; height: 6px; border-radius: 3px; overflow: hidden; }
+.state-graph-bar .ado-state-dot { display: block; flex: 1 1 0; width: auto; height: 100%; margin: 0; border-radius: 0; }
+.state-graph-ends { display: flex; justify-content: space-between; margin: 3px 0 12px; color: var(--subtle); font-size: 11px; }
+.state-graph-steps { list-style: none; margin: 0; padding: 0; }
+.state-graph-steps li { position: relative; display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 8px; padding-bottom: 12px; }
+.state-graph-steps li::before { content: ""; position: absolute; left: 5px; top: 15px; bottom: 0; width: 2px; background: var(--border); }
+.state-graph-steps li:last-child::before { display: none; }
+.state-graph-steps .ado-state-dot { width: 12px; height: 12px; margin: 3px 0 0; }
+.state-graph-steps b { font-weight: 600; }
+.state-graph-stay { color: var(--subtle); }
+.state-graph-steps li.current .state-graph-stay { color: var(--accent); font-weight: 600; }
+.state-graph-steps small { display: block; color: var(--subtle); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.state-graph-more { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 4px 6px; border: 0; border-radius: 4px; background: none; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; }
+.state-graph-more:hover, .state-graph-more:focus-visible { background: var(--active-line); }
+.state-graph-more svg { width: 14px; height: 14px; }

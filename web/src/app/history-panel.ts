@@ -52,8 +52,16 @@ export function historyBox(): HTMLElement {
 export async function refreshHistory(): Promise<void> {
   if (!box || box.hidden || !box.isConnected) return;
   const el = box;
-  const path = app.cur.fileHandle?.path ?? null;
   const seq = ++loading;
+  // 工作項目的分頁：列出狀態變化（見 state-graph-panel.ts）。
+  const wi = /^ado:(\d+)$/.exec(app.issueKey ?? "");
+  if (wi && desktop) {
+    const key = app.issueKey;
+    const { renderStateGraph } = await import("./state-graph-panel.ts");
+    await renderStateGraph(el, Number(wi[1]), () => seq === loading && app.issueKey === key);
+    return;
+  }
+  const path = app.cur.fileHandle?.path ?? null;
   if (!desktop || !path) {
     el.replaceChildren(note(t("存檔過的檔案才有歷史。")));
     return;
