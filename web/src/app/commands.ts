@@ -18,6 +18,7 @@ import { templatePicker, saveAsTemplate, deleteTemplatePicker, openWelcome, open
 import { aiAppPresent } from "./ai-app-presence.ts";
 import { showShortcuts } from "./shortcuts-dialog.ts";
 import { openGettingStarted } from "./getting-started.ts";
+import { startScreenTour } from "./screen-tour.ts";
 import { openDailyNote, openNeighborNote } from "./daily-notes.ts";
 import { showDocStats, statsShown } from "./doc-stats.ts";
 import { checkLinks } from "./link-check-ui.ts";
@@ -449,6 +450,13 @@ export function initCommands(): void {
       icon: "list-checks",
       when: () => !!desktop,
       run: () => openGettingStarted(),
+    },
+    {
+      id: "screen-tour",
+      title: t("說明：認識畫面"),
+      group: t("說明"),
+      icon: "sparkles",
+      run: () => startScreenTour(),
     },
     {
       id: "show-shortcuts",

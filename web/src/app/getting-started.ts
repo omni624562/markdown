@@ -1,5 +1,5 @@
 /**
- * 「開始使用」：起始頁上方的一份清單，帶第一次用的人做完幾件事（打開資料夾、連上 Azure DevOps、看快速鍵）。
+ * 「開始使用」：起始頁上方的一份清單，帶第一次用的人做完幾件事（打開資料夾、連上 Azure DevOps、認識畫面、看快速鍵）。
  * 每一項右邊的按鈕直接去做；做完了自動打勾、變灰（看實際的狀態，不用自己勾）。
  * - 桌面版第一次使用時顯示；按「隱藏這份清單」之後不再顯示，從「☰ → 說明 → 開始使用」或指令面板再打開。
  * - 都做完時換成「都完成了」，只留「關閉這份清單」。
@@ -14,6 +14,7 @@ import type { StartAction } from "../ui/start-page.ts";
 import { app } from "./context.ts";
 import { commands } from "./commands.ts";
 import { settingsDialog } from "./settings-ui.ts";
+import { startScreenTour } from "./screen-tour.ts";
 import { showShortcuts } from "./shortcuts-dialog.ts";
 
 /** "show"：起始頁上顯示清單；"hidden"：使用者關掉了；沒有值：更新上來的舊使用者，不主動顯示。 */
@@ -86,6 +87,14 @@ function steps(): Step[] {
       run: () => settingsDialog.open("Azure DevOps"),
     });
   }
+  list.push({
+    id: "tour",
+    icon: "sparkles",
+    label: t("認識畫面（約 1 分鐘）"),
+    done: doneSteps().includes("tour"),
+    action: t("開始導覽"),
+    run: () => startScreenTour(() => app.renderNow()),
+  });
   list.push({
     id: "shortcuts",
     icon: "command",

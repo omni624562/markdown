@@ -25,15 +25,15 @@ test("第一次使用：起始頁上方有「開始使用」；看過快速鍵�
   const { page, context, errors } = await open({ desktop: {} });
   await list(page).waitFor();
   await page.waitForFunction(() => !document.querySelector(".start-checklist-wait"));
-  assert.deepEqual(await steps(page), ["folder:todo", "ado:todo", "shortcuts:todo"]);
-  assert.equal(await list(page).locator(".start-checklist-count").textContent(), "0／3");
+  assert.deepEqual(await steps(page), ["folder:todo", "ado:todo", "tour:todo", "shortcuts:todo"]);
+  assert.equal(await list(page).locator(".start-checklist-count").textContent(), "0／4");
   assert.equal(await page.locator(".start-main .start-action", { hasText: "連線 Azure DevOps" }).count(), 0, "清單上已經有，不重複");
   await list(page).locator('[data-step="shortcuts"] button').click();
   await page.locator("dialog.shortcuts-dialog").waitFor();
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => document.querySelector('.start-checklist [data-step="shortcuts"]')?.classList.contains("done"));
   assert.equal(await list(page).locator('[data-step="shortcuts"] button').count(), 0, "做完的不再有按鈕");
-  assert.equal(await list(page).locator(".start-checklist-count").textContent(), "1／3");
+  assert.equal(await list(page).locator(".start-checklist-count").textContent(), "1／4");
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -49,7 +49,7 @@ test("已經連上 Azure DevOps：那一項打勾；按 F1 看快速鍵也算", 
   await page.reload();
   await list(page).waitFor();
   await page.waitForFunction(() => document.querySelector('.start-checklist [data-step="ado"]')?.classList.contains("done"));
-  assert.deepEqual(await steps(page), ["folder:todo", "ado:done", "shortcuts:done"]);
+  assert.deepEqual(await steps(page), ["folder:todo", "ado:done", "tour:todo", "shortcuts:done"]);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -80,6 +80,17 @@ test("寫了字的分頁上按「說明：開始使用」：開一個新的空�
   await runCommand(page, "說明：開始使用");
   await list(page).waitFor();
   assert.equal(await page.locator(".tab-bar .tab").count(), 2);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("清單上的「開始導覽」：略過也算看過，那一項打勾", async () => {
+  const { page, context, errors } = await open({ desktop: {} });
+  await list(page).waitFor();
+  await list(page).locator('[data-step="tour"] button').click();
+  await page.locator(".tour-card").waitFor();
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.querySelector('.start-checklist [data-step="tour"]')?.classList.contains("done"));
   assert.deepEqual(errors, []);
   await context.close();
 });
