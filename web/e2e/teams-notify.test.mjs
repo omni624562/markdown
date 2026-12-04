@@ -42,6 +42,7 @@ const desktop = (more = {}) => ({
   ado_work_item_update: null,
   ado_person_mail: "datong@contoso.test",
   open_external: null,
+  ado_open_teams_chat: "app",
   ...more,
 });
 
@@ -55,6 +56,12 @@ async function openItem(more) {
   await page.waitForSelector(".ado-hero");
   return opened;
 }
+/** 打開對話的網址（網頁版；msteams: 的參數一樣，第一個測試另外檢查）。 */
+const chatUrl = async (page, n = 1) => {
+  await page.waitForFunction((n) => window.__fake.calls.filter((c) => c.cmd === "ado_open_teams_chat").length >= n, n);
+  const args = (await calls(page)).filter((c) => c.cmd === "ado_open_teams_chat")[n - 1].args;
+  return { web: new URL(args.webUrl), app: args.appUrl };
+};
 const teamsUrl = async (page) => {
   await page.waitForFunction(() =>
     window.__fake.calls.some((c) => c.cmd === "open_external"),
@@ -81,25 +88,31 @@ test("右上角的「Teams」列出建立者（自己不列），選了打開 Te
   await menu.waitFor();
   assert.deepEqual(await menu.locator("button").allTextContents(), ["李大同（建立者）"]);
   await menu.locator("button", { hasText: "李大同" }).click();
-  const url = await teamsUrl(page);
+  const { web: url, app } = await chatUrl(page);
   assert.equal((await calls(page)).find((c) => c.cmd === "ado_person_mail").args.name, "李大同");
   assert.equal(url.origin + url.pathname, "https://teams.microsoft.com/l/chat/0/0");
+  // 裝了 Teams 時直接開 App：msteams: 網址，參數和網頁版一樣。
+  assert.equal(app, `msteams:/l/chat/0/0${url.search}`);
   assert.equal(url.searchParams.get("users"), "datong@contoso.test");
   assert.equal(
     url.searchParams.get("message"),
     "User Story 4218「產品首頁效能調整」目前的狀態是 Active。 https://ado.test/c/產品/_workitems/edit/4218",
   );
-  // 一律先複製起來：Teams 沒把訊息帶進輸入框時按 Ctrl+V 貼上。
-  await page.locator(".toast", { hasText: "已打開跟李大同的對話，訊息也複製好了" }).waitFor();
+  // 一律先複製起來，打開後一定提示：輸入框是空的就按 Ctrl+V 貼上；提示上可以再複製一次。
+  const hint = page.locator(".toast", { hasText: "已打開跟李大同的對話。訊息已經複製" });
+  await hint.waitFor();
+  assert.equal(await page.evaluate(() => window.__copied), url.searchParams.get("message"));
+  await page.evaluate(() => (window.__copied = ""));
+  await hint.locator("button", { hasText: "再複製一次" }).click();
+  await page.locator(".toast", { hasText: "訊息已經複製，在 Teams 的輸入框按 Ctrl+V 貼上" }).waitFor();
   assert.equal(await page.evaluate(() => window.__copied), url.searchParams.get("message"));
   // 按第二次：連結不一樣（Teams 才會再把訊息帶進輸入框），訊息一樣。
   await button.click();
   await menu.waitFor();
   await menu.locator("button", { hasText: "李大同" }).click();
-  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "open_external").length === 2);
-  const urls = (await calls(page)).filter((c) => c.cmd === "open_external").map((c) => new URL(c.args.url));
-  assert.notEqual(urls[1].href, urls[0].href);
-  assert.equal(urls[1].searchParams.get("message"), urls[0].searchParams.get("message"));
+  const second = await chatUrl(page, 2);
+  assert.notEqual(second.web.href, url.href);
+  assert.equal(second.web.searchParams.get("message"), url.searchParams.get("message"));
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -114,7 +127,7 @@ test("改成完成：標題下面出現「要在 Teams 告訴對方嗎？」，�
   assert.match(await banner(page).textContent(), /^已完成。要在 Teams 告訴對方嗎？/);
   assert.deepEqual(await banner(page).locator("button").allTextContents(), ["通知 李大同（建立者）", "不用"]);
   await banner(page).locator("button", { hasText: "通知 李大同" }).click();
-  const url = await teamsUrl(page);
+  const { web: url } = await chatUrl(page);
   assert.match(url.searchParams.get("message"), /^User Story 4218「產品首頁效能調整」已完成。 https:\/\/ado\.test\//);
   assert.equal(await banner(page).count(), 0);
   // 重新整理之後也不再出現。

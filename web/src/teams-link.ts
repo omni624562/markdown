@@ -8,8 +8,16 @@
  * 最後加一個每次都不一樣的 `n`：同一個連結按第二次時，Teams 常常只切到對話、不再把訊息放進輸入框。
  */
 export function teamsChatUrl(email: string, message: string, nonce: string = Date.now().toString(36)): string {
-  return `https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(email)}&message=${encodeURIComponent(message)}&n=${encodeURIComponent(nonce)}`;
+  return `https://teams.microsoft.com/l/chat/0/0?${chatQuery(email, message, nonce)}`;
 }
+
+/** 同一個對話的 `msteams:` 網址：直接開 Teams App，不經過瀏覽器那一頁（訊息比較穩定地帶進輸入框）。 */
+export function teamsAppUrl(email: string, message: string, nonce: string = Date.now().toString(36)): string {
+  return `msteams:/l/chat/0/0?${chatQuery(email, message, nonce)}`;
+}
+
+const chatQuery = (email: string, message: string, nonce: string) =>
+  `users=${encodeURIComponent(email)}&message=${encodeURIComponent(message)}&n=${encodeURIComponent(nonce)}`;
 
 /** 可以通知的人：建立者、指派的人（同一個人只列一次，自己不列）。 */
 export function teamsPeople(

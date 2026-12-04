@@ -51,6 +51,7 @@ mod pointer;
 mod projects;
 mod secrets;
 mod settings;
+mod teams_chat;
 mod text_encoding;
 mod tray;
 mod trust;
@@ -493,6 +494,7 @@ fn main() {
             ado::ado_project_members,
             ado::ado_search_people,
             ado::ado_person_mail,
+            teams_chat::ado_open_teams_chat,
             ado::ado_diagnostics_save,
             ado::ado_repo_text,
             ado::ado_attachment_text,

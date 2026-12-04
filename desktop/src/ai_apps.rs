@@ -31,6 +31,11 @@ pub async fn ai_apps_installed() -> AiApps {
     })
 }
 
+/// 系統有沒有登記開啟 `scheme:` 網址的程式（例如 Teams 的 `msteams`）。會碰到 COM，在背景執行緒呼叫。
+pub fn scheme_handled(scheme: &str) -> bool {
+    imp::with_com(|| imp::handles(scheme))
+}
+
 #[cfg(windows)]
 mod imp {
     use std::ptr::{null, null_mut};

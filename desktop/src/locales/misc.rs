@@ -41,6 +41,10 @@ pub static EN: &[(&str, &str)] = &[
         "The assets folder points outside the document's folder, so images can't be stored there.",
     ),
     (
+        "只能開啟 Teams 的對話連結",
+        "Only Teams chat links can be opened.",
+    ),
+    (
         "只能開啟網頁或電子郵件連結",
         "Only web or email links can be opened.",
     ),
