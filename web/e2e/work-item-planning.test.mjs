@@ -82,7 +82,8 @@ test("全部欄位都有：標題下多一排「規劃」，工時最多兩位�
   ]);
   // 在狀態那一排小標籤的下面、專案與標籤那一行的上面；原本的小標籤不變（優先順序還是 P2）。
   const order = await page.locator(".ado-hero > *").evaluateAll((list) => list.map((el) => el.className.split(" ")[0] || el.tagName));
-  assert.deepEqual(order.slice(-3), ["ado-facts", "ado-plan", "ado-hero-meta"]);
+  // 已經完成、建立者是別人：最後是「要在 Teams 告訴對方嗎？」的提示列。
+  assert.deepEqual(order.slice(-4), ["ado-facts", "ado-plan", "ado-hero-meta", "wi-teams-banner"]);
   assert.equal(await page.locator('.ado-facts [data-field="priority"]').first().textContent(), "P2");
   assert.equal(await page.locator(".ado-facts .ado-plan-item").count(), 0, "上面那一排沒有多東西");
   // 欄位表整理掉了，不會另外露出一張表。

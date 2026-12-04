@@ -7,7 +7,7 @@
 import { formatKeys } from "../commands.ts";
 import { t } from "../i18n.ts";
 import { icon } from "./icons.ts";
-import type { MenuEntry } from "./menu.ts";
+import { type MenuEntry, setupMenu } from "./menu.ts";
 import { logError } from "../error-log.ts";
 
 /** 內容從哪裡來：標頭用顏色、圖示與文字標示（看得出不是本機的檔案）。 */
@@ -63,6 +63,8 @@ export interface IssueSource {
   remove?(): void;
   /** 「刪除工作項目」（Azure DevOps 工作項目）：放在選單最後面，紅字。 */
   deleteItem?(): void;
+  /** 右上角的「Teams」：要通知的人（工作項目的建立者、指派的人）；沒有人時不顯示按鈕。 */
+  teams?(): MenuEntry[];
   /** 「哪些頁面連到這一頁」（Wiki 頁面）。 */
   backlinks?(): void;
   /** 「改名或搬移」（Wiki 頁面；不能搬的不給）。 */
@@ -234,6 +236,7 @@ export class IssueView {
   /** 「在瀏覽器開啟」：沒有網址的內容（例如本機圖片）不顯示。 */
   #browseBtn = iconButton(t("在瀏覽器開啟"), "external-link", () => this.#source && this.#h.browse(this.#source.webUrl));
   #historyBtn: HTMLButtonElement;
+  #teamsBtn: HTMLButtonElement;
   #actions: MenuEntry[] = [];
   #matches: FindMatch[] = [];
   #current = 0;
@@ -282,6 +285,17 @@ export class IssueView {
     this.#editBtn.addEventListener("click", () => this.#source?.edit?.());
     this.#historyBtn = iconButton(t("修改紀錄：誰、什麼時候改了這一頁，改了什麼"), "history", () => this.#source?.history?.());
     this.#historyBtn.hidden = true;
+    // 「Teams」：寫字、紫色，和其他圖示按鈕分得出來；按了列出要通知的人。
+    this.#teamsBtn = document.createElement("button");
+    this.#teamsBtn.type = "button";
+    this.#teamsBtn.id = "issue-teams";
+    this.#teamsBtn.className = "btn btn-small issue-teams";
+    this.#teamsBtn.title = t("在 Teams 跟對方開對話，訊息已經寫好");
+    this.#teamsBtn.append(icon("message-square"), "Teams");
+    this.#teamsBtn.hidden = true;
+    const teamsList: MenuEntry[] = [];
+    setupMenu(this.#teamsBtn, null, teamsList);
+    this.#teamsBtn.addEventListener("click", () => teamsList.splice(0, teamsList.length, ...(this.#source?.teams?.() ?? [])));
     // 插入連結、新增子頁面、放到左側圖示列、複製成 Markdown、刪除、保留離線：放在分頁的右鍵選單
     // （標頭只留常用的；「⋯」也不放，免得和視窗右上角的「⋯」選單搞混）。
     this.#actions = [
@@ -358,6 +372,7 @@ export class IssueView {
     sep.setAttribute("aria-hidden", "true");
     actions.append(
       this.#editBtn,
+      this.#teamsBtn,
       this.#historyBtn,
       this.#browseBtn,
       sep,
@@ -645,6 +660,7 @@ export class IssueView {
     this.#title.title = source.title;
     this.#editBtn.hidden = !source.edit;
     this.#historyBtn.hidden = !source.history;
+    this.#teamsBtn.hidden = true;
     this.#pane.hidden = false;
     this.#workspace.classList.add("issue-open");
     this.#closeFind();
@@ -840,6 +856,8 @@ export class IssueView {
     this.#body.className = BODY_CLASS;
     try {
       this.#source?.decorate?.(this.#body);
+      // 讀到內容才知道要通知誰。
+      this.#teamsBtn.hidden = !this.#source?.teams?.().length;
     } catch (e) {
       console.error(e);
       this.#h.decorateFailed?.(logError(this.#source?.key ?? "issue-view", e).message);

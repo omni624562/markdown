@@ -275,7 +275,11 @@ function decorateFields(body: HTMLElement): void {
     meta.append(where);
   }
   const creator = text(t("建立者"));
-  if (creator) meta.append(Object.assign(document.createElement("span"), { textContent: t("建立者 {name}", { name: creator }) }));
+  if (creator) {
+    const span = Object.assign(document.createElement("span"), { textContent: t("建立者 {name}", { name: creator }) });
+    span.dataset.field = "creator";
+    meta.append(span);
+  }
   for (const tag of text(t("標籤")).split(/[、,]\s*/).filter(Boolean)) {
     const chip = document.createElement("span");
     chip.className = "ado-field-tag";
