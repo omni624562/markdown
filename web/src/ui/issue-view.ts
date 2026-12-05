@@ -14,6 +14,9 @@ import { logError } from "../error-log.ts";
 /** 內容區平常的類別；各種檢視（PDF、圖片、Office）自己再加，換檢視時還原成這個。 */
 const BODY_CLASS = "markdown-body issue-body";
 
+/** 沒有別人可以通知時的說明（建立者、被指派的人只有自己）。 */
+const NO_ONE_TO_NOTIFY = (): string => t("沒有其他人可以通知：建立者和被指派的人只有你自己");
+
 export interface IssueOrigin {
   kind: "ado" | "wiki" | "repo" | "image" | "pdf" | "office";
   icon: string;
@@ -295,7 +298,11 @@ export class IssueView {
     this.#teamsBtn.hidden = true;
     const teamsList: MenuEntry[] = [];
     setupMenu(this.#teamsBtn, null, teamsList);
-    this.#teamsBtn.addEventListener("click", () => teamsList.splice(0, teamsList.length, ...(this.#source?.teams?.() ?? [])));
+    this.#teamsBtn.addEventListener("click", () => {
+      const people = this.#source?.teams?.() ?? [];
+      // 沒有別人可以通知（建立者、被指派的人只有自己）：選單裡說明為什麼，不是什麼都沒有。
+      teamsList.splice(0, teamsList.length, ...(people.length ? people : [{ heading: NO_ONE_TO_NOTIFY() }]));
+    });
     // 插入連結、新增子頁面、放到左側圖示列、複製成 Markdown、刪除、保留離線：放在分頁的右鍵選單
     // （標頭只留常用的；「⋯」也不放，免得和視窗右上角的「⋯」選單搞混）。
     this.#actions = [
@@ -672,6 +679,18 @@ export class IssueView {
    * 向伺服器重新讀取內容。`quiet`：看過的內容先顯示出來，背景讀取，有變動才重畫（捲動位置不變）；
    * 否則先清掉、顯示「讀取中…」（按「重新整理」時）。`reuse`：開啟（切換分頁回來）時，同一個來源剛剛讀過就不再讀。
    */
+  /**
+   * 「Teams」按鈕：工作項目一律顯示在同一個位置（不會這個有、那個沒有）；
+   * 沒有別人可以通知時變灰，滑鼠移上去、點開都說明為什麼。
+   */
+  #updateTeams(): void {
+    const people = this.#source?.teams?.();
+    this.#teamsBtn.hidden = !people;
+    const none = !!people && !people.length;
+    this.#teamsBtn.classList.toggle("is-empty", none);
+    this.#teamsBtn.title = none ? NO_ONE_TO_NOTIFY() : t("在 Teams 跟對方開對話，訊息已經寫好");
+  }
+
   async refresh(quiet = false, reuse = false): Promise<void> {
     const source = this.#source;
     if (!source) return;
@@ -812,8 +831,8 @@ export class IssueView {
     this.#body.replaceChildren(...kept.nodes);
     this.#meta.replaceChildren(...kept.meta);
     this.#h.restored?.(this.#body, kept.data);
-    // 「Teams」按鈕：換回留著的畫面不會再跑 #decorate()，這裡也要決定顯示與否（否則切回分頁後按鈕不見）。
-    this.#teamsBtn.hidden = !this.#source?.teams?.().length;
+    // 「Teams」按鈕：換回留著的畫面不會再跑 #decorate()，這裡也要更新（否則切回分頁後按鈕不見）。
+    this.#updateTeams();
     const page = !this.#meta.firstChild && !!this.#body.querySelector(":scope > h1.page-hero");
     this.#pane.classList.toggle("issue-hero", !!this.#meta.firstChild || page);
     this.#pane.classList.toggle("issue-page-hero", page);
@@ -859,7 +878,7 @@ export class IssueView {
     try {
       this.#source?.decorate?.(this.#body);
       // 讀到內容才知道要通知誰。
-      this.#teamsBtn.hidden = !this.#source?.teams?.().length;
+      this.#updateTeams();
     } catch (e) {
       console.error(e);
       this.#h.decorateFailed?.(logError(this.#source?.key ?? "issue-view", e).message);

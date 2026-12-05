@@ -1107,6 +1107,7 @@ export const main: Record<string, Translation> = {
   "看到游標": "cursor seen",
   "看到標題": "title seen",
   "等到上限": "waited",
+  "沒有其他人可以通知：建立者和被指派的人只有你自己": "No one else to notify: you are the only creator and assignee",
   "已經在這個對話": "already in this chat",
   "讀不到游標": "cursor unreadable",
   "游標不在輸入框": "cursor not in the message box",
