@@ -17,8 +17,7 @@ import { applyMentions, mentionsIn } from "../mentions.ts";
 import { mentionPicker } from "./work-item-mentions.ts";
 import { editableDates } from "./work-item-dates.ts";
 import { showStateGraph } from "./state-graph-panel.ts";
-import { notifyInTeams, prefetchMail, teamsDoneBanner, teamsPersonEntry } from "./teams-notify.ts";
-import { teamsPeople } from "../teams-link.ts";
+import { teamsDoneBanner } from "./teams-notify.ts";
 
 export interface WorkItemEditHooks {
   /** 讀到的最新內容（還沒讀到是 null，這時不能改）。 */
@@ -170,34 +169,12 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
   }
   const mine = () => (d()?.assignedTo ?? "") === h.me();
   if (assigneeChip && h.me() && !mine()) {
-    chipMenu(assigneeChip, "wi-edit-assignee", t("指派給"), () => {
-      const item = d();
-      const who = item?.assignedTo?.trim();
-      return [
-        { label: t("改成指派給我"), icon: "user-check", run: () => void h.apply({ assignToMe: true }, t("已指派給你")) },
-        // 指派給別人：在 Teams 找他。
-        ...(item && who ? ["-" as const, teamsPersonEntry(who, item)] : []),
-      ];
-    });
+    chipMenu(assigneeChip, "wi-edit-assignee", t("指派給"), () => [
+      { label: t("改成指派給我"), icon: "user-check", run: () => void h.apply({ assignToMe: true }, t("已指派給你")) },
+    ]);
   }
 
-  // 建立者旁邊的 Teams 小圖示（建立者是自己時不放）。
-  const creator = hero.querySelector<HTMLElement>('.ado-hero-meta [data-field="creator"]');
   const item = d();
-  const creatorName = item?.createdBy?.trim();
-  if (creator && item && creatorName && teamsPeople(item, h.me()).some((p) => p.name === creatorName)) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "wi-teams-person";
-    b.title = t("在 Teams 傳訊息給 {name}", { name: creatorName });
-    b.setAttribute("aria-label", b.title);
-    b.append(icon("message-square"));
-    // 滑鼠移上去就先查信箱，按下去不用等。
-    b.addEventListener("pointerenter", () => prefetchMail([creatorName]), { once: true });
-    b.addEventListener("click", () => void notifyInTeams(creatorName, item));
-    creator.append(b);
-  }
-
   // 完成時：標題下面「要在 Teams 告訴對方嗎？」。
   const banner = item ? teamsDoneBanner(item, h.me()) : null;
   if (banner) hero.append(banner);

@@ -69,3 +69,19 @@ test("切回前一個工作項目的分頁，狀態選單還是打得開、改�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("切回前一個工作項目的分頁（沒有改過、換回留著的畫面），右上角的「Teams」還在", async () => {
+  const { page, context, errors } = await open({ desktop: { ...desktop, ado_work_item_rev: 1 } });
+  await openItem(page, 42, "部署到正式環境");
+  const teams = page.locator("button#issue-teams");
+  await teams.waitFor({ state: "visible" });
+  await openItem(page, 43, "補測試報告");
+  await page.locator(".tab", { hasText: "部署到正式環境" }).click();
+  await page.locator(".ado-hero h1", { hasText: "部署到正式環境" }).waitFor();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_rev"));
+  await teams.waitFor({ state: "visible", timeout: 5000 });
+  await teams.click();
+  assert.deepEqual(await page.locator("#issue-teams-popover:popover-open button").allTextContents(), ["李大同（建立者）"]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
