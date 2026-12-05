@@ -103,7 +103,7 @@ test("右上角的「Teams」列出建立者（自己不列），選了打開 Te
     "User Story 4218「產品首頁效能調整」目前的狀態是 Active。 https://ado.test/c/產品/_workitems/edit/4218",
   );
   // 先複製起來再自動貼上；貼上後提醒看過再按送出，提示上可以再複製一次。
-  const hint = page.locator(".toast", { hasText: "已打開跟李大同的對話並貼上訊息（Teams 出現後 0.9 秒）：看過後在 Teams 按送出" });
+  const hint = page.locator(".toast", { hasText: "已打開跟李大同的對話並貼上訊息（Teams 出現後 0.9 秒，看到游標）：看過後在 Teams 按送出" });
   await hint.waitFor();
   assert.equal(await page.evaluate(() => window.__copied), url.searchParams.get("message"));
   await page.evaluate(() => (window.__copied = ""));
