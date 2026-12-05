@@ -1531,6 +1531,14 @@ export interface TeamsOpened {
   /**
    * 自動貼上的經過：Teams 出現之後幾毫秒貼上、看到什麼才貼（"focus" 游標進了輸入框、"name" 標題已經是跟對方的對話、
    * "title" 標題換了、"wait" 等到上限），以及貼上時游標的狀況（"none" 讀不到、"other" 不在輸入框、"same" 還在原本的輸入框、"new" 新的輸入框）。
+   * 各段的時間：`front_ms` 打開連結到 Teams 出現；`title_ms`、`focus_ms` Teams 出現後標題換到那個對話、游標進新的輸入框（沒看到是 null）。
    */
-  pasted: { ms: number; by: "focus" | "name" | "title" | "wait"; focus?: "none" | "other" | "same" | "new" } | null;
+  pasted: {
+    ms: number;
+    by: "focus" | "name" | "title" | "wait";
+    focus?: "none" | "other" | "same" | "new";
+    front_ms?: number;
+    title_ms?: number | null;
+    focus_ms?: number | null;
+  } | null;
 }
