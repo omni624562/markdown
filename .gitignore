@@ -1,4 +1,6 @@
 /target
+# 另外指定 CARGO_TARGET_DIR 編 wasm 時的建置暫存
+/target-wasm
 node_modules/
 /web/dist
 /web/pkg
