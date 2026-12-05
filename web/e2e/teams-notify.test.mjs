@@ -60,7 +60,7 @@ async function openItem(more) {
 const chatUrl = async (page, n = 1) => {
   await page.waitForFunction((n) => window.__fake.calls.filter((c) => c.cmd === "ado_open_teams_chat").length >= n, n);
   const args = (await calls(page)).filter((c) => c.cmd === "ado_open_teams_chat")[n - 1].args;
-  return { web: new URL(args.webUrl), app: args.appUrl, paste: args.paste };
+  return { web: new URL(args.webUrl), app: args.appUrl, paste: args.paste, name: args.name };
 };
 const teamsUrl = async (page) => {
   await page.waitForFunction(() =>
@@ -88,7 +88,9 @@ test("右上角的「Teams」列出建立者（自己不列），選了打開 Te
   await menu.waitFor();
   assert.deepEqual(await menu.locator("button").allTextContents(), ["李大同（建立者）"]);
   await menu.locator("button", { hasText: "李大同" }).click();
-  const { web: url, app, paste } = await chatUrl(page);
+  const { web: url, app, paste, name } = await chatUrl(page);
+  // 對方的名字一起給原生端：Teams 本來就停在跟對方的對話時（標題是這個名字）不用等。
+  assert.equal(name, "李大同");
   assert.equal((await calls(page)).find((c) => c.cmd === "ado_person_mail").args.name, "李大同");
   assert.equal(url.origin + url.pathname, "https://teams.microsoft.com/l/chat/0/0");
   // 裝了 Teams 時直接開 App：msteams: 網址不帶訊息，由 oMarker 等 Teams 出現後自動貼上（免得重複）。
@@ -221,6 +223,22 @@ test("查過的信箱記起來：打開選單就先查好，再通知同一個�
   const second = await chatUrl(page, 2);
   assert.equal(second.web.searchParams.get("users"), "datong@contoso.test");
   assert.equal((await calls(page)).filter((c) => c.cmd === "ado_person_mail").length, 1, "同一個人只查一次");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("等到上限才貼時，提示說是哪裡沒對上", async () => {
+  const { page, context, errors } = await openItem({
+    ado_open_teams_chat: { how: "pasted", pasted: { ms: 1500, by: "wait", focus: "same" } },
+  });
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => {} } });
+  });
+  await page.locator("button#issue-teams").click();
+  const menu = page.locator("#issue-teams-popover:popover-open");
+  await menu.waitFor();
+  await menu.locator("button", { hasText: "李大同" }).click();
+  await page.locator(".toast", { hasText: "（Teams 出現後 1.5 秒，等到上限：游標還在原本的輸入框）" }).waitFor();
   assert.deepEqual(errors, []);
   await context.close();
 });
