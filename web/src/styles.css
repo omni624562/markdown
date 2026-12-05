@@ -266,6 +266,7 @@ kbd {
 .menu.notif-popover { width: min(380px, calc(100vw - 16px)); max-width: none; padding: 0; }
 .notif-head { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 8px 6px 14px; border-bottom: 1px solid var(--border); background: var(--surface-raised); }
 .notif-popover .notif-all { width: auto; min-height: 28px; padding: 0 8px; color: var(--accent); font-size: 12.5px; }
+.issue-teams.is-empty { color: var(--muted); }
 .notif-popover .notif-all:disabled { color: var(--muted); cursor: default; background: transparent; }
 .notif-body { padding: 4px; }
 .notif-status, .notif-empty { padding: 10px 14px; color: var(--muted); font-size: 12.5px; }

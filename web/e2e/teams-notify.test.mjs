@@ -2,7 +2,7 @@
  * 在 Teams 通知對方（app/teams-notify.ts）：分頁右上角的「Teams」列出建立者與指派的人（自己不列），
  * 選了就用 Teams 的連結打開對話、訊息已經寫好；完成時標題下面出現「要在 Teams 告訴對方嗎？」，處理過就不再出現；
  * 入口只有右上角這一個（人名上不另外放）；找不到對方的信箱時把訊息複製起來，提示自己在 Teams 找人貼上。
- * 都是自己的工作項目不放這些入口。
+ * 都是自己的工作項目：「Teams」照樣在同一個位置但變灰，點開說明沒有其他人可以通知；不出現完成時的提示列。
  * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
  */
 import assert from "node:assert/strict";
@@ -193,12 +193,20 @@ test("Teams 只有右上角一個入口：人名上（「指派給」的選單�
   await context.close();
 });
 
-test("建立者、指派的人都是自己：沒有 Teams 的入口，完成了也沒有提示列", async () => {
+test("建立者、指派的人都是自己：「Teams」照樣在、變灰，點開說明沒有其他人可以通知；完成了也沒有提示列", async () => {
   const { page, context, errors } = await openItem({
     ado_work_item: detail({ createdBy: "王小明", state: "Closed" }),
   });
   await page.locator("button#wi-edit-state").waitFor();
-  assert.equal(await page.locator("button#issue-teams").isVisible(), false);
+  const button = page.locator("button#issue-teams");
+  await button.waitFor();
+  assert.equal(await button.evaluate((b) => b.classList.contains("is-empty")), true);
+  assert.equal(await button.getAttribute("title"), "沒有其他人可以通知：建立者和被指派的人只有你自己");
+  await button.click();
+  const menu = page.locator("#issue-teams-popover:popover-open");
+  await menu.waitFor();
+  assert.equal(await menu.locator("button").count(), 0, "沒有可以選的人");
+  assert.match(await menu.textContent(), /沒有其他人可以通知/);
   assert.equal(await banner(page).count(), 0);
   assert.deepEqual(errors, []);
   await context.close();
