@@ -1793,7 +1793,7 @@ dependencies = [
 
 [[package]]
 name = "md-android"
-version = "1.188.6"
+version = "1.188.7"
 dependencies = [
  "chrono",
  "parking_lot 0.13.0",
