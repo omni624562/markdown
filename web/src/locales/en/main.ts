@@ -1103,7 +1103,7 @@ export const main: Record<string, Translation> = {
   "已打開跟{name}的對話。輸入框是空的話，按「複製訊息」再貼上。": "Opened a chat with {name}. If the box is empty, select Copy Message and paste it.",
   "再複製一次": "Copy Again",
   "正在打開 Teams，對話出現後會自動貼上訊息…": "Opening Teams. The message will be pasted when the chat appears…",
-  "已打開跟{name}的對話並貼上訊息：看過後在 Teams 按送出。": "Opened a chat with {name} and pasted the message. Review it, then send it in Teams.",
+  "已打開跟{name}的對話並貼上訊息（Teams 出現後 {s} 秒）：看過後在 Teams 按送出。": "Opened a chat with {name} and pasted the message ({s} s after Teams appeared). Review it, then send it in Teams.",
   "已打開跟{name}的對話。訊息已經複製：在 Teams 的輸入框按 Ctrl+V 貼上。": "Opened a chat with {name}. The message is copied; press Ctrl+V in the Teams message box.",
   "複製訊息": "Copy Message",
   "訊息已經複製，在 Teams 的輸入框按 Ctrl+V 貼上。": "Message copied. Press Ctrl+V in the Teams message box.",

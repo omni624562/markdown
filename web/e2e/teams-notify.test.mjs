@@ -42,7 +42,7 @@ const desktop = (more = {}) => ({
   ado_work_item_update: null,
   ado_person_mail: "datong@contoso.test",
   open_external: null,
-  ado_open_teams_chat: "app",
+  ado_open_teams_chat: { how: "app", pasted: null },
   ...more,
 });
 
@@ -74,7 +74,7 @@ const teamsUrl = async (page) => {
 const banner = (page) => page.locator(".ado-hero .wi-teams-banner");
 
 test("右上角的「Teams」列出建立者（自己不列），選了打開 Teams 跟對方的對話，訊息自動貼上；屬性那一排沒有 Teams", async () => {
-  const { page, context, errors } = await openItem({ ado_open_teams_chat: "pasted" });
+  const { page, context, errors } = await openItem({ ado_open_teams_chat: { how: "pasted", pasted: { ms: 900, by: "focus" } } });
   const button = page.locator("button#issue-teams");
   await button.waitFor();
   assert.equal(await page.locator('.ado-facts [data-field="teams"]').count(), 0);
@@ -103,7 +103,7 @@ test("右上角的「Teams」列出建立者（自己不列），選了打開 Te
     "User Story 4218「產品首頁效能調整」目前的狀態是 Active。 https://ado.test/c/產品/_workitems/edit/4218",
   );
   // 先複製起來再自動貼上；貼上後提醒看過再按送出，提示上可以再複製一次。
-  const hint = page.locator(".toast", { hasText: "已打開跟李大同的對話並貼上訊息：看過後在 Teams 按送出" });
+  const hint = page.locator(".toast", { hasText: "已打開跟李大同的對話並貼上訊息（Teams 出現後 0.9 秒）：看過後在 Teams 按送出" });
   await hint.waitFor();
   assert.equal(await page.evaluate(() => window.__copied), url.searchParams.get("message"));
   await page.evaluate(() => (window.__copied = ""));
@@ -205,7 +205,7 @@ test("建立者、指派的人都是自己：沒有 Teams 的入口，完成了�
 });
 
 test("查過的信箱記起來：打開選單就先查好，再通知同一個人不用再查", async () => {
-  const { page, context, errors } = await openItem({ ado_open_teams_chat: "pasted" });
+  const { page, context, errors } = await openItem({ ado_open_teams_chat: { how: "pasted", pasted: { ms: 900, by: "focus" } } });
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => {} } });
   });

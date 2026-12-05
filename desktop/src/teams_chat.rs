@@ -60,17 +60,39 @@ fn valid(app_url: &str, web_url: &str) -> bool {
     app_url.starts_with(APP_PREFIX) && web_url.starts_with(WEB_PREFIX)
 }
 
-/// 打開跟對方的對話。回傳：
-/// - "pasted"：開了 App 而且已經在輸入框貼上訊息（`paste` 為 true 時）；
+/// 自動貼上的經過：Teams 出現（到最前面）之後多久貼上、看到什麼才貼。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Pasted {
+    /// Teams 到最前面之後過了幾毫秒才貼上。
+    pub ms: u64,
+    /// "focus"：游標進了輸入框；"title"：視窗標題換到那個對話；"wait"：都沒看到，等到上限才貼。
+    pub by: &'static str,
+}
+
+/// 打開對話的結果。`how`：
+/// - "pasted"：開了 App 而且已經在輸入框貼上訊息（`paste` 為 true 時），`pasted` 是經過；
 /// - "app"：開了 App（沒有要求貼上，或 Teams 沒有到最前面所以沒貼）；
 /// - "web"：沒裝 Teams，開了網頁版（網頁版不自動貼上：網址本身帶著訊息）。
+#[derive(serde::Serialize)]
+pub struct Opened {
+    how: &'static str,
+    pasted: Option<Pasted>,
+}
+
+impl Opened {
+    fn just(how: &'static str) -> Opened {
+        Opened { how, pasted: None }
+    }
+}
+
+/// 打開跟對方的對話，見 [`Opened`]。
 #[tauri::command]
 pub async fn ado_open_teams_chat(
     app: tauri::AppHandle,
     app_url: String,
     web_url: String,
     paste: Option<bool>,
-) -> Result<&'static str, String> {
+) -> Result<Opened, String> {
     use tauri_plugin_opener::OpenerExt;
     if !valid(&app_url, &web_url) {
         return Err(tr!("只能開啟 Teams 的對話連結"));
@@ -83,7 +105,7 @@ pub async fn ado_open_teams_chat(
         app.opener()
             .open_url(web_url, None::<&str>)
             .map_err(|e| e.to_string())?;
-        return Ok("web");
+        return Ok(Opened::just("web"));
     }
     let paste = paste.unwrap_or(false);
     // 打開前先記下 Teams 視窗的標題：之後標題換了，就知道換到那個對話了。
@@ -98,12 +120,18 @@ pub async fn ado_open_teams_chat(
         .open_url(app_url, None::<&str>)
         .map_err(|e| e.to_string())?;
     if !paste {
-        return Ok("app");
+        return Ok(Opened::just("app"));
     }
     let pasted = tauri::async_runtime::spawn_blocking(move || imp::paste_when_teams_front(before))
         .await
-        .unwrap_or(false);
-    Ok(if pasted { "pasted" } else { "app" })
+        .unwrap_or(None);
+    Ok(match pasted {
+        Some(p) => Opened {
+            how: "pasted",
+            pasted: Some(p),
+        },
+        None => Opened::just("app"),
+    })
 }
 
 /// 前景視窗的程式是不是 Teams（新版 ms-teams.exe、舊版 Teams.exe）。
@@ -119,7 +147,7 @@ fn is_teams_exe(path: &str) -> bool {
 
 #[cfg(windows)]
 mod imp {
-    use super::{is_teams_exe, should_paste, WAIT_FRONT};
+    use super::{is_teams_exe, should_paste, Pasted, WAIT_FRONT};
     use std::time::{Duration, Instant};
     use windows_sys::core::BOOL;
     use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
@@ -299,47 +327,56 @@ mod imp {
     }
 
     /// 等 Teams 到最前面、換到那個對話後按 Ctrl+V（時機見 `should_paste`）。貼了回傳 true。
-    pub fn paste_when_teams_front(before: Option<String>) -> bool {
+    pub fn paste_when_teams_front(before: Option<String>) -> Option<Pasted> {
         let start = Instant::now();
+        // 先建好 UI Automation（要花一點時間），Teams 一出來就能看游標，不用那時候才建。
+        let focus = focus::Focus::new();
         while !teams_front() {
             if start.elapsed() > WAIT_FRONT {
-                return false;
+                return None;
             }
             std::thread::sleep(POLL);
         }
         let front = Instant::now();
         let mut title = foreground_title();
         let mut since = Instant::now();
-        let focus = focus::Focus::new();
         // Teams 剛到最前面時游標所在的地方（可能是上一個對話的輸入框）：游標離開這裡、移到新的輸入欄位，才算換好對話。
         let first = focus.as_ref().and_then(|f| f.current());
         let mut moved: Option<Instant> = None;
-        loop {
+        let by = loop {
             // 這段時間使用者切到別的視窗了：不貼，免得貼到別的地方。
             if !teams_front() {
-                return false;
+                return None;
             }
             let now = foreground_title();
             if now != title {
                 title = now;
                 since = Instant::now();
             }
+            // 標題已經換成別的對話（Teams 換對話時可能沿用同一個輸入框，游標沒有「移動」）。
+            let switched =
+                before.as_deref().is_some_and(|b| b != title) && !title.trim().is_empty();
             if let Some(f) = &focus {
                 let ready = f.current().is_some_and(|el| {
-                    f.editable(&el) && first.as_ref().is_none_or(|first| !f.same(first, &el))
+                    f.editable(&el)
+                        && (switched || first.as_ref().is_none_or(|first| !f.same(first, &el)))
                 });
                 match (ready, moved) {
                     (true, None) => moved = Some(Instant::now()),
-                    (true, Some(at)) if at.elapsed() >= super::FOCUS_STABLE => break,
+                    (true, Some(at)) if at.elapsed() >= super::FOCUS_STABLE => break "focus",
                     (false, _) => moved = None,
                     _ => {}
                 }
             }
             if should_paste(before.as_deref(), &title, front.elapsed(), since.elapsed()) {
-                break;
+                break if before.as_deref().is_none_or(|b| b != title) && !title.trim().is_empty() {
+                    "title"
+                } else {
+                    "wait"
+                };
             }
             std::thread::sleep(POLL);
-        }
+        };
         let inputs = [
             key(VK_CONTROL, false),
             key(VK_V, false),
@@ -354,7 +391,10 @@ mod imp {
                 std::mem::size_of::<INPUT>() as i32,
             )
         };
-        sent as usize == inputs.len()
+        (sent as usize == inputs.len()).then(|| Pasted {
+            ms: front.elapsed().as_millis() as u64,
+            by,
+        })
     }
 }
 
@@ -365,8 +405,8 @@ mod imp {
     }
 
     /// 其他系統不自動貼上（前端提示自己按貼上）。
-    pub fn paste_when_teams_front(_before: Option<String>) -> bool {
-        false
+    pub fn paste_when_teams_front(_before: Option<String>) -> Option<super::Pasted> {
+        None
     }
 }
 
