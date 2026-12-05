@@ -1,7 +1,7 @@
 /**
  * 在 Teams 通知對方（app/teams-notify.ts）：分頁右上角的「Teams」列出建立者與指派的人（自己不列），
  * 選了就用 Teams 的連結打開對話、訊息已經寫好；完成時標題下面出現「要在 Teams 告訴對方嗎？」，處理過就不再出現；
- * 人名上（「指派給」的選單、建立者旁的圖示）也能直接找他；找不到對方的信箱時把訊息複製起來，提示自己在 Teams 找人貼上。
+ * 入口只有右上角這一個（人名上不另外放）；找不到對方的信箱時把訊息複製起來，提示自己在 Teams 找人貼上。
  * 都是自己的工作項目不放這些入口。
  * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
  */
@@ -164,7 +164,7 @@ test("打開已經完成的：有提示列，按「不用」收起來；重新�
   await context.close();
 });
 
-test("人名上：「指派給」的選單、建立者旁的圖示；找不到信箱時提示在 Teams 自己找人", async () => {
+test("Teams 只有右上角一個入口：人名上（「指派給」的選單、建立者）沒有；找不到信箱時提示在 Teams 自己找人", async () => {
   const { page, context, errors } = await openItem({
     ado_person_mail: null,
     ado_work_item: detail({ assignedTo: "陳美玲" }),
@@ -172,22 +172,21 @@ test("人名上：「指派給」的選單、建立者旁的圖示；找不到�
   await page.locator("button#wi-edit-assignee").click();
   const menu = page.locator("#wi-edit-assignee-popover:popover-open");
   await menu.waitFor();
-  assert.deepEqual(await menu.locator("button").allTextContents(), ["改成指派給我", "在 Teams 傳訊息給 陳美玲"]);
-  await menu.locator("button", { hasText: "陳美玲" }).click();
+  assert.deepEqual(await menu.locator("button").allTextContents(), ["改成指派給我"]);
+  await page.keyboard.press("Escape");
+  const creator = page.locator('.ado-hero-meta [data-field="creator"]');
+  assert.match(await creator.textContent(), /建立者 李大同/);
+  assert.equal(await creator.locator("button").count(), 0);
+
+  // 右上角：兩個人都列出；找不到信箱時提示自己找人。
+  await page.locator("button#issue-teams").click();
+  const list = page.locator("#issue-teams-popover:popover-open");
+  assert.deepEqual(await list.locator("button").allTextContents(), ["李大同（建立者）", "陳美玲（指派給）"]);
+  await list.locator("button", { hasText: "陳美玲" }).click();
   const hint = page.locator(".toast", { hasText: "找不到陳美玲的信箱" });
   await hint.waitFor();
   await hint.locator("button", { hasText: "打開 Teams" }).click();
   assert.equal((await teamsUrl(page)).href, "https://teams.microsoft.com/");
-
-  // 建立者旁的圖示。
-  const creator = page.locator('.ado-hero-meta [data-field="creator"]');
-  assert.match(await creator.textContent(), /建立者 李大同/);
-  await creator.locator("button.wi-teams-person").click();
-  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_person_mail" && c.args.name === "李大同"));
-
-  // 右上角：兩個人都列出。
-  await page.locator("button#issue-teams").click();
-  assert.deepEqual(await page.locator("#issue-teams-popover:popover-open button").allTextContents(), ["李大同（建立者）", "陳美玲（指派給）"]);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -198,7 +197,6 @@ test("建立者、指派的人都是自己：沒有 Teams 的入口，完成了�
   });
   await page.locator("button#wi-edit-state").waitFor();
   assert.equal(await page.locator("button#issue-teams").isVisible(), false);
-  assert.equal(await page.locator(".wi-teams-person").count(), 0);
   assert.equal(await banner(page).count(), 0);
   assert.deepEqual(errors, []);
   await context.close();

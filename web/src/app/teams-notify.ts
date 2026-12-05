@@ -160,12 +160,6 @@ export function teamsEntries(
   }));
 }
 
-/** 「在 Teams 傳訊息給{name}」（人名的選單裡用）。 */
-export function teamsPersonEntry(name: string, d: AdoWorkItemDetail): MenuEntry {
-  prefetchMail([name]);
-  return { label: t("在 Teams 傳訊息給 {name}", { name }), icon: "message-square", run: () => void notifyInTeams(name, d) };
-}
-
 /** 完成時的提示列已經處理過（通知了或按了「不用」）的工作項目；重新打開（不再是完成）時拿掉。 */
 const ASKED_KEY = "teams-done-asked";
 const ASKED_MAX = 300;

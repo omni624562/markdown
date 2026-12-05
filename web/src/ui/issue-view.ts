@@ -812,6 +812,8 @@ export class IssueView {
     this.#body.replaceChildren(...kept.nodes);
     this.#meta.replaceChildren(...kept.meta);
     this.#h.restored?.(this.#body, kept.data);
+    // 「Teams」按鈕：換回留著的畫面不會再跑 #decorate()，這裡也要決定顯示與否（否則切回分頁後按鈕不見）。
+    this.#teamsBtn.hidden = !this.#source?.teams?.().length;
     const page = !this.#meta.firstChild && !!this.#body.querySelector(":scope > h1.page-hero");
     this.#pane.classList.toggle("issue-hero", !!this.#meta.firstChild || page);
     this.#pane.classList.toggle("issue-page-hero", page);
