@@ -55,6 +55,21 @@ fn should_paste(
     changed && !title.trim().is_empty() && stable >= STABLE
 }
 
+/// 視窗標題已經是跟 `name` 的對話：標題用「 | 」分段，其中一段就是對方的名字
+/// （可以多帶「（外部）」之類的括號）。群組對話那一段是好幾個名字，不算。
+#[cfg_attr(not(windows), allow(dead_code))]
+fn chat_with(title: &str, name: &str) -> bool {
+    let core = |s: &str| {
+        s.split(['(', '（', '<'])
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_lowercase()
+    };
+    let want = core(name);
+    !want.is_empty() && title.split(" | ").any(|part| core(part) == want)
+}
+
 /// 兩個網址都是開對話的網址。
 fn valid(app_url: &str, web_url: &str) -> bool {
     app_url.starts_with(APP_PREFIX) && web_url.starts_with(WEB_PREFIX)
@@ -65,8 +80,12 @@ fn valid(app_url: &str, web_url: &str) -> bool {
 pub struct Pasted {
     /// Teams 到最前面之後過了幾毫秒才貼上。
     pub ms: u64,
-    /// "focus"：游標進了輸入框；"title"：視窗標題換到那個對話；"wait"：都沒看到，等到上限才貼。
+    /// "focus"：游標進了輸入框；"name"：標題已經是跟對方的對話（例如本來就停在那個對話）；
+    /// "title"：視窗標題換到那個對話；"wait"：都沒看到，等到上限才貼。
     pub by: &'static str,
+    /// 貼上時游標的狀況（等到上限時看是哪裡沒對上）："none"：讀不到游標；"other"：不在輸入框；
+    /// "same"：還在 Teams 剛出現時的那個輸入框；"new"：在新的輸入框。
+    pub focus: &'static str,
 }
 
 /// 打開對話的結果。`how`：
@@ -92,6 +111,7 @@ pub async fn ado_open_teams_chat(
     app_url: String,
     web_url: String,
     paste: Option<bool>,
+    name: Option<String>,
 ) -> Result<Opened, String> {
     use tauri_plugin_opener::OpenerExt;
     if !valid(&app_url, &web_url) {
@@ -122,9 +142,11 @@ pub async fn ado_open_teams_chat(
     if !paste {
         return Ok(Opened::just("app"));
     }
-    let pasted = tauri::async_runtime::spawn_blocking(move || imp::paste_when_teams_front(before))
-        .await
-        .unwrap_or(None);
+    let pasted = tauri::async_runtime::spawn_blocking(move || {
+        imp::paste_when_teams_front(before, name.unwrap_or_default())
+    })
+    .await
+    .unwrap_or(None);
     Ok(match pasted {
         Some(p) => Opened {
             how: "pasted",
@@ -154,7 +176,7 @@ fn main_window(title: &str, visible: bool) -> bool {
 
 #[cfg(windows)]
 mod imp {
-    use super::{is_teams_exe, main_window, should_paste, Pasted, WAIT_FRONT};
+    use super::{chat_with, is_teams_exe, main_window, should_paste, Pasted, WAIT_FRONT};
     use std::time::{Duration, Instant};
     use windows_sys::core::BOOL;
     use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
@@ -343,7 +365,7 @@ mod imp {
     }
 
     /// 等 Teams 到最前面、換到那個對話後按 Ctrl+V（時機見 `should_paste`）。貼了回傳 true。
-    pub fn paste_when_teams_front(before: Option<String>) -> Option<Pasted> {
+    pub fn paste_when_teams_front(before: Option<String>, name: String) -> Option<Pasted> {
         let start = Instant::now();
         // 先建好 UI Automation（要花一點時間），Teams 一出來就能看游標，不用那時候才建。
         let focus = focus::Focus::new();
@@ -359,6 +381,7 @@ mod imp {
         // Teams 剛到最前面時游標所在的地方（可能是上一個對話的輸入框）：游標離開這裡、移到新的輸入欄位，才算換好對話。
         let first = focus.as_ref().and_then(|f| f.current());
         let mut moved: Option<Instant> = None;
+        let mut seen = "none";
         let by = loop {
             // 這段時間使用者切到別的視窗了：不貼，免得貼到別的地方。
             if !teams_front() {
@@ -372,17 +395,30 @@ mod imp {
             // 標題已經換成別的對話（Teams 換對話時可能沿用同一個輸入框，游標沒有「移動」）。
             let switched =
                 before.as_deref().is_some_and(|b| b != title) && !title.trim().is_empty();
+            // 標題已經是跟對方的對話（本來就停在那個對話時標題不會換、游標也不會動）。
+            let target = chat_with(&title, &name);
             if let Some(f) = &focus {
-                let ready = f.current().is_some_and(|el| {
-                    f.editable(&el)
-                        && (switched || first.as_ref().is_none_or(|first| !f.same(first, &el)))
-                });
+                seen = match f.current() {
+                    None => "none",
+                    Some(el) if !f.editable(&el) => "other",
+                    Some(el) if first.as_ref().is_some_and(|first| f.same(first, &el)) => "same",
+                    Some(_) => "new",
+                };
+                let ready = seen == "new" || ((switched || target) && seen == "same");
                 match (ready, moved) {
                     (true, None) => moved = Some(Instant::now()),
-                    (true, Some(at)) if at.elapsed() >= super::FOCUS_STABLE => break "focus",
+                    (true, Some(at)) if at.elapsed() >= super::FOCUS_STABLE => {
+                        break if target && seen == "same" {
+                            "name"
+                        } else {
+                            "focus"
+                        };
+                    }
                     (false, _) => moved = None,
                     _ => {}
                 }
+            } else if target && since.elapsed() >= super::FOCUS_STABLE {
+                break "name";
             }
             if should_paste(before.as_deref(), &title, front.elapsed(), since.elapsed()) {
                 break if before.as_deref().is_none_or(|b| b != title) && !title.trim().is_empty() {
@@ -410,6 +446,7 @@ mod imp {
         (sent as usize == inputs.len()).then(|| Pasted {
             ms: front.elapsed().as_millis() as u64,
             by,
+            focus: seen,
         })
     }
 }
@@ -421,7 +458,7 @@ mod imp {
     }
 
     /// 其他系統不自動貼上（前端提示自己按貼上）。
-    pub fn paste_when_teams_front(_before: Option<String>) -> Option<super::Pasted> {
+    pub fn paste_when_teams_front(_before: Option<String>, _name: String) -> Option<super::Pasted> {
         None
     }
 }
@@ -438,6 +475,25 @@ mod tests {
         assert!(!valid("msteams:/l/meetup-join/x", web));
         assert!(!valid(app, "https://evil.test/l/chat/0/0"));
         assert!(!valid("file:///C:/Windows/notepad.exe", web));
+    }
+
+    #[test]
+    fn knows_the_chat_by_name() {
+        let title = "聊天 | 李大同 | Microsoft Teams";
+        assert!(chat_with(title, "李大同"));
+        assert!(chat_with(title, "李大同 (Contoso)"));
+        assert!(chat_with(
+            "Chat | Li Datong (External) | Microsoft Teams",
+            "li datong"
+        ));
+        // 群組對話、名字只是一部分、沒有名字：都不算。
+        assert!(!chat_with(
+            "聊天 | 李大同, 王小明 | Microsoft Teams",
+            "李大同"
+        ));
+        assert!(!chat_with("聊天 | 李大同二 | Microsoft Teams", "李大同"));
+        assert!(!chat_with(title, ""));
+        assert!(!chat_with(title, " (Contoso)"));
     }
 
     #[test]

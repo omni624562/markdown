@@ -76,6 +76,22 @@ async function copyMessage(message: string): Promise<void> {
   }
 }
 
+/** 提示裡說看到什麼才貼；等到上限時說是哪裡沒對上（方便回報）。 */
+function pastedBy(p: TeamsOpened["pasted"]): string {
+  if (p?.by === "focus") return t("看到游標");
+  if (p?.by === "name") return t("已經在這個對話");
+  if (p?.by === "title") return t("看到標題");
+  const why =
+    p?.focus === "none"
+      ? t("讀不到游標")
+      : p?.focus === "other"
+        ? t("游標不在輸入框")
+        : p?.focus === "same"
+          ? t("游標還在原本的輸入框")
+          : "";
+  return why ? t("等到上限：{why}", { why }) : t("等到上限");
+}
+
 /** 打開 Teams 跟 `name` 的對話，訊息先寫好。 */
 export async function notifyInTeams(
   name: string,
@@ -105,7 +121,7 @@ export async function notifyInTeams(
     const opening = copied ? toast(t("正在打開 Teams，對話出現後會自動貼上訊息…"), { duration: 20_000 }) : null;
     let opened: TeamsOpened;
     try {
-      opened = await desktop!.adoOpenTeamsChat(appUrl, teamsChatUrl(mail, message, nonce), copied);
+      opened = await desktop!.adoOpenTeamsChat(appUrl, teamsChatUrl(mail, message, nonce), copied, name);
     } catch (e) {
       toast(t("無法打開 Teams：{error}", { error: e instanceof Error ? e.message : String(e) }), { tone: "error", duration: 8000 });
       return;
@@ -113,7 +129,7 @@ export async function notifyInTeams(
       opening?.dismiss();
     }
     const { how, pasted } = opened;
-    if (pasted) console.info(`teams paste: ${pasted.ms} ms after front (${pasted.by})`);
+    if (pasted) console.info(`teams paste: ${pasted.ms} ms after front (${pasted.by}, focus ${pasted.focus ?? "?"})`);
     const again = { label: copied ? t("再複製一次") : t("複製訊息"), run: () => void copyMessage(message) };
     // 貼上了：提醒看過再按送出（oMarker 不會替你送出）。沒貼上：說清楚怎麼補。
     toast(
@@ -121,7 +137,7 @@ export async function notifyInTeams(
         ? t("已打開跟{name}的對話並貼上訊息（Teams 出現後 {s} 秒，{by}）：看過後在 Teams 按送出。", {
             name,
             s: ((pasted?.ms ?? 0) / 1000).toFixed(1),
-            by: pasted?.by === "focus" ? t("看到游標") : pasted?.by === "title" ? t("看到標題") : t("等到上限"),
+            by: pastedBy(pasted),
           })
         : !copied
           ? t("已打開跟{name}的對話。輸入框是空的話，按「複製訊息」再貼上。", { name })
