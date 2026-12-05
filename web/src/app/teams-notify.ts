@@ -9,7 +9,7 @@
  * Windows 上由原生端等 Teams 的視窗到最前面、對話出現後自動按 Ctrl+V 貼進輸入框（不按送出，看過再自己送）。
  * 沒貼成（Teams 沒到最前面、網頁版）時提示自己按 Ctrl+V，提示上也可以再複製一次。訊息寫成一行（換行可能整段被丟掉）。
  */
-import { type AdoWorkItemDetail, desktop } from "../desktop.ts";
+import { type AdoWorkItemDetail, desktop, type TeamsOpened } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { teamsAppUrl, teamsChatUrl, teamsPeople } from "../teams-link.ts";
 import { toast } from "../ui/toast.ts";
@@ -103,20 +103,25 @@ export async function notifyInTeams(
     // 複製好了：開 App 的連結不帶訊息，由原生端等 Teams 到最前面後自動貼上（Teams 有時也會帶入，帶了又貼就重複）。
     const appUrl = copied ? teamsAppUrl(mail, "", nonce) : teamsAppUrl(mail, message, nonce);
     const opening = copied ? toast(t("正在打開 Teams，對話出現後會自動貼上訊息…"), { duration: 20_000 }) : null;
-    let how: "app" | "web" | "pasted";
+    let opened: TeamsOpened;
     try {
-      how = await desktop!.adoOpenTeamsChat(appUrl, teamsChatUrl(mail, message, nonce), copied);
+      opened = await desktop!.adoOpenTeamsChat(appUrl, teamsChatUrl(mail, message, nonce), copied);
     } catch (e) {
       toast(t("無法打開 Teams：{error}", { error: e instanceof Error ? e.message : String(e) }), { tone: "error", duration: 8000 });
       return;
     } finally {
       opening?.dismiss();
     }
+    const { how, pasted } = opened;
+    if (pasted) console.info(`teams paste: ${pasted.ms} ms after front (${pasted.by})`);
     const again = { label: copied ? t("再複製一次") : t("複製訊息"), run: () => void copyMessage(message) };
     // 貼上了：提醒看過再按送出（oMarker 不會替你送出）。沒貼上：說清楚怎麼補。
     toast(
       how === "pasted"
-        ? t("已打開跟{name}的對話並貼上訊息：看過後在 Teams 按送出。", { name })
+        ? t("已打開跟{name}的對話並貼上訊息（Teams 出現後 {s} 秒）：看過後在 Teams 按送出。", {
+            name,
+            s: ((pasted?.ms ?? 0) / 1000).toFixed(1),
+          })
         : !copied
           ? t("已打開跟{name}的對話。輸入框是空的話，按「複製訊息」再貼上。", { name })
           : how === "app"

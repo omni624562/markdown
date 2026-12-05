@@ -1265,7 +1265,7 @@ function bridge(core: TauriCore, event: TauriEvent) {
     adoPersonMail: (name: string) => core.invoke<string | null>("ado_person_mail", { name }),
     /** 打開 Teams 的對話：裝了 Teams 開 App（"app"；`paste` 時等 Teams 到最前面後貼上剪貼簿，貼了是 "pasted"），否則開網頁版（"web"）。 */
     adoOpenTeamsChat: (appUrl: string, webUrl: string, paste = false) =>
-      core.invoke<"app" | "web" | "pasted">("ado_open_teams_chat", { appUrl, webUrl, paste }),
+      core.invoke<TeamsOpened>("ado_open_teams_chat", { appUrl, webUrl, paste }),
     /** 團隊選用的 Sprint（依開始日期排）。 */
     adoTeamIterations: (project: string, team: string) => core.invoke<AdoTeamIteration[]>("ado_team_iterations", { project, team }),
     /** 專案的反覆項目（Sprint），第一個是專案本身。 */
@@ -1524,3 +1524,10 @@ export const desktop: Desktop | null =
  */
 export const native: Desktop | null =
   desktop ?? (typeof window !== "undefined" && window.__TAURI__ && isMobileApp ? bridge(window.__TAURI__.core, window.__TAURI__.event) : null);
+
+/** 在 Teams 打開對話的結果（見 desktop/src/teams_chat.rs 的 `Opened`）。 */
+export interface TeamsOpened {
+  how: "app" | "web" | "pasted";
+  /** 自動貼上的經過：Teams 出現之後幾毫秒貼上、看到什麼才貼（"focus" 游標進了輸入框、"title" 標題換了、"wait" 等到上限）。 */
+  pasted: { ms: number; by: "focus" | "title" | "wait" } | null;
+}
