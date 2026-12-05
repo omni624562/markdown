@@ -118,9 +118,10 @@ export async function notifyInTeams(
     // 貼上了：提醒看過再按送出（oMarker 不會替你送出）。沒貼上：說清楚怎麼補。
     toast(
       how === "pasted"
-        ? t("已打開跟{name}的對話並貼上訊息（Teams 出現後 {s} 秒）：看過後在 Teams 按送出。", {
+        ? t("已打開跟{name}的對話並貼上訊息（Teams 出現後 {s} 秒，{by}）：看過後在 Teams 按送出。", {
             name,
             s: ((pasted?.ms ?? 0) / 1000).toFixed(1),
+            by: pasted?.by === "focus" ? t("看到游標") : pasted?.by === "title" ? t("看到標題") : t("等到上限"),
           })
         : !copied
           ? t("已打開跟{name}的對話。輸入框是空的話，按「複製訊息」再貼上。", { name })

@@ -145,9 +145,16 @@ fn is_teams_exe(path: &str) -> bool {
     name == "ms-teams.exe" || name == "teams.exe"
 }
 
+/// 這個視窗是不是 Teams 的主視窗：看得到、有標題；藏起來的（在系統匣裡）要標題帶「Teams」，
+/// 免得把輸入法之類的隱藏小視窗當成主視窗。
+#[cfg_attr(not(windows), allow(dead_code))]
+fn main_window(title: &str, visible: bool) -> bool {
+    !title.trim().is_empty() && (visible || title.to_ascii_lowercase().contains("teams"))
+}
+
 #[cfg(windows)]
 mod imp {
-    use super::{is_teams_exe, should_paste, Pasted, WAIT_FRONT};
+    use super::{is_teams_exe, main_window, should_paste, Pasted, WAIT_FRONT};
     use std::time::{Duration, Instant};
     use windows_sys::core::BOOL;
     use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM};
@@ -261,25 +268,34 @@ mod imp {
     }
 
     /// 打開前 Teams 主視窗（看得到、有標題）的標題；Teams 沒開著時是 None。
+    /// Teams 按 X 關掉後通常還在系統匣裡跑，主視窗只是藏起來：這時也算開著（換對話很快，不用等啟動），
+    /// 用藏起來的主視窗的標題。
     pub fn teams_title() -> Option<String> {
+        #[derive(Default)]
+        struct Found {
+            shown: Option<String>,
+            hidden: Option<String>,
+        }
         unsafe extern "system" fn each(hwnd: HWND, found: LPARAM) -> BOOL {
-            // SAFETY: found 是下面傳進來的 &mut Option<String>，EnumWindows 回傳前都有效。
-            let found = unsafe { &mut *(found as *mut Option<String>) };
+            // SAFETY: found 是下面傳進來的 &mut Found，EnumWindows 回傳前都有效。
+            let found = unsafe { &mut *(found as *mut Found) };
             // SAFETY: hwnd 是 EnumWindows 給的視窗。
-            if unsafe { IsWindowVisible(hwnd) } == 0 {
+            let visible = unsafe { IsWindowVisible(hwnd) } != 0;
+            let title = title_of(hwnd);
+            if !main_window(&title, visible) || !exe_of(hwnd).is_some_and(|p| is_teams_exe(&p)) {
                 return 1;
             }
-            let title = title_of(hwnd);
-            if !title.trim().is_empty() && exe_of(hwnd).is_some_and(|p| is_teams_exe(&p)) {
-                *found = Some(title);
+            if visible {
+                found.shown = Some(title);
                 return 0;
             }
+            found.hidden.get_or_insert(title);
             1
         }
-        let mut found: Option<String> = None;
+        let mut found = Found::default();
         // SAFETY: 回呼只在 EnumWindows 執行期間使用 found 的指標。
-        unsafe { EnumWindows(Some(each), &mut found as *mut Option<String> as LPARAM) };
-        found
+        unsafe { EnumWindows(Some(each), &mut found as *mut Found as LPARAM) };
+        found.shown.or(found.hidden)
     }
 
     /// 視窗所屬程式的完整路徑。
@@ -469,6 +485,15 @@ mod tests {
             ms(100)
         ));
         assert!(should_paste(None, "", ms(6000), ms(0)));
+    }
+
+    #[test]
+    fn hidden_main_window_counts_as_running() {
+        assert!(main_window("聊天 | 李大同 | Microsoft Teams", true));
+        assert!(main_window("聊天 | 李大同 | Microsoft Teams", false));
+        assert!(main_window("產品", true));
+        assert!(!main_window("Default IME", false));
+        assert!(!main_window("", true));
     }
 
     #[test]
