@@ -11,7 +11,8 @@
 //! 到最前面之後標題換了（換到那個對話）、而且停了一下沒再變，就馬上貼，不用固定等好幾秒；
 //! 也不會在還停在上一個對話時就貼。Teams 原本沒開著（要啟動）時至少等一段時間讓它載入完。
 //! 更快的是看游標（UI Automation 的焦點）：Teams 到最前面之後，游標移到另一個可以輸入的欄位
-//! （換到那個對話時，Teams 會把游標放進輸入框）、停 `FOCUS_STABLE` 沒再動就貼，不用等標題。
+//! （換到那個對話時，Teams 會把游標放進輸入框）、停 `FOCUS_STABLE` 沒再動就貼，不用等標題；
+//! 游標進了新的輸入框、標題也已經是跟對方的對話時，兩邊都對上了，馬上貼。
 
 use std::time::Duration;
 
@@ -21,9 +22,9 @@ const WEB_PREFIX: &str = "https://teams.microsoft.com/l/chat/";
 /// 等 Teams 到最前面最多等多久（Teams 沒開著時要先啟動）。
 #[cfg(windows)]
 const WAIT_FRONT: Duration = Duration::from_secs(15);
-/// 游標移到新的輸入欄位後，停多久沒再動就貼（讓對話畫好）。
+/// 游標移到新的輸入欄位後，停多久沒再動就貼（游標可能還會跳一下）。
 #[cfg(windows)]
-const FOCUS_STABLE: Duration = Duration::from_millis(120);
+const FOCUS_STABLE: Duration = Duration::from_millis(60);
 /// 標題停住多久沒再變才算換好對話。
 const STABLE: Duration = Duration::from_millis(300);
 /// Teams 原本開著：最多等多久（標題沒換，例如本來就在那個對話，或這個版本的標題不帶對話名稱）。
@@ -76,10 +77,17 @@ fn valid(app_url: &str, web_url: &str) -> bool {
 }
 
 /// 自動貼上的經過：Teams 出現（到最前面）之後多久貼上、看到什麼才貼。
+/// 另外記下各段花的時間，看慢在哪裡（Teams 換對話本身，還是這裡等太久）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Pasted {
     /// Teams 到最前面之後過了幾毫秒才貼上。
     pub ms: u64,
+    /// 打開連結之後過了幾毫秒 Teams 才到最前面。
+    pub front_ms: u64,
+    /// Teams 到最前面之後，標題第幾毫秒換到那個對話（沒看到是 None）。
+    pub title_ms: Option<u64>,
+    /// Teams 到最前面之後，游標第幾毫秒進了新的輸入框（沒看到是 None）。
+    pub focus_ms: Option<u64>,
     /// "focus"：游標進了輸入框；"name"：標題已經是跟對方的對話（例如本來就停在那個對話）；
     /// "title"：視窗標題換到那個對話；"wait"：都沒看到，等到上限才貼。
     pub by: &'static str,
@@ -193,7 +201,7 @@ mod imp {
     };
 
     /// 每隔多久看一次。
-    const POLL: Duration = Duration::from_millis(40);
+    const POLL: Duration = Duration::from_millis(15);
 
     /// 看游標在哪裡（UI Automation）。建不起來（例如系統沒有 UI Automation）時是 None，只看標題。
     mod focus {
@@ -349,6 +357,23 @@ mod imp {
         foreground_exe().is_some_and(|p| is_teams_exe(&p))
     }
 
+    /// 記住上一次確認是 Teams 的前景視窗，前景沒換就不用每次再查執行檔。
+    #[derive(Default)]
+    struct Front(usize);
+
+    impl Front {
+        fn teams(&mut self) -> bool {
+            // SAFETY: GetForegroundWindow 沒有參數。
+            let hwnd = unsafe { GetForegroundWindow() } as usize;
+            if hwnd != 0 && hwnd == self.0 {
+                return true;
+            }
+            let yes = teams_front();
+            self.0 = if yes { hwnd } else { 0 };
+            yes
+        }
+    }
+
     fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
         INPUT {
             r#type: INPUT_KEYBOARD,
@@ -369,13 +394,18 @@ mod imp {
         let start = Instant::now();
         // 先建好 UI Automation（要花一點時間），Teams 一出來就能看游標，不用那時候才建。
         let focus = focus::Focus::new();
-        while !teams_front() {
+        let mut fg = Front::default();
+        while !fg.teams() {
             if start.elapsed() > WAIT_FRONT {
                 return None;
             }
             std::thread::sleep(POLL);
         }
         let front = Instant::now();
+        let front_ms = start.elapsed().as_millis() as u64;
+        let rel = |t: Instant| Some(t.duration_since(front).as_millis() as u64);
+        let mut title_at: Option<Instant> = None;
+        let mut focus_at: Option<Instant> = None;
         let mut title = foreground_title();
         let mut since = Instant::now();
         // Teams 剛到最前面時游標所在的地方（可能是上一個對話的輸入框）：游標離開這裡、移到新的輸入欄位，才算換好對話。
@@ -384,7 +414,7 @@ mod imp {
         let mut seen = "none";
         let by = loop {
             // 這段時間使用者切到別的視窗了：不貼，免得貼到別的地方。
-            if !teams_front() {
+            if !fg.teams() {
                 return None;
             }
             let now = foreground_title();
@@ -397,6 +427,9 @@ mod imp {
                 before.as_deref().is_some_and(|b| b != title) && !title.trim().is_empty();
             // 標題已經是跟對方的對話（本來就停在那個對話時標題不會換、游標也不會動）。
             let target = chat_with(&title, &name);
+            if title_at.is_none() && (switched || target) {
+                title_at = Some(Instant::now());
+            }
             if let Some(f) = &focus {
                 seen = match f.current() {
                     None => "none",
@@ -404,6 +437,13 @@ mod imp {
                     Some(el) if first.as_ref().is_some_and(|first| f.same(first, &el)) => "same",
                     Some(_) => "new",
                 };
+                if seen == "new" && focus_at.is_none() {
+                    focus_at = Some(Instant::now());
+                }
+                // 游標進了新的輸入框、標題也是跟對方的對話：兩邊都對上了，不用再等。
+                if seen == "new" && target {
+                    break "focus";
+                }
                 let ready = seen == "new" || ((switched || target) && seen == "same");
                 match (ready, moved) {
                     (true, None) => moved = Some(Instant::now()),
@@ -445,6 +485,9 @@ mod imp {
         };
         (sent as usize == inputs.len()).then(|| Pasted {
             ms: front.elapsed().as_millis() as u64,
+            front_ms,
+            title_ms: title_at.and_then(rel),
+            focus_ms: focus_at.and_then(rel),
             by,
             focus: seen,
         })

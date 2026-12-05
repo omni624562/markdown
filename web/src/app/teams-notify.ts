@@ -92,6 +92,19 @@ function pastedBy(p: TeamsOpened["pasted"]): string {
   return why ? t("等到上限：{why}", { why }) : t("等到上限");
 }
 
+const sec = (ms: number) => (ms / 1000).toFixed(1);
+
+/** 各段花的時間（方便回報慢在哪裡）：Teams 出現後標題、游標各在第幾秒對上，打開連結到 Teams 出現花了幾秒。 */
+function pastedTimes(p: TeamsOpened["pasted"]): string {
+  if (!p) return "";
+  const seen = [
+    p.title_ms != null ? t("標題 {s} 秒", { s: sec(p.title_ms) }) : "",
+    p.focus_ms != null ? t("游標 {s} 秒", { s: sec(p.focus_ms) }) : "",
+  ].filter(Boolean);
+  const parts = [seen.join(t("、")), p.front_ms != null ? t("開 Teams 花 {s} 秒", { s: sec(p.front_ms) }) : ""];
+  return parts.filter(Boolean).join(t("；"));
+}
+
 /** 打開 Teams 跟 `name` 的對話，訊息先寫好。 */
 export async function notifyInTeams(
   name: string,
@@ -129,15 +142,18 @@ export async function notifyInTeams(
       opening?.dismiss();
     }
     const { how, pasted } = opened;
-    if (pasted) console.info(`teams paste: ${pasted.ms} ms after front (${pasted.by}, focus ${pasted.focus ?? "?"})`);
+    if (pasted)
+      console.info(
+        `teams paste: ${pasted.ms} ms after front (${pasted.by}, focus ${pasted.focus ?? "?"}; title ${pasted.title_ms ?? "-"} ms, cursor ${pasted.focus_ms ?? "-"} ms, front after ${pasted.front_ms ?? "?"} ms)`,
+      );
     const again = { label: copied ? t("再複製一次") : t("複製訊息"), run: () => void copyMessage(message) };
     // 貼上了：提醒看過再按送出（oMarker 不會替你送出）。沒貼上：說清楚怎麼補。
     toast(
       how === "pasted"
         ? t("已打開跟{name}的對話並貼上訊息（Teams 出現後 {s} 秒，{by}）：看過後在 Teams 按送出。", {
             name,
-            s: ((pasted?.ms ?? 0) / 1000).toFixed(1),
-            by: pastedBy(pasted),
+            s: sec(pasted?.ms ?? 0),
+            by: [pastedBy(pasted), pastedTimes(pasted)].filter(Boolean).join(t("；")),
           })
         : !copied
           ? t("已打開跟{name}的對話。輸入框是空的話，按「複製訊息」再貼上。", { name })
