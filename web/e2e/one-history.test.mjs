@@ -105,7 +105,8 @@ test("存檔過的文件：「歷史…」註明是存檔版本、提交，打�
   assert.match(await item.textContent(), /存檔版本、提交/);
   await item.click();
   await page.locator("aside#outline-right .right-history").waitFor();
-  assert.ok((await calls(page)).some((c) => c.cmd === "history_list" && c.args.path === path));
+  // 右側欄先出現，讀歷史是之後才送出的：等呼叫出現，不要馬上檢查。
+  await page.waitForFunction((p) => window.__fake.calls.some((c) => c.cmd === "history_list" && c.args.path === p), path);
   assert.deepEqual(errors, []);
   await context.close();
 });
