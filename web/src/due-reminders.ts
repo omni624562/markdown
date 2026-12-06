@@ -70,8 +70,7 @@ export function localTime(d: Date): string | null {
 
 /**
  * 查詢到哪一天為止（`YYYY-MM-DD`）：提前 `lead` 個工作天開始提醒，就查到往後第 `lead` 個工作天，再多留兩天。
- * 伺服器比日期只比到「天」、用的是它自己的時區，多查一點回來再用當地日期精確地分（`classifyDue`）；
- * 不提前（0）時多留的兩天也夠「到期前幾小時」那一次用（最長 12 小時，最多到明天）。
+ * 伺服器比日期只比到「天」、用的是它自己的時區，多查一點回來再用當地日期精確地分（`classifyDue`）。
  */
 export function queryBefore(now: Date, lead: number): string {
   return addDays(workdayAhead(localDay(now), lead), 2);
@@ -80,24 +79,14 @@ export function queryBefore(now: Date, lead: number): string {
 export interface DueOptions {
   /** 提前幾個工作天開始提醒（列出往後第幾個工作天以前到期的）；0 是不提前。 */
   lead: number;
-  /** 「到期前多久再提醒一次」的長度（毫秒）：有時刻、已經進到這段時間裡的也列出來（例如不提前、明天 08:00 到期、提前 12 小時）。 */
-  soonMs?: number;
-  /** 還沒到期的全部列出（排「到期前多久」的計時器用）。 */
-  all?: boolean;
   /** 按了「不再提醒」的項目：編號 → 當時的目標日期。目標日期之後被改了就重新算。 */
   dismissed?: Record<string, string>;
-}
-
-/** 這一張在「提前幾個工作天」的範圍裡嗎（今天到期、已過期的一律算）。每天那一次只發這些。 */
-export function withinLead(e: Pick<DueEntry, "when" | "day">, now: Date, lead: number): boolean {
-  return e.when !== "next" || e.day <= workdayAhead(localDay(now), lead);
 }
 
 /** 該提醒的工作項目：今天到期的在前，再來是已過期的（過期久的在前）、即將到期的；同一組裡照到期時間。 */
 export function classifyDue<T extends DueSource>(items: readonly T[], now: Date, options: DueOptions): DueEntry<T>[] {
   const today = localDay(now);
   const last = workdayAhead(today, options.lead);
-  const ms = now.getTime();
   const out: DueEntry<T>[] = [];
   const seen = new Set<number>();
   for (const item of items) {
@@ -110,10 +99,7 @@ export function classifyDue<T extends DueSource>(items: readonly T[], now: Date,
     const day = localDay(date);
     const days = dayNumber(day) - dayNumber(today);
     const when: DueWhen = days < 0 ? "overdue" : days === 0 ? "today" : "next";
-    if (when === "next" && !options.all && day > last) {
-      const soon = !!options.soonMs && localTime(date) !== null && date.getTime() - ms <= options.soonMs;
-      if (!soon) continue;
-    }
+    if (when === "next" && day > last) continue;
     seen.add(item.id);
     out.push({ item, when, days, day, time: localTime(date), at: date.getTime() });
   }
@@ -161,32 +147,6 @@ export function dailyFresh<T extends DueSource>(entries: readonly DueEntry<T>[],
 export function addDailySent(sent: DailySent | null, now: Date, ids: readonly number[]): DailySent {
   const day = localDay(now);
   return { day, ids: [...new Set([...(sent?.day === day ? sent.ids : []), ...ids])] };
-}
-
-/** 「到期前多久」那一次記的識別：目標日期改了就是另一次。 */
-export const soonKey = (e: DueEntry): string => `${e.item.id}@${e.item.targetDate ?? ""}`;
-
-/**
- * 有時刻、再不到 `soonMs` 就到期（還沒過）、這個目標日期還沒提醒過的。設定改長了、那個時刻已經過了但還沒到期的也算
- * （下一次檢查補發一次）；`soonMs` 是 0（不提醒）時沒有。
- */
-export function soonFresh<T extends DueSource>(entries: readonly DueEntry<T>[], now: Date, sent: readonly string[], soonMs: number): DueEntry<T>[] {
-  const ms = now.getTime();
-  if (soonMs <= 0) return [];
-  return entries.filter((e) => e.time !== null && e.at > ms && e.at - ms <= soonMs && !sent.includes(soonKey(e)));
-}
-
-/** 下一個「到期前多久」還要等多久（毫秒）；沒有的話是 null。用查到的清單在本機排計時器，不必為此多問伺服器。 */
-export function nextSoonDelay(entries: readonly DueEntry[], now: Date, sent: readonly string[], soonMs: number): number | null {
-  const ms = now.getTime();
-  if (soonMs <= 0) return null;
-  const waits = entries.filter((e) => e.time !== null && e.at - soonMs > ms && !sent.includes(soonKey(e))).map((e) => e.at - soonMs - ms);
-  return waits.length ? Math.min(...waits) : null;
-}
-
-/** 離到期還有幾分鐘（四捨五入，至少 1）：通知上寫「5 小時後到期」用。 */
-export function minutesLeft(e: Pick<DueEntry, "at">, now: Date): number {
-  return Math.max(1, Math.round((e.at - now.getTime()) / 60_000));
 }
 
 /** 今天設定的時刻還要等多久（毫秒）；已經過了是 null。 */

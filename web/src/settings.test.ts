@@ -102,34 +102,14 @@ test("舊版釘在檔案面板上方的指令（filesHeadCommands）：搬到標
   assert.deepEqual(sanitize({ ...both.settings, filesHeadCommands: ["open-in-codex", "new-project", "open-in-claude"] }).settings.activityCommands, both.settings.activityCommands);
 });
 
-test("目標日期的提醒：舊版的兩個開關換成選單（開 → 1 個工作天／1 小時，關 → 不提前／不提醒），之後不再寫出", () => {
-  assert.equal(DEFAULTS.dueNotifyLead, "1");
-  assert.equal(DEFAULTS.dueNotifySoon, "60");
-  assert.equal(DEFAULTS.dueNotifyFlash, true);
-  const on = sanitize({ dueNotifyBefore: true, dueNotifyHourBefore: true });
-  assert.deepEqual([on.settings.dueNotifyLead, on.settings.dueNotifySoon, on.problems], ["1", "60", 0]);
-  const off = sanitize({ dueNotifyBefore: false, dueNotifyHourBefore: false });
-  assert.deepEqual([off.settings.dueNotifyLead, off.settings.dueNotifySoon, off.problems], ["0", "0", 0]);
-  const mixed = sanitize({ dueNotifyBefore: false, dueNotifyHourBefore: true });
-  assert.deepEqual([mixed.settings.dueNotifyLead, mixed.settings.dueNotifySoon], ["0", "60"]);
-  // 舊的鍵不是布林值：當成沒設定過。
-  assert.deepEqual([sanitize({ dueNotifyBefore: "x" }).settings.dueNotifyLead, sanitize({ dueNotifyHourBefore: 1 }).settings.dueNotifySoon], ["1", "60"]);
-  // 新的鍵：選單裡有的值才收（數字也可以），其他的用預設值並算有問題。
-  const picked = sanitize({ dueNotifyLead: "5", dueNotifySoon: 300, dueNotifyFlash: false });
-  assert.deepEqual([picked.settings.dueNotifyLead, picked.settings.dueNotifySoon, picked.settings.dueNotifyFlash, picked.problems], ["5", "300", false, 0]);
-  const bad = sanitize({ dueNotifyLead: "4", dueNotifySoon: "45", dueNotifyFlash: "yes" });
-  assert.deepEqual([bad.settings.dueNotifyLead, bad.settings.dueNotifySoon, bad.settings.dueNotifyFlash, bad.problems], ["1", "60", true, 3]);
-  // 已經選過新的：以新的為準（舊的鍵還留在檔案裡也一樣）。
-  const both = sanitize({ dueNotifyLead: "3", dueNotifySoon: "0", dueNotifyBefore: false, dueNotifyHourBefore: true });
-  assert.deepEqual([both.settings.dueNotifyLead, both.settings.dueNotifySoon], ["3", "0"]);
-  // 存檔寫出的內容沒有舊的鍵；換過的結果再讀一次（不管舊的鍵還在不在）也一樣。
-  assert.equal("dueNotifyBefore" in off.settings || "dueNotifyHourBefore" in off.settings, false);
-  assert.equal("dueNotifyBefore" in DEFAULTS || "dueNotifyHourBefore" in DEFAULTS, false);
-  assert.doesNotMatch(JSON.stringify(off.settings), /dueNotifyBefore|dueNotifyHourBefore/);
-  const again = sanitize(JSON.parse(JSON.stringify(off.settings))).settings;
-  assert.deepEqual([again.dueNotifyLead, again.dueNotifySoon], ["0", "0"]);
-  const kept = sanitize({ ...off.settings, dueNotifyBefore: true, dueNotifyHourBefore: true }).settings;
-  assert.deepEqual([kept.dueNotifyLead, kept.dueNotifySoon], ["0", "0"]);
+test("目標日期的提醒只留每天一次：以前的「提前」「到期前再提醒」「工作列閃」設定讀到時略過，也不再寫出", () => {
+  const old = sanitize({ dueNotifyLead: "5", dueNotifySoon: "300", dueNotifyFlash: false, dueNotifyBefore: true, dueNotifyHourBefore: true });
+  assert.equal(old.problems, 0);
+  for (const k of ["dueNotifyLead", "dueNotifySoon", "dueNotifyFlash", "dueNotifyBefore", "dueNotifyHourBefore"]) {
+    assert.equal(k in old.settings, false, k);
+    assert.equal(k in DEFAULTS, false, k);
+  }
+  assert.equal(old.settings.dueNotify, true);
 });
 
 test("左側圖示列預設精簡：待辦總覽、標籤收起來；存過「全部顯示」的照舊", () => {

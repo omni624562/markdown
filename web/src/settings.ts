@@ -17,12 +17,6 @@ export const UPDATE_CHECKS = ["12", "24", "168"] as const;
 export type UpdateCheck = (typeof UPDATE_CHECKS)[number];
 /** 目標日期的提醒每天幾點之後發（每半小時一格）。 */
 export const DUE_TIMES: readonly string[] = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
-/** 目標日期的提醒提前幾個工作天開始（`0` 是不提前）。 */
-export const DUE_LEADS = ["0", "1", "2", "3", "5", "10"] as const;
-export type DueLead = (typeof DUE_LEADS)[number];
-/** 目標日期有時刻的，到期前幾分鐘再提醒一次（`0` 是不提醒）。 */
-export const DUE_SOONS = ["0", "15", "30", "60", "120", "180", "240", "300", "360", "480", "720"] as const;
-export type DueSoon = (typeof DUE_SOONS)[number];
 import { cleanFolder } from "./daily-notes.ts";
 import { TEMPLATE_LIMITS, type Template } from "./templates.ts";
 import { sanitizeKindColors } from "./work-item-colors.ts";
@@ -86,18 +80,6 @@ export interface Settings {
   dueNotify: boolean;
   /** 每天幾點之後才發目標日期的提醒（`09:00`）。 */
   dueNotifyAt: string;
-  /**
-   * 目標日期的提醒提前幾個工作天開始（`1`：週一到期的從週五起每天提醒；`0` 不提前）。
-   * 舊版的開關 `dueNotifyBefore` 讀到時換成 `1`／`0`，之後不再寫出。
-   */
-  dueNotifyLead: DueLead;
-  /**
-   * 目標日期有時刻的（例如 22:00），到期前幾分鐘再提醒一次（`0` 不提醒）。
-   * 舊版的開關 `dueNotifyHourBefore` 讀到時換成 `60`／`0`，之後不再寫出。
-   */
-  dueNotifySoon: DueSoon;
-  /** 到期前的那一次提醒發出時，視窗不在最前面就讓工作列的圖示閃一下。 */
-  dueNotifyFlash: boolean;
   /** 桌面版：按關閉時縮到系統匣，繼續在背景檢查工作項目與新版本（要結束從系統匣的選單）。預設開啟。 */
   closeToTray: boolean;
   /** 桌面版：登入 Windows 時自動啟動 oMarker（縮在系統匣，在背景檢查）。預設關閉。 */
@@ -245,9 +227,6 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   wikiNotify: true,
   dueNotify: true,
   dueNotifyAt: "09:00",
-  dueNotifyLead: "1",
-  dueNotifySoon: "60",
-  dueNotifyFlash: true,
   closeToTray: true,
   launchAtLogin: false,
   backgroundCheck: "10",
@@ -404,19 +383,8 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   // 舊版 Wiki 的通知和工作項目共用「新指派或有更新時通知」：關掉過的人，Wiki 的也維持關著。
   if (!("wikiNotify" in input) && input.adoNotify === false) out.wikiNotify = false;
   bool("dueNotify");
-  bool("dueNotifyFlash");
-  // 舊版是兩個開關（`dueNotifyBefore`、`dueNotifyHourBefore`）：換成新的選單（開 → 1 個工作天／1 小時，關 → 不提前／不提醒）。
-  // 舊的鍵不在 Settings 裡，下次存檔就不會再寫出；已經有新的鍵時以新的為準。
-  if ("dueNotifyLead" in input) {
-    const v = String(input.dueNotifyLead);
-    if ((DUE_LEADS as readonly string[]).includes(v)) out.dueNotifyLead = v as DueLead;
-    else problems++;
-  } else if (typeof input.dueNotifyBefore === "boolean") out.dueNotifyLead = input.dueNotifyBefore ? "1" : "0";
-  if ("dueNotifySoon" in input) {
-    const v = String(input.dueNotifySoon);
-    if ((DUE_SOONS as readonly string[]).includes(v)) out.dueNotifySoon = v as DueSoon;
-    else problems++;
-  } else if (typeof input.dueNotifyHourBefore === "boolean") out.dueNotifySoon = input.dueNotifyHourBefore ? "60" : "0";
+  // 以前的「提前幾個工作天」「到期前再提醒一次」「工作列圖示閃」（dueNotifyLead／Soon／Flash 與更舊的
+  // dueNotifyBefore／HourBefore）已經拿掉：讀到時略過，下次存檔就不再寫出。
   if ("dueNotifyAt" in input) {
     const v = String(input.dueNotifyAt);
     if (DUE_TIMES.includes(v)) out.dueNotifyAt = v;
