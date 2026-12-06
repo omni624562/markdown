@@ -146,6 +146,7 @@ impl Trust {
             .and_then(|p| fs::read_to_string(p).ok())
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
+        crate::jump_list::set_recent(&recent);
         Trust(Mutex::new(recent))
     }
 
@@ -156,6 +157,8 @@ impl Trust {
             let _ = fs::create_dir_all(dir);
         }
         let _ = crate::files::write_atomic(&path, json.as_bytes());
+        // 工作列跳躍清單的「最近開啟」跟著更新。
+        crate::jump_list::set_recent(&self.snapshot());
     }
 
     pub fn add_folder(&self, app: &AppHandle, path: &Path) {

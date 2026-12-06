@@ -1,9 +1,11 @@
 //! Windows 工作列的跳躍清單（在工作列的 oMarker 圖示上按右鍵）：
 //! - 「通知」：鈴鐺裡沒看過的工作項目（最多 5 則），加上「看全部通知（n）…」。點了打開那個工作項目。
 //!   前端每次鈴鐺的數字變了就送過來（`set_jump_notices`）；設定成只顯示數字時不送標題。
+//! - 「最近開啟」：最近開啟的專案（3 個）與檔案（5 個），和起始頁的同一份清單（`trust.rs` 每次存檔時送過來）。
+//!   點了用命令列帶入路徑的方式開啟（和把檔案拖到 exe 上一樣）。遠端資料夾不列。
 //! - 「工作」：常用的動作，例如新增文件、開啟資料夾、立即檢查。
 //!
-//! 每一項都是指向 oMarker 本身的捷徑，帶著 `--task <名稱>`。oMarker 已經開著時，單一執行個體
+//! 「通知」與「工作」的每一項都是指向 oMarker 本身的捷徑，帶著 `--task <名稱>`。oMarker 已經開著時，單一執行個體
 //! 外掛把參數交給已經開著的視窗（`on_second_instance`）；還沒開時由前端啟動後問 `startup_task`。
 //! 名稱只接受 [`TASKS`] 裡的、`notices`，以及 `notice:<編號>`，其他的一律忽略。
 //!
@@ -11,6 +13,7 @@
 
 use parking_lot::Mutex;
 use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
@@ -23,6 +26,9 @@ const ALL_NOTICES: &str = "notices";
 const NOTICE: &str = "notice:";
 /// 「通知」分類最多列幾則。
 const MAX_NOTICES: usize = 5;
+/// 「最近開啟」列幾個專案、幾個檔案。
+const MAX_RECENT_PROJECTS: usize = 3;
+const MAX_RECENT_FILES: usize = 5;
 
 /// 動作在清單上的文字（跟著介面語言）。
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -53,6 +59,82 @@ static NOTICES: Mutex<Notices> = Mutex::new(Notices {
     items: Vec::new(),
     total: 0,
 });
+
+/// 「最近開啟」的一項：顯示名稱與路徑。
+#[derive(Debug, Clone, PartialEq)]
+struct RecentEntry {
+    title: String,
+    path: PathBuf,
+}
+
+static RECENT: Mutex<Vec<RecentEntry>> = Mutex::new(Vec::new());
+
+/// 最近開啟的清單變了（`trust.rs` 讀進來、存檔時）：沒變就不重建。
+pub fn set_recent(recent: &crate::trust::Recent) {
+    let entries = recent_entries(recent);
+    {
+        let mut now = RECENT.lock();
+        if *now == entries {
+            return;
+        }
+        *now = entries;
+    }
+    refresh();
+}
+
+/// 本機的路徑（遠端資料夾 `dav://`、`ssh://` 不能從命令列開）。
+fn is_local(path: &Path) -> bool {
+    path.is_absolute() && !path.to_string_lossy().contains("://")
+}
+
+fn recent_entries(recent: &crate::trust::Recent) -> Vec<RecentEntry> {
+    let name = |p: &Path| {
+        p.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| p.display().to_string())
+    };
+    let projects = recent
+        .project_list()
+        .into_iter()
+        .filter(|m| is_local(&m.path))
+        .take(MAX_RECENT_PROJECTS)
+        .map(|m| RecentEntry {
+            title: one_line(&m.name.clone().unwrap_or_else(|| name(&m.path))),
+            path: m.path,
+        });
+    let files = recent
+        .files
+        .iter()
+        .filter(|p| is_local(p))
+        .take(MAX_RECENT_FILES)
+        .map(|p| RecentEntry {
+            title: one_line(&name(p)),
+            path: p.clone(),
+        });
+    projects.chain(files).collect()
+}
+
+/// 「最近開啟」分類的項目：（命令列參數, 顯示文字, 路徑）。
+#[cfg_attr(not(windows), allow(dead_code))]
+fn recent_links() -> Vec<(String, String, String)> {
+    RECENT
+        .lock()
+        .iter()
+        .map(|e| {
+            let path = e.path.display().to_string();
+            (quote(&path), e.title.clone(), path)
+        })
+        .collect()
+}
+
+/// 命令列參數用雙引號包起來；結尾的 `\` 要再補一個，不然會把後面的引號當成字元（例如 `C:\`）。
+fn quote(path: &str) -> String {
+    if path.ends_with('\\') {
+        format!("\"{path}\\\"")
+    } else {
+        format!("\"{path}\"")
+    }
+}
 
 /// 命令列裡的 `--task <名稱>`；不認得的名稱是 `None`。
 pub fn task_arg<S: AsRef<std::ffi::OsStr>>(args: &[S]) -> Option<String> {
@@ -196,6 +278,8 @@ mod imp {
         let exe = HSTRING::from(exe.as_os_str());
         let notices = super::notice_entries();
         let category = tr!("通知");
+        let recent = super::recent_links();
+        let recent_title = tr!("最近開啟");
         // SAFETY: 一般的 COM 呼叫；介面都由 CoCreateInstance 建立，用完自動釋放。
         unsafe {
             let list: ICustomDestinationList =
@@ -211,7 +295,7 @@ mod imp {
             if !shown.is_empty() {
                 let items = collection()?;
                 for (name, title) in shown {
-                    items.AddObject(&link(&exe, name, title)?)?;
+                    items.AddObject(&link(&exe, &args(name), title, None)?)?;
                 }
                 // 失敗時只少這一個分類，「工作」照樣更新。
                 if let Err(e) =
@@ -221,9 +305,25 @@ mod imp {
                 }
             }
 
+            let recent: Vec<_> = recent
+                .iter()
+                .filter(|(args, _, _)| !removed.contains(args))
+                .collect();
+            if !recent.is_empty() {
+                let items = collection()?;
+                for (args, title, path) in recent {
+                    items.AddObject(&link(&exe, args, title, Some(path))?)?;
+                }
+                if let Err(e) = list
+                    .AppendCategory(&HSTRING::from(recent_title), &items.cast::<IObjectArray>()?)
+                {
+                    eprintln!("jump list recent: {e}");
+                }
+            }
+
             let tasks = collection()?;
             for name in super::TASKS {
-                tasks.AddObject(&link(&exe, name, &super::title(name))?)?;
+                tasks.AddObject(&link(&exe, &args(name), &super::title(name), None)?)?;
             }
             list.AddUserTasks(&tasks.cast::<IObjectArray>()?)?;
             list.CommitList()
@@ -259,13 +359,21 @@ mod imp {
         out
     }
 
-    /// 指向 oMarker 本身、帶 `--task <名稱>` 的捷徑。
-    unsafe fn link(exe: &HSTRING, name: &str, title: &str) -> windows::core::Result<IShellLinkW> {
+    /// 指向 oMarker 本身、帶 `args` 的捷徑；`tip` 是滑鼠停在上面時的說明（檔案的完整路徑）。
+    unsafe fn link(
+        exe: &HSTRING,
+        args: &str,
+        title: &str,
+        tip: Option<&str>,
+    ) -> windows::core::Result<IShellLinkW> {
         // SAFETY: 由呼叫的地方保證已初始化 COM。
         unsafe {
             let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
             link.SetPath(exe)?;
-            link.SetArguments(&HSTRING::from(args(name)))?;
+            link.SetArguments(&HSTRING::from(args))?;
+            if let Some(tip) = tip {
+                link.SetDescription(&HSTRING::from(tip))?;
+            }
             link.SetIconLocation(exe, 0)?;
             let store: IPropertyStore = link.cast()?;
             store.SetValue(&PKEY_Title, &PROPVARIANT::from(title))?;
@@ -312,6 +420,49 @@ mod tests {
         let long = "長".repeat(80);
         assert_eq!(one_line(&long).chars().count(), 60);
         assert!(one_line(&long).ends_with('…'));
+    }
+
+    #[test]
+    fn recent_lists_local_projects_and_files() {
+        let root = if cfg!(windows) {
+            "C:\\Users\\me"
+        } else {
+            "/home/me"
+        };
+        let at = |p: &str| format!("{root}{}{p}", std::path::MAIN_SEPARATOR);
+        let recent: crate::trust::Recent = serde_json::from_value(serde_json::json!({
+            "folders": [at("產品"), "ssh://ado.test/repo", at("筆記"), at("a"), at("b")],
+            "files": [at("週報.md"), "dav://ado.test/x.md", at("1.md"), at("2.md"), at("3.md"), at("4.md"), at("5.md")],
+            "projects": [{ "path": at("產品"), "name": "Contoso 產品" }]
+        }))
+        .unwrap();
+        let titles: Vec<String> = recent_entries(&recent)
+            .into_iter()
+            .map(|e| e.title)
+            .collect();
+        assert_eq!(
+            titles,
+            [
+                "Contoso 產品",
+                "筆記",
+                "a",
+                "週報.md",
+                "1.md",
+                "2.md",
+                "3.md",
+                "4.md"
+            ],
+            "專案 3 個（自訂名稱優先）、檔案 5 個，遠端的不列"
+        );
+    }
+
+    #[test]
+    fn quotes_paths_for_the_command_line() {
+        assert_eq!(
+            quote("C:\\Users\\me\\週報.md"),
+            "\"C:\\Users\\me\\週報.md\""
+        );
+        assert_eq!(quote("D:\\"), "\"D:\\\\\"");
     }
 
     #[test]
