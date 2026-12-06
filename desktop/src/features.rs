@@ -151,6 +151,7 @@ mod tests {
     /// 新增原生指令時，要歸到某一項功能（`Feature::of`），或明確加進這裡。
     const ALWAYS: &[&str] = &[
         "startup_target",
+        "startup_task",
         "notify_app_update",
         // 沒看過的通知數（工作列與系統匣）：Azure DevOps 關掉之後還要能清成 0。
         "set_notice_badge",

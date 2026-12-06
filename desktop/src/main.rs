@@ -38,6 +38,7 @@ mod history;
 mod image_protocol;
 mod images;
 mod io;
+mod jump_list;
 mod lexical;
 mod locales;
 mod login;
@@ -154,7 +155,8 @@ enum StartupTarget {
 #[tauri::command]
 async fn startup_target(app: AppHandle) -> Result<Option<StartupTarget>, String> {
     let cwd = std::env::current_dir().unwrap_or_default();
-    let Some(path) = path_arg(std::env::args_os().skip(1), &cwd) else {
+    let args = jump_list::without_task(std::env::args_os().skip(1));
+    let Some(path) = path_arg(args, &cwd) else {
         return Ok(None);
     };
     resolve_target(&app, path).await.map(Some)
@@ -191,10 +193,13 @@ async fn resolve_target(app: &AppHandle, path: PathBuf) -> Result<StartupTarget,
 /// 不開新視窗，把路徑交給原本的視窗開成新分頁。
 fn on_second_instance(app: &AppHandle, args: Vec<String>, cwd: String) {
     tray::show_main(app);
-    let Some(path) = path_arg(
-        args.into_iter().skip(1).map(OsString::from),
-        Path::new(&cwd),
-    ) else {
+    let args: Vec<OsString> = args.into_iter().skip(1).map(OsString::from).collect();
+    // 從工作列的跳躍清單點的動作（新增文件、開啟資料夾…）：交給前端執行對應的指令。
+    if let Some(task) = jump_list::task_arg(&args) {
+        let _ = app.emit("jump-task", task);
+        return;
+    }
+    let Some(path) = path_arg(jump_list::without_task(args), Path::new(&cwd)) else {
         return;
     };
     let app = app.clone();
@@ -553,6 +558,7 @@ fn main() {
             workspace::current_folder,
             workspace::recent,
             i18n::set_language,
+            jump_list::startup_task,
             projects::projects_list,
             projects::project_update,
             projects::project_forget,

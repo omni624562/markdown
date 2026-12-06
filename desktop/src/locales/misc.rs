@@ -14,6 +14,10 @@ pub static EN: &[(&str, &str)] = &[
         "Couldn't set oMarker to start when you sign in.",
     ),
     ("立即檢查", "Check now"),
+    // 跳躍清單（jump_list.rs）
+    ("新增文件", "New document"),
+    ("開啟檔案…", "Open file…"),
+    ("開啟資料夾…", "Open folder…"),
     ("通知", "Notifications"),
     ("通知（{n}）", "Notifications ({n})"),
     ("oMarker — {n} 個通知", "oMarker — {n} notifications"),

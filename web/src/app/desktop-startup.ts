@@ -15,6 +15,7 @@ import { reportError, showExternalChanges } from "./git-actions.ts";
 import { searchPanel } from "./git-history.ts";
 import { otherWriter, storeName } from "./offline-drive.ts";
 import { renderSaveState } from "./outline.ts";
+import { initJumpList } from "./jump-list.ts";
 import { gitPanel } from "./work-item-updates.ts";
 import { refreshIndexPanels, setWorkspace, showPanel, suggestReconnect } from "./workspace-ui.ts";
 
@@ -74,6 +75,8 @@ export async function startDesktop(d: NonNullable<typeof desktop>): Promise<void
   app.docsLoaded = true;
 
   if (target?.kind === "file") app.openOpenedFile(fromDesktop(target));
+  // 工作列跳躍清單的動作（新增文件、開啟資料夾…）：分頁都讀回來之後才執行。
+  await initJumpList();
 }
 
 /** 重新讀取分頁的檔案；讀不到的標成「已刪除或移走」。 */

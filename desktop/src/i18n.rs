@@ -24,6 +24,8 @@ pub fn english() -> bool {
 #[tauri::command]
 pub fn set_language(lang: String) {
     ENGLISH.store(lang == "en", Ordering::Relaxed);
+    // 工作列跳躍清單的文字跟著語言。
+    crate::jump_list::refresh();
 }
 
 /// 依目前的語言取出訊息（`tr!` 使用）。

@@ -27,6 +27,11 @@ function checkAll(now: boolean): void {
   void app.updater?.backgroundCheck(now);
 }
 
+/** 系統匣與工作列跳躍清單的「立即檢查」。 */
+export function checkNow(): void {
+  checkAll(true);
+}
+
 function schedule(): void {
   clearTimeout(timer);
   timer = window.setTimeout(() => {
@@ -43,6 +48,6 @@ export function initBackgroundChecks(): void {
     // 開機時自動啟動：寫進（或拿掉）Windows 的「啟動」清單。
     if (changed.includes("launchAtLogin")) void desktop!.setLaunchAtLogin(s.launchAtLogin).catch(reportError);
   });
-  void desktop.onTrayCheck(() => checkAll(true));
+  void desktop.onTrayCheck(checkNow);
   void desktop.onNotificationUpdate(() => app.updater?.fromNotification());
 }
