@@ -375,6 +375,8 @@ fn main() {
             },
         )
         .setup(|app| {
+            // 工作列跳躍清單的文字跟著介面語言（前端設定語言時重建）。
+            i18n::on_change(jump_list::refresh);
             app.manage(Trust::load(app.handle()));
             app.manage(features::Features::load(
                 settings::read_value(app.handle()).as_ref(),
