@@ -102,7 +102,7 @@ test("標題列上跟著專案的按鈕：關閉專案後不見，再開啟又�
   await button.click({ button: "right" });
   const menu = page.locator("#title-pin-anchor-popover");
   await menu.waitFor();
-  assert.deepEqual(await menu.locator("button").allTextContents(), ["從標題列移除", "標題列：新增按鈕…", "釘選常用指令…"]);
+  assert.deepEqual(await menu.locator("button").allTextContents(), ["從標題列移除", "釘選常用指令…"]);
   await menu.getByRole("menuitem", { name: "從標題列移除" }).click();
   await page.waitForFunction(() => !document.querySelector("#title-pins .title-pin"));
   assert.deepEqual((await saved(page)).activityCommands, []);
@@ -258,7 +258,7 @@ test("「☰」→「釘選常用指令…」：只有標題列一欄可以勾�
 /** 20 個（標題列的上限）不看 Git 狀態就能釘的指令。 */
 const FULL = [
   "new", "open", "quick-open", "save", "save-as", "export-html", "export-pdf", "rename-doc", "find", "settings",
-  "toggle-outline", "activity-customize", "activity-add", "insert-symbol", "pin-manage", "new-project", "switch-project", "open-in-claude", "close-folder", "palette",
+  "toggle-outline", "activity-customize", "show-changelog", "insert-symbol", "pin-manage", "new-project", "switch-project", "open-in-claude", "close-folder", "palette",
 ];
 
 test("標題列滿了（20 個）：對話框裡沒勾的不能勾，選單的圖釘、右鍵都釘不上去並說明原因；取消一個之後就可以", async () => {
