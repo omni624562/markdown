@@ -1,19 +1,19 @@
 /**
- * 通知清單（標題列的鈴鐺，app/notifications.ts）裡「新指派或有更新」「Wiki 頁面被改了」的紀錄：合併、排序、清理、
+ * 通知清單（標題列的鈴鐺，app/notifications.ts）裡「新指派或有更新」的紀錄：合併、排序、清理、
  * 每一組先列幾項。都是純函式（「現在」與已讀的識別由呼叫端給）。
  *
- * - 同一張工作項目（Wiki 是同一頁）只留一筆：種類用最早的那一次，再記之後又有幾次；時間、標題用最近一次。
+ * - 同一張工作項目只留一筆：種類用最早的那一次，再記之後又有幾次；時間、標題用最近一次。
  * - 每一次各有自己的識別（`keys`）：有一次還沒讀就算沒讀（鈴鐺上一張只算 1），點了把全部算已讀。
  * - 已讀、而且最近一次超過 7 天的不再保留；最多留 50 筆，超過時先丟最舊的已讀，沒讀的盡量留著。
  * - 舊版存的是每一次各一筆（沒有 `keys`）：讀進來時一樣合併。
  */
 
-/** 通知清單裡保留的一筆（新指派、有更新的工作項目，或被改了的 Wiki 頁面）。 */
+/** 通知清單裡保留的一筆（新指派、有更新的工作項目）。 */
 export interface NoticeEntry {
   /** 最近一次的識別。 */
   key: string;
   /** 最早那一次的種類。 */
-  type: "assigned" | "updated" | "wiki";
+  type: "assigned" | "updated";
   title: string;
   /** 最近一次的時間（ISO）。 */
   at: string;
@@ -24,9 +24,6 @@ export interface NoticeEntry {
   /** 工作項目的編號與類型。 */
   id?: number;
   kind?: string;
-  /** Wiki 頁面：分頁的識別與重新開啟的方式。 */
-  tab?: string;
-  ref?: unknown;
   /** 工作項目已經不是你的、已經結束了（「已改派給李大同」「已完成」）：清單上寫出來，不再算沒讀。之後又有新的一次就拿掉。 */
   note?: string;
 }
@@ -52,9 +49,8 @@ const time = (iso: string | undefined): number => (iso ? Date.parse(iso) || 0 : 
 const latest = (n: NoticeEntry) => time(n.at);
 const earliest = (n: NoticeEntry) => time(n.since ?? n.at);
 
-/** 合併用的識別：工作項目看編號，Wiki 看頁面（分頁的識別）。 */
+/** 合併用的識別：工作項目的編號。 */
 function subject(n: NoticeEntry): string {
-  if (n.type === "wiki") return n.tab ? `wiki:${n.tab}` : n.key;
   return n.id ? `wi:${n.id}` : n.key;
 }
 
@@ -70,7 +66,7 @@ function combine(a: NoticeEntry, b: NoticeEntry): NoticeEntry {
   return out;
 }
 
-/** 同一張（同一頁）合成一筆；最近的在上面。 */
+/** 同一張合成一筆；最近的在上面。 */
 export function mergeNotices(list: readonly NoticeEntry[]): NoticeEntry[] {
   const by = new Map<string, NoticeEntry>();
   for (const n of list) {
@@ -106,7 +102,7 @@ export function tidyNotices(list: readonly NoticeEntry[], read: ReadonlySet<stri
 export function settleNotices(list: readonly NoticeEntry[], id: number, note: string): { list: NoticeEntry[]; keys: string[] } {
   const keys: string[] = [];
   const out = list.map((n) => {
-    if (n.type === "wiki" || n.id !== id) return n;
+    if (n.id !== id) return n;
     keys.push(...noticeKeys(n));
     return { ...n, note };
   });
@@ -121,14 +117,14 @@ export function collapse<T>(rows: readonly T[], expanded: boolean, limit = NOTIC
 
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((k) => typeof k === "string");
 
-/** 存下來的通知清單（格式不對的略過；舊版每一次各一筆的在這裡合併）。 */
+/** 存下來的通知清單（格式不對的略過；舊版每一次各一筆的在這裡合併；以前的「Wiki 頁面被改了」不再保留）。 */
 export function parseNotices(raw: string | null): NoticeEntry[] {
   try {
     const v = JSON.parse(raw ?? "[]") as unknown;
     if (!Array.isArray(v)) return [];
     const ok = v.filter(
       (e): e is NoticeEntry =>
-        !!e && typeof e === "object" && typeof (e as NoticeEntry).key === "string" && typeof (e as NoticeEntry).title === "string" && ["assigned", "updated", "wiki"].includes((e as NoticeEntry).type),
+        !!e && typeof e === "object" && typeof (e as NoticeEntry).key === "string" && typeof (e as NoticeEntry).title === "string" && ["assigned", "updated"].includes((e as NoticeEntry).type),
     );
     return mergeNotices(
       ok.map((e) => {

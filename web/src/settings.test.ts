@@ -224,11 +224,3 @@ test("標題列的篩選捷徑顯示名稱：預設關閉，只接受布林值",
   assert.equal(bad.settings.viewShortcutNames, false);
   assert.equal(bad.problems, 1);
 });
-
-test("Wiki 頁面的通知有自己的開關；舊版關掉「新指派或有更新時通知」的，Wiki 的也維持關著", () => {
-  assert.equal(DEFAULTS.wikiNotify, true);
-  assert.equal(sanitize({ adoNotify: false }).settings.wikiNotify, false);
-  assert.equal(sanitize({ adoNotify: true }).settings.wikiNotify, true);
-  assert.equal(sanitize({ adoNotify: false, wikiNotify: true }).settings.wikiNotify, true);
-  assert.equal(sanitize({ adoNotify: true, wikiNotify: false }).settings.adoNotify, true);
-});

@@ -644,7 +644,6 @@ export const ui: Record<string, Translation> = {
   "圖示與順序": "Icons and order",
   "新指派給你，還沒看過": "Newly assigned to you, not viewed yet",
   "上次看過之後有更新": "Updated since you last viewed it",
-  "{label}：{n} 個工作項目有更新": "{label}: {n} work items updated",
   "最近更新": "Recently updated",
   "依狀態分組": "Group by state",
   "依類型分組": "Group by type",
@@ -782,8 +781,6 @@ export const ui: Record<string, Translation> = {
   "說明：複製錯誤紀錄": "Help: Copy error log",
   "操作": "Action",
   "畫面有一部分沒辦法顯示（{error}），內容照常顯示。可以用「{command}」回報。": "Part of this view couldn't be shown ({error}); the content is still shown. Use “{command}” to report it.",
-  "指派給你、還沒結束的工作項目裡，有 {n} 個是新的或看過之後有更新，打開那一張就不算（別人的、已結束的不算；鈴鐺裡的通知另外算）":
-    "{n} of the open work items assigned to you are new or updated since you last looked. Opening an item clears it (other people's and closed items don't count; notifications under the bell are counted separately)",
   "只列出新的或有更新的（{n}）": "Showing only new or updated items ({n})",
   "顯示完整清單": "Show the full list",
   "指派給你的工作項目有 {n} 個新的或有更新": "{n} work items assigned to you are new or updated",
@@ -1451,9 +1448,6 @@ export const ui: Record<string, Translation> = {
   "關閉時每一組都只顯示名稱第一個字的彩色方塊，正在看的那一組加上外框；開啟後，正在看的那一組換成寫著名稱的標籤，其他的還是方塊": "When off, every set is a coloured square with the first letters of its name, and the set in view gets an outline. When on, the set in view becomes a label with its name; the others stay squares",
   "有新的工作項目指派給你、或你的工作項目被別人改了，列在標題列的鈴鐺裡；oMarker 在背景、縮小或在系統匣時也跳出 Windows 通知，點一下就開啟它":
     "When a work item is assigned to you or someone changes one of yours, list it under the bell on the title bar. When oMarker is in the background, minimized or in the notification area, also show a Windows notification. Click it to open the item.",
-  "開過的 Wiki 頁面被改了時通知": "Notify me when a wiki page I opened changes",
-  "這次開過的 Wiki 頁面被別人改了，列在標題列的鈴鐺裡；oMarker 在背景、縮小或在系統匣時也跳出 Windows 通知":
-    "When someone changes a wiki page you opened in this session, list it under the bell on the title bar. When oMarker is in the background, minimized or in the notification area, also show a Windows notification.",
   "每 12 小時": "Every 12 hours",
   "每天（預設）": "Every day (default)",
   "每週": "Every week",

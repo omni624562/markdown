@@ -68,7 +68,7 @@ export function noteWorkItems(items: AdoWorkItem[], mine: boolean): void {
     mineBaseline = true;
     storage.save("workitem-seen-mine", "1");
   }
-  renderAdoBadge();
+  renderWorkItemMarks();
 }
 
 /** 開啟工作項目時記下「看過了」，清掉清單上的小圓點。 */
@@ -79,7 +79,7 @@ export function workItemOpened(id: number): void {
   if (!changed) return;
   saveSeen(seen);
   workItemsPanel?.refreshMarks();
-  renderAdoBadge();
+  renderWorkItemMarks();
 }
 
 /**
@@ -92,32 +92,25 @@ export function workItemLoaded(item: AdoWorkItem): void {
   workItemSettled(item);
   const { seen, changed } = markSeen(workItemSeen, item);
   if (changed) saveSeen(seen);
-  // 圖示上的數字用的清單也換成最新的更新時間。
+  // 「有 n 個新的或有更新」用的清單也換成最新的更新時間。
   app.pollItems = app.pollItems.map((w) => (w.id === item.id ? { ...w, changed: item.changed } : w));
   if (!changed) return;
   workItemsPanel?.refreshMarks();
-  renderAdoBadge();
+  renderWorkItemMarks();
 }
 
-/** 指派給你的工作項目全部標示為看過（圖示上的數字歸零）。 */
+/** 指派給你的工作項目全部標示為看過（清單上的小圓點清掉）。 */
 export function markAllWorkItemsSeen(): void {
   saveSeen(markAllSeen(workItemSeen, app.pollItems));
   workItemsPanel?.refreshMarks();
-  renderAdoBadge();
+  renderWorkItemMarks();
 }
 
-/** 圖示上的數字：指派給你的工作項目裡，新的或有更新的有幾個。 */
-export function renderAdoBadge(): void {
-  const badge = app.$("#ado-badge");
-  const n = app.pollItems.filter((w) => markOf(workItemSeen, w)).length;
-  badge.hidden = !n;
-  badge.textContent = n > 99 ? "99+" : String(n);
-  const tab = app.$("#side-tab-workitems");
-  const label = t("工作項目（Azure DevOps）");
-  tab.setAttribute("aria-label", n ? t("{label}：{n} 個工作項目有更新", { label, n }) : label);
-  // 數字算的是哪些：只有指派給你、還沒結束的（看別人的、已結束的不算），滑鼠移上去就看得到。
-  // 和鈴鐺的數字分開算：這裡是還沒打開看過的工作項目，打開那一張就不算。
-  badge.title = t("指派給你、還沒結束的工作項目裡，有 {n} 個是新的或看過之後有更新，打開那一張就不算（別人的、已結束的不算；鈴鐺裡的通知另外算）", { n });
+/**
+ * 清單上方「有 n 個新的或有更新」那一行。圖示列「工作項目」上不再放數字（和鈴鐺的數字容易混淆，
+ * 有新的或有更新時看鈴鐺；清單裡的小圓點照舊）。
+ */
+export function renderWorkItemMarks(): void {
   renderUnseenLine();
 }
 
@@ -130,7 +123,7 @@ export async function pollWorkItems(): Promise<void> {
   try {
     const signature = () => app.pollItems.map((w) => `${w.id}@${w.changed}`).join();
     const before = signature();
-    // 和「指派給你」的清單同一份副本。剛啟動時先用副本（圖示上的數字馬上出來），背景讀完再檢查一次。
+    // 和「指派給你」的清單同一份副本。剛啟動時先用副本（鈴鐺上的數字馬上出來），背景讀完再檢查一次。
     const key = `wi-list::${workItemFilterKey(DEFAULT_WORK_ITEM_FILTER)}`;
     const fetch = () => desktop!.adoWorkItems("", DEFAULT_WORK_ITEM_FILTER);
     const first = !app.pollItems.length;
@@ -181,7 +174,7 @@ function notifyNewWorkItems(): void {
   storage.save("wi-notified", JSON.stringify([...notifiedWorkItems].slice(-300)));
   // 標題列的鈴鐺裡也列出來（正在用 oMarker 時不跳 Windows 通知，那裡看得到）。
   recordWorkItemNotices(fresh);
-  // 正在用 oMarker 時，側邊欄圖示上的數字就夠了。
+  // 正在用 oMarker 時，鈴鐺上的數字就夠了。
   if (!document.hidden && document.hasFocus()) return;
   const items = fresh.map(({ w, mark }) => ({ id: w.id, title: w.title, kind: w.kind, updated: mark === "updated" }));
   void desktop.notifyWorkItems(items).catch(() => {});

@@ -2,9 +2,9 @@
  * 標題列的「通知」鈴鐺與目標日期的提醒（桌面版、連上 Azure DevOps 之後才有；沒連線時和助理按鈕一樣藏起來）。
  *
  * - 鈴鐺：有沒看過的通知時顯示數字。點一下開清單（Popover，一律留在視窗內、太高時捲動），分組列出今天到期、已過期的
- *   工作項目，以及新指派或有更新的工作項目、被改了的 Wiki 頁面（原本只有 Windows 通知的也收進來）。
+ *   工作項目，以及新指派或有更新的工作項目（原本只有 Windows 通知的也收進來）。
  *   點一列就打開它並算已讀；到期的各有「不再提醒」；最下面是「通知設定…」。
- * - 新指派、有更新、Wiki 被改了的：同一張（同一頁）只列一列，寫出之後又有幾次，最新的在上面；已讀而且超過 7 天的清掉，
+ * - 新指派、有更新的：同一張只列一列，寫出之後又有幾次，最新的在上面；已讀而且超過 7 天的清掉，
  *   最多留 50 筆（規則在 notice-list.ts）。每一組先列 5 項，其餘收在「再顯示 n 項」，清單關掉就恢復收合。
  * - 目標日期（Target Date）的提醒：照背景檢查的頻率（app/background-checks.ts）一次查出「指派給我、還沒結束、
  *   今天到期或已過期」的工作項目；每天過了設定的時刻發一則 Windows 通知（好幾個合成一則，同一張同一天只發一次，
@@ -40,13 +40,10 @@ import { containWheel } from "../ui/contain-wheel.ts";
 import { icon } from "../ui/icons.ts";
 import { shortDate } from "../ui/issues-panel.ts";
 import { placeMenu } from "../ui/menu-place.ts";
-import type { ItemShortcut } from "../wiki-shortcuts.ts";
 import { commands } from "./commands.ts";
 import { app } from "./context.ts";
-import { itemTabs, selectItem } from "./item-tabs.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { settingsDialog } from "./settings-ui.ts";
-import { openBarShortcut } from "./work-items-panel.ts";
 
 type Due = DueEntry<AdoWorkItem>;
 
@@ -118,8 +115,7 @@ function unreadGroups(now: Date): [string, number][] {
   const groups: [string, number][] = [
     [t("今天到期"), due.filter((e) => e.when === "today").length],
     [t("已過期"), due.filter((e) => e.when === "overdue").length],
-    [t("新指派或有更新"), fresh.filter((n) => n.type !== "wiki").length],
-    [t("Wiki 頁面被改了"), fresh.filter((n) => n.type === "wiki").length],
+    [t("新指派或有更新"), fresh.length],
   ];
   return groups.filter(([, n]) => n > 0);
 }
@@ -237,12 +233,6 @@ export function recordWorkItemNotices(list: { w: AdoWorkItem; mark: "new" | "upd
   record(list.map(({ w, mark, key }) => ({ key: `wi:${key}`, type: mark === "new" ? "assigned" : "updated", title: w.title, at: w.changed ?? at, id: w.id, kind: w.kind })));
 }
 
-/** 開著的 Wiki 頁面被別人改了：收進通知清單。 */
-export function recordWikiNotices(list: { key: string; name: string; version: string; ref: ItemShortcut | null }[]): void {
-  const at = new Date().toISOString();
-  record(list.map((p) => ({ key: `wiki:${p.key}@${p.version}`, type: "wiki", title: p.name, at, tab: p.key, ref: p.ref })));
-}
-
 function markRead(...keys: string[]): void {
   const fresh = keys.filter((k) => !read.has(k));
   if (!fresh.length) return;
@@ -314,13 +304,7 @@ function dismiss(e: Due): void {
 /** 打開一則通知：這一張的每一次都算已讀。 */
 function openNotice(n: NoticeEntry): void {
   markRead(...noticeKeys(n));
-  if (n.type !== "wiki") {
-    if (n.id) void openWorkItemById(n.id);
-    return;
-  }
-  const tab = itemTabs.find((x) => x.key === n.tab);
-  if (tab) selectItem(tab.id);
-  else if (n.ref) void openBarShortcut(n.ref as ItemShortcut);
+  if (n.id) void openWorkItemById(n.id);
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
@@ -377,13 +361,12 @@ function dueRow(e: Due, now: Date): HTMLElement {
 function noticeMark(n: NoticeEntry): string {
   const count = noticeCount(n);
   if (n.type === "assigned") return count > 1 ? t("新指派給你，之後有更新（{n} 次）", { n: count - 1 }) : t("新指派給你");
-  if (n.type === "updated") return count > 1 ? t("有更新（{n} 次）", { n: count }) : t("有更新");
-  return count > 1 ? t("被別人改了（{n} 次）", { n: count }) : t("被別人改了");
+  return count > 1 ? t("有更新（{n} 次）", { n: count }) : t("有更新");
 }
 
 function noticeRow(n: NoticeEntry): HTMLElement {
   const ago = timeAgo(new Date(n.at).getTime() || Date.now());
-  const what = n.type === "wiki" ? t("Wiki 頁面") : t("{kind} {id}", { kind: n.kind ?? "", id: n.id ?? "" });
+  const what = t("{kind} {id}", { kind: n.kind ?? "", id: n.id ?? "" });
   const item = row(n.title, [what, n.note ?? noticeMark(n), ago].join("・"), noticeUnread(n, read), () => openNotice(n));
   if (n.id) item.dataset.id = String(n.id);
   return item;
@@ -443,8 +426,7 @@ function fill(): void {
   group("today", t("今天到期"), of("today"));
   group("overdue", t("已過期"), of("overdue"));
   const log = current(now);
-  group("assigned", t("新指派或有更新"), log.filter((n) => n.type !== "wiki").map(noticeRow));
-  group("wiki", t("開著的 Wiki 頁面被改了"), log.filter((n) => n.type === "wiki").map(noticeRow));
+  group("assigned", t("新指派或有更新"), log.map(noticeRow));
 
   const status: HTMLElement[] = [];
   // 查詢失敗：寫出原因與「重試」；下面仍然是上次查到的內容。
@@ -468,7 +450,7 @@ function fill(): void {
   if (dueLoading && !dueLoaded && !failed) status.push(el("div", "notif-status", t("讀取中…")));
   // 查不到時不寫「目前沒有通知」：不知道有沒有。
   if (!body.childElementCount && !(dueLoading && !dueLoaded) && !failed) {
-    const off = !dueOn() && !app.settings.value.adoNotify && !app.settings.value.wikiNotify;
+    const off = !dueOn() && !app.settings.value.adoNotify;
     status.push(el("div", "notif-empty", off ? t("通知都關掉了；可以在下面的「通知設定…」打開") : t("目前沒有通知")));
   }
 
@@ -577,7 +559,7 @@ export function initNotifications(): void {
     // 設定改了馬上生效：打開提醒時查一次，其餘用手上的清單重新算。
     if (changed.includes("dueNotify")) void checkDue(dueOn());
     else if (changed.includes("dueNotifyAt")) void checkDue(false);
-    else if (changed.includes("adoNotify") || changed.includes("wikiNotify")) render();
+    else if (changed.includes("adoNotify")) render();
   });
   void desktop.onNotificationDue((id) => {
     if (id) {

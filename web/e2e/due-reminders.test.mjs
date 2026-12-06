@@ -556,8 +556,7 @@ test("工作項目面板：今天到期與已過期的在列上標出來（有�
   await context.close();
 });
 
-test("現有的「新指派給你」與 Wiki 頁面被改了的通知也收進清單，點了打開", async () => {
-  const WIKI = { id: "w1", name: "Contoso.wiki", project: "Contoso", projectId: "p1", code: false, repositoryId: "r1", mappedPath: "/", version: "wikiMaster", webUrl: "https://ado.test/c/Contoso/_wiki/wikis/Contoso.wiki" };
+test("現有的「新指派給你」的通知也收進清單，點了打開", async () => {
   // 最近才指派的（已讀而且超過 7 天的會被清掉，見 notice-list.test.mjs）。
   const mine = [item(301, "新的工作", null, { changed: "2026-12-02T09:00:00Z" }), item(302, "另一個新的", null, { changed: "2026-12-02T08:00:00Z" })];
   const { page, context, errors } = await open({
@@ -565,10 +564,6 @@ test("現有的「新指派給你」與 Wiki 頁面被改了的通知也收進�
       ado_work_items: [mine],
       ado_work_items_due: [[]],
       ado_work_item: { $by: "id", values: { 301: detail(mine[0]) } },
-      ado_wikis: [[WIKI]],
-      ado_wiki_pages: [[{ path: "/安裝說明", id: 1, children: [] }]],
-      ado_wiki_page: { content: "# 安裝說明\n\n步驟", webUrl: null, etag: "v1" },
-      ado_wiki_page_etag: "v2",
     }),
     timezoneId: TZ,
     now: at("09:05"),
@@ -580,29 +575,24 @@ test("現有的「新指派給你」與 Wiki 頁面被改了的通知也收進�
     localStorage.removeItem("md-editor:notices");
   });
   await page.reload();
-  await page.click("#side-tab-wiki");
-  await page.click('#wiki-host .wiki-page[data-path="/安裝說明"]');
-  await page.locator(".issue-body", { hasText: "步驟" }).waitFor();
   await page.evaluate(() => {
     Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
     document.hasFocus = () => false;
   });
   await check(page);
-  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "notify_wiki_pages"));
   // 新指派的在使用中時不跳 Windows 通知（原本就這樣），但鈴鐺裡看得到。
-  await badge(page).getByText("3").waitFor();
+  await badge(page).getByText("2").waitFor();
   await bell(page).click();
-  assert.deepEqual(await popover(page).locator(".notif-group .menu-head").allTextContents(), ["新指派或有更新（2）", "開著的 Wiki 頁面被改了（1）"]);
+  assert.deepEqual(await popover(page).locator(".notif-group .menu-head").allTextContents(), ["新指派或有更新（2）"]);
   assert.deepEqual(await groupRows(page, "assigned"), ["新的工作", "另一個新的"]);
   assert.match(await popover(page).locator('[data-group="assigned"] .notif-meta').first().textContent(), /^Task 301・新指派給你・/);
-  assert.deepEqual(await groupRows(page, "wiki"), ["安裝說明"]);
   await popover(page).locator('.notif-item[data-id="301"] .notif-open').click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item" && c.args.id === 301));
-  await badge(page).getByText("2").waitFor();
+  await badge(page).getByText("1").waitFor();
   // 重開之後還在（保留最近的幾筆）。
   await page.reload();
   await bell(page).click();
-  await popover(page).locator('[data-group="wiki"]').waitFor();
+  await popover(page).locator('[data-group="assigned"]').waitFor();
   assert.deepEqual(await groupRows(page, "assigned"), ["新的工作", "另一個新的"]);
   assert.deepEqual(errors, []);
   await context.close();
