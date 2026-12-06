@@ -29,6 +29,7 @@ const detail = (w) => ({ ...w, createdBy: "李大同", area: "產品", iteration
 const TODAY = item(101, "更新憑證", "2026-12-02T16:00:00Z");
 const TONIGHT = item(102, "部署到正式環境", "2026-12-03T14:00:00Z");
 const OVERDUE = item(103, "補測試報告", "2026-11-30T16:00:00Z");
+// 明天到期的不列在鈴鐺裡（只提醒今天到期與已過期的）。
 const TOMORROW = item(104, "寫發行說明", "2026-12-03T16:00:00Z");
 const DUE = [OVERDUE, TODAY, TONIGHT, TOMORROW];
 
@@ -57,11 +58,11 @@ test("打開時讀到改派給別人、已經完成：馬上從到期的幾組�
     timezoneId: TZ,
     now: at("09:05"),
   });
-  await badge(page).getByText("4").waitFor();
+  await badge(page).getByText("3").waitFor();
   await bell(page).click();
   await popover(page).locator('.notif-item[data-id="102"] .notif-open').click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item" && c.args.id === 102));
-  await badge(page).getByText("3").waitFor();
+  await badge(page).getByText("2").waitFor();
   await bell(page).click();
   assert.deepEqual(await groupRows(page, "today"), ["更新憑證"], "改派給別人的拿掉");
 
@@ -73,10 +74,11 @@ test("打開時讀到改派給別人、已經完成：馬上從到期的幾組�
 
   await popover(page).locator('.notif-item[data-id="101"] .notif-open').click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item" && c.args.id === 101));
-  await badge(page).getByText("1").waitFor();
+  // 打開過的那一筆（103）算看過了，剩下的都拿掉：數字收起來。
+  await page.waitForFunction(() => document.querySelector("#top-notifications .top-bell-badge").hidden);
   await bell(page).click();
   assert.equal(await popover(page).locator('[data-group="today"]').count(), 0, "已完成的拿掉，整組沒了");
-  assert.deepEqual(await groupRows(page, "next"), ["寫發行說明"]);
+  assert.equal(await popover(page).locator('[data-group="next"]').count(), 0, "明天到期的不列");
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -125,9 +127,9 @@ test("在 oMarker 裡存檔成功：馬上重新查一次到期的清單；讀�
   const { page, context, errors } = await open({
     desktop: {
       ado_account: { url: "https://ado.test/c", name: "王小明" },
-      ado_work_items: [[TOMORROW]],
-      ado_work_items_due: [[TOMORROW], []],
-      ado_work_item: [detail(TOMORROW), detail({ ...TOMORROW, state: "Closed" })],
+      ado_work_items: [[TODAY]],
+      ado_work_items_due: [[TODAY], []],
+      ado_work_item: [detail(TODAY), detail({ ...TODAY, state: "Closed" })],
       ado_work_item_update: null,
       ado_work_item_type_dates: [["targetDate"]],
     },
@@ -137,7 +139,7 @@ test("在 oMarker 裡存檔成功：馬上重新查一次到期的清單；讀�
   await badge(page).getByText("1").waitFor();
   const before = await dueQueries(page);
   await page.keyboard.press("Control+P");
-  await page.locator("dialog[open] input").first().fill("#104");
+  await page.locator("dialog[open] input").first().fill("#101");
   await page.locator("dialog[open] [role=option]").first().waitFor();
   await page.keyboard.press("Enter");
   await page.waitForSelector(".ado-hero");
