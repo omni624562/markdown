@@ -181,3 +181,37 @@ test("電腦版的「＋」是一般的選單，不是從下面拉起來的", as
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("手機只做筆記：首頁、「⋮」、設定裡都沒有工作項目、Wiki、Git、通知的入口", async () => {
+  const { page: p, context, errors } = await openPhone();
+  // 「回報問題」連到 GitHub 的頁面，不算 Git 功能（\b 不會把 GitHub 當成 Git）。
+  const work = /工作項目|Wiki|Azure DevOps|\bGit\b|通知|提醒|系統匣|每日筆記|遠端資料夾/;
+  const shown = (sel) =>
+    p.evaluate(
+      (s) =>
+        [...document.querySelectorAll(s)]
+          .filter((e) => e.offsetParent && !e.children.length && e.textContent.trim())
+          .map((e) => e.textContent.trim())
+          .join(" | "),
+      sel,
+    );
+  await p.waitForSelector("#phone-home:not([hidden])");
+  assert.doesNotMatch(await shown("#phone-home *"), work, "首頁");
+  await p.click(".phone-fab");
+  await p.click('#phone-bar [aria-label="更多"]');
+  assert.doesNotMatch(await shown("#phone-sheet *"), work, "「⋮」選單");
+  await p.click("#phone-sheet [data-cmd=settings]");
+  const tabs = p.locator("dialog[open] [role=tab]");
+  await tabs.first().waitFor();
+  assert.doesNotMatch(await shown("dialog[open] *"), work, "設定的分類清單");
+  for (let i = 0; i < (await tabs.count()); i++) {
+    if (!(await tabs.nth(i).isVisible())) continue;
+    await tabs.nth(i).click();
+    const page = await shown("dialog[open] section:not([hidden]) *");
+    assert.doesNotMatch(page, work, `設定的第 ${i + 1} 個分類：${page.slice(0, 40)}`);
+    await p.goBack();
+    await tabs.first().waitFor();
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
