@@ -332,7 +332,7 @@ test("存檔版本的比較和原始碼控制一樣：綠色是現在、紅色�
     await page.locator(".tab", { hasText: "a.md" }).first().waitFor();
     // 指令打開右側欄的「歷史」，點存檔的版本。
     await page.keyboard.press("Control+Shift+P");
-    await page.keyboard.type("歷史（存檔版本");
+    await page.keyboard.type("歷史…");
     await page.keyboard.press("Enter");
     await page.locator("aside#outline-right .right-history .history-save").first().click();
     const bar = page.locator("#review-bar");

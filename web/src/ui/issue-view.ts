@@ -507,6 +507,18 @@ export class IssueView {
     return !this.#pane.hidden;
   }
 
+  /** 顯示中的內容有伺服器上的修改紀錄（Wiki 頁面、工作項目）。 */
+  get hasHistory(): boolean {
+    return this.isOpen && !!this.#source?.history;
+  }
+
+  /** 打開顯示中內容的修改紀錄（和標頭的「修改紀錄」按鈕一樣）；沒有時回傳 false。 */
+  openHistory(): boolean {
+    if (!this.hasHistory) return false;
+    this.#source?.history?.();
+    return true;
+  }
+
   /** 捲回最上面（再按一次開著的捷徑時）。 */
   scrollToTop(): void {
     this.#scroll.scrollTo({ top: 0, behavior: "smooth" });

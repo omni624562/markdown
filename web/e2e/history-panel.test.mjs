@@ -117,7 +117,7 @@ test("大綱放在左邊時「歷史」一樣開在右側欄：平常不多出�
   await row(page, "/notes/會議紀錄.md").click();
   await page.waitForFunction(() => document.querySelector("#tab-bar .tab[aria-selected=true] .tab-name")?.textContent === "會議紀錄.md");
   await page.keyboard.press("Control+Shift+P");
-  await page.keyboard.type("歷史（存檔版本");
+  await page.keyboard.type("歷史…");
   await page.keyboard.press("Enter");
   const panel = page.locator("aside#outline-right .right-history");
   await panel.locator(".history-save").first().waitFor();
@@ -142,7 +142,7 @@ test("視窗很窄時「歷史」是蓋在文件上的抽屜：選了版本就�
   await page.waitForFunction(() => document.querySelector("#tab-bar .tab[aria-selected=true] .tab-name")?.textContent === "會議紀錄.md");
   const openHistory = async () => {
     await page.keyboard.press("Control+Shift+P");
-    await page.keyboard.type("歷史（存檔版本");
+    await page.keyboard.type("歷史…");
     await page.keyboard.press("Enter");
     await page.locator("aside#outline-right.right-drawer .right-history .history-save").first().waitFor();
   };
