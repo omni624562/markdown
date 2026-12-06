@@ -36,6 +36,36 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
 
+  # Android 版和桌面版共用一部分原生程式（android/src/lib.rs 用 #[path] 引用 desktop/src 的檔案）：
+  # 只改桌面版時也要確定 Android 版還編得過。只檢查編譯（clippy），不建 APK，不需要簽章。
+  # GitHub 的 Ubuntu 執行環境已經裝好 Android NDK（$ANDROID_NDK_LATEST_HOME）。
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --target aarch64-linux-android && rustup default stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            android/target
+          key: android-${{ runner.os }}-${{ hashFiles('android/Cargo.lock') }}
+          restore-keys: android-${{ runner.os }}-
+      # 不需要建置前端（Tauri 只要求資料夾存在）。
+      - run: mkdir -p web/dist
+      - name: Android 版的原生程式
+        working-directory: android
+        run: |
+          bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$bin/aarch64-linux-android24-clang"
+          export AR_aarch64_linux_android="$bin/llvm-ar"
+          cargo fmt --check
+          cargo clippy --locked --all-targets --target aarch64-linux-android -- -D warnings
+
   web:
     runs-on: ubuntu-latest
     # 平常 5 分鐘內跑完；多留的時間給很慢的套件來源（見下面的「安裝 Playwright 的瀏覽器」）。
