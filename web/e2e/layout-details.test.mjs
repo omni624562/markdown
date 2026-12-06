@@ -15,7 +15,7 @@ test("⋯ 選單：沒開資料夾時「Git」只剩一項，直接放在第一�
   const top = await root
     .locator(":scope > button")
     .evaluateAll((els) => els.map((b) => [b.querySelector("span")?.textContent, b.classList.contains("has-submenu")]));
-  assert.ok(top.some(([name, sub]) => name === "顯示原始碼控制（Git）" && !sub), JSON.stringify(top));
+  assert.ok(top.some(([name, sub]) => name === "Git：顯示原始碼控制" && !sub), JSON.stringify(top));
   assert.ok(!top.some(([name]) => name === "Git"), JSON.stringify(top));
   assert.ok(top.some(([name, sub]) => name === "外觀" && sub), JSON.stringify(top));
   assert.deepEqual(errors, []);

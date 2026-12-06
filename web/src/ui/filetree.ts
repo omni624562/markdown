@@ -37,7 +37,7 @@ const MENU: { action: TreeAction; label: string; dirOnly?: boolean; fileOnly?: b
   { action: "upload", label: t("從電腦上傳檔案…"), dirOnly: true, remote: true },
   { action: "download", label: t("下載到電腦…"), fileOnly: true, remote: true },
   { action: "rename", label: t("重新命名"), key: "F2" },
-  { action: "trash", label: t("移到資源回收筒"), key: "Delete" },
+  { action: "trash", label: t("移到資源回收筒…"), key: "Delete" },
   { action: "reveal", label: t("在檔案總管中顯示") },
   { action: "copy-path", label: t("複製路徑") },
   { action: "insert-link", label: t("插入連結到目前的文件"), fileOnly: true },
