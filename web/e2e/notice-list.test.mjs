@@ -183,7 +183,6 @@ test("第一次記下指派給你的清單（之前先開過一張工作項目�
   await page.waitForTimeout(300);
   assert.equal((await calls(page)).filter((c) => c.cmd === "notify_work_items").length, 0, "不跳通知");
   assert.equal(await badge(page).isHidden(), true, "鈴鐺沒有數字");
-  assert.equal(await page.locator("#ado-badge").isHidden(), true, "工作項目的圖示也沒有數字");
   assert.equal(await page.evaluate(() => localStorage.getItem("md-editor:workitem-seen-mine")), "1");
 
   // 之後才指派的：照常算新指派。

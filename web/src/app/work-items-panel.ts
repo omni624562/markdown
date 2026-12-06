@@ -57,7 +57,7 @@ import { createWikiPage } from "./ado-files.ts";
 import { groupItems, showWorkItem } from "./work-item-actions.ts";
 import { issueView, showWikiPage } from "./wiki-edit.ts";
 import { notificationsAccountChanged } from "./notifications.ts";
-import { noteWorkItems, pollWorkItems, renderAdoBadge, workItemSeen } from "./work-item-updates.ts";
+import { noteWorkItems, pollWorkItems, renderWorkItemMarks, workItemSeen } from "./work-item-updates.ts";
 import { panelAvailable, panelUnavailable, showPanel, wikiPlacedRight } from "./workspace-ui.ts";
 import { reportError } from "./git-actions.ts";
 
@@ -993,15 +993,15 @@ export function renderAdoTab(): void {
   if (app.ado?.account) void pollWorkItems();
   else {
     app.pollItems = [];
-    renderAdoBadge();
+    renderWorkItemMarks();
   }
 }
 
-/** 「只看這些」：清單只列圖示上的數字算的那些。 */
+/** 「只看這些」：清單只列「有 n 個新的或有更新」算的那些。 */
 let onlyUnseen = false;
 const unseenLine = document.createElement("div");
 
-/** 指派給你、還沒結束的工作項目裡，新的或看過之後有更新的（圖示上的數字）。 */
+/** 指派給你、還沒結束的工作項目裡，新的或看過之後有更新的（清單上方「有 n 個新的或有更新」）。 */
 export function unseenItems(): AdoWorkItem[] {
   return app.pollItems.filter((w) => markOf(workItemSeen, w));
 }
@@ -1092,7 +1092,7 @@ export function initWorkItemsPanel(): void {
         ...workItemFilterBar(),
         list: async (search, update) => {
           app.loadWorkItemFilterOptions();
-          // 「只看這些」：圖示上的數字算的那些（指派給你、新的或有更新的），不用再讀一次。
+          // 「只看這些」：「有 n 個新的或有更新」算的那些（指派給你、新的或有更新的），不用再讀一次。
           resetWorkItemChildren(onlyUnseen && !search ? null : { search, filter: { ...app.workItemFilter } });
           if (onlyUnseen && !search) {
             const items = unseenItems();
