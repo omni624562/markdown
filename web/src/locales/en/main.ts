@@ -1020,10 +1020,8 @@ export const main: Record<string, Translation> = {
   "不再提醒這一張（目標日期改了才會再提醒）": "Stop reminding me about this item (until its target date changes)",
   "新指派給你": "Newly assigned to you",
   "有更新": "Updated",
-  "被別人改了": "Changed by someone else",
   "新指派給你，之後有更新（{n} 次）": ["Newly assigned to you, updated {n} time since", "Newly assigned to you, updated {n} times since"],
   "有更新（{n} 次）": ["Updated {n} time", "Updated {n} times"],
-  "被別人改了（{n} 次）": ["Changed by someone else {n} time", "Changed by someone else {n} times"],
   "再顯示 {n} 項": ["Show {n} more", "Show {n} more"],
   "收起": "Show less",
   "全部標示為已讀": "Mark All as Read",
@@ -1031,7 +1029,6 @@ export const main: Record<string, Translation> = {
   "已過期": "Overdue",
   "明天到期": "Due tomorrow",
   "新指派或有更新": "Newly assigned or updated",
-  "開著的 Wiki 頁面被改了": "Open Wiki pages that changed",
   "通知都關掉了；可以在下面的「通知設定…」打開": "Notifications are turned off. Turn them on in \"Notification Settings…\" below.",
   "目前沒有通知": "No notifications",
   "已改派給 {name}": "Reassigned to {name}",
@@ -1067,7 +1064,6 @@ export const main: Record<string, Translation> = {
   "上面那一次提醒發出時，oMarker 不在最前面就讓工作列上的圖示閃幾下、亮著，點開視窗就停；每天早上那一次不閃":
     "When the reminder above is sent and oMarker isn't in front, its taskbar icon flashes a few times and stays highlighted until you open the window. The daily morning reminder doesn't flash.",
   "即將到期": "Due soon",
-  "Wiki 頁面被改了": "Wiki pages changed",
   "連不上伺服器": "Couldn't reach the server",
   "查不到到期的工作項目：{error}": "Couldn't check for due work items: {error}",
   // app/state-graph-panel.ts
