@@ -1451,18 +1451,18 @@ export const ui: Record<string, Translation> = {
   "每 12 小時": "Every 12 hours",
   "每天（預設）": "Every day (default)",
   "每週": "Every week",
-  "按 ✕ 不結束程式，在右下角的系統匣繼續檢查工作項目、Wiki 頁面與新版本；要結束請在系統匣的圖示按右鍵選「結束」":
-    "Closing the window keeps oMarker in the notification area, still checking work items, Wiki pages and new versions. To quit, right-click its icon there and choose Quit.",
-  "多久檢查一次你的工作項目與開著的 Wiki 頁面；oMarker 的新版本另外在「關於 → 更新」設定":
-    "How often to check your work items and open Wiki pages. New versions of oMarker are set separately under About → Updates.",
+  "按 ✕ 不結束程式，在右下角的系統匣繼續檢查工作項目、目標日期的提醒與新版本；要結束請在系統匣的圖示按右鍵選「結束」":
+    "Closing the window keeps oMarker in the notification area, still checking work items, target date reminders and new versions. To quit, right-click its icon there and choose Quit.",
+  "多久檢查一次你的工作項目與目標日期的提醒；oMarker 的新版本另外在「關於 → 更新」設定":
+    "How often to check your work items and target date reminders. New versions of oMarker are set separately under About → Updates.",
   "有新版本就通知你，下載前會先詢問": "Lets you know about new versions; asks before downloading",
   "多久檢查一次新版本": "Check for new versions",
   "新版本不急，預設每天檢查一次": "New versions aren't urgent; checks once a day by default",
   "往左捲動分頁": "Scroll tabs left",
   "往右捲動分頁": "Scroll tabs right",
   "開機時自動啟動": "Start oMarker when I sign in",
-  "登入 Windows 時自動開啟 oMarker，縮在右下角的系統匣，在背景檢查工作項目與 Wiki；也可以在工作管理員的「啟動應用程式」停用":
-    "Opens oMarker in the notification area when you sign in to Windows, checking work items and Wiki in the background. You can also turn it off under Startup apps in Task Manager.",
+  "登入 Windows 時自動開啟 oMarker，縮在右下角的系統匣，在背景檢查工作項目與新版本；也可以在工作管理員的「啟動應用程式」停用":
+    "Opens oMarker in the notification area when you sign in to Windows, checking work items and new versions in the background. You can also turn it off under Startup apps in Task Manager.",
   "關閉設定": "Close settings",
   // app/assistant-phone.ts
   "附加檔案或圖片": "Attach a file or image",
