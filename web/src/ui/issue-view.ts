@@ -196,6 +196,9 @@ const CACHE_LIMIT = 30;
 /** 留著畫好畫面的分頁數（畫面佔記憶體，比內容的快取少）。 */
 const DOM_LIMIT = 12;
 
+/** 「更多」選單的一個動作；`id` 是指令面板裡的指令編號（沒有的只放在選單裡）。 */
+export type ItemAction = Extract<MenuEntry, { run(): void }> & { id?: string };
+
 export class IssueView {
   #workspace: HTMLElement;
   #h: IssueViewHooks;
@@ -241,6 +244,7 @@ export class IssueView {
   #historyBtn: HTMLButtonElement;
   #teamsBtn: HTMLButtonElement;
   #actions: MenuEntry[] = [];
+  #items: ItemAction[] = [];
   #matches: FindMatch[] = [];
   #current = 0;
 
@@ -303,21 +307,24 @@ export class IssueView {
       // 沒有別人可以通知（建立者、被指派的人只有自己）：選單裡說明為什麼，不是什麼都沒有。
       teamsList.splice(0, teamsList.length, ...(people.length ? people : [{ heading: NO_ONE_TO_NOTIFY() }]));
     });
-    // 插入連結、新增子頁面、放到左側圖示列、複製成 Markdown、刪除、保留離線：放在分頁的右鍵選單
-    // （標頭只留常用的；「⋯」也不放，免得和視窗右上角的「⋯」選單搞混）。
-    this.#actions = [
+    // 插入連結、新增子頁面、放到左側圖示列、複製成 Markdown、刪除、保留離線：標頭的「更多」選單，
+    // 分頁的右鍵選單也有同樣的項目（右鍵只是捷徑）；有 `id` 的也登記到指令面板（app/wiki-edit.ts）。
+    this.#items = [
       {
+        id: "item-insert-link",
         label: t("插入連結到目前的文件"),
         icon: "link",
         run: () => this.#source?.insertLink(),
       },
       {
+        id: "item-add-child",
         label: t("新增子頁面"),
         icon: "file-plus",
         when: () => !!this.#source?.addChild,
         run: () => this.#source?.addChild?.(),
       },
       {
+        id: "item-shortcut",
         label: t("放到左側圖示列"),
         icon: "pin",
         when: () => !!this.#source?.shortcut,
@@ -325,6 +332,7 @@ export class IssueView {
         run: () => this.#source?.shortcut?.toggle(),
       },
       {
+        id: "item-copy-markdown",
         label: t("複製成 Markdown 文件"),
         icon: "copy",
         run: () => {
@@ -352,12 +360,14 @@ export class IssueView {
         run: () => this.#source?.backlinks?.(),
       },
       {
+        id: "item-delete-page",
         label: t("刪除這一頁…"),
         icon: "trash",
         when: () => !!this.#source?.remove,
         run: () => this.#source?.remove?.(),
       },
       {
+        id: "item-keep-offline",
         label: t("保留離線"),
         icon: "download",
         when: () => this.#kept() !== null,
@@ -367,6 +377,7 @@ export class IssueView {
         },
       },
       {
+        id: "item-delete",
         label: t("刪除工作項目…"),
         icon: "trash",
         danger: true,
@@ -374,6 +385,15 @@ export class IssueView {
         run: () => this.#source?.deleteItem?.(),
       },
     ];
+    this.#actions = this.#items.map(({ id: _id, ...entry }) => entry);
+    // 標頭看得到的入口：「更多」（寫字，和視窗右上角只有圖示的按鈕分得出來）。
+    const more = document.createElement("button");
+    more.type = "button";
+    more.id = "issue-more";
+    more.className = "btn btn-small issue-more";
+    more.title = t("更多動作：插入連結、新增子頁面、複製成 Markdown、保留離線、刪除…");
+    more.append(icon("ellipsis"), t("更多"));
+    setupMenu(more, null, this.#actions);
     const sep = document.createElement("span");
     sep.className = "issue-actions-sep";
     sep.setAttribute("aria-hidden", "true");
@@ -385,6 +405,7 @@ export class IssueView {
       sep,
       iconButton(t("在內容中尋找"), "search", () => this.openFind(), "Mod-f"),
       iconButton(t("重新整理"), "refresh-cw", () => void this.refresh()),
+      more,
     );
     head.append(nav, heading, actions);
 
@@ -521,6 +542,11 @@ export class IssueView {
   }
 
   /** 對顯示中內容的動作（新增子頁面、放到左側圖示列、複製成 Markdown、刪除、保留離線），放在分頁的右鍵選單。 */
+  /** 顯示中的工作項目、Wiki 頁面可以做的動作（登記到指令面板用；`when` 不含「有沒有顯示」）。 */
+  get items(): readonly ItemAction[] {
+    return this.#items;
+  }
+
   get actions(): readonly MenuEntry[] {
     return this.#actions;
   }

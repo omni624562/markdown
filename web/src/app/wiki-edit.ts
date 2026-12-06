@@ -577,4 +577,33 @@ export function initWikiEdit(): void {
       void import("./history-panel.ts").then((m) => m.refreshHistory());
     },
   });
+  registerItemCommands();
+}
+
+/** 指令面板裡的名稱：說清楚是對顯示中的工作項目或 Wiki 頁面做的。 */
+const ITEM_TITLES: Record<string, () => string> = {
+  "item-insert-link": () => t("插入顯示中的工作項目或 Wiki 頁面的連結"),
+  "item-add-child": () => t("Wiki：新增子頁面"),
+  "item-shortcut": () => t("顯示中的工作項目或 Wiki 頁面：放到左側圖示列"),
+  "item-copy-markdown": () => t("顯示中的工作項目或 Wiki 頁面：複製成 Markdown 文件"),
+  "item-keep-offline": () => t("Wiki：保留離線"),
+  "item-delete-page": () => t("Wiki：刪除這一頁…"),
+  "item-delete": () => t("刪除顯示中的工作項目…"),
+};
+
+/** 標頭「更多」選單裡的動作也登記到指令面板（工作項目或 Wiki 頁面顯示中才列出）。 */
+function registerItemCommands(): void {
+  for (const item of issueView.items) {
+    const title = item.id && ITEM_TITLES[item.id];
+    if (!item.id || !title) continue;
+    commands.register({
+      id: item.id,
+      title: title(),
+      group: "Azure DevOps",
+      icon: item.icon,
+      when: () => issueView.isOpen && (item.when?.() ?? true),
+      checked: item.checked,
+      run: () => item.run(),
+    });
+  }
 }
