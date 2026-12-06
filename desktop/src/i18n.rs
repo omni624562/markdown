@@ -13,7 +13,8 @@ static ENGLISH: AtomicBool = AtomicBool::new(false);
 /// 所以不直接呼叫只有桌面版才有的模組，由桌面版啟動時登記。
 static ON_CHANGE: OnceLock<fn()> = OnceLock::new();
 
-/// 登記語言設定之後要做的事（只能登記一次）。
+/// 登記語言設定之後要做的事（只能登記一次）。Android 版不用。
+#[cfg_attr(omarker_mobile, allow(dead_code))]
 pub fn on_change(f: fn()) {
     let _ = ON_CHANGE.set(f);
 }
