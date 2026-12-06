@@ -5,9 +5,18 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 static ENGLISH: AtomicBool = AtomicBool::new(false);
+
+/// 語言設定之後要做的事（桌面版：重建工作列的跳躍清單）。這個檔案 Android 版也用，
+/// 所以不直接呼叫只有桌面版才有的模組，由桌面版啟動時登記。
+static ON_CHANGE: OnceLock<fn()> = OnceLock::new();
+
+/// 登記語言設定之後要做的事（只能登記一次）。
+pub fn on_change(f: fn()) {
+    let _ = ON_CHANGE.set(f);
+}
 
 static EN: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
     crate::locales::ALL
@@ -24,8 +33,9 @@ pub fn english() -> bool {
 #[tauri::command]
 pub fn set_language(lang: String) {
     ENGLISH.store(lang == "en", Ordering::Relaxed);
-    // 工作列跳躍清單的文字跟著語言。
-    crate::jump_list::refresh();
+    if let Some(f) = ON_CHANGE.get() {
+        f();
+    }
 }
 
 /// 依目前的語言取出訊息（`tr!` 使用）。
