@@ -966,6 +966,7 @@ kbd {
 .start-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 40px; }
 .start-page.has-recent .start-cols { grid-template-columns: 260px minmax(0, 1fr); }
 .start-cols section > h3:first-child { margin-top: 0; }
+.start-side > section > h3:first-child { margin-top: 0; }
 .start-cols section[hidden] { display: none; }
 .start-main { max-width: 320px; }
 .start-action { display: flex; gap: 10px; align-items: center; width: 100%; padding: 7px 10px; border: 0; border-radius: 7px; background: none; color: var(--accent); font: 14px var(--font-ui); text-align: left; cursor: pointer; }
@@ -975,6 +976,14 @@ kbd {
 .start-action.primary { margin-bottom: 4px; background: var(--accent); color: var(--accent-fg, #fff); font-weight: 600; }
 .start-action.primary:hover, .start-action.primary:focus-visible { background: color-mix(in srgb, var(--accent) 88%, #000); }
 .start-action.primary kbd { border-color: color-mix(in srgb, currentColor 45%, transparent); background: transparent; color: inherit; }
+/* 起始頁的「指派給我的工作項目」（app/start-work.ts）：編號、標題（太長時省略）、狀態。 */
+.start-work-item { color: var(--fg); }
+.start-work-item > .start-work-id { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.start-work-item > .start-work-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.start-work-item > .start-work-state { flex: none; color: var(--muted); }
+.start-work-note { margin: 4px 10px; color: var(--muted); font-size: 13px; }
+.start-side { min-width: 0; }
+.start-side > .start-work:not(:last-child) { margin-bottom: 18px; }
 .start-recent-item { display: flex; gap: 8px; align-items: baseline; width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: none; color: var(--fg); font: 13.5px var(--font-ui); text-align: left; cursor: pointer; }
 .start-recent-item .icon { flex: none; align-self: center; width: 16px; height: 16px; color: var(--muted); }
 .start-recent-item:hover, .start-recent-item:focus-visible { background: var(--active-line); }

@@ -89,9 +89,14 @@ export function buildStartPage(o: StartPageOptions): HTMLElement {
   recent.className = "start-recent";
   recent.hidden = true;
 
+  // 右欄：「指派給我的工作項目」（連上 Azure DevOps 時，`fillStartWork`）在上，專案與最近開啟的檔案在下。
+  const side = document.createElement("div");
+  side.className = "start-side";
+  side.append(recent);
+
   const cols = document.createElement("div");
   cols.className = "start-cols";
-  cols.append(start, recent);
+  cols.append(start, side);
 
   const tips = document.createElement("footer");
   tips.className = "start-tips";
@@ -160,5 +165,57 @@ export function fillStartRecent(page: HTMLElement, r: StartRecent): void {
   }
   box.replaceChildren(...parts);
   box.hidden = !parts.length;
-  page.classList.toggle("has-recent", !!parts.length);
+  syncSide(page);
+}
+
+/** 右欄有東西（工作項目或最近開啟的）時才分成兩欄。 */
+function syncSide(page: HTMLElement): void {
+  const side = page.querySelector<HTMLElement>(".start-side");
+  const has = !!side && [...side.children].some((el) => !(el as HTMLElement).hidden);
+  page.classList.toggle("has-recent", has);
+}
+
+/** 起始頁的「指派給我的工作項目」：`items` 是 null 時還在讀，顯示「讀取中…」。 */
+export interface StartWork {
+  items: { id: number; title: string; state: string; kind: string }[] | null;
+  /** 讀不到時的原因。 */
+  error?: string;
+  open(id: number): void;
+  /** 「全部工作項目…」：打開工作項目面板。 */
+  all(): void;
+}
+
+/** 起始頁最多列幾個工作項目（其餘按「全部工作項目…」看）。 */
+export const START_WORK_LIMIT = 6;
+
+/** 補上（或更新）右欄最上面的「指派給我的工作項目」；連上 Azure DevOps 時才呼叫。 */
+export function fillStartWork(page: HTMLElement, w: StartWork): void {
+  const side = page.querySelector<HTMLElement>(".start-side");
+  if (!side) return;
+  let box = side.querySelector<HTMLElement>(".start-work");
+  if (!box) {
+    box = document.createElement("section");
+    box.className = "start-work";
+    side.prepend(box);
+  }
+  const rows: Node[] = [heading(t("指派給我的工作項目"))];
+  const note = (text: string) => Object.assign(document.createElement("p"), { className: "start-work-note", textContent: text });
+  if (w.items === null) rows.push(note(t("讀取中…")));
+  else if (w.error) rows.push(note(t("讀不到指派給你的工作項目：{error}", { error: w.error })));
+  else if (!w.items.length) rows.push(note(t("目前沒有指派給你、還沒結束的工作項目")));
+  else
+    for (const it of w.items.slice(0, START_WORK_LIMIT)) {
+      const id = Object.assign(document.createElement("span"), { className: "start-work-id", textContent: `${it.id}` });
+      const name = Object.assign(document.createElement("span"), { className: "start-work-title", textContent: it.title });
+      const state = Object.assign(document.createElement("small"), { className: "start-work-state", textContent: it.state });
+      const b = button("start-action start-work-item", icon("square-kanban"), id, name, state);
+      b.title = t("{kind} {id}：{title}（{state}）", { kind: it.kind, id: it.id, title: it.title, state: it.state });
+      b.addEventListener("click", () => w.open(it.id));
+      rows.push(b);
+    }
+  const all = button("start-action start-work-all", icon("list"), t("全部工作項目…"));
+  all.addEventListener("click", () => w.all());
+  rows.push(all);
+  box.replaceChildren(...rows);
+  syncSide(page);
 }
