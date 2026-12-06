@@ -1256,7 +1256,7 @@ function renderEmptyState(text: string): void {
   });
   emptyStateEl.replaceChildren(page);
   void renderStartRecent(page, () => key !== emptyStateKey);
-  void renderStartWork(page, () => key !== emptyStateKey);
+  renderStartWork(page);
 }
 
 initOutlineList();

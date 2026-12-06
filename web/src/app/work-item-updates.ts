@@ -1,6 +1,7 @@
 /**
  * 工作項目：標出上次看過之後有更新的，定時在背景檢查（圖示上顯示數量）。
  */
+import { startWorkUpdated } from "./start-work.ts";
 import { commitDraftTools } from "./assistant-commit.ts";
 import { authProblem } from "../auth-errors.ts";
 import { setBounded } from "../bounded.ts";
@@ -134,11 +135,13 @@ export async function pollWorkItems(): Promise<void> {
     const first = !app.pollItems.length;
     noteWorkItems(await withOfflineCopy(key, fetch, first ? () => window.setTimeout(() => void pollWorkItems(), 0) : undefined, true), true);
     notifyNewWorkItems();
+    startWorkUpdated();
     // 面板上是同一份清單時，有新的或更新的項目就一起更新清單。
     if (before && signature() !== before && app.isDefaultFilter() && workItemsPanel?.showingList) void workItemsPanel.refresh(true);
     else workItemsPanel?.refreshMarks();
-  } catch {
-    // 網路斷了就等下次再檢查。
+  } catch (e) {
+    // 網路斷了就等下次再檢查；起始頁上說明讀不到。
+    startWorkUpdated(e instanceof Error ? e.message : String(e));
   } finally {
     polling = false;
   }
