@@ -167,7 +167,9 @@ function renderBell(): void {
   badge.textContent = badgeText(n);
   badge.hidden = !n;
   const label = t("通知");
-  bell.setAttribute("aria-label", n ? t("{label}：{n} 則沒看過", { label, n }) : label);
+  // 寫出是哪幾種（和圖示列「工作項目」上的數字算法不同：這裡是鈴鐺裡沒看過的通知，包括到期提醒與 Wiki 頁面）。
+  const summary = groups.map(([g, c]) => `${g} ${c}`).join(t("、"));
+  bell.setAttribute("aria-label", n ? t("{label}：{n} 則沒看過（{summary}）", { label, n, summary }) : label);
   bell.title = bell.getAttribute("aria-label")!;
 }
 

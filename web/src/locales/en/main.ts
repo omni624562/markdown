@@ -1013,7 +1013,7 @@ export const main: Record<string, Translation> = {
 
   // 通知鈴鐺與目標日期的提醒（app/notifications.ts、due-reminders.ts）
   "通知": "Notifications",
-  "{label}：{n} 則沒看過": "{label}: {n} unread",
+  "{label}：{n} 則沒看過（{summary}）": "{label}: {n} unread ({summary})",
   "{title}（沒看過）": "{title} (unread)",
   "目標日期 {date}": "Target date {date}",
   "不再提醒": "Don't remind",

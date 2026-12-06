@@ -116,7 +116,8 @@ export function renderAdoBadge(): void {
   const label = t("工作項目（Azure DevOps）");
   tab.setAttribute("aria-label", n ? t("{label}：{n} 個工作項目有更新", { label, n }) : label);
   // 數字算的是哪些：只有指派給你、還沒結束的（看別人的、已結束的不算），滑鼠移上去就看得到。
-  badge.title = t("指派給你、還沒結束的工作項目裡，有 {n} 個是新的或看過之後有更新（別人的、已結束的不算）", { n });
+  // 和鈴鐺的數字分開算：這裡是還沒打開看過的工作項目，打開那一張就不算。
+  badge.title = t("指派給你、還沒結束的工作項目裡，有 {n} 個是新的或看過之後有更新，打開那一張就不算（別人的、已結束的不算；鈴鐺裡的通知另外算）", { n });
   renderUnseenLine();
 }
 
