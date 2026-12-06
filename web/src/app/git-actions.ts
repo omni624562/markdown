@@ -29,7 +29,7 @@ import { app } from "./context.ts";
 import { logError } from "../error-log.ts";
 import { insertMyWorkItems } from "./daily-notes.ts";
 import { TERMINAL_KEYS, commands } from "./commands.ts";
-import { addActivityCommand, startAiTool, symbolPicker } from "./activity-bar.ts";
+import { startAiTool, symbolPicker } from "./activity-bar.ts";
 import { addClaudeWorkflow, aiPicker, sendSelectionToAi, terminalAiReady } from "./ai-terminal.ts";
 import { copyWebLink, openOnWeb } from "./file-history.ts";
 import { showHistoryOf } from "./history-panel.ts";
@@ -404,13 +404,6 @@ export function initGitActions(): void {
       keys: desktop ? "Mod-r" : undefined,
       when: () => !!desktop,
       run: () => recentFilesPicker.open(),
-    },
-    {
-      id: "activity-add",
-      title: t("標題列：新增按鈕…"),
-      group: t("檢視"),
-      icon: "plus",
-      run: () => addActivityCommand(),
     },
     {
       id: "activity-customize",

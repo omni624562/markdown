@@ -127,7 +127,7 @@ function setup(): HTMLButtonElement {
     const open = () => {
       for (const x of ["title-pin-anchor", "title-pin-anchor-popover"]) document.getElementById(x)?.remove();
       if (view) floatingMenu("title-pin-anchor", viewShortcutMenu(view)).open(at);
-      else floatingMenu("title-pin-anchor", [...(id ? [pinEntry(id), "-" as const] : []), "activity-add", "pin-manage"]).open(at);
+      else floatingMenu("title-pin-anchor", [...(id ? [pinEntry(id), "-" as const] : []), "pin-manage"]).open(at);
     };
     // Linux 在按下右鍵時就觸發 contextmenu：等放開再開，免得放開時被當成點在選單外。
     if (e.buttons & 2) window.addEventListener("pointerup", () => setTimeout(open), { once: true });

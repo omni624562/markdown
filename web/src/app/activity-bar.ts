@@ -43,6 +43,7 @@ import { fileTabMenuEntries } from "./file-shortcuts.ts";
 import type { SidePanel } from "../main.ts";
 import { openPath, setWikiRight, wikiRightWanted } from "./workspace-ui.ts";
 import { initPinCommands } from "./pin-commands.ts";
+import { markStep } from "./getting-started.ts";
 import { initChatGpt } from "./chatgpt.ts";
 import { initTableCopy } from "./table-copy.ts";
 import { initAssistant } from "./assistant.ts";
@@ -261,6 +262,7 @@ export async function startAiTool(tool: "claude" | "codex"): Promise<void> {
 
 /** 說明：在新分頁開啟「3 分鐘認識 oMarker」（起始頁、「說明」選單）。 */
 export function openWelcome(): void {
+  markStep("welcome");
   const existing = app.docs.find((d) => !d.path && d.name === t("3 分鐘認識 oMarker.md"));
   if (existing) {
     app.activate(existing);

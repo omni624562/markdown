@@ -11,7 +11,7 @@ import { open } from "./helpers.mjs";
 /** 不看資料夾、Git 狀態，隨時都能用的指令。 */
 const MANY = [
   "new", "open", "quick-open", "save", "save-as", "export-html", "export-pdf", "rename-doc",
-  "find", "settings", "toggle-outline", "activity-customize", "activity-add", "insert-symbol", "pin-manage",
+  "find", "settings", "toggle-outline", "activity-customize", "show-changelog", "insert-symbol", "pin-manage",
 ];
 const desktop = (activityCommands, more = {}) => ({
   custom_title_bar: true,
