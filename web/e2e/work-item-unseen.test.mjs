@@ -48,12 +48,11 @@ test("清單上方：有幾個新的或有更新，只看這些；開過就少�
   await page.locator("#side-tab-workitems").click();
   const line = page.locator(".workitems-unseen");
   await line.getByText("有 3 個新的或有更新").waitFor();
-  assert.match(await page.locator("#side-tab-workitems .ado-badge, #ado-badge").first().getAttribute("title"), /別人的、已結束的不算/);
+  assert.equal(await page.locator("#ado-badge").count(), 0, "圖示列「工作項目」上不放數字（有新的看鈴鐺）");
   await line.getByRole("button", { name: "只看這些" }).click();
   await page.locator("#workitems-host .workitems-status", { hasText: "3 個指派給你、新的或有更新的工作項目" }).waitFor();
   await page.locator("#workitems-host .workitem", { hasText: "第二個" }).click();
   await line.getByText("只列出新的或有更新的（2）").waitFor();
-  assert.equal(await page.textContent("#ado-badge"), "2");
   await line.getByRole("button", { name: "顯示完整清單" }).click();
   await line.getByText("有 2 個新的或有更新").waitFor();
   assert.deepEqual(errors, []);
