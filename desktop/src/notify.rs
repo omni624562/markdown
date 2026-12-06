@@ -54,7 +54,7 @@ pub fn notice_text(items: &[NoticeItem]) -> Option<(String, String)> {
 mod imp {
     use std::sync::OnceLock;
 
-    use tauri::{AppHandle, Emitter, Manager};
+    use tauri::{AppHandle, Emitter};
     use tauri_winrt_notification::Toast;
 
     /// 在登錄檔註冊通知的顯示名稱；失敗時改用 PowerShell 的識別碼（通知仍會出現，只是來源顯示成 PowerShell）。
@@ -121,11 +121,7 @@ mod imp {
             .title(title)
             .text1(body)
             .on_activated(move |_| {
-                if let Some(w) = handle.get_window("main") {
-                    let _ = w.unminimize();
-                    let _ = w.show();
-                    let _ = w.set_focus();
-                }
+                crate::tray::show_main(&handle);
                 let _ = handle.emit(event, payload);
                 Ok(())
             })
