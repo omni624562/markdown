@@ -38,7 +38,7 @@ export async function checkWikiTabs(): Promise<void> {
     notifiedWiki.add(`${tab.key}@${version}`);
     changed.push({ id: tab.id, name: tab.name, key: tab.key, version, ref: tab.ref });
   }
-  if (!changed.length || !app.settings.value.adoNotify) return;
+  if (!changed.length || !app.settings.value.wikiNotify) return;
   // 標題列的鈴鐺裡也列出來（正在用 oMarker 時只有那裡看得到）。
   recordWikiNotices(changed);
   // 正在用 oMarker 時不跳通知：切到那一頁就會讀到新的內容。

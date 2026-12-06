@@ -495,7 +495,7 @@ function fill(): void {
   if (dueLoading && !dueLoaded && !failed) status.push(el("div", "notif-status", t("讀取中…")));
   // 查不到時不寫「目前沒有通知」：不知道有沒有。
   if (!body.childElementCount && !(dueLoading && !dueLoaded) && !failed) {
-    const off = !dueOn() && !app.settings.value.adoNotify;
+    const off = !dueOn() && !app.settings.value.adoNotify && !app.settings.value.wikiNotify;
     status.push(el("div", "notif-empty", off ? t("通知都關掉了；可以在下面的「通知設定…」打開") : t("目前沒有通知")));
   }
 
@@ -606,7 +606,7 @@ export function initNotifications(): void {
     if (changed.includes("dueNotify")) void checkDue(dueOn());
     else if (changed.includes("dueNotifyLead")) void checkDue();
     else if (changed.includes("dueNotifyAt") || changed.includes("dueNotifySoon")) void checkDue(false);
-    else if (changed.includes("adoNotify")) render();
+    else if (changed.includes("adoNotify") || changed.includes("wikiNotify")) render();
   });
   void desktop.onNotificationDue((id) => {
     if (id) {
