@@ -6,6 +6,13 @@
 - **版本號與更新紀錄**：不要自己改版本號。每個改到程式（`web/src`、`desktop/src`、`crates/` 等）的 PR 新增一個 `changes/*.md` 片段（第一行 `bump: minor`／`patch`／`major`，空一行後寫給使用者看的說明，見 [changes/README.md](changes/README.md)）；合併到 main 不會升版：片段先累積著，使用者說「發佈」時才在 GitHub Actions 手動執行 Desktop workflow（main），把累積的片段合成一個版本、寫進 [CHANGELOG.md](CHANGELOG.md) 並發佈。所以 PR 之間不會因為版本號互相衝突，也不會一個 PR 一個版號。CI 的 `version` 工作會檢查。**觸發發佈之後到上架之前（包括等使用者核准 `release` 環境的時候），不要合併任何 PR 到 main**：發佈只能在 main 最新的提交上建立標籤，main 前進了就會失敗（`latest` 工作會先檢查並停下來）。
 - 送出前執行：`cargo fmt --check`、`cargo clippy -D warnings`（根目錄與 `desktop/`，桌面版也要檢查 `--target x86_64-pc-windows-gnu`）、`cargo test`、`web/` 的 `npm test`、`npm run typecheck`、`npm run build`。
 - **前端的新功能放在 `web/src/app/`**：`web/src/main.ts` 只放目前分頁的狀態（`cur`）、編輯器與預覽、分頁、存檔、版面。新功能各自一個模組，透過 `app/context.ts` 的 `app` 取用 main.ts 的狀態與函式。main.ts 有行數上限（`web/src/main-size.test.ts`），超過時把功能拆出去，不要調高上限。
+- **用詞**（介面上同一個概念只用一個說法；新增文字前先對照）：
+  - 「歷史」：本機文件的存檔版本與 Git 提交；「修改紀錄」：伺服器上（Wiki 頁面、工作項目）誰改了什麼。
+  - 「待辦」只指 Markdown 的待辦清單（`- [ ]`）；Azure DevOps 的一律叫「工作項目」。
+  - 「專案」：打開的資料夾（「開啟資料夾…」打開的就是專案）；遠端的叫「遠端資料夾」。
+  - AI：「助理」是內建的 Claude API 對話；「AI 協作」是在終端機或外部 App 用 Claude Code、Codex；ChatGPT 直接寫 ChatGPT。
+  - 指令面板的指令名稱用「分類：動作」（`Git：`、`Wiki：`、`說明：`、`GitHub：`、`Azure DevOps：`），放進同名的子選單時前綴會自動省略。
+  - 選單項目點了還要再選或確認的（開對話框、問一次）結尾加「…」；確認對話框裡的按鈕不加。
 - **介面送出前自我檢查**（使用者抓過的問題，改到介面時逐項看過）：
   - 下拉選單、彈出選單一律留在視窗內，項目再多也選得到最後一項：用 `ui/menu.ts`、`ui/select-menu.ts`（所有 `<select>` 自動套用），不要用原生的清單或自己算位置（Windows 上原生的清單會開到螢幕外面被切掉）。在很矮的視窗、元件在下緣時試過。
   - 要等伺服器的欄位不要留空白：先顯示已經知道的值（設定的預設值、上次的選擇）和「讀取中…」，可以一起送的請求一起送，不要一個等一個。

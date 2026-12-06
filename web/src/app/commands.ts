@@ -489,7 +489,7 @@ export function initCommands(): void {
     },
     {
       id: "about",
-      title: t("關於 oMarker"),
+      title: t("說明：關於 oMarker"),
       group: t("說明"),
       icon: "info",
       run: () => settingsDialog.open(t("關於")),
@@ -595,7 +595,7 @@ export function initCommands(): void {
     { id: "show-tags", title: t("顯示標籤"), group: t("檢視"), icon: "tags", run: () => showPanel("tags", true, true) },
     {
       id: "show-git",
-      title: t("顯示原始碼控制（Git）"),
+      title: t("Git：顯示原始碼控制"),
       group: t("Git"),
       icon: "git-branch",
       keys: "Mod-Shift-g",

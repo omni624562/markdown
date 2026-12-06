@@ -454,7 +454,7 @@ export function initGitActions(): void {
     },
     {
       id: "wiki-history",
-      title: t("Wiki 頁面的修改紀錄…"),
+      title: t("Wiki：頁面的修改紀錄…"),
       group: "Azure DevOps",
       icon: "history",
       when: () => !!desktop && (!!app.active.wiki || (issueView.isOpen && !!app.wikiPage && !app.wikiPage.wiki.code)),
@@ -467,7 +467,7 @@ export function initGitActions(): void {
     },
     {
       id: "wiki-recent",
-      title: t("Wiki 最近修改…"),
+      title: t("Wiki：最近修改…"),
       group: "Azure DevOps",
       icon: "history",
       when: () => !!desktop && !!app.ado?.account && !!(wikiPanel?.wiki ?? app.wikiPage?.wiki),
@@ -479,7 +479,7 @@ export function initGitActions(): void {
     },
     {
       id: "wiki-move",
-      title: t("Wiki 頁面改名或搬移…"),
+      title: t("Wiki：改名或搬移…"),
       group: "Azure DevOps",
       icon: "text-cursor-input",
       when: () => !!desktop && !!app.ado?.account && issueView.isOpen && !!app.wikiPage && !app.wikiPage.wiki.code,
@@ -489,7 +489,7 @@ export function initGitActions(): void {
     },
     {
       id: "wiki-backlinks",
-      title: t("哪些頁面連到這一頁…"),
+      title: t("Wiki：哪些頁面連到這一頁…"),
       group: "Azure DevOps",
       icon: "link-2",
       when: () => !!desktop && !!app.ado?.account && issueView.isOpen && !!app.wikiPage,
@@ -545,7 +545,7 @@ export function initGitActions(): void {
     },
     {
       id: "insert-my-work-items",
-      title: t("插入指派給我的工作項目（待辦清單）"),
+      title: t("插入指派給我的工作項目（寫成待辦清單）"),
       group: t("插入"),
       icon: "list-checks",
       when: () => !!desktop && !!app.ado?.account && app.cur.kind === "markdown" && app.view !== "preview",
