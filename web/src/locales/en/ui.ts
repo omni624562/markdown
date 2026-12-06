@@ -514,6 +514,7 @@ export const ui: Record<string, Translation> = {
   "字型": "Fonts",
   "一般": "General",
   "介面": "Interface",
+  "給中文寫作的 Markdown 編輯器：筆記、文件與 AI": "A Markdown editor for writing in Chinese: notes, documents and AI",
   "給中文寫作與團隊協作的 Markdown 編輯器：專案、Git、Azure DevOps 與 AI": "A Markdown editor for writing in Chinese and working as a team: projects, Git, Azure DevOps and AI",
   "也可以按 F1": "Or press F1",
   "介紹主要功能的範例文件，可以直接修改": "A sample document that introduces the main features. Feel free to edit it.",

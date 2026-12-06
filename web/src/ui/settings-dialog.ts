@@ -786,7 +786,10 @@ export class SettingsDialog {
     logo.alt = "";
     const name = document.createElement("div");
     const title = Object.assign(document.createElement("strong"), { textContent: "oMarker" });
-    const tagline = Object.assign(document.createElement("p"), { textContent: t("給中文寫作與團隊協作的 Markdown 編輯器：專案、Git、Azure DevOps 與 AI") });
+    const tagline = Object.assign(document.createElement("p"), {
+      // 手機版、網頁版沒有 Git、Azure DevOps（只有桌面版有原生端），只寫做得到的事。
+      textContent: desktop ? t("給中文寫作與團隊協作的 Markdown 編輯器：專案、Git、Azure DevOps 與 AI") : t("給中文寫作的 Markdown 編輯器：筆記、文件與 AI"),
+    });
     name.append(title);
     // 版本號只寫一次：有更新功能時寫在下面「更新」的第一列（旁邊是發佈日期與「檢查更新」），否則寫在名稱下面。
     if (!update && about) name.append(Object.assign(document.createElement("span"), { textContent: t("版本 {version}", { version: about.version }) }));
