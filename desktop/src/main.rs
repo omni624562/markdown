@@ -403,6 +403,7 @@ fn main() {
             if let Some(window) = app.get_window("main") {
                 if quiet {
                     window.hide()?;
+                    webview_settings::set_background(&window, true);
                 } else {
                     window.show()?;
                 }

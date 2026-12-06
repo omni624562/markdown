@@ -101,6 +101,7 @@ pub fn close_to_tray(settings: Option<&serde_json::Value>) -> bool {
 /// 打開主視窗（從系統匣、通知回來時）。
 pub fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_window("main") {
+        crate::webview_settings::set_background(&w, false);
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
@@ -168,6 +169,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     }
     api.prevent_close();
     let _ = window.hide();
+    crate::webview_settings::set_background(window, true);
     // 視窗藏起來之前存下大小與位置（之後選「結束」時視窗已經藏著）。
     crate::window_state::save(app);
     if first_hide(app) {

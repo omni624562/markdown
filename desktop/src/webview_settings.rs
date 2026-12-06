@@ -7,9 +7,12 @@
 //! - **瀏覽器內建的右鍵選單**（重新整理、另存新檔、列印…）：前端已經把所有右鍵換成自己的選單，
 //!   這裡在原生端再關一次，哪天前端漏了也不會出現。
 //!
+//! - **縮到系統匣時少用記憶體**：視窗藏起來時請瀏覽器核心把用不到的記憶體還給系統，打開時恢復正常
+//!   （`set_background`）。背景檢查與通知照常運作。
+//!
 //! 其他平台的 webview 沒有這些設定，什麼都不做。
 
-use tauri::Webview;
+use tauri::{Webview, Window};
 
 /// 套用到一個 webview（主畫面、終端機各呼叫一次）。設定失敗不影響啟動（舊版的 WebView2 沒有其中某些設定）。
 pub fn harden(webview: &Webview) {
@@ -41,4 +44,37 @@ pub fn harden(webview: &Webview) {
     }
     #[cfg(not(windows))]
     let _ = webview;
+}
+
+/// 視窗藏到系統匣（`true`）或重新打開（`false`）：調整視窗裡每個 webview 的記憶體用量目標。
+/// 舊版的 WebView2 沒有這個設定，就什麼都不做。
+pub fn set_background(window: &Window, background: bool) {
+    #[cfg(windows)]
+    for webview in window.webviews() {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+        };
+        use windows_core::Interface;
+
+        let level = if background {
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+        } else {
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+        };
+        let _ = webview.with_webview(move |webview| {
+            // SAFETY: WebView2 的 COM 介面，在 with_webview 給的執行緒（建立 webview 的那一個）上呼叫。
+            unsafe {
+                if let Ok(core) = webview
+                    .controller()
+                    .CoreWebView2()
+                    .and_then(|c| c.cast::<ICoreWebView2_19>())
+                {
+                    let _ = core.SetMemoryUsageTargetLevel(level);
+                }
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = (window, background);
 }
