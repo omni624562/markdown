@@ -75,19 +75,18 @@ test("「⋯」：最近開啟的檔案在第一層、只列檔案（Ctrl+R）�
   await menu.locator(":scope > button", { hasText: "專案" }).click();
   const sub = menu.locator(":scope > .submenu:popover-open");
   await sub.waitFor();
-  assert.deepEqual(await sub.locator(":scope > button").allTextContents(), ["新專案…", "切換專案…Ctrl+Alt+P", "專案總覽", "開啟資料夾…", "下載儲存庫", "連線到遠端資料夾"]);
-  await sub.locator(":scope > button", { hasText: "下載儲存庫" }).click();
-  // 還沒登入 GitHub、還沒連線 Azure DevOps：名稱右邊註明（不停用，點下去就是登入或連線設定）。
-  assert.deepEqual(await sub.locator(":scope > .submenu:popover-open > button").allTextContents(), [
+  // 子選單只有一層：下載儲存庫、遠端資料夾直接列出。還沒登入 GitHub、還沒連線 Azure DevOps：名稱右邊註明（不停用，點下去就是登入或連線設定）。
+  assert.deepEqual(await sub.locator(":scope > button").allTextContents(), [
+    "新專案…",
+    "切換專案…Ctrl+Alt+P",
+    "專案總覽",
+    "開啟資料夾…",
     "GitHub：下載儲存庫…還沒登入",
     "Azure DevOps：下載儲存庫…還沒連線",
-  ]);
-  await sub.locator(":scope > button", { hasText: "連線到遠端資料夾" }).click();
-  assert.deepEqual(await sub.locator(":scope > .submenu:popover-open > button").allTextContents(), [
     "連線到遠端資料夾（WebDAV）…",
     "連線到遠端資料夾（SSH）…",
   ]);
-  await page.keyboard.press("Escape");
+  assert.equal(await sub.locator(":scope > button.has-submenu").count(), 0, "沒有第三層");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   // Ctrl+R：最近開啟的檔案，只有檔案（資料夾是專案，在切換專案裡）。
@@ -217,11 +216,9 @@ test("下載儲存庫：已經登入 GitHub、連線 Azure DevOps 時不註明�
   const menu = page.locator("#main-menu-popover");
   await menu.locator(":scope > button", { hasText: "專案" }).click();
   const sub = menu.locator(":scope > .submenu:popover-open");
-  await sub.locator(":scope > button", { hasText: "下載儲存庫" }).click();
-  assert.deepEqual(await sub.locator(":scope > .submenu:popover-open > button").allTextContents(), [
-    "GitHub：下載儲存庫…wang-xiaoming",
-    "Azure DevOps：下載儲存庫…王小明",
-  ]);
+  await sub.waitFor();
+  const repos = (await sub.locator(":scope > button").allTextContents()).filter((s) => s.includes("下載儲存庫"));
+  assert.deepEqual(repos, ["GitHub：下載儲存庫…wang-xiaoming", "Azure DevOps：下載儲存庫…王小明"]);
   assert.deepEqual(errors, []);
   await context.close();
 });
