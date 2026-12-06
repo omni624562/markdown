@@ -74,7 +74,7 @@ windows-native-keyring-store = "1.1.0"
 webview2-com = "0.39.1"
 windows-core = "0.62.2"
 # 在 Teams 通知對方：看 Teams 的游標是不是已經在輸入框（UI Automation），一到就貼上。版本和 Tauri 使用的一致。
-windows = { version = "0.62.2", features = ["Win32_System_Com", "Win32_UI_Accessibility"] }
+windows = { version = "0.62.2", features = ["Win32_Storage_EnhancedStorage", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem"] }
 # 自動更新在公司網路上的備援：WinHTTP 會用系統的 Proxy 自動設定與 Windows 帳號驗證。
 # 檢查有沒有安裝 Codex、Claude 桌面版：登錄檔與檔案關聯（AssocQueryStringW，要先初始化 COM）。
 # 重要操作的確認對話框（MessageBox，預設按鈕是「否」）。

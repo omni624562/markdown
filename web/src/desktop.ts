@@ -836,6 +836,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
   const unsupported = (message: string) => Promise.reject(new Error(message));
   return {
     startupTarget: () => core.invoke<StartupTarget | null>("startup_target"),
+    /** 從工作列的跳躍清單打開 oMarker 時帶的動作（`new`、`open`、`open-folder`、`check`）；只回答一次。 */
+    startupTask: () => core.invoke<string | null>("startup_task"),
     openFile: () => core.invoke<DesktopFile | null>("open_file"),
     /** 拖進視窗的檔案（依代號與順序）用原本的路徑開啟；拿不到路徑時是 null。 */
     droppedFile: (id: string, index: number) => core.invoke<DesktopFile | null>("dropped_file", { id, index }),
@@ -1470,6 +1472,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
     setLaunchAtLogin: (on: boolean) => core.invoke<void>("set_launch_at_login", { on }),
     /** 系統匣選單的「立即檢查」。 */
     onTrayCheck: (fn: () => void) => event.listen("tray-check", () => fn()),
+    /** oMarker 開著時，從工作列的跳躍清單點了動作。 */
+    onJumpTask: (fn: (name: string) => void) => event.listen<string>("jump-task", (e) => fn(e.payload)),
     /** 點了通知：`id` 是要打開的工作項目（0 是打開清單）。 */
     onNotificationOpen: (fn: (id: number) => void) => event.listen<number>("notification-open", (e) => fn(e.payload)),
     onUpdateProgress: (fn: (p: { downloaded: number; total: number }) => void) =>
