@@ -492,11 +492,16 @@ export function initGitActions(): void {
     },
     {
       id: "history",
-      title: t("歷史（存檔版本、提交）…"),
+      // 歷史只有這一個入口，依顯示中的內容打開：文件是存檔版本與提交（右側欄的「歷史」），
+      // Wiki 頁面、工作項目是伺服器上的修改紀錄（和標頭的「修改紀錄」按鈕一樣）。
+      title: t("歷史…"),
       group: t("檔案"),
       icon: "history",
-      when: () => !!desktop && !!app.cur.fileHandle?.path,
+      note: () =>
+        issueView?.hasHistory ? t("修改紀錄") : app.cur.fileHandle?.path ? t("存檔版本、提交") : undefined,
+      when: () => !!desktop && (!!issueView?.hasHistory || !!app.cur.fileHandle?.path),
       run: () => {
+        if (issueView?.openHistory()) return;
         const path = app.cur.fileHandle?.path;
         if (path) void showHistoryOf(path).catch(reportError);
       },

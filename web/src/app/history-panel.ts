@@ -61,6 +61,18 @@ export async function refreshHistory(): Promise<void> {
     await renderStateGraph(el, Number(wi[1]), () => seq === loading && app.issueKey === key);
     return;
   }
+  // Wiki 頁面（以及其他有伺服器修改紀錄的內容）：歷史在伺服器上，放一個按鈕打開修改紀錄。
+  const { issueView } = await import("./wiki-edit.ts");
+  if (issueView?.hasHistory) {
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "btn btn-small";
+    open.append(icon("history"), t("看修改紀錄…"));
+    open.addEventListener("click", () => issueView.openHistory());
+    el.replaceChildren(note(t("這一頁的歷史在伺服器上：誰、什麼時候改了什麼。")), open);
+    delete el.dataset.path;
+    return;
+  }
   const path = app.cur.fileHandle?.path ?? null;
   if (!desktop || !path) {
     el.replaceChildren(note(t("存檔過的檔案才有歷史。")));
@@ -125,7 +137,7 @@ function row(path: string, item: Item): HTMLElement {
 }
 
 /**
- * 檔案樹的「歷史…」、指令「歷史（存檔版本、提交）…」：打開那份檔案，右側欄切到「歷史」
+ * 檔案樹的「歷史…」、指令「歷史…」（顯示中的是文件時）：打開那份檔案，右側欄切到「歷史」
  * （視窗窄時右側欄是蓋在文件上的抽屜）。
  */
 export async function showHistoryOf(path: string): Promise<void> {
