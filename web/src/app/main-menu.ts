@@ -1,6 +1,7 @@
 /**
- * 主選單（☰）：第一層放最常用的（新增、開啟、存檔）與分好類的子選單，少用的工具收進「文件工具」。
- * 項目是指令的 id（`commands`），「-」是分隔線。從 main.ts 拆出來。
+ * 主選單（☰）：第一層放最常用的（新增、開啟、存檔）與分好類的子選單，復原、尋找與少用的工具收進「編輯與工具」。
+ * 子選單最多一層，不再往下分（項目名稱本身說清楚是哪一種，例如「GitHub：下載儲存庫…」）。
+ * 項目是指令的 id（`commands`），「-」是分隔線；用不到的指令（`when`）自動不列。從 main.ts 拆出來。
  */
 import { t } from "../i18n.ts";
 import { setupMenu } from "../ui/menu.ts";
@@ -29,8 +30,10 @@ export function initMainMenu(): void {
         "comet-resetup-project",
         "-",
         "open-folder",
-        { label: t("下載儲存庫"), icon: "download", items: ["github-open", "ado-open"] },
-        { label: t("連線到遠端資料夾"), icon: "cloud", items: ["connect-webdav", "connect-ssh"] },
+        "github-open",
+        "ado-open",
+        "connect-webdav",
+        "connect-ssh",
         "-",
         "delete-project",
       ],
@@ -38,16 +41,34 @@ export function initMainMenu(): void {
     {
       label: t("Git"),
       icon: "git-branch",
-      items: ["show-git", "git-history", "git-commit", "git-sync", "git-branch-switch", "git-create-pr", "ado-publish", "-", "git-file-history", "git-open-web", "git-copy-link"],
+      items: [
+        "show-git",
+        "git-history",
+        "git-commit",
+        "git-sync",
+        "git-branch-switch",
+        "git-create-pr",
+        "git-merge-finish",
+        "-",
+        "github-publish",
+        "ado-publish",
+        "-",
+        "git-file-history",
+        "git-open-web",
+        "git-copy-link",
+      ],
     },
     "-",
-    { label: t("編輯"), icon: "pencil", items: ["undo", "redo", "-", "find"] },
     {
       label: t("匯入與匯出"),
       icon: "download",
       items: ["export-pdf", "export-docx", "export-html", "print", "-", "copy-rich", "-", "import-docx"],
     },
-    { label: t("文件工具"), icon: "wand-sparkles", items: ["doc-stats", "history", "save-as-template", "-", "daily-note", "-", "fix-terms", "check-links", "s2t"] },
+    {
+      label: t("編輯與工具"),
+      icon: "pencil",
+      items: ["undo", "redo", "find", "-", "doc-stats", "history", "-", "save-as-template", "delete-template", "daily-note", "-", "fix-terms", "check-links", "s2t"],
+    },
     "-",
     { label: t("AI 與終端機"), icon: "sparkles", items: ["toggle-terminal", "start-claude", "start-codex", "-", "ai-settings"] },
     { label: t("外觀"), icon: "sun", items: ["theme-system", "theme-light", "theme-dark", "-", "choose-palette"] },

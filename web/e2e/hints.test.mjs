@@ -41,14 +41,14 @@ test("錯誤提示說的「說明：複製錯誤紀錄」：「☰」→「說�
   await context.close();
 });
 
-test("「把目前文件存成範本…」在「☰」→「文件工具」；每日筆記範本的說明指的就是那裡", async () => {
+test("「把目前文件存成範本…」在「☰」→「編輯與工具」；每日筆記範本的說明指的就是那裡", async () => {
   const { page, context, errors } = await open({ desktop: {} });
-  const items = await submenu(page, "文件工具");
+  const items = await submenu(page, "編輯與工具");
   assert.ok(items.includes("把目前文件存成範本…"), items.join("、"));
   await page.keyboard.press("Control+,");
   const dialog = page.locator("dialog.settings[open]");
   await dialog.waitFor();
-  assert.match(await dialog.textContent(), /自訂範本可以用「☰」→「文件工具」→「把目前文件存成範本…」新增/);
+  assert.match(await dialog.textContent(), /自訂範本可以用「☰」→「編輯與工具」→「把目前文件存成範本…」新增/);
   assert.deepEqual(errors, []);
   await context.close();
 });

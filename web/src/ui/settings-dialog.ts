@@ -311,7 +311,7 @@ const EDIT_GROUPS: Group[] = [
               // 提到的指令名稱從指令中心取（開設定時才算），指令改名時跟著變。
               get hint() {
                 return t("建立今天的筆記時用的範本；自訂範本可以用「☰」→「{menu}」→「{command}」新增。範本裡單獨一行寫 {name}，會換成指派給你、還沒結束的工作項目（待辦清單）", {
-                  menu: t("文件工具"),
+                  menu: t("編輯與工具"),
                   command: commandTitle("save-as-template"),
                   name: WORK_ITEMS_VAR,
                 });
