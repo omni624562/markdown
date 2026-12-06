@@ -144,7 +144,7 @@ test("「有時刻的，提前多久再提醒一次」選「不提醒」就不�
 test("鈴鐺：數字與清單分組、時刻；點一列打開工作項目並算已讀；不再提醒；全部已讀", async () => {
   const { page, context, errors } = await open({ desktop: desktop(), timezoneId: TZ, now: at("09:05") });
   await badge(page).getByText("4").waitFor();
-  assert.equal(await bell(page).getAttribute("aria-label"), "通知：4 則沒看過");
+  assert.equal(await bell(page).getAttribute("aria-label"), "通知：4 則沒看過（今天到期 2、已過期 1、即將到期 1）");
   await bell(page).click();
   await popover(page).locator(".notif-group").first().waitFor();
   assert.deepEqual(await popover(page).locator(".notif-group .menu-head").allTextContents(), ["今天到期（2）", "已過期（1）", "即將到期（1）"]);
