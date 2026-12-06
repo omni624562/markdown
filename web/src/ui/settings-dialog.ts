@@ -1407,6 +1407,13 @@ export class SettingsDialog {
       () => this.#control("dueNotify"),
     );
     const dueAtRow = this.#row("dueNotifyAt", t("每天幾點之後提醒"), t("過了這個時間才發當天的提醒；oMarker 比較晚才開的話，開了之後第一次檢查時發"), () => this.#control("dueNotifyAt"));
+    // 工作列跳躍清單的「通知」（desktop/src/jump_list.rs）：分享螢幕時不想讓標題被看到。
+    const jumpRow = this.#row(
+      "jumpListTitles",
+      t("工作列的跳躍清單列出通知的標題"),
+      t("在工作列的 oMarker 圖示上按右鍵，「通知」裡列出沒看過的工作項目（最多 5 則），點一下就開啟；關掉只顯示有幾則，適合簡報或分享螢幕時"),
+      () => this.#control("jumpListTitles"),
+    );
     const viewNamesRow = this.#row(
       "viewShortcutNames",
       t("標題列上的篩選捷徑：正在看的那一組顯示完整名稱"),
@@ -1483,7 +1490,7 @@ export class SettingsDialog {
       statusRow.style.borderTop = asking ? "" : "0";
       dueRow.hidden = !a;
       dueAtRow.hidden = !a || !this.#store.value.dueNotify;
-      notifyRow.hidden = viewNamesRow.hidden = checkRow.hidden = diagnoseRow.hidden = colors.row.hidden = colors.grid.hidden = !a;
+      notifyRow.hidden = jumpRow.hidden = viewNamesRow.hidden = checkRow.hidden = diagnoseRow.hidden = colors.row.hidden = colors.grid.hidden = !a;
       for (const r of defaults.rows) r.hidden = !a;
       colors.account(a?.url ?? null);
       defaults.account(a?.url ?? null);
@@ -1506,7 +1513,7 @@ export class SettingsDialog {
     section.append(
       ...this.#group(t("連線"), [urlRow, patRow, statusRow, checkRow, results, diagnoseRow]),
       // 沒連線時這一組都藏起來，連小標題一起（見 #hideEmptyGroups）。
-      ...this.#group(t("通知"), [notifyRow, dueRow, dueAtRow]),
+      ...this.#group(t("通知"), [notifyRow, dueRow, dueAtRow, jumpRow]),
       ...this.#group(t("工作項目"), [viewNamesRow, colors.row, colors.grid]),
       ...this.#group(t("COMET 設定"), defaults.rows),
     );

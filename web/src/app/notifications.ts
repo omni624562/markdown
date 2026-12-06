@@ -137,12 +137,52 @@ function syncBadge(groups: [string, number][]): void {
   void desktop?.setNoticeBadge(count, summary).catch(() => {});
 }
 
+/** 上次送給工作列跳躍清單的（沒變就不再送）。 */
+let jumpSent = "";
+
+/**
+ * 工作列跳躍清單的「通知」（Windows，desktop/src/jump_list.rs）：和鈴鐺一樣的順序，前 5 則沒看過的標題與總數。
+ * 設定成只顯示數字時不送標題。
+ */
+function syncJumpList(now: Date, total: number): void {
+  let items: { id: number; title: string }[] = [];
+  if (total && app.settings.value.jumpListTitles) {
+    const due = entries(now)
+      .filter((e) => !read.has(dueReadKey(e, now)))
+      .map((e) => ({ id: e.item.id, title: e.item.title }));
+    const fresh = current(now)
+      .filter((n) => noticeUnread(n, read) && n.id)
+      .map((n) => ({ id: n.id!, title: n.title }));
+    const seen = new Set<number>();
+    items = [...due, ...fresh].filter((x) => !seen.has(x.id) && !!seen.add(x.id)).slice(0, 5);
+  }
+  const key = JSON.stringify([items, total]);
+  if (key === jumpSent) return;
+  jumpSent = key;
+  void desktop?.setJumpNotices(items, total).catch(() => {});
+}
+
+/** 從工作列的跳躍清單點了一則：這一張的到期提醒與通知都算已讀，打開它。 */
+export function openNoticeFromJumpList(id: number): void {
+  const now = new Date();
+  const keys = [
+    ...entries(now)
+      .filter((e) => e.item.id === id)
+      .map((e) => dueReadKey(e, now)),
+    ...notices.filter((n) => n.id === id).flatMap(noticeKeys),
+  ];
+  markRead(...keys);
+  void openWorkItemById(id);
+}
+
 /** 鈴鐺上的數字與提示。 */
 function renderBell(): void {
   bell.hidden = !available();
-  const groups = bell.hidden ? [] : unreadGroups(new Date());
+  const now = new Date();
+  const groups = bell.hidden ? [] : unreadGroups(now);
   const n = groups.reduce((sum, [, c]) => sum + c, 0);
   syncBadge(groups);
+  syncJumpList(now, n);
   badge.textContent = badgeText(n);
   badge.hidden = !n;
   const label = t("通知");
@@ -559,7 +599,7 @@ export function initNotifications(): void {
     // 設定改了馬上生效：打開提醒時查一次，其餘用手上的清單重新算。
     if (changed.includes("dueNotify")) void checkDue(dueOn());
     else if (changed.includes("dueNotifyAt")) void checkDue(false);
-    else if (changed.includes("adoNotify")) render();
+    else if (changed.includes("adoNotify") || changed.includes("jumpListTitles")) render();
   });
   void desktop.onNotificationDue((id) => {
     if (id) {

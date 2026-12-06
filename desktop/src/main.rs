@@ -559,6 +559,7 @@ fn main() {
             workspace::recent,
             i18n::set_language,
             jump_list::startup_task,
+            jump_list::set_jump_notices,
             projects::projects_list,
             projects::project_update,
             projects::project_forget,
