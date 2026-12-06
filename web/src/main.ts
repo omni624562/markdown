@@ -108,6 +108,7 @@ import { forgetOutlineCollapse, initOutlineList, renderOutline } from "./app/out
 import { workItemChips, workItemChipsPlugin } from "./app/work-item-chips.ts";
 import { forgetChangeNotice, reloadDoc, startDesktop } from "./app/desktop-startup.ts";
 import { renderStartRecent } from "./app/recent-files.ts";
+import { renderStartWork } from "./app/start-work.ts";
 import { initErrorHandling } from "./app/error-handling.ts";
 import { refreshRepoNotes, repoSources } from "./app/repo-sources.ts";
 
@@ -1255,6 +1256,7 @@ function renderEmptyState(text: string): void {
   });
   emptyStateEl.replaceChildren(page);
   void renderStartRecent(page, () => key !== emptyStateKey);
+  void renderStartWork(page, () => key !== emptyStateKey);
 }
 
 initOutlineList();
@@ -1563,7 +1565,8 @@ function renameDoc(id: string, name: string): void {
 // ---- 側邊欄：檔案、大綱、搜尋 ---------------------------------------------
 
 export type SidePanel = "files" | "outline" | "search" | "tasks" | "tags" | "workitems" | "wiki" | "git";
-const SIDE_PANELS: SidePanel[] = ["files", "outline", "search", "tasks", "tags", "workitems", "wiki", "git"];
+// 工作項目、Wiki 緊接在檔案後面（oMarker 同時是編輯器和工作台）；使用者自己排過的照舊（activityOrder）。
+const SIDE_PANELS: SidePanel[] = ["files", "workitems", "wiki", "outline", "search", "tasks", "tags", "git"];
 const sideTabs = [...document.querySelectorAll<HTMLButtonElement>(".activity-tabs [role=tab]")];
 /** 前幾版的「Azure DevOps」面板（裡面切換工作項目與 Wiki）；現在拆成「工作項目」「Wiki」兩個面板。 */
 const LEGACY_ADO_PANEL = "ado";

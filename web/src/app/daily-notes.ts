@@ -63,7 +63,7 @@ function templateBody(): string {
 }
 
 /** 指派給我、還沒結束的工作項目（和工作項目面板的預設清單一樣）。 */
-function myWorkItems() {
+export function myWorkItems() {
   return desktop!.adoWorkItems("", DEFAULT_WORK_ITEM_FILTER);
 }
 
