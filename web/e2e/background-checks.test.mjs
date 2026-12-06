@@ -87,6 +87,43 @@ test("開著的 Wiki 分頁被別人改了：背景檢查只問版本，在背�
   await context.close();
 });
 
+test("關掉「開過的 Wiki 頁面被改了時通知」：Wiki 頁面不通知，工作項目的通知照舊；設定裡兩個開關分開", async () => {
+  const WIKI = { id: "w1", name: "Contoso.wiki", project: "Contoso", projectId: "p1", code: false, repositoryId: "r1", mappedPath: "/", version: "wikiMaster", webUrl: "https://ado.test/c/Contoso/_wiki/wikis/Contoso.wiki" };
+  const { page, context, errors } = await open({
+    desktop: {
+      ...desktop,
+      load_settings: JSON.stringify({ wikiNotify: false }),
+      ado_wikis: [[WIKI]],
+      ado_wiki_pages: [[{ path: "/安裝說明", id: 1, children: [] }]],
+      ado_wiki_page: { content: "# 安裝說明\n\n步驟", webUrl: null, etag: "v1" },
+      ado_wiki_page_etag: "v2",
+    },
+  });
+  await page.click("#side-tab-wiki");
+  await page.click('#wiki-host .wiki-page[data-path="/安裝說明"]');
+  await page.locator(".issue-body", { hasText: "步驟" }).waitFor();
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.hasFocus = () => false;
+  });
+  await page.evaluate(() => window.__fake.emit("tray-check", null));
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_wiki_page_etag"));
+  await page.waitForTimeout(300);
+  assert.equal((await calls(page)).filter((c) => c.cmd === "notify_wiki_pages").length, 0, "Wiki 頁面不通知");
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+    document.hasFocus = () => true;
+  });
+  await page.keyboard.press("Control+,");
+  await page.locator("dialog[open].settings").waitFor();
+  await page.locator("dialog[open] .settings-nav button, dialog[open] [role=tab]", { hasText: "Azure DevOps" }).first().click();
+  await page.locator("#setting-wikiNotify").waitFor();
+  assert.equal(await page.locator("#setting-wikiNotify").isChecked(), false);
+  assert.equal(await page.locator("#setting-adoNotify").isChecked(), true, "工作項目的通知不受影響");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("設定：開機時自動啟動（預設關閉），打開就寫進 Windows 的啟動清單，關掉就拿掉", async () => {
   const { page, context, errors } = await open({ desktop });
   await page.keyboard.press("Control+,");
