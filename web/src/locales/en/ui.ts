@@ -1448,9 +1448,6 @@ export const ui: Record<string, Translation> = {
   "關閉時每一組都只顯示名稱第一個字的彩色方塊，正在看的那一組加上外框；開啟後，正在看的那一組換成寫著名稱的標籤，其他的還是方塊": "When off, every set is a coloured square with the first letters of its name, and the set in view gets an outline. When on, the set in view becomes a label with its name; the others stay squares",
   "有新的工作項目指派給你、或你的工作項目被別人改了，列在標題列的鈴鐺裡；oMarker 在背景、縮小或在系統匣時也跳出 Windows 通知，點一下就開啟它":
     "When a work item is assigned to you or someone changes one of yours, list it under the bell on the title bar. When oMarker is in the background, minimized or in the notification area, also show a Windows notification. Click it to open the item.",
-  "開過的 Wiki 頁面被改了時通知": "Notify me when a wiki page I opened changes",
-  "這次開過的 Wiki 頁面被別人改了，列在標題列的鈴鐺裡；oMarker 在背景、縮小或在系統匣時也跳出 Windows 通知":
-    "When someone changes a wiki page you opened in this session, list it under the bell on the title bar. When oMarker is in the background, minimized or in the notification area, also show a Windows notification.",
   "每 12 小時": "Every 12 hours",
   "每天（預設）": "Every day (default)",
   "每週": "Every week",

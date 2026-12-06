@@ -527,7 +527,6 @@ fn main() {
             ado::ado_team_iterations,
             ado::ado_iterations,
             notify::notify_work_items,
-            notify::notify_wiki_pages,
             notify::notify_due_items,
             badge::set_notice_badge,
             ado::ado_work_items_due,

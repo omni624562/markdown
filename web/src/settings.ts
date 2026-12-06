@@ -80,8 +80,6 @@ export interface Settings {
   autoSave: boolean;
   /** 新指派給我、或我的工作項目有更新：oMarker 在背景時跳出系統通知。 */
   adoNotify: boolean;
-  /** 開過的 Wiki 頁面被別人改了：列在鈴鐺裡，oMarker 在背景時跳出系統通知。 */
-  wikiNotify: boolean;
   /** 指派給我的工作項目，目標日期（Target Date）到了就提醒（今天到期、已過期；通知清單與 Windows 通知）。 */
   dueNotify: boolean;
   /** 每天幾點之後才發目標日期的提醒（`09:00`）。 */
@@ -242,7 +240,6 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   autoSymbols: true,
   autoSave: true,
   adoNotify: true,
-  wikiNotify: true,
   dueNotify: true,
   dueNotifyAt: "09:00",
   dueNotifyLead: "1",
@@ -400,9 +397,6 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   bool("autoSymbols");
   bool("autoSave");
   bool("adoNotify");
-  bool("wikiNotify");
-  // 舊版 Wiki 的通知和工作項目共用「新指派或有更新時通知」：關掉過的人，Wiki 的也維持關著。
-  if (!("wikiNotify" in input) && input.adoNotify === false) out.wikiNotify = false;
   bool("dueNotify");
   bool("dueNotifyFlash");
   // 舊版是兩個開關（`dueNotifyBefore`、`dueNotifyHourBefore`）：換成新的選單（開 → 1 個工作天／1 小時，關 → 不提前／不提醒）。

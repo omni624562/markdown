@@ -48,7 +48,6 @@ impl Feature {
             Some(Feature::Git)
         } else if command.starts_with("ado_")
             || command == "notify_work_items"
-            || command == "notify_wiki_pages"
             || command == "notify_due_items"
         {
             Some(Feature::Ado)

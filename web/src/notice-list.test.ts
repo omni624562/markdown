@@ -13,8 +13,7 @@ const wi = (id: number, type: "assigned" | "updated", hours: number, title = `�
   id,
   kind: "Task",
 });
-const wiki = (tab: string, version: string, hours: number): NoticeEntry => ({ key: `wiki:${tab}@${version}`, type: "wiki", title: "安裝說明", at: ago(hours), tab });
-const label = (n: NoticeEntry) => `${n.id ?? n.tab}:${n.type}:${noticeCount(n)}`;
+const label = (n: NoticeEntry) => `${n.id}:${n.type}:${noticeCount(n)}`;
 
 test("同一張工作項目只留一筆：種類用最早的、記幾次、時間與標題用最近的", () => {
   const list = mergeNotices([wi(1, "updated", 3, "新的標題"), wi(1, "assigned", 4), wi(2, "updated", 8), wi(1, "updated", 2, "最新的標題")]);
@@ -25,8 +24,6 @@ test("同一張工作項目只留一筆：種類用最早的、記幾次、時�
   assert.deepEqual(noticeKeys(list[0]), [wi(1, "assigned", 4).key, wi(1, "updated", 3).key, wi(1, "updated", 2).key]);
   // 只有更新的：種類是「有更新」，幾次都算。
   assert.deepEqual(mergeNotices([wi(5, "updated", 1), wi(5, "updated", 5), wi(5, "updated", 9)]).map(label), ["5:updated:3"]);
-  // Wiki 以頁面合併；不同頁不合。
-  assert.deepEqual(mergeNotices([wiki("p1", "v2", 1), wiki("p1", "v3", 0.5), wiki("p2", "v1", 2)]).map(label), ["p1:wiki:2", "p2:wiki:1"]);
 });
 
 test("照時間排，最新的在上面（不管哪一批收到的）", () => {
@@ -105,4 +102,9 @@ test("改派給別人、已經結束：同一張的那一筆寫出原因，回�
   // 存了再讀回來還在；格式不對的拿掉。
   assert.equal(parseNotices(JSON.stringify(out)).find((n) => n.id === 1)?.note, "已改派給 李大同");
   assert.equal(parseNotices(JSON.stringify([{ ...wi(3, "assigned", 1), note: 5 }]))[0].note, undefined);
+});
+
+test("以前存的「Wiki 頁面被改了」讀進來時丟掉（已經不再通知 Wiki 頁面）", () => {
+  const old = [{ key: "wiki:p1@v2", type: "wiki", title: "安裝說明", at: ago(1), tab: "p1" }, wi(1, "assigned", 2)];
+  assert.deepEqual(parseNotices(JSON.stringify(old)).map(label), ["1:assigned:1"]);
 });

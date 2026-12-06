@@ -1406,12 +1406,6 @@ export class SettingsDialog {
       t("有新的工作項目指派給你、或你的工作項目被別人改了，列在標題列的鈴鐺裡；oMarker 在背景、縮小或在系統匣時也跳出 Windows 通知，點一下就開啟它"),
       () => this.#control("adoNotify"),
     );
-    const wikiNotifyRow = this.#row(
-      "wikiNotify",
-      t("開過的 Wiki 頁面被改了時通知"),
-      t("這次開過的 Wiki 頁面被別人改了，列在標題列的鈴鐺裡；oMarker 在背景、縮小或在系統匣時也跳出 Windows 通知"),
-      () => this.#control("wikiNotify"),
-    );
     // 目標日期的提醒（app/notifications.ts）：關掉時底下幾項用不到，一起藏起來。
     const dueRow = this.#row(
       "dueNotify",
@@ -1516,7 +1510,7 @@ export class SettingsDialog {
       dueRow.hidden = !a;
       dueAtRow.hidden = dueLeadRow.hidden = dueSoonRow.hidden = !a || !this.#store.value.dueNotify;
       dueFlashRow.hidden = dueSoonRow.hidden || this.#store.value.dueNotifySoon === "0";
-      notifyRow.hidden = wikiNotifyRow.hidden = viewNamesRow.hidden = checkRow.hidden = diagnoseRow.hidden = colors.row.hidden = colors.grid.hidden = !a;
+      notifyRow.hidden = viewNamesRow.hidden = checkRow.hidden = diagnoseRow.hidden = colors.row.hidden = colors.grid.hidden = !a;
       for (const r of defaults.rows) r.hidden = !a;
       colors.account(a?.url ?? null);
       defaults.account(a?.url ?? null);
@@ -1539,7 +1533,7 @@ export class SettingsDialog {
     section.append(
       ...this.#group(t("連線"), [urlRow, patRow, statusRow, checkRow, results, diagnoseRow]),
       // 沒連線時這一組都藏起來，連小標題一起（見 #hideEmptyGroups）。
-      ...this.#group(t("通知"), [notifyRow, wikiNotifyRow, dueRow, dueAtRow, dueLeadRow, dueSoonRow, dueFlashRow]),
+      ...this.#group(t("通知"), [notifyRow, dueRow, dueAtRow, dueLeadRow, dueSoonRow, dueFlashRow]),
       ...this.#group(t("工作項目"), [viewNamesRow, colors.row, colors.grid]),
       ...this.#group(t("COMET 設定"), defaults.rows),
     );
