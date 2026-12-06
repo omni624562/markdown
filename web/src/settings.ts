@@ -82,7 +82,7 @@ export interface Settings {
   closeToTray: boolean;
   /** 桌面版：登入 Windows 時自動啟動 oMarker（縮在系統匣，在背景檢查）。預設關閉。 */
   launchAtLogin: boolean;
-  /** 背景檢查工作項目與開著的 Wiki 頁面的間隔（分鐘），最短 10 分鐘。 */
+  /** 背景檢查工作項目（新指派、有更新、到期提醒）的間隔（分鐘），最短 10 分鐘。 */
   backgroundCheck: BackgroundCheck;
   /** 檢查 oMarker 新版本的間隔（小時）：每 12 小時、每天（預設）、每週。 */
   updateCheck: UpdateCheck;
