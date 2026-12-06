@@ -152,6 +152,8 @@ mod tests {
     const ALWAYS: &[&str] = &[
         "startup_target",
         "startup_task",
+        // 工作列跳躍清單的「通知」：Azure DevOps 關掉之後還要能清空。
+        "set_jump_notices",
         "notify_app_update",
         // 沒看過的通知數（工作列與系統匣）：Azure DevOps 關掉之後還要能清成 0。
         "set_notice_badge",

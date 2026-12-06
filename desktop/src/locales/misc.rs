@@ -18,6 +18,7 @@ pub static EN: &[(&str, &str)] = &[
     ("新增文件", "New document"),
     ("開啟檔案…", "Open file…"),
     ("開啟資料夾…", "Open folder…"),
+    ("看全部通知（{n}）…", "All notifications ({n})…"),
     ("通知", "Notifications"),
     ("通知（{n}）", "Notifications ({n})"),
     ("oMarker — {n} 個通知", "oMarker — {n} notifications"),

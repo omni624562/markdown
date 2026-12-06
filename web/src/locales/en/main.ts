@@ -1045,6 +1045,9 @@ export const main: Record<string, Translation> = {
   "目標日期到了提醒我": "Remind me when a target date arrives",
   "指派給你、還沒結束的工作項目，目標日期（Target Date）當天提醒；已過期的每天提醒一次。列在標題列的鈴鐺裡，也跳出 Windows 通知（好幾個合成一則）":
     "For open work items assigned to you: a reminder on the Target Date, and once a day while overdue. They're listed under the bell in the title bar and shown as a Windows notification (several items are combined into one).",
+  "工作列的跳躍清單列出通知的標題": "Show notification titles in the taskbar jump list",
+  "在工作列的 oMarker 圖示上按右鍵，「通知」裡列出沒看過的工作項目（最多 5 則），點一下就開啟；關掉只顯示有幾則，適合簡報或分享螢幕時":
+    "Right-click oMarker on the taskbar to see unread work items (up to 5) under \"Notifications\" and click one to open it. Turn this off to show only how many there are, for example while presenting or sharing your screen.",
   "每天幾點之後提醒": "Remind me each day after",
   "過了這個時間才發當天的提醒；oMarker 比較晚才開的話，開了之後第一次檢查時發":
     "The day's reminder is sent after this time. If oMarker is opened later, it's sent at the first check after opening.",

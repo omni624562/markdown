@@ -838,6 +838,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
     startupTarget: () => core.invoke<StartupTarget | null>("startup_target"),
     /** 從工作列的跳躍清單打開 oMarker 時帶的動作（`new`、`open`、`open-folder`、`check`）；只回答一次。 */
     startupTask: () => core.invoke<string | null>("startup_task"),
+    /** 工作列跳躍清單的「通知」：前幾則沒看過的（只顯示數字時是空的）與總數。 */
+    setJumpNotices: (items: { id: number; title: string }[], total: number) => core.invoke<void>("set_jump_notices", { items, total }),
     openFile: () => core.invoke<DesktopFile | null>("open_file"),
     /** 拖進視窗的檔案（依代號與順序）用原本的路徑開啟；拿不到路徑時是 null。 */
     droppedFile: (id: string, index: number) => core.invoke<DesktopFile | null>("dropped_file", { id, index }),

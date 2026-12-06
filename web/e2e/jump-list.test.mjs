@@ -56,3 +56,80 @@ test("跳躍清單：一般啟動（沒帶動作）不開新文件", async () =>
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// ── 「通知」分類 ──
+const TZ = "Asia/Taipei";
+const item = (id, title, targetDate) => ({
+  id,
+  title,
+  state: "Active",
+  kind: "Task",
+  project: "產品",
+  assignedTo: "王小明",
+  changed: "2026-11-20T00:00:00Z",
+  priority: 2,
+  webUrl: `https://ado.test/c/產品/_workitems/edit/${id}`,
+  targetDate,
+});
+const detail = (w) => ({ ...w, createdBy: "李大同", area: "產品", iteration: "產品", tags: [], description: "<p>說明</p>", details: null, rev: 3, relations: [], attachments: [], comments: [] });
+const DUE = [
+  item(101, "更新憑證", "2026-12-02T16:00:00Z"),
+  item(102, "部署到正式環境", "2026-12-03T14:00:00Z"),
+  item(103, "補測試報告", "2026-11-30T16:00:00Z"),
+];
+const lastJump = (page) => page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "set_jump_notices").at(-1)?.args ?? null);
+const adoDesktop = (settings = {}) => ({
+  ado_account: { url: "https://ado.test/c", name: "王小明" },
+  ado_work_items: [[]],
+  ado_work_items_due: [DUE],
+  ado_work_item: { $by: "id", values: Object.fromEntries(DUE.map((w) => [w.id, detail(w)])) },
+  load_settings: JSON.stringify(settings),
+});
+
+test("跳躍清單的「通知」：送出鈴鐺裡沒看過的標題與總數；點一則就打開那個工作項目、算已讀", async () => {
+  const { page, context, errors } = await open({ desktop: adoDesktop(), timezoneId: TZ, now: new Date("2026-12-03T09:05:00+08:00") });
+  await page.locator("#top-notifications .top-bell-badge").getByText("3").waitFor();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "set_jump_notices" && c.args.total === 3));
+  const sent = await lastJump(page);
+  assert.equal(sent.total, 3);
+  assert.deepEqual(
+    sent.items.map((x) => x.title),
+    ["更新憑證", "部署到正式環境", "補測試報告"],
+    "和鈴鐺一樣：今天到期的在前，再來是已過期的",
+  );
+
+  await page.evaluate(() => window.__fake.emit("jump-task", "notice:103"));
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item" && c.args.id === 103));
+  await page.locator("#top-notifications .top-bell-badge").getByText("2").waitFor();
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "set_jump_notices").at(-1).args.total === 2);
+  assert.deepEqual(
+    (await lastJump(page)).items.map((x) => x.id),
+    [101, 102],
+  );
+
+  // 「看全部通知（n）…」打開鈴鐺的清單。
+  await page.evaluate(() => window.__fake.emit("jump-task", "notices"));
+  await page.locator("#notifications-popover").waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("跳躍清單的「通知」：設定成只顯示數字時不送標題", async () => {
+  const { page, context, errors } = await open({
+    desktop: adoDesktop({ jumpListTitles: false }),
+    timezoneId: TZ,
+    now: new Date("2026-12-03T09:05:00+08:00"),
+  });
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "set_jump_notices" && c.args.total === 3));
+  assert.deepEqual(await lastJump(page), { items: [], total: 3 });
+  // 設定在 Azure DevOps 的「通知」裡；打開之後馬上送出標題。
+  await page.keyboard.press("Control+,");
+  await page.locator("dialog[open].settings").waitFor();
+  await page.locator("dialog[open] .settings-nav button, dialog[open] [role=tab]", { hasText: "Azure DevOps" }).first().click();
+  const box = page.locator("#setting-jumpListTitles");
+  assert.equal(await box.isChecked(), false);
+  await box.check();
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "set_jump_notices").at(-1).args.items.length === 3);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

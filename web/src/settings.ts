@@ -78,6 +78,8 @@ export interface Settings {
   dueNotify: boolean;
   /** 每天幾點之後才發目標日期的提醒（`09:00`）。 */
   dueNotifyAt: string;
+  /** Windows 工作列的跳躍清單：「通知」裡列出沒看過的工作項目標題；關掉只顯示有幾則。預設開啟。 */
+  jumpListTitles: boolean;
   /** 桌面版：按關閉時縮到系統匣，繼續在背景檢查工作項目與新版本（要結束從系統匣的選單）。預設開啟。 */
   closeToTray: boolean;
   /** 桌面版：登入 Windows 時自動啟動 oMarker（縮在系統匣，在背景檢查）。預設關閉。 */
@@ -224,6 +226,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   adoNotify: true,
   dueNotify: true,
   dueNotifyAt: "09:00",
+  jumpListTitles: true,
   closeToTray: true,
   launchAtLogin: false,
   backgroundCheck: "10",
@@ -387,6 +390,7 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   bool("viewShortcutNames");
   bool("closeToTray");
   bool("launchAtLogin");
+  bool("jumpListTitles");
   if ("backgroundCheck" in input) {
     const v = String(input.backgroundCheck);
     if ((BACKGROUND_CHECKS as readonly string[]).includes(v)) out.backgroundCheck = v as BackgroundCheck;
