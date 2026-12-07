@@ -13,8 +13,8 @@
  * - 沒看過的數字變了就告訴原生端（工作列圖示上的數字、系統匣的紅點與提示文字）：縮小、縮到系統匣時也看得到。
  * - 查詢失敗時清單最上面寫出原因與「重試」（仍顯示上次查到的），不會無聲無息。
  * - 判斷的規則（哪一天、工作天、什麼時候發）都在 due-reminders.ts。
- * - 在 oMarker 裡改了、打開時讀到最新的內容（`workItemSettled`）：已經不是你的、已經結束的馬上從到期的幾組拿掉，
- *   「新指派或有更新」那一筆算已讀並寫出原因；存檔成功後也重新查一次到期的清單（`dueChanged`）。在網頁上改的等下一次背景檢查。
+ * - 在 oMarker 裡改了、打開時讀到最新的內容（`workItemSettled`）：已經不是你的、已經結束的馬上從到期的幾組拿掉；
+ *   「新指派或有更新」那一筆：不是你的就拿掉，已經結束的算已讀並寫出原因；存檔成功後也重新查一次到期的清單（`dueChanged`）。在網頁上改的等下一次背景檢查。
  * - 這些工作項目只留在這台電腦（清單與通知），不會送給助理。
  */
 import {
@@ -31,7 +31,7 @@ import {
 } from "../due-reminders.ts";
 import { type AdoWorkItem, desktop } from "../desktop.ts";
 import { errorMessage } from "../error-log.ts";
-import { addNotices, collapse, NOTICE_SHOWN, noticeCount, type NoticeEntry, noticeKeys, noticeUnread, parseNotices, settleNotices, tidyNotices } from "../notice-list.ts";
+import { addNotices, collapse, dropNotices, NOTICE_SHOWN, noticeCount, type NoticeEntry, noticeKeys, noticeUnread, parseNotices, settleNotices, tidyNotices } from "../notice-list.ts";
 import { timeAgo } from "../history-label.ts";
 import { stateTone } from "../work-item-state.ts";
 import { t } from "../i18n.ts";
@@ -291,7 +291,7 @@ function markAllRead(): void {
 
 /**
  * 讀到一張工作項目最新的內容（打開、在 oMarker 裡改了之後重新讀取）：跟查到的時候比，指派給別人（或取消指派）、
- * 已經結束的，馬上從到期的幾組拿掉，「新指派或有更新」那一筆算已讀並寫出原因；還是你的就換上最新的狀態、目標日期與標題。
+ * 已經結束的，馬上從到期的幾組拿掉；「新指派或有更新」那一筆，不是你的就拿掉，結束的算已讀並寫出原因；還是你的就換上最新的狀態、目標日期與標題。
  * 只看到期清單或背景檢查查到的（指派給你的）那幾張，別人的工作項目打開了也不動。
  */
 export function workItemSettled(item: AdoWorkItem): void {
@@ -315,7 +315,8 @@ export function workItemSettled(item: AdoWorkItem): void {
     storage.save("due-items", JSON.stringify(dueItems));
   }
   if (note) {
-    const settled = settleNotices(notices, item.id, note);
+    // 改派給別人、取消指派：已經不是你的，不留在通知清單；結束的寫出原因。
+    const settled = reassigned ? dropNotices(notices, item.id) : settleNotices(notices, item.id, note);
     if (settled.keys.length) {
       notices = settled.list;
       storage.save("notices", JSON.stringify(notices));
