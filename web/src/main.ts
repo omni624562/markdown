@@ -47,6 +47,7 @@ import { type StartAction, buildStartPage } from "./ui/start-page.ts";
 import { checklistKey, gettingStartedFirstLaunch, setAccountsReady, startChecklist, startConnect } from "./app/getting-started.ts";
 import { KindPicker } from "./ui/kind-picker.ts";
 import { initDocLanguage } from "./app/doc-language.ts";
+import { initReplaceInTabs } from "./app/replace-in-tabs.ts";
 import { askUtf8, encodingLabel, initFileFormat } from "./app/file-format.ts";
 import { currentLang, t, translateDom } from "./i18n.ts";
 import { ProjectUi } from "./ui/project-ui.ts";
@@ -1789,6 +1790,7 @@ initOfflineCopies();
 /** 正在看的儲存庫檔案（內容裡相對路徑的圖片以它為準）。 */
 let repoFile: Extract<RepoFileLink, { kind: "git" }> | null = null;
 initWikiHistory();
+initReplaceInTabs();
 initWikiEdit();
 
 initStatusView();

@@ -3,7 +3,11 @@
  * 說明與快速鍵放在滑鼠提示；顯示「第幾個／共幾個」。
  *
  * 搜尋框內：Enter 下一個、Shift+Enter 上一個、Alt+Enter 選取全部；
- * 取代框內：Enter 取代、Ctrl+Alt+Enter 全部取代；Alt+C／W／R 切換大小寫、全字、正規表示式。
+ * 取代框內：Enter 取代、Ctrl+Alt+Enter 全部取代；Alt+C／W／R／E 切換大小寫、全字、正規表示式、延伸模式。
+ *
+ * - 延伸模式：搜尋與取代的文字裡 `\n` 是換行、`\t` 是 Tab、`\r` 是歸位、`\\` 是反斜線（和 Notepad++ 一樣）；
+ *   沒開時照字面找。正規表示式本來就認得這些寫法。
+ * - 「在所有分頁全部取代」：開著的每一個分頁都全部取代（由 app 登記怎麼做，見 `setReplaceInTabs`）。
  */
 import {
   closeSearchPanel,
@@ -58,13 +62,48 @@ export function countLabel(c: MatchCount, valid = true): string {
   return c.current ? t("{current}／{total}", { current: c.current, total }) : t("{n} 個結果", { n: total });
 }
 
-type Option = "caseSensitive" | "wholeWord" | "regexp";
+type Option = "caseSensitive" | "wholeWord" | "regexp" | "extended";
 
 const OPTIONS: { key: Option; icon: string; label: string; code: string }[] = [
   { key: "caseSensitive", icon: "case-sensitive", label: t("區分大小寫"), code: "KeyC" },
   { key: "wholeWord", icon: "whole-word", label: t("全字拼寫須相符"), code: "KeyW" },
   { key: "regexp", icon: "regex", label: t("使用正規表示式"), code: "KeyR" },
+  { key: "extended", icon: "corner-down-left", label: t("延伸模式（\\n 換行、\\t Tab）"), code: "KeyE" },
 ];
+
+/** 在所有分頁全部取代（app 登記；沒登記時不顯示按鈕）。 */
+let replaceInTabs: ((view: EditorView, query: SearchQuery) => void) | null = null;
+
+export function setReplaceInTabs(run: (view: EditorView, query: SearchQuery) => void): void {
+  replaceInTabs = run;
+}
+
+/** 照搜尋條件把取代的文字換成要插入的內容：延伸模式、正規表示式時認得 `\n` 等；正規表示式的 `$1`、`$&`。 */
+export function replacementFor(query: SearchQuery, match: RegExpExecArray | null): string {
+  const text = query.literal ? query.replace : query.replace.replace(/\\([nrt\\])/g, (_, ch: string) => (ch === "n" ? "\n" : ch === "r" ? "\r" : ch === "t" ? "\t" : "\\"));
+  if (!query.regexp || !match) return text;
+  return text.replace(/\$([$&]|\d+)/g, (m, i: string) => {
+    if (i === "&") return match[0];
+    if (i === "$") return "$";
+    for (let l = i.length; l > 0; l--) {
+      const n = +i.slice(0, l);
+      if (n > 0 && n < match.length) return (match[n] ?? "") + i.slice(l);
+    }
+    return m;
+  });
+}
+
+/** 一份文件全部取代的變更（位置都是原本文件的，一次套用）。 */
+export function replaceChanges(state: EditorState, query: SearchQuery): { from: number; to: number; insert: string }[] {
+  const out: { from: number; to: number; insert: string }[] = [];
+  if (!query.search || !query.valid) return out;
+  const cursor = query.getCursor(state) as Iterator<{ from: number; to: number; match?: RegExpExecArray }>;
+  for (let next = cursor.next(); !next.done; next = cursor.next()) {
+    const { from, to, match } = next.value;
+    out.push({ from, to, insert: replacementFor(query, match ?? null) });
+  }
+  return out;
+}
 
 function tip(label: string, keys?: string): string {
   return keys ? t("{label}（{keys}）", { label, keys: formatKeys(keys) }) : label;
@@ -142,6 +181,10 @@ class FindPanel implements Panel {
         iconButton("replace", "replace", t("取代"), "Enter", () => replaceNext(view)),
         iconButton("replaceAll", "replace-all", t("全部取代"), "Mod-Alt-Enter", () => replaceAll(view)),
       );
+      if (replaceInTabs) {
+        const run = replaceInTabs;
+        replaceRow.append(iconButton("replaceInTabs", "files", t("在所有分頁全部取代…"), undefined, () => run(view, this.#query)));
+      }
       this.dom.append(replaceRow);
     }
     this.dom.addEventListener("keydown", (e) => this.#keydown(e));
@@ -162,14 +205,18 @@ class FindPanel implements Panel {
   }
 
   #commit(): void {
+    const regexp = this.#pressed("regexp");
     const query = new SearchQuery({
       search: this.#search.value,
       replace: this.#replace.value,
       caseSensitive: this.#pressed("caseSensitive"),
       wholeWord: this.#pressed("wholeWord"),
-      regexp: this.#pressed("regexp"),
+      regexp,
+      // 照字面找；延伸模式、正規表示式才認得 \n、\t。
+      literal: !regexp && !this.#pressed("extended"),
     });
-    if (query.eq(this.#query)) return;
+    // CodeMirror 的 eq 不比較 literal：切換延伸模式也要更新。
+    if (query.eq(this.#query) && query.literal === this.#query.literal) return;
     this.#query = query;
     this.#view.dispatch({ effects: setSearchQuery.of(query) });
   }
@@ -213,7 +260,11 @@ class FindPanel implements Panel {
     const q = this.#query;
     if (this.#search.value !== q.search) this.#search.value = q.search;
     if (this.#replace.value !== q.replace) this.#replace.value = q.replace;
-    for (const opt of OPTIONS) this.#toggles.get(opt.key)!.setAttribute("aria-pressed", String(q[opt.key]));
+    for (const opt of OPTIONS) {
+      // 正規表示式時 literal 一定是 false，看不出延伸模式有沒有開：維持原本的樣子。
+      if (opt.key === "extended" && q.regexp) continue;
+      this.#toggles.get(opt.key)!.setAttribute("aria-pressed", String(opt.key === "extended" ? !q.literal : q[opt.key]));
+    }
     this.#recount();
   }
 
@@ -235,7 +286,7 @@ class FindPanel implements Panel {
         if (!effect.is(setSearchQuery)) continue;
         changed = true;
         // 從別的地方改了搜尋條件（例如選取文字後按 Ctrl+F）：更新輸入框。
-        if (!effect.value.eq(this.#query)) {
+        if (!effect.value.eq(this.#query) || effect.value.literal !== this.#query.literal) {
           this.#query = effect.value;
           this.#sync();
         }

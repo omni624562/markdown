@@ -25,3 +25,17 @@ test("顯示文字", () => {
   // 不合法的正規表示式不會丟例外。
   assert.equal(countMatches(at(0, 0), new SearchQuery({ search: "(", regexp: true })).total, 0);
 });
+
+test("取代的文字：照字面、延伸模式（\\n、\\t）、正規表示式的 $1", async () => {
+  const { replaceChanges } = await import("./find-panel.ts");
+  const state = EditorState.create({ doc: "王小明 李大同" });
+  const run = (spec: ConstructorParameters<typeof SearchQuery>[0]) => {
+    const changes = replaceChanges(state, new SearchQuery(spec));
+    return state.update({ changes }).state.doc.toString();
+  };
+  assert.equal(run({ search: " ", replace: "\\n", literal: true }), "王小明\\n李大同");
+  assert.equal(run({ search: " ", replace: "\\n", literal: false }), "王小明\n李大同");
+  assert.equal(run({ search: " ", replace: "\\t", literal: false }), "王小明\t李大同");
+  assert.equal(run({ search: "(\\S+) (\\S+)", replace: "$2、$1", regexp: true }), "李大同、王小明");
+  assert.equal(run({ search: "沒有", replace: "x" }), "王小明 李大同");
+});
