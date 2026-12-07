@@ -24,7 +24,7 @@ export interface NoticeEntry {
   /** 工作項目的編號與類型。 */
   id?: number;
   kind?: string;
-  /** 工作項目已經不是你的、已經結束了（「已改派給李大同」「已完成」）：清單上寫出來，不再算沒讀。之後又有新的一次就拿掉。 */
+  /** 工作項目已經結束了（「已完成」「已移除」）：清單上寫出來，不再算沒讀。之後又有新的一次就拿掉。 */
   note?: string;
 }
 
@@ -109,6 +109,15 @@ export function settleNotices(list: readonly NoticeEntry[], id: number, note: st
   return { list: keys.length ? out : [...list], keys };
 }
 
+/** 工作項目已經不是你的（改派給別人、取消指派）：同一張的那一筆從清單拿掉，回傳拿掉的識別（要算已讀）。 */
+export function dropNotices(list: readonly NoticeEntry[], id: number): { list: NoticeEntry[]; keys: string[] } {
+  const gone = list.filter((n) => n.id === id);
+  return { list: list.filter((n) => n.id !== id), keys: gone.flatMap(noticeKeys) };
+}
+
+/** 以前的版本把改派給別人的留在清單上、寫著原因：讀進來時拿掉。 */
+const REASSIGNED = /^(已改派給 |Reassigned to )|^(已取消指派|Unassigned)$/;
+
 /** 一組要先列哪幾項：收合時最多 `limit` 項，其餘幾項收起來（`hidden`）；展開時全部。 */
 export function collapse<T>(rows: readonly T[], expanded: boolean, limit = NOTICE_SHOWN): { shown: T[]; hidden: number } {
   if (expanded || rows.length <= limit) return { shown: [...rows], hidden: 0 };
@@ -127,7 +136,7 @@ export function parseNotices(raw: string | null): NoticeEntry[] {
         !!e && typeof e === "object" && typeof (e as NoticeEntry).key === "string" && typeof (e as NoticeEntry).title === "string" && ["assigned", "updated"].includes((e as NoticeEntry).type),
     );
     return mergeNotices(
-      ok.map((e) => {
+      ok.filter((e) => !(typeof e.note === "string" && REASSIGNED.test(e.note))).map((e) => {
         const n = { ...e };
         if (!isStrings(n.keys)) delete n.keys;
         if (typeof n.since !== "string") delete n.since;

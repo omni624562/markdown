@@ -83,7 +83,7 @@ test("打開時讀到改派給別人、已經完成：馬上從到期的幾組�
   await context.close();
 });
 
-test("「新指派或有更新」那一筆：打開時已經改派給別人就算已讀，寫出「已改派給」；別人的工作項目不動", async () => {
+test("「新指派或有更新」那一筆：打開時已經改派給別人就從清單拿掉；別人的工作項目不動", async () => {
   const mine = [item(301, "新的工作", null, { changed: "2026-12-02T09:00:00Z" }), item(302, "另一個新的", null, { changed: "2026-12-02T08:00:00Z" })];
   const { page, context, errors } = await open({
     desktop: {
@@ -103,7 +103,7 @@ test("「新指派或有更新」那一筆：打開時已經改派給別人就�
   await page.reload();
   await page.evaluate(() => window.__fake.emit("tray-check", null));
   await badge(page).getByText("2").waitFor();
-  // 從別的地方（指令面板）打開，不是從鈴鐺：一樣算已讀、寫出原因。
+  // 從別的地方（指令面板）打開，不是從鈴鐺：一樣拿掉。
   await page.keyboard.press("Control+P");
   await page.locator("dialog[open] input").first().fill("#301");
   await page.locator("dialog[open] [role=option]").first().waitFor();
@@ -111,14 +111,14 @@ test("「新指派或有更新」那一筆：打開時已經改派給別人就�
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item" && c.args.id === 301));
   await badge(page).getByText("1").waitFor();
   await bell(page).click();
-  assert.match(await popover(page).locator('.notif-item[data-id="301"] .notif-meta').textContent(), /^Task 301・已改派給 李大同・/);
-  assert.equal(await popover(page).locator('.notif-item[data-id="301"]').evaluate((el) => el.classList.contains("unread")), false);
+  await popover(page).locator('.notif-item[data-id="302"]').waitFor();
+  assert.equal(await popover(page).locator('.notif-item[data-id="301"]').count(), 0);
   assert.match(await popover(page).locator('.notif-item[data-id="302"] .notif-meta').textContent(), /^Task 302・新指派給你・/);
-  // 重開之後還在。
+  // 重開之後也沒有回來。
   await page.reload();
   await bell(page).click();
-  await popover(page).locator('.notif-item[data-id="301"]').waitFor();
-  assert.match(await popover(page).locator('.notif-item[data-id="301"] .notif-meta').textContent(), /已改派給 李大同/);
+  await popover(page).locator('.notif-item[data-id="302"]').waitFor();
+  assert.equal(await popover(page).locator('.notif-item[data-id="301"]').count(), 0);
   assert.deepEqual(errors, []);
   await context.close();
 });
