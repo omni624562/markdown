@@ -1,4 +1,5 @@
-import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
+import { shiftTabKey, tabKey } from "./tab-key.ts";
 import { json } from "@codemirror/lang-json";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import {
@@ -195,7 +196,7 @@ export class Editor {
       EditorView.contentAttributes.of({ "aria-label": t("文件內容"), spellcheck: "false" }),
       cjkWords(),
       folding(),
-      keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap, indentWithTab]),
+      keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap, { key: "Tab", run: tabKey, shift: shiftTabKey }]),
       syntaxHighlighting(syntaxColors),
       theme,
       this.#language.of(this.#languageFor(kind)),
