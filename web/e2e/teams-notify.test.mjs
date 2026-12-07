@@ -174,7 +174,9 @@ test("Teams 只有右上角一個入口：人名上（「指派給」的選單�
   await page.locator("button#wi-edit-assignee").click();
   const menu = page.locator("#wi-edit-assignee-popover:popover-open");
   await menu.waitFor();
-  assert.deepEqual(await menu.locator("button").allTextContents(), ["改成指派給我"]);
+  const labels = await menu.locator("button").allTextContents();
+  assert.equal(labels[0], "指派給我");
+  assert.ok(!labels.some((l) => l.includes("Teams")), labels.join("、"));
   await page.keyboard.press("Escape");
   const creator = page.locator('.ado-hero-meta [data-field="creator"]');
   assert.match(await creator.textContent(), /建立者 李大同/);

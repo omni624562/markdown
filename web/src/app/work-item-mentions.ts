@@ -13,7 +13,7 @@ const MAX = 8;
 /** 每個專案的預設團隊成員（只讀一次；讀不到時下次再試）。 */
 const teams = new Map<string, Promise<AdoTeamMember[]>>();
 
-function projectMembers(project: string): Promise<AdoTeamMember[]> {
+export function projectMembers(project: string): Promise<AdoTeamMember[]> {
   let members = teams.get(project);
   if (!members) {
     members = desktop!.adoProjectMembers(project).catch(() => {

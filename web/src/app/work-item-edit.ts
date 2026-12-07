@@ -18,6 +18,7 @@ import { mentionPicker } from "./work-item-mentions.ts";
 import { editableDates } from "./work-item-dates.ts";
 import { showStateGraph } from "./state-graph-panel.ts";
 import { teamsDoneBanner } from "./teams-notify.ts";
+import { type AssignHooks, assigneeEntries, prefetchMembers } from "./work-item-assign.ts";
 
 export interface WorkItemEditHooks {
   /** 讀到的最新內容（還沒讀到是 null，這時不能改）。 */
@@ -154,7 +155,7 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
     );
   }
 
-  // 指派：還沒指派給自己時可以「改成指派給我」。
+  // 指派：選團隊成員、找其他人、指派給我、取消指派。
   let assigneeChip = hero.querySelector<HTMLElement>('.ado-fact[data-field="assignee"]');
   if (!assigneeChip && facts) {
     // 還沒指派：放一個「未指派」的標籤，一樣可以點。
@@ -167,11 +168,16 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
     if (state) state.after(assigneeChip);
     else facts.prepend(assigneeChip);
   }
-  const mine = () => (d()?.assignedTo ?? "") === h.me();
-  if (assigneeChip && h.me() && !mine()) {
-    chipMenu(assigneeChip, "wi-edit-assignee", t("指派給"), () => [
-      { label: t("改成指派給我"), icon: "user-check", run: () => void h.apply({ assignToMe: true }, t("已指派給你")) },
-    ]);
+  if (assigneeChip) {
+    const hooks: AssignHooks = {
+      current: () => d()?.assignedTo ?? "",
+      me: h.me,
+      project: h.project,
+      assign: (change, done) => void h.apply(change, done),
+    };
+    chipMenu(assigneeChip, "wi-edit-assignee", t("指派給"), () => assigneeEntries(hooks), () =>
+      prefetchMembers(h.project, () => document.querySelector<HTMLElement>("button#wi-edit-assignee")?.dispatchEvent(new Event("ado-refresh-menu"))),
+    );
   }
 
   const item = d();
