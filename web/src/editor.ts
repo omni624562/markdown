@@ -189,7 +189,7 @@ export class Editor {
       bracketMatching(),
       highlightActiveLine(),
       highlightSelectionMatches(),
-      search({ createPanel: createFindPanel }),
+      search({ createPanel: createFindPanel, literal: true }),
       findMarks,
       EditorView.lineWrapping,
       EditorState.phrases.of(currentLang() === "en" ? {} : PHRASES),
