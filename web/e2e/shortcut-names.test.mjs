@@ -40,6 +40,17 @@ test("右鍵「改名…」：名稱與圖示上的字跟著改，滑鼠提示�
   const dialog = page.locator("dialog.shortcut-rename");
   await dialog.waitFor();
   assert.equal(await dialog.locator(".shortcut-rename-where").textContent(), TEST);
+  // 開在捷徑的右邊，箭頭對著捷徑；不超出視窗。
+  const spot = await page.evaluate(() => {
+    const d = document.querySelector("dialog.shortcut-rename").getBoundingClientRect();
+    const t = document.querySelectorAll(".activity-wiki .activity-wiki-page")[0].getBoundingClientRect();
+    const arrow = parseFloat(getComputedStyle(document.querySelector("dialog.shortcut-rename")).getPropertyValue("--arrow"));
+    return { gap: d.left - t.right, arrowAt: d.top + arrow - (t.top + t.height / 2), inside: d.top >= 0 && d.bottom <= innerHeight && d.right <= innerWidth };
+  });
+  assert.ok(spot.gap > 0 && spot.gap < 20, JSON.stringify(spot));
+  assert.ok(Math.abs(spot.arrowAt) <= 1, JSON.stringify(spot));
+  assert.equal(spot.inside, true);
+  assert.equal(await dialog.evaluate((d) => d.classList.contains("shortcut-rename-near")), true);
   assert.equal(await dialog.locator(".shortcut-rename-restore").isHidden(), true, "還沒改過：沒有「恢復成檔名」");
   assert.equal(await page.locator("#shortcut-rename-name").getAttribute("placeholder"), "Test.txt");
   // 打字時圖示跟著名稱（灰字也是）。
@@ -72,6 +83,36 @@ test("右鍵「改名…」：名稱與圖示上的字跟著改，滑鼠提示�
   assert.deepEqual(await saved(page), [{ file: TEST }, { file: WEEKLY }]);
   assert.deepEqual(await badges(page), ["Te", "週"]);
   assert.equal(await tiles(page).nth(0).getAttribute("title"), TEST);
+  // 點卡片外面：取消，不改。
+  menu = await shortcutMenu(page, 0);
+  await menu.locator("button", { hasText: "改名…" }).click();
+  await page.fill("#shortcut-rename-name", "不要存");
+  await page.mouse.click(700, 500);
+  await dialog.waitFor({ state: "detached" });
+  assert.deepEqual(await saved(page), [{ file: TEST }, { file: WEEKLY }]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("視窗很矮、捷徑在下緣：改名的卡片往上移，留在視窗內，箭頭還是對著捷徑", async () => {
+  const { page, context, errors } = await openWith([{ file: TEST }, { file: WEEKLY }]);
+  await page.setViewportSize({ width: 900, height: 360 });
+  const last = tiles(page).nth(1);
+  const menu = await shortcutMenu(page, 1);
+  await menu.locator("button", { hasText: "改名…" }).click();
+  const dialog = page.locator("dialog.shortcut-rename");
+  await dialog.waitFor();
+  const r = await page.evaluate(() => {
+    const d = document.querySelector("dialog.shortcut-rename");
+    const box = d.getBoundingClientRect();
+    const t = document.querySelectorAll(".activity-wiki .activity-wiki-page")[1].getBoundingClientRect();
+    return { top: box.top, bottom: box.bottom, h: innerHeight, arrowAt: box.top + parseFloat(getComputedStyle(d).getPropertyValue("--arrow")) - (t.top + t.height / 2) };
+  });
+  assert.ok(r.top >= 0 && r.bottom <= r.h, JSON.stringify(r));
+  assert.ok(Math.abs(r.arrowAt) <= 1, JSON.stringify(r));
+  assert.ok(await last.isVisible());
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
   assert.deepEqual(errors, []);
   await context.close();
 });
