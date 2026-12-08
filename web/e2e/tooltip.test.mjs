@@ -9,8 +9,8 @@ import { open } from "./helpers.mjs";
 
 test("停在按鈕上 0.3 秒左右出現提示；移開收起、title 放回去；沿著工具列看下一個馬上出現", async () => {
   const { page, context, errors } = await open({ desktop: {} });
-  // 先標上編號：指著時 title 會暫時拿掉，用 [title] 找會換成別的按鈕。
-  await page.evaluate(() => [...document.querySelectorAll("button[title]")].filter((b) => b.checkVisibility()).slice(0, 2).forEach((b, i) => (b.dataset.n = String(i))));
+  // 先標上編號：指著時 title 會暫時拿掉，用 [title] 找會換成別的按鈕。只挑圖示按鈕（有字的按鈕提示重複時不顯示）。
+  await page.evaluate(() => [...document.querySelectorAll("button[title]")].filter((b) => b.checkVisibility() && !b.textContent.trim()).slice(0, 2).forEach((b, i) => (b.dataset.n = String(i))));
   const first = page.locator('button[data-n="0"]');
   const title = await first.getAttribute("title");
   assert.ok(title);
@@ -33,10 +33,10 @@ test("停在按鈕上 0.3 秒左右出現提示；移開收起、title 放回去
   const secondTitle = await second.getAttribute("title");
   await second.hover();
   await page.waitForFunction((t) => document.querySelector(".app-tip:popover-open")?.textContent.replace(/\s+/g, "") === t.replace(/\s+/g, ""), secondTitle, { timeout: 200 });
-  // 按下滑鼠：收起來。
+  // 按下滑鼠：收起來（放開前就看，放開後按鈕的動作可能讓滑鼠落到別的按鈕上）。
   await page.mouse.down();
-  await page.mouse.up();
   assert.equal(await page.locator(".app-tip:popover-open").count(), 0);
+  await page.mouse.up();
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -59,6 +59,33 @@ test("多行的提示：第一行粗體，其餘是說明", async () => {
   const box = await tip.boundingBox();
   const btn = await page.locator("#multi").boundingBox();
   assert.ok(box.y > btn.y + btn.height, "放在按鈕下方");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("提示大半是看得到的字時不顯示，內建的也不出現（截掉的標題也是）", async () => {
+  const { page, context, errors } = await open({ desktop: {} });
+  await page.evaluate(() => {
+    const add = (id, top, html, title) => {
+      const b = document.createElement("div");
+      b.id = id;
+      b.innerHTML = html;
+      b.title = title;
+      b.style.cssText = `position:fixed;left:300px;top:${top}px;z-index:99;width:120px`;
+      document.body.append(b);
+    };
+    add("same", 300, "Bug 7 ・ 王小明<br>修好 登入頁", "#7：修好登入頁");
+    add("cut", 360, '<span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">修好登入頁、註冊頁與忘記密碼頁的版面</span>', "修好登入頁、註冊頁與忘記密碼頁的版面");
+  });
+  for (const id of ["same", "cut"]) {
+    const title = await page.locator(`#${id}`).getAttribute("title");
+    await page.locator(`#${id}`).hover();
+    await page.waitForTimeout(700);
+    assert.equal(await page.locator(".app-tip:popover-open").count(), 0, id);
+    assert.equal(await page.locator(`#${id}`).getAttribute("title"), null, "指著時照樣拿掉，內建的提示不會跳出來");
+    await page.mouse.move(10, 600);
+    assert.equal(await page.locator(`#${id}`).getAttribute("title"), title);
+  }
   assert.deepEqual(errors, []);
   await context.close();
 });

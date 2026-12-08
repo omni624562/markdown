@@ -9,6 +9,8 @@
  * - 按下滑鼠、按鍵、捲動、滾輪、視窗失去焦點時收起來。觸控（Android）不顯示，照舊。
  * - 元素有 `data-tip-badge`（捷徑圖示上的字）時改成卡片：標題列帶著捷徑的顏色（`data-tip-hue`）與圖示，
  *   下面每一行「欄位：值」左右兩欄對齊（標題列的篩選捷徑）。
+ * - 提示大半是畫面上已經看得到的字時不顯示（工作項目的卡片、通知與歷史的清單、「專案：產品」這種下拉選單），
+ *   被截掉的標題也一樣；內建的提示也不會跳出來。圖示按鈕、多行的說明照常顯示。
  */
 
 /** 停多久才出現（毫秒）。 */
@@ -39,6 +41,37 @@ function box(): HTMLElement {
 export function splitField(line: string): [string, string] {
   const m = /^(.+?)(?:：|: )(.*)$/.exec(line);
   return m ? [m[1], m[2]] : ["", line];
+}
+
+const squash = (s: string): string => s.replace(/\s+/g, "");
+
+/** 兩段字最長的共同片段有幾個字。 */
+function overlap(a: string, b: string): number {
+  let best = 0;
+  let prev = new Array<number>(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    const row = new Array<number>(b.length + 1).fill(0);
+    for (let j = 1; j <= b.length; j++) if (a[i - 1] === b[j - 1]) best = Math.max(best, (row[j] = prev[j - 1] + 1));
+    prev = row;
+  }
+  return best;
+}
+
+/**
+ * 一行的提示大半是畫面上已經看得到的字：值（「欄位：值」的值，或整行）整段看得到，
+ * 或和看得到的字有一大段（8 個字以上）一樣（被截掉的標題、「和 11月19日 上午9:28 的版本比較」）。
+ */
+export function repeatsVisible(text: string, visible: string): boolean {
+  if (text.includes("\n")) return false;
+  const value = squash(splitField(text.trim())[1]);
+  const shown = squash(visible);
+  if (!value || !shown) return false;
+  return overlap(value, shown) >= Math.min(8, value.length);
+}
+
+/** 元素上看得到的字（下拉選單是選到的那一項）。 */
+function visibleText(el: HTMLElement): string {
+  return el instanceof HTMLSelectElement ? (el.selectedOptions[0]?.text ?? "") : (el.textContent ?? "");
 }
 
 /** 卡片：彩色標題列（圖示＋名稱），下面欄位與值兩欄對齊。 */
@@ -100,6 +133,7 @@ function show(): void {
   if (!target?.isConnected) return leave();
   const text = target.dataset.tip ?? "";
   if (!text.trim()) return;
+  if (!target.dataset.tipBadge && repeatsVisible(text, visibleText(target))) return hide();
   render(text, target);
   const el = box();
   if (!el.matches(":popover-open")) el.showPopover();
