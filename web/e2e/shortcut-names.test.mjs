@@ -114,3 +114,19 @@ test("「☰」→「管理左側捷徑…」：每一列直接改名、Alt+↓ 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("名稱只有兩個字（「常用」）：圖示上兩個字都放，字小一點", async () => {
+  const { page, context, errors } = await openWith([{ file: TEST }]);
+  const menu = await shortcutMenu(page, 0);
+  await menu.locator("button", { hasText: "改名…" }).click();
+  await page.fill("#shortcut-rename-name", "常用");
+  assert.equal(await page.locator(".shortcut-rename-sample").textContent(), "常用");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("md-editor:wiki-shortcuts"))[0].label === "常用");
+  assert.deepEqual(await saved(page), [{ file: TEST, label: "常用" }]);
+  assert.deepEqual(await badges(page), ["常用"]);
+  const fit = await tiles(page).nth(0).locator(".wiki-badge").evaluate((b) => [b.classList.contains("mark-wide"), b.scrollWidth <= b.clientWidth]);
+  assert.deepEqual(fit, [true, true]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
