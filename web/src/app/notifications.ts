@@ -15,6 +15,7 @@
  * - 判斷的規則（哪一天、工作天、什麼時候發）都在 due-reminders.ts。
  * - 在 oMarker 裡改了、打開時讀到最新的內容（`workItemSettled`）：已經不是你的、已經結束的馬上從到期的幾組拿掉；
  *   「新指派或有更新」那一筆：不是你的就拿掉，已經結束的算已讀並寫出原因；存檔成功後也重新查一次到期的清單（`dueChanged`）。在網頁上改的等下一次背景檢查。
+ * - Azure DevOps 的權杖快到期（設定裡填了到期日，前 7 天起）列在最上面，規則與 Windows 通知在 app/pat-reminder.ts。
  * - 這些工作項目只留在這台電腦（清單與通知），不會送給助理。
  */
 import {
@@ -42,7 +43,9 @@ import { shortDate } from "../ui/issues-panel.ts";
 import { placeMenu } from "../ui/menu-place.ts";
 import { commands } from "./commands.ts";
 import { app } from "./context.ts";
+import { initPatReminder, openPatRenew, patEntry, patReadKey, remindPat } from "./pat-reminder.ts";
 import { openWorkItemById } from "./quick-open.ts";
+import { patLabel } from "../pat-expiry.ts";
 import { settingsDialog } from "./settings-ui.ts";
 
 type Due = DueEntry<AdoWorkItem>;
@@ -112,7 +115,9 @@ function unreadGroups(now: Date): [string, number][] {
   const due = entries(now).filter((e) => !read.has(dueReadKey(e, now)));
   // 同一張合成一筆：有一次沒讀就算 1。
   const fresh = current(now).filter((n) => noticeUnread(n, read));
+  const pat = patEntry(now);
   const groups: [string, number][] = [
+    [t("權杖快到期"), pat && !read.has(patReadKey(pat, now)) ? 1 : 0],
     [t("今天到期"), due.filter((e) => e.when === "today").length],
     [t("已過期"), due.filter((e) => e.when === "overdue").length],
     [t("新指派或有更新"), fresh.length],
@@ -233,6 +238,7 @@ function schedule(now: Date): void {
  */
 export async function checkDue(fetch = true): Promise<void> {
   if (!available()) return renderBell();
+  remindPat();
   if (!dueOn()) {
     clearTimeout(timer);
     return render();
@@ -284,6 +290,8 @@ function markRead(...keys: string[]): void {
 function markAllRead(): void {
   const now = new Date();
   for (const e of entries(now)) read.add(dueReadKey(e, now));
+  const pat = patEntry(now);
+  if (pat) read.add(patReadKey(pat, now));
   for (const n of notices) for (const k of noticeKeys(n)) read.add(k);
   saveRead();
   render();
@@ -462,6 +470,19 @@ function fill(): void {
     else if (rows.length > NOTICE_SHOWN) section.append(moreButton(id, t("收起"), "chevron-up", false));
     body.append(section);
   };
+  // 權杖快到期：最上面，點一下打開設定更新權杖。
+  const pat = patEntry(now);
+  if (pat) {
+    const key = patReadKey(pat, now);
+    const title = t("Azure DevOps 的權杖：{label}", { label: patLabel(pat.days) });
+    const meta = t("到期日 {date}・按一下更新權杖", { date: pat.date.replaceAll("-", "/") });
+    const item = row(title, meta, !read.has(key), () => {
+      markRead(key);
+      openPatRenew();
+    });
+    item.id = "notif-pat";
+    group("pat", t("權杖快到期"), [item]);
+  }
   const list = entries(now);
   const of = (when: Due["when"]) => list.filter((e) => e.when === when).map((e) => dueRow(e, now));
   group("today", t("今天到期"), of("today"));
@@ -610,10 +631,19 @@ export function initNotifications(): void {
       void openWorkItemById(id);
     } else openNotifications();
   });
-  // 切回視窗：時間可能過了設定的時刻（電腦睡眠醒來），用手上的清單看一次。
+  // 切回視窗：時間可能過了設定的時刻（電腦睡眠醒來），用手上的清單看一次（權杖的提醒在 checkDue 裡一起看）。
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) void checkDue(false);
   });
+  initPatReminder();
+  window.addEventListener("ado-pat-expiry", patExpiryChanged);
   renderBell();
   if (available()) void checkDue();
+}
+
+/** 設定裡改了權杖的到期日：鈴鐺與清單跟著更新，今天該提醒的馬上提醒。 */
+function patExpiryChanged(): void {
+  if (!available()) return;
+  remindPat();
+  render();
 }

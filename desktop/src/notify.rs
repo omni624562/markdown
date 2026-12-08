@@ -297,6 +297,29 @@ pub async fn notify_due_items(
     crate::io::blocking(move || imp::show(&app, &title, &body, "notification-due", open)).await
 }
 
+/// 權杖快到期（或已過期）的通知標題與內文：`days` 是還有幾天，負的是已過期幾天。
+pub fn pat_notice_text(days: i64) -> (String, String) {
+    let title = match days {
+        d if d < 0 => tr!("Azure DevOps 的權杖已過期 {n} 天", n = -d),
+        0 => tr!("Azure DevOps 的權杖今天到期"),
+        1 => tr!("Azure DevOps 的權杖明天到期"),
+        d => tr!("Azure DevOps 的權杖 {n} 天後到期", n = d),
+    };
+    let body = if days < 0 {
+        tr!("已經連不上工作項目與 Wiki，點一下更新權杖")
+    } else {
+        tr!("到期後就連不上，點一下更新權杖")
+    };
+    (title, body)
+}
+
+/// 權杖快到期的提醒（每天一次，由前端決定什麼時候發）；點一下回到 oMarker 的設定更新權杖（`notification-pat`）。
+#[tauri::command]
+pub async fn notify_pat_expiry(app: AppHandle, days: i64) -> Result<(), String> {
+    let (title, body) = pat_notice_text(days);
+    crate::io::blocking(move || imp::show(&app, &title, &body, "notification-pat", 0)).await
+}
+
 /// 有新版本時的通知；點一下回到 oMarker，看這一版改了什麼、更新。
 #[tauri::command]
 pub async fn notify_app_update(app: AppHandle, version: String) -> Result<(), String> {
@@ -317,6 +340,15 @@ pub fn tray_hint(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pat_notice() {
+        assert_eq!(pat_notice_text(3).0, "Azure DevOps 的權杖 3 天後到期");
+        assert_eq!(pat_notice_text(1).0, "Azure DevOps 的權杖明天到期");
+        assert_eq!(pat_notice_text(0).0, "Azure DevOps 的權杖今天到期");
+        assert_eq!(pat_notice_text(-2).0, "Azure DevOps 的權杖已過期 2 天");
+        assert!(pat_notice_text(-2).1.contains("已經連不上"));
+    }
 
     fn item(id: u64, title: &str) -> NoticeItem {
         NoticeItem {

@@ -3,6 +3,15 @@
 pub static EN: &[(&str, &str)] = &[
     ("oMarker {version} 可以更新了", "oMarker {version} is available"),
     ("點一下看這一版改了什麼", "Click to see what's new"),
+    ("Azure DevOps 的權杖已過期 {n} 天", "Your Azure DevOps token expired {n} day(s) ago"),
+    ("Azure DevOps 的權杖今天到期", "Your Azure DevOps token expires today"),
+    ("Azure DevOps 的權杖明天到期", "Your Azure DevOps token expires tomorrow"),
+    ("Azure DevOps 的權杖 {n} 天後到期", "Your Azure DevOps token expires in {n} days"),
+    (
+        "已經連不上工作項目與 Wiki，點一下更新權杖",
+        "Work items and wikis can't be reached. Click to renew the token"
+    ),
+    ("到期後就連不上，點一下更新權杖", "It stops working after that. Click to renew it"),
     ("oMarker 還在背景執行", "oMarker is still running"),
     (
         "會照設定的間隔檢查工作項目與新版本。要結束請在右下角的 oMarker 圖示按右鍵，選「結束」。",

@@ -10,6 +10,7 @@ import {
   DUE_TIMES,
 } from "../settings.ts";
 import { desktop } from "../desktop.ts";
+import { PAT_LEAD, patDaysLeft, patLabel } from "../pat-expiry.ts";
 import { fontStack, installedFonts } from "../fonts.ts";
 import { type LangPref, langPref, langPrefs, setLangPref, t } from "../i18n.ts";
 import { icon } from "./icons.ts";
@@ -135,6 +136,10 @@ export interface AdoSettingsHooks {
   check(): Promise<{ label: string; status: "ok" | "fail" | "unknown"; detail: string }[]>;
   /** 儲存診斷資料（伺服器的實際回應，拿掉個人資料）。 */
   diagnostics(): void;
+  /** 權杖的到期日（`2027-01-05`，沒填是空字串）；伺服器查不到，由使用者填。 */
+  patExpiry(): string;
+  /** 記下權杖的到期日（空字串是清掉），鈴鐺跟著更新。 */
+  setPatExpiry(date: string): void;
 }
 
 /** 桌面版提供：目前版本與手動檢查更新。 */
@@ -1352,6 +1357,23 @@ export class SettingsDialog {
       t("在 Azure DevOps 網頁右上角的使用者設定 →「Personal access tokens」建立，權限勾選 Code、Work Items 與 Wiki（都選 Read & write）"),
       () => pat,
     );
+    // 權杖的到期日（app/pat-reminder.ts）：伺服器不讓權杖查自己的到期日，由使用者填。已連線時改了馬上記下；
+    // 輸入新的權杖時先清空，連線成功才記下（沒填就清掉舊的日期）。
+    const expiry = input("ado-pat-expiry", "date", "");
+    expiry.addEventListener("change", () => {
+      if (ado.account() && !editing) {
+        ado.setPatExpiry(expiry.value);
+        refresh();
+      }
+    });
+    const expiryRow = this.#row(
+      "ado-pat-expiry",
+      t("權杖到期日"),
+      t("建立權杖時網頁上有寫（可以不填）；填了之後，到期前 7 天起每天在鈴鐺提醒你更新權杖，也跳出 Windows 通知"),
+      () => expiry,
+    );
+    const expiryHint = expiryRow.querySelector("small")!;
+    const expiryBase = expiryHint.textContent ?? "";
     // 已連線時：權杖過期或要換帳號，不用先中斷連線，直接輸入新的權杖。
     let editing = false;
     const connectBtn = document.createElement("button");
@@ -1360,10 +1382,12 @@ export class SettingsDialog {
     const renewBtn = document.createElement("button");
     renewBtn.type = "button";
     renewBtn.className = "btn";
+    renewBtn.id = "setting-ado-renew";
     renewBtn.addEventListener("click", () => {
       editing = !editing;
       if (editing) url.value = ado.account()?.url ?? url.value;
       pat.value = "";
+      expiry.value = editing ? "" : ado.patExpiry();
       refresh();
       if (editing) pat.focus();
     });
@@ -1383,6 +1407,7 @@ export class SettingsDialog {
       if (ok) {
         pat.value = "";
         editing = false;
+        ado.setPatExpiry(expiry.value);
       }
       refresh();
     };
@@ -1488,6 +1513,9 @@ export class SettingsDialog {
       urlRow.hidden = patRow.hidden = !asking;
       // 上面兩列藏起來時，帳號是第一列，不需要分隔線。
       statusRow.style.borderTop = asking ? "" : "0";
+      // 到期日：輸入權杖時接在權杖下面；已連線時放在帳號下面。
+      if (asking) statusRow.before(expiryRow);
+      else statusRow.after(expiryRow);
       dueRow.hidden = !a;
       dueAtRow.hidden = !a || !this.#store.value.dueNotify;
       notifyRow.hidden = jumpRow.hidden = viewNamesRow.hidden = checkRow.hidden = diagnoseRow.hidden = colors.row.hidden = colors.grid.hidden = !a;
@@ -1501,6 +1529,11 @@ export class SettingsDialog {
         : t("輸入網址與權杖後按「連線」；權杖只會送到這台伺服器");
       renewBtn.hidden = !a;
       renewBtn.textContent = editing ? t("取消") : t("更新權杖");
+      renewBtn.dataset.editing = String(editing);
+      if (!asking) expiry.value = ado.patExpiry();
+      const days = asking ? null : patDaysLeft(expiry.value, new Date());
+      expiryHint.textContent = days === null ? expiryBase : t("{label}・到期日 {date}", { label: patLabel(days), date: expiry.value.replaceAll("-", "/") });
+      expiryRow.classList.toggle("pat-soon", days !== null && days <= PAT_LEAD);
       connectBtn.className = asking ? "btn btn-primary" : "btn";
       connectBtn.textContent = !a ? t("連線") : editing ? t("更新連線") : t("中斷連線");
       // 在這一頁按「連線」後直接呼叫這裡：「工作項目」那一組要跟著出現。
@@ -1511,7 +1544,7 @@ export class SettingsDialog {
       if (changed.includes("dueNotify")) refresh();
     });
     section.append(
-      ...this.#group(t("連線"), [urlRow, patRow, statusRow, checkRow, results, diagnoseRow]),
+      ...this.#group(t("連線"), [urlRow, patRow, expiryRow, statusRow, checkRow, results, diagnoseRow]),
       // 沒連線時這一組都藏起來，連小標題一起（見 #hideEmptyGroups）。
       ...this.#group(t("通知"), [notifyRow, dueRow, dueAtRow, jumpRow]),
       ...this.#group(t("工作項目"), [viewNamesRow, colors.row, colors.grid]),

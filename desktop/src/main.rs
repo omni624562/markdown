@@ -536,6 +536,7 @@ fn main() {
             ado::ado_iterations,
             notify::notify_work_items,
             notify::notify_due_items,
+            notify::notify_pat_expiry,
             badge::set_notice_badge,
             ado::ado_work_items_due,
             ado::ado_work_item_create,
