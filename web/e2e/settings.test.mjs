@@ -82,7 +82,7 @@ test("設定（桌面版）：Git 與 GitHub 同一頁、Azure DevOps 一行排�
 
   // 還沒連線：只有連線的欄位，「工作項目」那一組連小標題一起藏起來，不留一張空卡片。
   await page.click("dialog[open] [role=tab]:has-text('Azure DevOps')");
-  assert.deepEqual(await visibleLabels(page), ["伺服器網址", "個人存取權杖（PAT）", "連線"]);
+  assert.deepEqual(await visibleLabels(page), ["伺服器網址", "個人存取權杖（PAT）", "權杖到期日", "連線"]);
   const section = page.locator("dialog[open] section:not([hidden])");
   assert.equal(await section.locator(".settings-group-title:visible").allTextContents().then((t) => t.join()), "連線");
   assert.equal(await section.locator(".settings-group:visible").count(), 1);

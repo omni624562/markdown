@@ -1,6 +1,7 @@
 /**
  * 設定：套用設定、字型大小、簡體轉繁體、設定對話框。
  */
+import { loadPatExpiry, savePatExpiry } from "../pat-expiry.ts";
 import { assistantSettings } from "./assistant-settings.ts";
 import { desktop, native } from "../desktop.ts";
 import { fontStack } from "../fonts.ts";
@@ -284,6 +285,13 @@ function createSettingsDialog(SettingsDialog: typeof import("../ui/settings-dial
           teams: (project) => desktop!.adoTeams(project),
           check: () => desktop!.adoCheck(),
           diagnostics: () => void saveAdoDiagnostics(),
+          patExpiry: () => loadPatExpiry(app.ado!.account?.url),
+          setPatExpiry: (date) => {
+            const url = app.ado!.account?.url;
+            if (url) savePatExpiry(url, date);
+            // 鈴鐺（app/notifications.ts）跟著更新；用事件，不讓設定頁直接依賴通知模組。
+            window.dispatchEvent(new Event("ado-pat-expiry"));
+          },
         }
       : null,
     {

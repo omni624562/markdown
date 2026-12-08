@@ -1466,6 +1466,9 @@ function bridge(core: TauriCore, event: TauriEvent) {
     /** 有新版本時的系統通知；點一下送出 `notification-update`。 */
     notifyAppUpdate: (version: string) => core.invoke<void>("notify_app_update", { version }),
     onNotificationUpdate: (fn: () => void) => event.listen("notification-update", () => fn()),
+    /** Azure DevOps 權杖快到期（`days` 是還有幾天，負的是已過期）；點一下送出 `notification-pat`。 */
+    notifyPatExpiry: (days: number) => core.invoke<void>("notify_pat_expiry", { days }),
+    onNotificationPat: (fn: () => void) => event.listen("notification-pat", () => fn()),
     /** 登入 Windows 時自動啟動 oMarker（寫在目前使用者的「啟動」清單）。 */
     setLaunchAtLogin: (on: boolean) => core.invoke<void>("set_launch_at_login", { on }),
     /** 系統匣選單的「立即檢查」。 */
