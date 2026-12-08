@@ -12,6 +12,7 @@ import { icon } from "../ui/icons.ts";
 import type { MenuEntry } from "../ui/menu.ts";
 import { announce } from "../ui/toast.ts";
 import { type Shortcut, type ViewShortcut, LABEL_LIMIT, MARK_LIMIT, badgeText, cleanMark, isFileShortcut, isViewShortcut, isWorkItemShortcut, relabel, reorderShortcuts, sameShortcut, shortcutInitial } from "../wiki-shortcuts.ts";
+import { placeBeside } from "../ui/beside.ts";
 import { reportError } from "./git-actions.ts";
 import { commands } from "./commands.ts";
 import { autoMark, barShortcuts, originalName, paintBadge, removeBarShortcut, setBarShortcuts, shortcutName, shortcutShown } from "./work-items-panel.ts";
@@ -52,7 +53,17 @@ export function restoreShortcutName(item: BarItem): void {
   announce(t("已恢復成「{name}」", { name: originalName(now) }));
 }
 
-/** 改名的對話框：名稱、圖示上的字（旁邊是圖示的樣子）、完整路徑；左下「恢復成檔名」（改過才有）。 */
+/** 圖示列上這個捷徑的按鈕（看得到的才算）。 */
+function buttonOf(item: BarItem): HTMLElement | null {
+  const index = barShortcuts.findIndex((s) => sameShortcut(s, item));
+  const b = index < 0 ? null : document.querySelector<HTMLElement>(`.activity-wiki .activity-wiki-page[data-index="${index}"]`);
+  return b && b.getClientRects().length > 0 ? b : null;
+}
+
+/**
+ * 改名：在捷徑旁邊彈出小卡片（箭頭指著捷徑，看得出在改哪一個）：名稱、圖示上的字（旁邊是圖示的樣子）、完整路徑；
+ * 左下「恢復成檔名」（改過才有）。Enter 存，Esc 或點卡片外面取消。圖示列上看不到這個捷徑時放在畫面中間。
+ */
 export function renameShortcut(item: BarItem): Promise<void> {
   const dialog = document.createElement("dialog");
   dialog.className = "choice shortcut-rename";
@@ -88,6 +99,7 @@ export function renameShortcut(item: BarItem): Promise<void> {
   const hint = document.createElement("span");
   hint.className = "shortcut-rename-hint";
   hint.textContent = t("跟著名稱，也可以自己改（最多 {n} 個字）", { n: MARK_LIMIT });
+  mark.title = hint.textContent;
   const row = (label: string, input: HTMLInputElement, ...more: HTMLElement[]) => {
     const r = document.createElement("div");
     r.className = "shortcut-rename-row";
@@ -154,8 +166,22 @@ export function renameShortcut(item: BarItem): Promise<void> {
       dialog.remove();
       resolve();
     });
+    // 點卡片外面（背景）：取消。
+    dialog.addEventListener("pointerdown", (e) => {
+      if (e.target !== dialog) return;
+      const r = dialog.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+    });
+    const anchor = buttonOf(item);
+    dialog.classList.toggle("shortcut-rename-near", !!anchor);
     document.body.append(dialog);
     dialog.showModal();
+    if (anchor) {
+      const at = placeBeside(anchor.getBoundingClientRect(), dialog.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
+      dialog.style.left = `${at.left}px`;
+      dialog.style.top = `${at.top}px`;
+      dialog.style.setProperty("--arrow", `${at.arrow}px`);
+    }
     name.focus();
     name.select();
   });
