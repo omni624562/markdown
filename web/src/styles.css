@@ -4603,6 +4603,8 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .activity-wiki[hidden] { display: none; }
 .activity-wiki .activity-btn { flex: none; }
 .wiki-badge { --hue: 210; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: light-dark(hsl(var(--hue) 70% 91%), hsl(var(--hue) 30% 27%)); color: light-dark(hsl(var(--hue) 60% 28%), hsl(var(--hue) 70% 84%)); font: 600 13px/1 var(--font-ui); letter-spacing: -0.02em; }
+/* 圖示上兩個中文字（自己取的名稱「常用」、自己改的「清單」）：字小一點才放得下。 */
+.wiki-badge.mark-wide { font-size: 10.5px; letter-spacing: -0.06em; }
 /* 工作項目捷徑：整塊塗上類型的顏色（Feature 紫、User Story 藍、Bug 紅…，設定裡可以改），字是白色或深色（取對比高的）。不用左邊一條，免得看起來像「開著」。 */
 .wiki-badge.workitem-badge { background: var(--kind); color: var(--kind-ink, #fff); }
 .activity-wiki-page:hover .wiki-badge { box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 25%, transparent); }

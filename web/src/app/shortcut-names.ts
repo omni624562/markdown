@@ -11,7 +11,7 @@ import { choose } from "../ui/choice.ts";
 import { icon } from "../ui/icons.ts";
 import type { MenuEntry } from "../ui/menu.ts";
 import { announce } from "../ui/toast.ts";
-import { type Shortcut, type ViewShortcut, LABEL_LIMIT, MARK_LIMIT, badgeText, cleanMark, isFileShortcut, isViewShortcut, isWorkItemShortcut, relabel, reorderShortcuts, sameShortcut, shortcutInitial } from "../wiki-shortcuts.ts";
+import { type Shortcut, type ViewShortcut, LABEL_LIMIT, MARK_LIMIT, badgeText, cleanMark, labelMark, wideMark, isFileShortcut, isViewShortcut, isWorkItemShortcut, relabel, reorderShortcuts, sameShortcut } from "../wiki-shortcuts.ts";
 import { placeBeside } from "../ui/beside.ts";
 import { reportError } from "./git-actions.ts";
 import { commands } from "./commands.ts";
@@ -116,10 +116,11 @@ export function renameShortcut(item: BarItem): Promise<void> {
   // 圖示上的字：沒自己改時，欄位是空的，灰字與圖示跟著名稱。
   const preview = () => {
     const label = name.value.trim();
-    const auto = label ? shortcutInitial(label) : autoMark(item);
+    const auto = label ? labelMark(label) : autoMark(item);
     mark.placeholder = auto;
     paintBadge(sample, item);
     sample.textContent = badgeText({ label, mark: cleanMark(mark.value) }, auto);
+    sample.classList.toggle("mark-wide", wideMark(sample.textContent));
   };
   name.addEventListener("input", preview);
   mark.addEventListener("input", preview);
@@ -268,7 +269,8 @@ export function openShortcutManager(): void {
 
         // 改名：打字時圖示跟著，離開欄位或按 Enter 才存（存了會重畫圖示列）。
         input.addEventListener("input", () => {
-          badge.textContent = badgeText({ label: input.value.trim(), mark: item.mark }, input.value.trim() ? shortcutInitial(input.value.trim()) : autoMark(item));
+          badge.textContent = badgeText({ label: input.value.trim(), mark: item.mark }, input.value.trim() ? labelMark(input.value.trim()) : autoMark(item));
+          badge.classList.toggle("mark-wide", wideMark(badge.textContent));
         });
         const save = () => {
           const now = current(item);
