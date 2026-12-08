@@ -5495,14 +5495,21 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .app-tip:popover-open { animation: app-tip-in 0.08s ease-out; }
 .app-tip-title { font-weight: 600; }
 .app-tip-body { margin-top: 2px; opacity: 0.82; }
-/* 卡片（標題列的篩選捷徑）：淺色底，標題列塗上捷徑的顏色，欄位灰色、值黑色兩欄對齊。 */
+/*
+ * 卡片（標題列的篩選捷徑）：淺色底，標題列塗上捷徑的顏色，欄位灰色、值黑色兩欄對齊。
+ * 常蓋在一樣淺色的面板上：邊框深一點、上緣一條捷徑的顏色、陰影大而清楚，看得出是浮在上面的一層。
+ */
 .app-tip.app-tip-card {
   --hue: 210;
   padding: 0;
   min-width: 200px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
+  border-top: 3px solid light-dark(hsl(var(--hue) 55% 52%), hsl(var(--hue) 60% 62%));
   border-radius: 8px;
   background: var(--bg);
+  box-shadow:
+    0 2px 6px light-dark(rgba(20, 24, 30, 0.16), rgba(0, 0, 0, 0.45)),
+    0 18px 44px -6px light-dark(rgba(20, 24, 30, 0.38), rgba(0, 0, 0, 0.75));
   color: var(--fg);
   font-size: 12.5px;
   white-space: normal;
@@ -5513,8 +5520,8 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  background: light-dark(hsl(var(--hue) 70% 96%), hsl(var(--hue) 25% 20%));
-  border-bottom: 1px solid light-dark(hsl(var(--hue) 50% 88%), hsl(var(--hue) 25% 30%));
+  background: light-dark(hsl(var(--hue) 70% 93%), hsl(var(--hue) 28% 22%));
+  border-bottom: 1px solid light-dark(hsl(var(--hue) 45% 84%), hsl(var(--hue) 25% 32%));
   font-weight: 600;
 }
 .app-tip-head .wiki-badge { flex: none; width: 22px; height: 22px; border-radius: 6px; font-size: 11.5px; }
