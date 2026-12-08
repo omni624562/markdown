@@ -48,6 +48,7 @@ import { checklistKey, gettingStartedFirstLaunch, setAccountsReady, startCheckli
 import { KindPicker } from "./ui/kind-picker.ts";
 import { initDocLanguage } from "./app/doc-language.ts";
 import { initReplaceInTabs } from "./app/replace-in-tabs.ts";
+import { initTooltips } from "./ui/tooltip.ts";
 import { askUtf8, encodingLabel, initFileFormat } from "./app/file-format.ts";
 import { currentLang, t, translateDom } from "./i18n.ts";
 import { ProjectUi } from "./ui/project-ui.ts";
@@ -1791,6 +1792,7 @@ initOfflineCopies();
 let repoFile: Extract<RepoFileLink, { kind: "git" }> | null = null;
 initWikiHistory();
 initReplaceInTabs();
+initTooltips();
 initWikiEdit();
 
 initStatusView();

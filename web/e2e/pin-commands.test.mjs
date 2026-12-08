@@ -69,7 +69,7 @@ test("右鍵釘到標題列：提示寫出哪個專案，按了在 Codex 開啟�
   assert.deepEqual(await page.locator("#tree-new-file").boundingBox(), before, "滑鼠移到面板上，按鈕不會移動");
   // 滑鼠移到按鈕上，提示還是寫著專案名稱。
   await button.hover();
-  assert.equal(await button.getAttribute("title"), "在 Codex 開啟「產品筆記」");
+  await page.locator(".app-tip:popover-open", { hasText: "在 Codex 開啟「產品筆記」" }).waitFor();
   await button.click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "project_open_codex"));
   assert.deepEqual((await calls(page)).find((c) => c.cmd === "project_open_codex").args, { path: ROOT });
