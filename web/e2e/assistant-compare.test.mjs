@@ -419,7 +419,7 @@ test("矮視窗、很多份文件、很長的檔名：對話框留在視窗內�
   assert.ok(await inside(dialog), "選了很長的檔名後對話框還在視窗內");
   assert.equal(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth), true);
   assert.equal(await side(page, "old").evaluate((el) => el.getBoundingClientRect().right <= el.closest("dialog").getBoundingClientRect().right), true);
-  assert.equal(await side(page, "old").getAttribute("title"), `${at(`規格\\${long} 240.md`)}\n按一下換成別的文件`);
+  assert.equal(await side(page, "old").evaluate((el) => el.getAttribute("title") ?? el.dataset.tip), `${at(`規格\\${long} 240.md`)}\n按一下換成別的文件`);
   const go = dialog.getByRole("button", { name: "比較", exact: true });
   await go.scrollIntoViewIfNeeded();
   assert.ok(await inside(go), "「比較」按得到");

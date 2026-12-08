@@ -1,0 +1,64 @@
+/**
+ * 滑鼠提示（ui/tooltip.ts）：停在有 title 的按鈕上很快就出現自己畫的提示（不等瀏覽器內建的），
+ * 多行時第一行粗體；移開、按下時收起來，title 放回去。
+ * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { open } from "./helpers.mjs";
+
+test("停在按鈕上 0.3 秒左右出現提示；移開收起、title 放回去；沿著工具列看下一個馬上出現", async () => {
+  const { page, context, errors } = await open({ desktop: {} });
+  // 先標上編號：指著時 title 會暫時拿掉，用 [title] 找會換成別的按鈕。
+  await page.evaluate(() => [...document.querySelectorAll("button[title]")].filter((b) => b.checkVisibility()).slice(0, 2).forEach((b, i) => (b.dataset.n = String(i))));
+  const first = page.locator('button[data-n="0"]');
+  const title = await first.getAttribute("title");
+  assert.ok(title);
+  const tip = page.locator(".app-tip:popover-open");
+  const start = Date.now();
+  await first.hover();
+  await tip.waitFor({ timeout: 2000 });
+  assert.ok(Date.now() - start < 1000, `出現得太慢：${Date.now() - start}ms`);
+  assert.equal((await tip.textContent()).replace(/\s+/g, ""), title.replace(/\s+/g, ""));
+  assert.equal(await first.getAttribute("title"), null, "指著時暫時拿掉，不讓內建的提示跳出來");
+  // 移到別的地方：收起來，title 放回去。
+  await page.mouse.move(640, 500);
+  await tip.waitFor({ state: "detached" }).catch(() => {});
+  assert.equal(await page.locator(".app-tip:popover-open").count(), 0);
+  assert.equal(await first.getAttribute("title"), title);
+  // 剛看過提示，換一個按鈕馬上出現。
+  await first.hover();
+  await tip.waitFor();
+  const second = page.locator('button[data-n="1"]');
+  const secondTitle = await second.getAttribute("title");
+  await second.hover();
+  await page.waitForFunction((t) => document.querySelector(".app-tip:popover-open")?.textContent.replace(/\s+/g, "") === t.replace(/\s+/g, ""), secondTitle, { timeout: 200 });
+  // 按下滑鼠：收起來。
+  await page.mouse.down();
+  await page.mouse.up();
+  assert.equal(await page.locator(".app-tip:popover-open").count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("多行的提示：第一行粗體，其餘是說明", async () => {
+  const { page, context, errors } = await open({ desktop: {} });
+  await page.evaluate(() => {
+    const b = document.createElement("button");
+    b.id = "multi";
+    b.textContent = "Re";
+    b.title = "發佈專案\n專案：產品\n人：所有人";
+    b.style.cssText = "position:fixed;left:300px;top:300px;z-index:99";
+    document.body.append(b);
+  });
+  await page.locator("#multi").hover();
+  const tip = page.locator(".app-tip:popover-open");
+  await tip.waitFor();
+  assert.equal(await tip.locator(".app-tip-title").textContent(), "發佈專案");
+  assert.equal(await tip.locator(".app-tip-body").textContent(), "專案：產品\n人：所有人");
+  const box = await tip.boundingBox();
+  const btn = await page.locator("#multi").boundingBox();
+  assert.ok(box.y > btn.y + btn.height, "放在按鈕下方");
+  assert.deepEqual(errors, []);
+  await context.close();
+});

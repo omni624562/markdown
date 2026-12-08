@@ -25,7 +25,7 @@ test("寬視窗全部有名稱；不夠寬時只有目前的模式有名稱，�
   assert.deepEqual(await labels(page), ["live"]);
   await page.click('.statusbar [data-view="preview"]');
   assert.deepEqual(await labels(page), ["preview"]);
-  for (const b of await page.$$(".view-switch button")) assert.ok(await b.getAttribute("title"), "其他的名稱在滑鼠提示裡");
+  for (const b of await page.$$(".view-switch button")) assert.ok(await b.evaluate((el) => el.getAttribute("title") ?? el.dataset.tip), "其他的名稱在滑鼠提示裡");
   const fits = () =>
     page.evaluate(
       () =>

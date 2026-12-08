@@ -5449,3 +5449,25 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .tour-foot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
 .tour-count { margin-right: auto; color: var(--muted); font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .tour-ring { transition: none; } }
+
+/* 滑鼠提示（ui/tooltip.ts）：深色小框，多行時第一行粗體。 */
+.app-tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--fg);
+  color: var(--bg);
+  font: 12px/1.5 var(--font-ui);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+.app-tip:popover-open { animation: app-tip-in 0.08s ease-out; }
+.app-tip-title { font-weight: 600; }
+.app-tip-body { margin-top: 2px; opacity: 0.82; }
+@keyframes app-tip-in { from { opacity: 0; } }
