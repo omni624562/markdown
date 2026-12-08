@@ -6,6 +6,8 @@ import {
   fileExtension,
   fileInitial,
   isFileShortcut,
+  labelMark,
+  wideMark,
   isItemShortcut,
   isViewShortcut,
   isWikiShortcut,
@@ -265,4 +267,18 @@ test("自己取的名稱：存下來、讀回來；圖示上的字最多 2 個�
 test("已經在圖示列上的再放一次：留著自己取的名稱", () => {
   const list = [{ file: "C:\\Users\\me\\週報.md", label: "週報", mark: "週" }, s("/a")];
   assert.deepEqual(placeShortcut(list, { file: "C:\\Users\\me\\週報.md" }, 2), [s("/a"), { file: "C:\\Users\\me\\週報.md", label: "週報", mark: "週" }]);
+});
+
+test("名稱只有 1、2 個字：圖示上整個放；比較長的取第一個字", () => {
+  assert.equal(labelMark("常用"), "常用");
+  assert.equal(labelMark("★常用"), "常用");
+  assert.equal(labelMark("待辦清單"), "待");
+  assert.equal(labelMark("Go"), "Go");
+  assert.equal(labelMark("Notes"), "No");
+  assert.equal(badgeText({ label: "常用" }, "ME"), "常用");
+  // 「常用」是名稱自動帶出來的：不另外存圖示上的字。
+  assert.deepEqual(relabel<FileShortcut>({ file: "C:\\Users\\me\\MENO.txt" }, "常用", "常用"), { file: "C:\\Users\\me\\MENO.txt", label: "常用" });
+  assert.equal(wideMark("常用"), true);
+  assert.equal(wideMark("常"), false);
+  assert.equal(wideMark("ME"), false);
 });

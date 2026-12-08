@@ -116,7 +116,7 @@ export function cleanMark(text: string): string {
 
 /** 圖示上顯示的字：自己改過的，否則自己取的名稱的第一個字，都沒有時是 `auto`（檔名、頁面名稱、標題的第一個字）。 */
 export function badgeText(item: ShortcutLabel, auto: string): string {
-  return item.mark || (item.label ? shortcutInitial(item.label) : auto);
+  return item.mark || (item.label ? labelMark(item.label) : auto);
 }
 
 /**
@@ -128,7 +128,7 @@ export function relabel<T extends ShortcutLabel>(item: T, label: string, mark = 
   const name = [...label.trim()].slice(0, LABEL_LIMIT).join("");
   if (!name) return rest as T;
   const m = cleanMark(mark);
-  return { ...rest, label: name, ...(m && m !== shortcutInitial(name) ? { mark: m } : {}) } as T;
+  return { ...rest, label: name, ...(m && m !== labelMark(name) ? { mark: m } : {}) } as T;
 }
 
 /** 讀取存下的名稱與圖示上的字（格式不對的略過）。 */
@@ -280,6 +280,20 @@ export function shortcutInitial(name: string): string {
   const two = chars.slice(0, 2);
   if (two.length > 1 && CJK.test(two[1])) two.pop();
   return two[0].toUpperCase() + (two[1] ?? "");
+}
+
+/**
+ * 自己取的名稱帶出來的圖示上的字：名稱只有 1、2 個字（不算符號）時整個放上去（「常用」就是「常用」），
+ * 比較長的取第一個字（和 shortcutInitial 一樣）。
+ */
+export function labelMark(label: string): string {
+  const chars = [...label].filter((c) => /[\p{L}\p{N}]/u.test(c));
+  return chars.length > 0 && chars.length <= MARK_LIMIT ? chars.join("") : shortcutInitial(label);
+}
+
+/** 圖示上的字有兩個中文字：字要小一點才放得下（樣式表的 `.wiki-badge.mark-wide`）。 */
+export function wideMark(text: string): boolean {
+  return [...text].length >= 2 && [...text].every((c) => CJK.test(c));
 }
 
 /** 檔案捷徑圖示上的字：取檔名（不含副檔名），例如「MENO.txt」是「ME」、「週報.md」是「週」。 */

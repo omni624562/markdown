@@ -14,7 +14,7 @@ import { type IssueSummary, type IssueGroup, type IssueTreeNode, shortDate, Issu
 import { MultiSelect } from "../ui/multi-select.ts";
 import { toast, announce } from "../ui/toast.ts";
 import { WikiPanel } from "../ui/wiki-panel.ts";
-import { SHORTCUT_DRAG_TYPE, type Shortcut, type ViewShortcut, badgeText, fileInitial, type ViewSettings, isViewShortcut, parseShortcuts, migratePinned, isFileShortcut, isItemShortcut, isWikiShortcut, isWorkItemShortcut, placeShortcut, shortcutLimit, sameShortcut, shortcutInitial, shortcutHue, parseDraggedShortcut } from "../wiki-shortcuts.ts";
+import { SHORTCUT_DRAG_TYPE, type Shortcut, type ViewShortcut, badgeText, wideMark, fileInitial, type ViewSettings, isViewShortcut, parseShortcuts, migratePinned, isFileShortcut, isItemShortcut, isWikiShortcut, isWorkItemShortcut, placeShortcut, shortcutLimit, sameShortcut, shortcutInitial, shortcutHue, parseDraggedShortcut } from "../wiki-shortcuts.ts";
 import { kindKey } from "../work-item-colors.ts";
 import { pageName, wikiPageLink, wikiPageUrl, flattenPages, pageFromGitPath } from "../wiki-text.ts";
 import { areaGroups, areaTrees, kindCounts, parentTree, type TreeNode } from "../workitem-groups.ts";
@@ -824,6 +824,7 @@ export function paintBadge(badge: HTMLElement, item: Exclude<Shortcut, ViewShort
     badge.style.setProperty("--hue", String(shortcutHue(isFileShortcut(item) ? `file:${item.file}` : `${item.wiki}:${item.path}`)));
   }
   badge.textContent = badgeText(item, autoMark(item));
+  badge.classList.toggle("mark-wide", wideMark(badge.textContent));
 }
 
 /** 捷徑的內容正開在中間（工作項目、Wiki 頁面和 `issueKey` 比對；檔案看目前的文件）。 */
