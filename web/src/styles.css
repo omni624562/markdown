@@ -4177,6 +4177,31 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .shortcuts-actions { justify-content: space-between; }
 .shortcuts-actions .btn:only-child, .shortcuts-actions [hidden] + .btn { margin-left: auto; }
 
+/* 左側捷徑的改名對話框與「管理左側捷徑…」（app/shortcut-names.ts） */
+.shortcut-rename-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.shortcut-rename-row label { flex: none; width: 84px; color: var(--muted); font-size: 13px; }
+.shortcut-rename .choice-input { margin: 0; flex: 1; min-width: 0; }
+.shortcut-rename .shortcut-rename-mark { flex: none; width: 64px; text-align: center; }
+.shortcut-rename-sample { flex: none; }
+.shortcut-rename-hint { min-width: 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.shortcut-rename-where { margin: 4px 0 0; padding: 6px 10px; border-radius: var(--radius); background: color-mix(in srgb, var(--fg) 5%, transparent); color: var(--muted); font: 12px/1.5 var(--font-mono); overflow-wrap: anywhere; }
+.shortcut-rename-actions { align-items: center; }
+.choice-actions .shortcut-rename-restore { margin-right: auto; border-color: transparent; background: none; color: var(--accent); padding-inline: 4px; }
+.choice-actions .shortcut-rename-restore:hover { text-decoration: underline; }
+.shortcut-manager { width: min(620px, calc(100vw - 32px)); }
+.shortcut-manager-list { margin: 8px 0 0; padding: 0; list-style: none; max-height: min(58vh, 520px); overflow: auto; }
+.shortcut-manager-row { display: flex; align-items: center; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--border); }
+.shortcut-manager-row:last-child { border-bottom: 0; }
+.shortcut-manager-row.dragging { opacity: 0.4; }
+.shortcut-manager-row.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.shortcut-manager-row.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.shortcut-manager-grip { flex: none; display: grid; color: var(--subtle); cursor: grab; }
+.shortcut-manager-grip .icon { width: 16px; height: 16px; }
+.shortcut-manager-row .wiki-badge { flex: none; }
+.shortcut-manager-row .choice-input { flex: 1; min-width: 0; height: 32px; margin: 0; }
+.shortcut-manager-origin { flex: 0 1 34%; min-width: 0; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shortcut-manager-remove { flex: none; }
+
 /* 「☰」→「釘選常用指令…」（app/pin-manager.ts） */
 .pin-manager { width: min(600px, calc(100vw - 32px)); }
 .pin-manager-hint { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }

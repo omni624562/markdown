@@ -10,7 +10,7 @@ import { type Entry, desktop, isRemote } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { basename, rebase } from "../paths.ts";
 import { toast } from "../ui/toast.ts";
-import { type FileShortcut, SHORTCUT_DRAG_TYPE, fileExtension, fileInitial, isFileShortcut, isShortcutFile, shortcutHue } from "../wiki-shortcuts.ts";
+import { type FileShortcut, SHORTCUT_DRAG_TYPE, fileExtension, isFileShortcut, isShortcutFile } from "../wiki-shortcuts.ts";
 import { app } from "./context.ts";
 import { selectedItemId } from "./item-tabs.ts";
 import { addBarShortcut, barShortcuts, removeBarShortcut, setBarShortcuts } from "./work-items-panel.ts";
@@ -82,14 +82,13 @@ export function fileShortcutShown(item: FileShortcut): boolean {
   return [app.paneDocs.main, app.paneDocs.side].some((doc) => !!doc && app.docs.includes(doc) && app.tabPath(doc) === item.file);
 }
 
-/** 圖示列上的檔案捷徑：和 Wiki 頁面一樣是檔名第一個字的彩色方塊，右下角加上副檔名；滑鼠提示是完整路徑。 */
-export function drawFileShortcut(button: HTMLElement, badge: HTMLElement, item: FileShortcut): void {
-  const name = basename(item.file);
+/**
+ * 圖示列上的檔案捷徑：和 Wiki 頁面一樣是檔名（或自己取的名稱）第一個字的彩色方塊（見 work-items-panel.ts 的 paintBadge），
+ * 右下角加上副檔名；滑鼠提示是完整路徑。
+ */
+export function drawFileShortcut(button: HTMLElement, item: FileShortcut): void {
   button.title = item.file;
-  button.setAttribute("aria-label", name);
   button.classList.add("activity-file");
-  badge.style.setProperty("--hue", String(shortcutHue(`file:${item.file}`)));
-  badge.textContent = fileInitial(item.file);
   const ext = fileExtension(item.file);
   if (!ext) return;
   const mark = document.createElement("span");
@@ -102,7 +101,7 @@ export function drawFileShortcut(button: HTMLElement, badge: HTMLElement, item: 
 /** 檔案或資料夾改名、搬移後，圖示列上的捷徑跟著換到新路徑。 */
 export function renameFileShortcuts(from: string, to: string): void {
   if (!barShortcuts.some((s) => isFileShortcut(s) && rebase(s.file, from, to))) return;
-  setBarShortcuts(barShortcuts.map((s) => (isFileShortcut(s) ? { file: rebase(s.file, from, to) ?? s.file } : s)));
+  setBarShortcuts(barShortcuts.map((s) => (isFileShortcut(s) ? { ...s, file: rebase(s.file, from, to) ?? s.file } : s)));
 }
 
 /** 上次告訴原生端的檔案捷徑（一樣就不再送）。 */

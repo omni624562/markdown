@@ -14,7 +14,7 @@ import { type IssueSummary, type IssueGroup, type IssueTreeNode, shortDate, Issu
 import { MultiSelect } from "../ui/multi-select.ts";
 import { toast, announce } from "../ui/toast.ts";
 import { WikiPanel } from "../ui/wiki-panel.ts";
-import { SHORTCUT_DRAG_TYPE, type Shortcut, type ViewSettings, isViewShortcut, parseShortcuts, migratePinned, isFileShortcut, isItemShortcut, isWikiShortcut, isWorkItemShortcut, placeShortcut, shortcutLimit, sameShortcut, shortcutInitial, shortcutHue, parseDraggedShortcut } from "../wiki-shortcuts.ts";
+import { SHORTCUT_DRAG_TYPE, type Shortcut, type ViewShortcut, badgeText, fileInitial, type ViewSettings, isViewShortcut, parseShortcuts, migratePinned, isFileShortcut, isItemShortcut, isWikiShortcut, isWorkItemShortcut, placeShortcut, shortcutLimit, sameShortcut, shortcutInitial, shortcutHue, parseDraggedShortcut } from "../wiki-shortcuts.ts";
 import { kindKey } from "../work-item-colors.ts";
 import { pageName, wikiPageLink, wikiPageUrl, flattenPages, pageFromGitPath } from "../wiki-text.ts";
 import { areaGroups, areaTrees, kindCounts, parentTree, type TreeNode } from "../workitem-groups.ts";
@@ -49,6 +49,7 @@ import { manageMembers } from "./work-item-members.ts";
 import { initWorkItemViews, openViewShortcut, viewDragging, viewShortcutShown } from "./work-item-views.ts";
 import { workItemEmptyHint } from "./work-item-empty-hint.ts";
 import { markTitleViews, renderTitlePins } from "./title-pins.ts";
+import { initShortcutNames } from "./shortcut-names.ts";
 import { drawFileShortcut, fileShortcut, fileShortcutShown, initFileShortcuts, openFileShortcut, syncFileShortcuts } from "./file-shortcuts.ts";
 import { basename } from "../paths.ts";
 import { initFilterCollapse } from "./filter-collapse.ts";
@@ -796,15 +797,37 @@ export function setBarShortcuts(list: Shortcut[]): void {
   syncFileShortcuts();
 }
 
-/** 捷徑的名稱（提示訊息、滑鼠提示用）。 */
+/** 捷徑的名稱（提示訊息、滑鼠提示用）：自己取的名稱，沒取時是原本的名稱。 */
 export function shortcutName(item: Shortcut): string {
-  if (isFileShortcut(item)) return basename(item.file);
   if (isViewShortcut(item)) return item.name;
+  return item.label ?? originalName(item);
+}
+
+/** 原本的名稱：檔名、Wiki 頁面名稱、「類型 編號：標題」。 */
+export function originalName(item: Exclude<Shortcut, ViewShortcut>): string {
+  if (isFileShortcut(item)) return basename(item.file);
   return isWorkItemShortcut(item) ? t("{kind} {id}：{title}", { kind: item.kind, id: item.workItem, title: item.title }) : pageName(item.path);
 }
 
+/** 沒自己取名稱時圖示上的字：檔名、頁面名稱、標題的第一個字。 */
+export function autoMark(item: Exclude<Shortcut, ViewShortcut>): string {
+  if (isFileShortcut(item)) return fileInitial(item.file);
+  return shortcutInitial(isWorkItemShortcut(item) ? item.title : pageName(item.path));
+}
+
+/** 圖示的顏色（工作項目是類型的顏色，其他依檔案、頁面固定的色相）與上面的字。 */
+export function paintBadge(badge: HTMLElement, item: Exclude<Shortcut, ViewShortcut>): void {
+  if (isWorkItemShortcut(item)) {
+    badge.classList.add("workitem-badge");
+    badge.dataset.wiKind = kindKey(item.kind);
+  } else {
+    badge.style.setProperty("--hue", String(shortcutHue(isFileShortcut(item) ? `file:${item.file}` : `${item.wiki}:${item.path}`)));
+  }
+  badge.textContent = badgeText(item, autoMark(item));
+}
+
 /** 捷徑的內容正開在中間（工作項目、Wiki 頁面和 `issueKey` 比對；檔案看目前的文件）。 */
-function shortcutShown(item: Shortcut): boolean {
+export function shortcutShown(item: Shortcut): boolean {
   if (isFileShortcut(item)) return fileShortcutShown(item);
   if (isViewShortcut(item)) return viewShortcutShown(item);
   return app.issueKey === (isWorkItemShortcut(item) ? `ado:${item.workItem}` : `wiki:${item.wiki}:${item.path}`);
@@ -858,7 +881,7 @@ export async function openBarShortcut(item: Shortcut): Promise<boolean> {
     }
     // 標題、類型改了就更新圖示。
     if (w.title !== item.title || w.kind !== item.kind)
-      setBarShortcuts(barShortcuts.map((s) => (sameShortcut(s, item) ? { workItem: w.id, kind: w.kind, title: w.title } : s)));
+      setBarShortcuts(barShortcuts.map((s) => (sameShortcut(s, item) ? { ...s, workItem: w.id, kind: w.kind, title: w.title } : s)));
     showWorkItem(w);
     return true;
   }
@@ -903,23 +926,19 @@ function renderBarShortcuts(): void {
     if (shortcutShown(item)) b.setAttribute("aria-current", "page");
     const badge = document.createElement("span");
     badge.className = "wiki-badge";
+    // 工作項目：整塊塗上類型的顏色；字取自己取的名稱，沒取時是標題、頁面名稱、檔名。
+    paintBadge(badge, item);
+    // 滑鼠提示：自己取了名稱時第一行是名稱，下面是原本的名稱。
+    const named = item.label ? [item.label] : [];
+    b.setAttribute("aria-label", shortcutName(item));
     if (isFileShortcut(item)) {
-      drawFileShortcut(b, badge, item);
+      drawFileShortcut(b, item);
+      if (item.label) b.title = [item.label, basename(item.file), item.file].join("\n");
     } else if (isWorkItemShortcut(item)) {
-      // 工作項目：整塊塗上類型的顏色，字取標題。
-      const name = shortcutName(item);
-      b.title = name;
-      b.setAttribute("aria-label", name);
-      badge.classList.add("workitem-badge");
-      badge.dataset.wiKind = kindKey(item.kind);
-      badge.textContent = shortcutInitial(item.title);
+      b.title = [...named, originalName(item)].join("\n");
     } else {
-      const name = pageName(item.path);
       const where = [item.wikiName, ...item.path.slice(1).split("/").slice(0, -1)].filter(Boolean).join(" › ");
-      b.title = where ? `${name}\n${where}` : name;
-      b.setAttribute("aria-label", name);
-      badge.style.setProperty("--hue", String(shortcutHue(`${item.wiki}:${item.path}`)));
-      badge.textContent = shortcutInitial(name);
+      b.title = [...named, pageName(item.path), where].filter(Boolean).join("\n");
     }
     b.prepend(badge);
     b.addEventListener("click", () => {
@@ -1188,6 +1207,7 @@ export function initWorkItemsPanel(): void {
   renderBarShortcuts();
   initFileShortcuts();
   initWorkItemViews();
+  initShortcutNames();
   // 工作項目、Wiki 頁面的分頁：和側邊欄清單一樣，拖到圖示列就變成捷徑。
   app.tabBar.extend({
     dragData: (id) => {

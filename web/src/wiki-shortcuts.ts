@@ -9,7 +9,15 @@ import type { AdoWorkItemFilter } from "./desktop.ts";
 import { basename, isAbsolutePath } from "./paths.ts";
 import { parseWorkItemFilter } from "./work-item-filter.ts";
 
-export interface WikiShortcut {
+/** 自己取的名稱（左側圖示列的捷徑：檔案、Wiki 頁面、工作項目）；沒取的照舊用檔名、頁面名稱、標題。 */
+export interface ShortcutLabel {
+  /** 名稱：滑鼠提示的第一行、選單與通知裡的名稱。 */
+  label?: string;
+  /** 圖示上的字（最多 2 個字）；沒有時取名稱的第一個字。 */
+  mark?: string;
+}
+
+export interface WikiShortcut extends ShortcutLabel {
   /** Wiki 的 id。 */
   wiki: string;
   /** Wiki 的名稱（滑鼠提示用；舊的釘選搬過來時不知道，開啟後補上）。 */
@@ -18,7 +26,7 @@ export interface WikiShortcut {
   path: string;
 }
 
-export interface WorkItemShortcut {
+export interface WorkItemShortcut extends ShortcutLabel {
   /** 工作項目編號。 */
   workItem: number;
   /** 類型，例如 `User Story`（決定圖示的顏色）。 */
@@ -27,7 +35,7 @@ export interface WorkItemShortcut {
   title: string;
 }
 
-export interface FileShortcut {
+export interface FileShortcut extends ShortcutLabel {
   /** 本機檔案的完整路徑，例如 `D:\筆記\MENO.txt`（SSH、WebDAV 等遠端資料夾的檔案不行）。 */
   file: string;
 }
@@ -96,6 +104,39 @@ export function shortcutLimit(item: Shortcut): number {
 
 /** 篩選捷徑名稱最長幾個字。 */
 export const VIEW_NAME_LIMIT = 60;
+/** 自己取的名稱最長幾個字（和篩選捷徑一樣）。 */
+export const LABEL_LIMIT = VIEW_NAME_LIMIT;
+/** 圖示上最多幾個字。 */
+export const MARK_LIMIT = 2;
+
+/** 圖示上的字：去掉空白，最多 2 個字。 */
+export function cleanMark(text: string): string {
+  return [...text.replace(/\s+/g, "")].slice(0, MARK_LIMIT).join("");
+}
+
+/** 圖示上顯示的字：自己改過的，否則自己取的名稱的第一個字，都沒有時是 `auto`（檔名、頁面名稱、標題的第一個字）。 */
+export function badgeText(item: ShortcutLabel, auto: string): string {
+  return item.mark || (item.label ? shortcutInitial(item.label) : auto);
+}
+
+/**
+ * 改名：名稱清空等於恢復成原本的名稱（圖示上的字也一起恢復）。
+ * 圖示上的字和名稱自動帶出來的一樣（或清空）時不存：之後再改名稱，圖示跟著名稱。
+ */
+export function relabel<T extends ShortcutLabel>(item: T, label: string, mark = ""): T {
+  const { label: _label, mark: _mark, ...rest } = item;
+  const name = [...label.trim()].slice(0, LABEL_LIMIT).join("");
+  if (!name) return rest as T;
+  const m = cleanMark(mark);
+  return { ...rest, label: name, ...(m && m !== shortcutInitial(name) ? { mark: m } : {}) } as T;
+}
+
+/** 讀取存下的名稱與圖示上的字（格式不對的略過）。 */
+function labelOf(o: Record<string, unknown>): ShortcutLabel {
+  const label = typeof o.label === "string" ? [...o.label.trim()].slice(0, LABEL_LIMIT).join("") : "";
+  const mark = label && typeof o.mark === "string" ? cleanMark(o.mark) : "";
+  return { ...(label ? { label } : {}), ...(mark ? { mark } : {}) };
+}
 
 /** 兩組篩選的設定一樣（名稱不算）。 */
 export function sameViewSettings(a: ViewSettings, b: ViewSettings): boolean {
@@ -145,13 +186,13 @@ export function toShortcut(v: unknown): Shortcut | null {
   if ("view" in o) return toViewShortcut(o);
   if (typeof o.workItem === "number") {
     if (!Number.isInteger(o.workItem) || o.workItem <= 0 || typeof o.kind !== "string" || typeof o.title !== "string") return null;
-    return { workItem: o.workItem, kind: o.kind, title: o.title };
+    return { workItem: o.workItem, kind: o.kind, title: o.title, ...labelOf(o) };
   }
   // 本機檔案：有 `file` 就一定要是可以開啟的本機路徑（不會被當成 Wiki 頁面）。
-  if ("file" in o) return typeof o.file === "string" && isShortcutFile(o.file) ? { file: o.file } : null;
+  if ("file" in o) return typeof o.file === "string" && isShortcutFile(o.file) ? { file: o.file, ...labelOf(o) } : null;
   const wikiName = o.wikiName ?? "";
   if (typeof o.wiki !== "string" || typeof o.path !== "string" || !o.path.startsWith("/") || typeof wikiName !== "string") return null;
-  return { wiki: o.wiki, wikiName, path: o.path };
+  return { wiki: o.wiki, wikiName, path: o.path, ...labelOf(o) };
 }
 
 /** 讀取存下的捷徑；格式不對的略過。兩類各自只留到上限（順序不變）。 */
@@ -192,6 +233,11 @@ export function sameShortcut(a: Shortcut, b: Shortcut): boolean {
  */
 export function placeShortcut(list: Shortcut[], item: Shortcut, index = list.length): Shortcut[] | null {
   const at = list.findIndex((s) => sameShortcut(s, item));
+  // 已經有的再放一次（例如從檔案樹再拖過來）：留著自己取的名稱。
+  if (at >= 0 && !isViewShortcut(item)) {
+    const old = list[at] as ShortcutLabel;
+    if (old.label && !(item as ShortcutLabel).label) item = { ...item, label: old.label, ...(old.mark ? { mark: old.mark } : {}) };
+  }
   if (at < 0 && list.filter((s) => isViewShortcut(s) === isViewShortcut(item)).length >= shortcutLimit(item)) return null;
   const rest = list.filter((s) => !sameShortcut(s, item));
   // 原本在前面的移走後，後面的位置往前一格。
