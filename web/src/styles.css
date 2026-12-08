@@ -5470,4 +5470,29 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .app-tip:popover-open { animation: app-tip-in 0.08s ease-out; }
 .app-tip-title { font-weight: 600; }
 .app-tip-body { margin-top: 2px; opacity: 0.82; }
+/* 卡片（標題列的篩選捷徑）：淺色底，標題列塗上捷徑的顏色，欄位灰色、值黑色兩欄對齊。 */
+.app-tip.app-tip-card {
+  --hue: 210;
+  padding: 0;
+  min-width: 200px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12.5px;
+  white-space: normal;
+  overflow: hidden;
+}
+.app-tip-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: light-dark(hsl(var(--hue) 70% 96%), hsl(var(--hue) 25% 20%));
+  border-bottom: 1px solid light-dark(hsl(var(--hue) 50% 88%), hsl(var(--hue) 25% 30%));
+  font-weight: 600;
+}
+.app-tip-head .wiki-badge { flex: none; width: 22px; height: 22px; border-radius: 6px; font-size: 11.5px; }
+.app-tip-fields { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; padding: 7px 10px 8px; }
+.app-tip-fields > :nth-child(odd) { color: var(--muted); white-space: nowrap; }
 @keyframes app-tip-in { from { opacity: 0; } }

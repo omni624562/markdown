@@ -120,6 +120,13 @@ test("存了 2 個：在標題列釘選的指令後面、搜尋框左邊，左�
   // 滑鼠提示：名稱與這組設定的摘要。
   assert.equal(await shortcuts(page).nth(1).getAttribute("title"), ["產品本週", "專案：產品", "Sprint：本週的 Sprint（每週自動換）", "人：所有人", "類型：Bug", "狀態：全部狀態"].join("\n"));
   assert.equal(await shortcuts(page).nth(0).getAttribute("aria-label"), "工作項目的篩選：平台申請單");
+  // 指著時是卡片：標題列是捷徑的顏色與圖示，下面欄位與值兩欄。
+  await shortcuts(page).nth(1).hover();
+  const tip = page.locator(".app-tip.app-tip-card:popover-open");
+  await tip.waitFor();
+  assert.deepEqual(await tip.evaluate((el) => [el.querySelector(".app-tip-head .wiki-badge").textContent, el.querySelector(".app-tip-head > span:last-child").textContent, el.style.getPropertyValue("--hue") !== ""]), ["產", "產品本週", true]);
+  assert.deepEqual(await tip.locator(".app-tip-fields > span").allTextContents(), ["專案", "產品", "Sprint", "本週的 Sprint（每週自動換）", "人", "所有人", "類型", "Bug", "狀態", "全部狀態"]);
+  await page.mouse.move(600, 500);
 
   // 側邊欄在別的面板：點了換到工作項目，篩選是「產品、本週的 Sprint、Bug」。
   await page.click("#side-tab-files");
