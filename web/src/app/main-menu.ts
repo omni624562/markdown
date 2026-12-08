@@ -77,7 +77,7 @@ export function initMainMenu(): void {
       icon: "circle-help",
       items: ["getting-started", "show-shortcuts", "show-changelog", "-", "check-update", "report-issue", "copy-error-log", "-", "about"],
     },
-    "pin-manage", "palette",
+    "pin-manage", "shortcuts-manage", "palette",
     "settings",
   ]);
 }

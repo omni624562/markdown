@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  badgeText,
+  cleanMark,
   fileExtension,
   fileInitial,
   isFileShortcut,
@@ -16,11 +18,13 @@ import {
   sameViewSettings,
   SHORTCUT_LIMIT,
   VIEW_SHORTCUT_LIMIT,
+  relabel,
   reorderShortcuts,
   shortcutLimit,
   shortcutHue,
   shortcutInitial,
   toShortcut,
+  type FileShortcut,
   type ViewShortcut,
 } from "./wiki-shortcuts.ts";
 
@@ -235,4 +239,30 @@ test("只調整其中一類的順序：其他捷徑的位置不變", () => {
   // 給的不是同一批（少了、多了、換了別的）：不動。
   assert.equal(reorderShortcuts(list, isViewShortcut, [view(1), view(2)]), list);
   assert.equal(reorderShortcuts(list, isViewShortcut, [view(1), view(2), view(9)]), list);
+});
+
+test("自己取的名稱：存下來、讀回來；圖示上的字最多 2 個字", () => {
+  const file: FileShortcut = { file: "C:\\Users\\me\\筆記\\Test.txt" };
+  const named = relabel(file, "  待辦清單 ");
+  assert.deepEqual(named, { file: file.file, label: "待辦清單" });
+  assert.equal(badgeText(named, "Te"), "待");
+  assert.equal(badgeText(file, "Te"), "Te");
+  // 圖示上的字自己改過：固定；和名稱自動帶出來的一樣時不存（之後跟著名稱）。
+  assert.deepEqual(relabel(file, "待辦清單", "清單 X"), { file: file.file, label: "待辦清單", mark: "清單" });
+  assert.deepEqual(relabel(file, "待辦清單", "待"), { file: file.file, label: "待辦清單" });
+  assert.equal(cleanMark(" a b c "), "ab");
+  // 名稱清空：恢復成檔名，圖示上的字也一起恢復。
+  assert.deepEqual(relabel({ ...file, label: "待辦清單", mark: "清" }, " ", "清"), file);
+  // 讀回來：檔案、Wiki 頁面、工作項目都有；格式不對的名稱略過。
+  const list = [
+    { file: file.file, label: "待辦清單", mark: "清" },
+    { wiki: "w1", wikiName: "產品", path: "/首頁", label: "產品首頁" },
+    { workItem: 7, kind: "Bug", title: "登入頁面跑版", label: 42, mark: "X" },
+  ];
+  assert.deepEqual(parseShortcuts(JSON.stringify(list)), [list[0], list[1], { workItem: 7, kind: "Bug", title: "登入頁面跑版" }]);
+});
+
+test("已經在圖示列上的再放一次：留著自己取的名稱", () => {
+  const list = [{ file: "C:\\Users\\me\\週報.md", label: "週報", mark: "週" }, s("/a")];
+  assert.deepEqual(placeShortcut(list, { file: "C:\\Users\\me\\週報.md" }, 2), [s("/a"), { file: "C:\\Users\\me\\週報.md", label: "週報", mark: "週" }]);
 });

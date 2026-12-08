@@ -40,6 +40,7 @@ import { selectedText } from "./new-work-item.ts";
 import { issueSide, issueView, toggleIssueSide } from "./wiki-edit.ts";
 import { barShortcuts, openShortcutFromBar, removeBarShortcut, shortcutBar, shortcutName, setBarShortcuts } from "./work-items-panel.ts";
 import { fileTabMenuEntries } from "./file-shortcuts.ts";
+import { nameMenuEntries } from "./shortcut-names.ts";
 import type { SidePanel } from "../main.ts";
 import { openPath, setWikiRight, wikiRightWanted } from "./workspace-ui.ts";
 import { initPinCommands } from "./pin-commands.ts";
@@ -807,13 +808,16 @@ export function initActivityBar(): void {
       if ((e.target as HTMLElement).closest(".activity-project")) return;
       e.preventDefault();
       const at = new DOMRect(e.clientX, e.clientY, 0, 0);
-      // 捷徑（Wiki 頁面、工作項目、檔案）：開啟或移除。
+      // 捷徑（Wiki 頁面、工作項目、檔案）：開啟、在檔案總管中顯示（本機檔案）、改名、移除。
       const shortcut = (e.target as HTMLElement).closest<HTMLElement>(".activity-wiki-page");
       const item = shortcut ? barShortcuts[Number(shortcut.dataset.index)] : undefined;
-      if (item) {
+      if (item && !isViewShortcut(item)) {
         for (const id of ["wiki-shortcut-anchor", "wiki-shortcut-anchor-popover"]) document.getElementById(id)?.remove();
         const menu = floatingMenu("wiki-shortcut-anchor", [
           { label: t("開啟"), icon: isFileShortcut(item) ? "file-text" : isWorkItemShortcut(item) ? "square-kanban" : "book-open-text", run: () => void openShortcutFromBar(item).catch(reportError) },
+          ...(isFileShortcut(item) && desktop ? [{ label: t("在檔案總管中顯示"), icon: "external-link", run: () => void desktop!.revealEntry(item.file).catch(reportError) }] : []),
+          "-",
+          ...nameMenuEntries(item),
           { label: t("從左側圖示列移除"), icon: "pin-off", run: () => removeBarShortcut(item) },
         ]);
         if (e.buttons & 2) window.addEventListener("pointerup", () => setTimeout(() => menu.open(at)), { once: true });
