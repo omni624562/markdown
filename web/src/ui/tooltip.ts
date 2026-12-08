@@ -7,6 +7,8 @@
  *   所以其他程式（和測試）讀到的 `title` 不變；指著時程式改了 `title`，提示跟著換。
  * - 多行的提示：第一行粗體當標題，其餘是說明。放在元素下方，下面放不下就放上方，左右不超出視窗。
  * - 按下滑鼠、按鍵、捲動、滾輪、視窗失去焦點時收起來。觸控（Android）不顯示，照舊。
+ * - 元素有 `data-tip-badge`（捷徑圖示上的字）時改成卡片：標題列帶著捷徑的顏色（`data-tip-hue`）與圖示，
+ *   下面每一行「欄位：值」左右兩欄對齊（標題列的篩選捷徑）。
  */
 
 /** 停多久才出現（毫秒）。 */
@@ -33,8 +35,45 @@ function box(): HTMLElement {
   return tip;
 }
 
-function render(text: string): void {
+/** 「專案：產品」→ ["專案", "產品"]；沒有冒號時欄位是空的。 */
+export function splitField(line: string): [string, string] {
+  const m = /^(.+?)(?:：|: )(.*)$/.exec(line);
+  return m ? [m[1], m[2]] : ["", line];
+}
+
+/** 卡片：彩色標題列（圖示＋名稱），下面欄位與值兩欄對齊。 */
+function renderCard(el: HTMLElement, text: string, badge: string, hue: string): void {
+  const [first, ...rest] = text.split("\n");
+  el.classList.add("app-tip-card");
+  el.style.setProperty("--hue", hue || "210");
+  const head = document.createElement("div");
+  head.className = "app-tip-head";
+  const mark = document.createElement("span");
+  mark.className = "wiki-badge";
+  mark.textContent = badge;
+  const name = document.createElement("span");
+  name.textContent = first;
+  head.append(mark, name);
+  el.replaceChildren(head);
+  if (!rest.length) return;
+  const grid = document.createElement("div");
+  grid.className = "app-tip-fields";
+  for (const line of rest) {
+    const [key, value] = splitField(line);
+    const k = document.createElement("span");
+    k.textContent = key;
+    const v = document.createElement("span");
+    v.textContent = value;
+    grid.append(k, v);
+  }
+  el.append(grid);
+}
+
+function render(text: string, anchor: HTMLElement): void {
   const el = box();
+  const badge = anchor.dataset.tipBadge;
+  el.classList.remove("app-tip-card");
+  if (badge) return renderCard(el, text, badge, anchor.dataset.tipHue ?? "");
   const [first, ...rest] = text.split("\n");
   const head = document.createElement("div");
   head.className = rest.length ? "app-tip-title" : "";
@@ -61,7 +100,7 @@ function show(): void {
   if (!target?.isConnected) return leave();
   const text = target.dataset.tip ?? "";
   if (!text.trim()) return;
-  render(text);
+  render(text, target);
   const el = box();
   if (!el.matches(":popover-open")) el.showPopover();
   const { left, top } = place(target.getBoundingClientRect(), el.getBoundingClientRect(), { width: innerWidth, height: innerHeight });

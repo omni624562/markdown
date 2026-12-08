@@ -107,10 +107,15 @@ export function titleViewButton(item: ViewShortcut, index: number): HTMLButtonEl
   b.title = [item.name, ...viewSummary(item)].join("\n");
   b.setAttribute("aria-label", t("工作項目的篩選：{name}", { name: item.name }));
   if (viewShortcutShown(item)) b.setAttribute("aria-current", "page");
+  const hue = String(shortcutHue(`view:${item.name}`));
+  const initial = shortcutInitial(item.name);
+  // 滑鼠提示做成卡片：標題列帶著這個捷徑的顏色與圖示（見 ui/tooltip.ts）。
+  b.dataset.tipBadge = initial;
+  b.dataset.tipHue = hue;
   const badge = document.createElement("span");
   badge.className = "wiki-badge";
-  badge.style.setProperty("--hue", String(shortcutHue(`view:${item.name}`)));
-  badge.textContent = shortcutInitial(item.name);
+  badge.style.setProperty("--hue", hue);
+  badge.textContent = initial;
   const name = document.createElement("span");
   name.className = "title-view-name";
   name.textContent = item.name;
