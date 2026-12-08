@@ -10,7 +10,6 @@ import { open, setText } from "./helpers.mjs";
 
 const text = (page) => page.evaluate(() => [...document.querySelectorAll(".cm-content .cm-line")].map((l) => l.textContent).join("\n"));
 const panel = (page) => page.locator(".find-panel");
-const count = (page) => panel(page).locator(".find-count").textContent();
 
 test("延伸模式：\\n 是換行、\\t 是 Tab；沒開時照字面找", async () => {
   const { page, context, errors } = await open({ desktop: {} });
@@ -29,7 +28,8 @@ test("延伸模式：\\n 是換行、\\t 是 Tab；沒開時照字面找", async
   await replace.fill("甲\\t乙 ");
   await panel(page).locator("button[name=replaceAll]").click();
   assert.equal(await text(page), "甲\t乙 第二行\n寫成 \\n 的字");
-  assert.match(await count(page), /沒有結果/);
+  // 結果數是取代之後才更新的：等它變過來（直接讀偶爾還是舊的「1 個結果」）。
+  await page.waitForFunction(() => /沒有結果/.test(document.querySelector(".find-panel .find-count")?.textContent ?? ""));
   assert.deepEqual(errors, []);
   await context.close();
 });
