@@ -20,7 +20,7 @@ import { teamsIcon } from "../teams-icon.ts";
 import { stateTone } from "../work-item-state.ts";
 
 /**
- * 訊息第一行：圖示＋強調的變化。有「原因」（例如 Approved、Fixed）時原因放最前面：「👍【Approved】狀態改為 Deploying」，
+ * 訊息第一行：圖示＋強調的變化。有「原因」（例如 Approved、Fixed）時原因放最前面：「👌【Approved】狀態改為 Deploying」，
  * 沒有原因時：「🚀【狀態改為 Deploying】」「✅【已完成】」。圖示見 teams-icon.ts。
  */
 function headLine(d: AdoWorkItemDetail): string {
@@ -36,7 +36,7 @@ function headLine(d: AdoWorkItemDetail): string {
 
 const workItemLine = (d: AdoWorkItemDetail) => t("{kind} {id}「{title}」", { kind: d.kind, id: d.id, title: d.title });
 
-/** 帶給對方的訊息（一行，變化放最前面：「👍【Approved】狀態改為 Deploying Bug 123「標題」 連結」）。 */
+/** 帶給對方的訊息（一行，變化放最前面：「👌【Approved】狀態改為 Deploying Bug 123「標題」 連結」）。 */
 export function teamsMessage(d: AdoWorkItemDetail): string {
   return `${headLine(d)} ${workItemLine(d)} ${d.webUrl}`;
 }

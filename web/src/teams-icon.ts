@@ -7,7 +7,7 @@ import { type StateTone, stateTone } from "./work-item-state.ts";
  */
 const NAME_ICONS: [string[], string][] = [
   [["reject", "denied", "decline", "退回", "駁回"], "❌"], // i18n-ignore
-  [["approved", "核准", "同意"], "👍"], // i18n-ignore
+  [["approved", "核准", "同意"], "👌"], // i18n-ignore
   [["approving", "submit", "pending", "waiting", "review", "審核", "覆核", "等待"], "⏳"], // i18n-ignore
   [["deploy", "release", "上線", "部署"], "🚀"], // i18n-ignore
   [["test", "verify", "驗證", "測試"], "🧪"], // i18n-ignore
