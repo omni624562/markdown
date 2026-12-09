@@ -18,14 +18,48 @@ import * as storage from "../storage.ts";
 import type { MenuEntry } from "../ui/menu.ts";
 import { stateTone } from "../work-item-state.ts";
 
-/** 帶給對方的訊息（一行：連結接在後面）。 */
+/** 訊息開頭強調的狀態：「已完成」「狀態改為 Deploying」。 */
+function stateHead(d: AdoWorkItemDetail): string {
+  return stateTone(d.state) === "closed" ? t("已完成") : t("狀態改為 {state}", { state: d.state });
+}
+
+/** 帶給對方的訊息（一行，狀態放最前面強調：「【狀態改為 Deploying】Bug 123「標題」 連結」）。 */
 export function teamsMessage(d: AdoWorkItemDetail): string {
-  const what = { kind: d.kind, id: d.id, title: d.title, state: d.state };
-  const line =
-    stateTone(d.state) === "closed"
-      ? t("{kind} {id}「{title}」已完成。", what)
-      : t("{kind} {id}「{title}」目前的狀態是 {state}。", what);
-  return `${line} ${d.webUrl}`;
+  const head = t("【{head}】", { head: stateHead(d) });
+  const what = t("{kind} {id}「{title}」", { kind: d.kind, id: d.id, title: d.title });
+  return `${head}${what} ${d.webUrl}`;
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot" }[c]};`);
+
+/**
+ * 同一則訊息貼進 Teams 的樣子（剪貼簿的 HTML，Teams 會保留粗體、換行與連結）：
+ * 第一行粗體的狀態、第二行類型、編號與標題、第三行「打開工作項目」連結。
+ */
+export function teamsMessageHtml(d: AdoWorkItemDetail): string {
+  const head = esc(t("【{head}】", { head: stateHead(d) }));
+  const what = esc(t("{kind} {id}「{title}」", { kind: d.kind, id: d.id, title: d.title }));
+  const link = esc(t("打開工作項目"));
+  return `<p><b>${head}</b><br>${what}<br><a href="${esc(d.webUrl)}">${link}</a></p>`;
+}
+
+/** 複製訊息：能帶格式時連 HTML 一起（Teams 貼上時狀態是粗體），不行就只複製文字。 */
+async function writeMessage(text: string, html: string): Promise<void> {
+  const clip = navigator.clipboard;
+  if (typeof ClipboardItem !== "undefined" && typeof clip.write === "function") {
+    try {
+      await clip.write([
+        new ClipboardItem({
+          "text/plain": new Blob([text], { type: "text/plain" }),
+          "text/html": new Blob([html], { type: "text/html" }),
+        }),
+      ]);
+      return;
+    } catch {
+      // 不讓寫 HTML 時退回只複製文字。
+    }
+  }
+  await clip.writeText(text);
 }
 
 /** 查過的信箱記多久（換了信箱的人很少；記錯時對話開錯人，所以不要記太久）。 */
@@ -67,9 +101,9 @@ export function prefetchMail(names: string[]): void {
 }
 
 /** 再複製一次訊息（例如剪貼簿被別的東西蓋掉了）。 */
-async function copyMessage(message: string): Promise<void> {
+async function copyMessage(message: string, html: string): Promise<void> {
   try {
-    await navigator.clipboard.writeText(message);
+    await writeMessage(message, html);
     toast(t("訊息已經複製，在 Teams 的輸入框按 Ctrl+V 貼上。"), { tone: "success" });
   } catch {
     toast(t("無法複製訊息。"), { tone: "error" });
@@ -111,10 +145,11 @@ export async function notifyInTeams(
   d: AdoWorkItemDetail,
 ): Promise<void> {
   const message = teamsMessage(d);
+  const html = teamsMessageHtml(d);
   // 先複製（按下去的當下，還沒等伺服器）：Teams 沒把訊息帶進輸入框時按 Ctrl+V 貼上。
   // 沒有剪貼簿可以用（例如沒有權限）時當成沒複製到。
   const copying = Promise.resolve()
-    .then(() => navigator.clipboard.writeText(message))
+    .then(() => writeMessage(message, html))
     .then(
       () => true,
       () => false,
@@ -146,7 +181,7 @@ export async function notifyInTeams(
       console.info(
         `teams paste: ${pasted.ms} ms after front (${pasted.by}, focus ${pasted.focus ?? "?"}; title ${pasted.title_ms ?? "-"} ms, cursor ${pasted.focus_ms ?? "-"} ms, front after ${pasted.front_ms ?? "?"} ms)`,
       );
-    const again = { label: copied ? t("再複製一次") : t("複製訊息"), run: () => void copyMessage(message) };
+    const again = { label: copied ? t("再複製一次") : t("複製訊息"), run: () => void copyMessage(message, html) };
     // 貼上了：提醒看過再按送出（oMarker 不會替你送出）。沒貼上：說清楚怎麼補。
     toast(
       how === "pasted"
