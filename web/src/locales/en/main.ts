@@ -1071,8 +1071,9 @@ export const main: Record<string, Translation> = {
   "建立至今 {days} 天": "Created {days} days ago",
   "完整的修改紀錄": "Full history",
   // app/teams-notify.ts
-  "{kind} {id}「{title}」已完成。": "{kind} {id} \"{title}\" is done.",
-  "{kind} {id}「{title}」目前的狀態是 {state}。": "{kind} {id} \"{title}\" is now {state}.",
+  "狀態改為 {state}": "Now {state}",
+  "【{head}】": "[{head}] ",
+  "打開工作項目": "Open work item",
   "正在找{name}的 Teams 帳號…": "Looking up {name} in Teams…",
   "找不到{name}的信箱：訊息已經複製，在 Teams 找到對方後貼上。": "Couldn't find an email address for {name}. The message is copied; find them in Teams and paste it.",
   "找不到{name}的信箱。": "Couldn't find an email address for {name}.",
