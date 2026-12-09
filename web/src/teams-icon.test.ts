@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { teamsIcon } from "./teams-icon.ts";
 
-test("先看原因：核准 👌、退回 ❌（關閉了也是 ❌）", () => {
+test("先看原因：核准 👌、退回 🫷（關閉了也是 ❌）", () => {
   assert.equal(teamsIcon("Deploying", "Approved"), "👌");
-  assert.equal(teamsIcon("New", "Rejected"), "❌");
-  assert.equal(teamsIcon("Closed", "Rejected"), "❌");
+  assert.equal(teamsIcon("New", "Rejected"), "🫷");
+  assert.equal(teamsIcon("Closed", "Rejected"), "🫷");
 });
 
 test("再看狀態名稱：等待、部署、測試、卡住", () => {
