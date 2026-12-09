@@ -112,12 +112,12 @@ test("右上角的「Teams」列出建立者（自己不列），選了打開 Te
   assert.equal(url.searchParams.get("users"), "datong@contoso.test");
   assert.equal(
     url.searchParams.get("message"),
-    "🔄 【狀態改為 Active】 User Story 4218「產品首頁效能調整」 https://ado.test/c/產品/_workitems/edit/4218",
+    "▶️ 【狀態改為 Active】 User Story 4218「產品首頁效能調整」 https://ado.test/c/產品/_workitems/edit/4218",
   );
   // 貼進 Teams 時：第一行粗體的狀態，第二行類型、編號與標題，第三行連結。
   assert.equal(
     await page.evaluate(() => window.__html),
-    '<p><b>🔄 【狀態改為 Active】</b><br>📄 User Story 4218「產品首頁效能調整」<br>🔗 <a href="https://ado.test/c/產品/_workitems/edit/4218">打開工作項目</a></p>',
+    '<p><b>▶️ 【狀態改為 Active】</b><br>📋 User Story 4218「產品首頁效能調整」<br>🔗 <a href="https://ado.test/c/產品/_workitems/edit/4218">打開工作項目</a></p>',
   );
   // 先複製起來再自動貼上；貼上後提醒看過再按送出，提示上可以再複製一次。
   const hint = page.locator(".toast", { hasText: "已打開跟李大同的對話並貼上訊息（Teams 出現後 0.9 秒，看到游標）：看過後在 Teams 按送出" });
