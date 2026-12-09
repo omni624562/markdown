@@ -1072,6 +1072,7 @@ export const main: Record<string, Translation> = {
   "完整的修改紀錄": "Full history",
   // app/teams-notify.ts
   "狀態改為 {state}": "Now {state}",
+  "【{reason}】狀態改為 {state}": "[{reason}] Now {state}",
   "【{head}】": "[{head}] ",
   "打開工作項目": "Open work item",
   "正在找{name}的 Teams 帳號…": "Looking up {name} in Teams…",

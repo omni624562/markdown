@@ -16,31 +16,42 @@ import { toast } from "../ui/toast.ts";
 import { icon } from "../ui/icons.ts";
 import * as storage from "../storage.ts";
 import type { MenuEntry } from "../ui/menu.ts";
-import { stateTone } from "../work-item-state.ts";
+import { type StateTone, stateTone } from "../work-item-state.ts";
 
-/** 訊息開頭強調的狀態：「已完成」「狀態改為 Deploying」。 */
-function stateHead(d: AdoWorkItemDetail): string {
-  return stateTone(d.state) === "closed" ? t("已完成") : t("狀態改為 {state}", { state: d.state });
+/** 狀態分類的圖示（Teams 會顯示成彩色的表情符號）。 */
+const STATE_ICON: Record<StateTone, string> = { new: "🆕", active: "🔄", resolved: "☑️", closed: "✅", removed: "🗑️" };
+
+/**
+ * 訊息第一行：圖示＋強調的變化。有「原因」（例如 Approved、Fixed）時原因放最前面：「✅【Approved】狀態改為 Deploying」，
+ * 沒有原因時：「🔄【狀態改為 Deploying】」「✅【已完成】」。
+ */
+function headLine(d: AdoWorkItemDetail): string {
+  const reason = d.reason?.trim();
+  const tone = stateTone(d.state);
+  const icon = STATE_ICON[tone];
+  const text =
+    reason && reason.toLowerCase() !== d.state.trim().toLowerCase()
+      ? t("【{reason}】狀態改為 {state}", { reason, state: d.state })
+      : t("【{head}】", { head: tone === "closed" ? t("已完成") : t("狀態改為 {state}", { state: d.state }) });
+  return `${icon} ${text}`;
 }
 
-/** 帶給對方的訊息（一行，狀態放最前面強調：「【狀態改為 Deploying】Bug 123「標題」 連結」）。 */
+const workItemLine = (d: AdoWorkItemDetail) => t("{kind} {id}「{title}」", { kind: d.kind, id: d.id, title: d.title });
+
+/** 帶給對方的訊息（一行，變化放最前面：「✅【Approved】狀態改為 Deploying Bug 123「標題」 連結」）。 */
 export function teamsMessage(d: AdoWorkItemDetail): string {
-  const head = t("【{head}】", { head: stateHead(d) });
-  const what = t("{kind} {id}「{title}」", { kind: d.kind, id: d.id, title: d.title });
-  return `${head}${what} ${d.webUrl}`;
+  return `${headLine(d)} ${workItemLine(d)} ${d.webUrl}`;
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot" }[c]};`);
 
 /**
  * 同一則訊息貼進 Teams 的樣子（剪貼簿的 HTML，Teams 會保留粗體、換行與連結）：
- * 第一行粗體的狀態、第二行類型、編號與標題、第三行「打開工作項目」連結。
+ * 第一行粗體的圖示與變化、第二行 📄 類型、編號與標題、第三行 🔗「打開工作項目」連結。
  */
 export function teamsMessageHtml(d: AdoWorkItemDetail): string {
-  const head = esc(t("【{head}】", { head: stateHead(d) }));
-  const what = esc(t("{kind} {id}「{title}」", { kind: d.kind, id: d.id, title: d.title }));
   const link = esc(t("打開工作項目"));
-  return `<p><b>${head}</b><br>${what}<br><a href="${esc(d.webUrl)}">${link}</a></p>`;
+  return `<p><b>${esc(headLine(d))}</b><br>📄 ${esc(workItemLine(d))}<br>🔗 <a href="${esc(d.webUrl)}">${link}</a></p>`;
 }
 
 /** 複製訊息：能帶格式時連 HTML 一起（Teams 貼上時狀態是粗體），不行就只複製文字。 */
