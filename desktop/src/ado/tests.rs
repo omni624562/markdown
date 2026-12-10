@@ -1957,3 +1957,16 @@ fn type_dates_lists_the_date_fields_the_type_has() {
     assert_eq!(type_dates(&old), ["finishDate"]);
     assert!(type_dates(&json!({})).is_empty());
 }
+
+#[test]
+fn project_tags_sorted_without_duplicates() {
+    let v = serde_json::json!({ "count": 5, "value": [
+        { "id": "1", "name": "前端" },
+        { "id": "2", "name": "UAT" },
+        { "id": "3", "name": "uat" },
+        { "id": "4", "name": "  " },
+        { "id": "5", "name": "Accessibility" },
+    ]});
+    assert_eq!(tag_names(&v), ["Accessibility", "UAT", "前端"]);
+    assert!(tag_names(&serde_json::json!({})).is_empty());
+}

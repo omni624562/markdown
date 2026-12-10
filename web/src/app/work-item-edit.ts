@@ -16,6 +16,7 @@ import { type Iteration, type LongField, iterationGroups, longFields, lossyHtml,
 import { app } from "./context.ts";
 import { applyMentions, mentionsIn } from "../mentions.ts";
 import { mentionPicker } from "./work-item-mentions.ts";
+import { rememberTags, tagPicker } from "./tag-picker.ts";
 import { editableDates } from "./work-item-dates.ts";
 import { showStateGraph } from "./state-graph-panel.ts";
 import { teamsDoneBanner } from "./teams-notify.ts";
@@ -468,6 +469,8 @@ function editableTags(hero: HTMLElement, h: WorkItemEditHooks): void {
     input.className = "ado-tag-input";
     input.placeholder = t("新標籤");
     input.setAttribute("aria-label", t("新增標籤"));
+    // 專案已經有的標籤列在下面可以挑（工作項目上已經有的不列）。
+    tagPicker(input, () => h.detail()?.project ?? "", () => h.detail()?.tags ?? []);
     add.replaceWith(input);
     input.focus();
     let done = false;
@@ -478,7 +481,10 @@ function editableTags(hero: HTMLElement, h: WorkItemEditHooks): void {
       const extra = parseTags(input.value);
       const known = new Set(d?.tags.map((x) => x.toLowerCase()));
       const fresh = extra.filter((x) => !known.has(x.toLowerCase()));
-      if (commit && d && fresh.length) save([...d.tags, ...fresh], t("已新增標籤"));
+      if (commit && d && fresh.length) {
+        // 存成功才記住（打錯、沒存成的不要一直出現在清單裡）。
+        void h.apply({ tags: [...d.tags, ...fresh] }, t("已新增標籤")).then((ok) => ok && rememberTags(d.project, fresh));
+      }
       else input.replaceWith(add);
     };
     input.addEventListener("keydown", (e) => {

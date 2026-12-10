@@ -5585,3 +5585,11 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .app-tip-fields { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; padding: 7px 10px 8px; }
 .app-tip-fields > :nth-child(odd) { color: var(--muted); white-space: nowrap; }
 @keyframes app-tip-in { from { opacity: 0; } }
+
+/* 標籤輸入框的建議清單（app/tag-picker.ts）：fixed 定位，留在視窗內。 */
+.tag-suggest { position: fixed; z-index: 1000; box-sizing: border-box; margin: 0; padding: 4px; overflow-y: auto; list-style: none; border: 1px solid var(--menu-border); border-radius: calc(var(--radius) + 2px); background: var(--surface-raised); color: var(--fg); box-shadow: var(--menu-shadow); font: 13px/1.4 var(--font-ui); }
+.tag-suggest[hidden] { display: none; }
+.tag-suggest li { overflow: hidden; margin: 0; padding: 5px 8px; border-radius: 6px; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.tag-suggest li b { font-weight: 600; color: var(--accent); }
+.tag-suggest li[aria-selected="true"] { background: var(--menu-hover); }
+.tag-suggest .tag-suggest-note { color: var(--subtle); cursor: default; }
