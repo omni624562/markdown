@@ -482,8 +482,8 @@ function editableTags(hero: HTMLElement, h: WorkItemEditHooks): void {
       const known = new Set(d?.tags.map((x) => x.toLowerCase()));
       const fresh = extra.filter((x) => !known.has(x.toLowerCase()));
       if (commit && d && fresh.length) {
-        rememberTags(d.project, fresh);
-        save([...d.tags, ...fresh], t("已新增標籤"));
+        // 存成功才記住（打錯、沒存成的不要一直出現在清單裡）。
+        void h.apply({ tags: [...d.tags, ...fresh] }, t("已新增標籤")).then((ok) => ok && rememberTags(d.project, fresh));
       }
       else input.replaceWith(add);
     };

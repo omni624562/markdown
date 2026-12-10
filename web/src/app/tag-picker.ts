@@ -1,6 +1,7 @@
 /**
  * 標籤輸入框的建議清單（建立工作項目、工作項目的「＋ 標籤」）：列出專案已經有的標籤，打字時篩選。
- * - 標籤從伺服器讀（每個專案讀一次），再加上自己在這台電腦用過的（伺服器沒有標籤的 API 時也有得挑）。
+ * - 標籤從伺服器讀（每個專案讀一次），再加上這次開啟期間剛用的（伺服器的清單是一開始讀的）。
+ *   伺服器沒有標籤的 API（舊版）時，改列這台電腦記住的、自己用過的標籤。
  * - 點一下或用方向鍵＋Enter／Tab 選；選了之後換掉正在打的那一段，接著可以再選下一個。
  * - 沒有選的時候 Enter 照常（送出、加上標籤），打新的標籤不受影響；Esc 先關清單。
  * - 清單用 fixed 定位，放在輸入框下面，下面放不下時改放上面，一律留在視窗內。
@@ -35,9 +36,16 @@ function readStore(): Record<string, string[]> {
   }
 }
 
-/** 記住這個專案用過的標籤（新的放前面）。 */
+/** 這次開啟期間剛用的標籤（伺服器的清單讀過之後才加的）。 */
+const fresh = new Map<string, string[]>();
+
+/** 記住這個專案用過的標籤（新的放前面）。建立、加上標籤成功之後呼叫。 */
 export function rememberTags(project: string, tags: string[]): void {
   if (!project || !tags.length) return;
+  fresh.set(storeKey(project), [
+    ...tags,
+    ...(fresh.get(storeKey(project)) ?? []),
+  ]);
   const all = readStore();
   const k = storeKey(project);
   const old = Array.isArray(all[k]) ? all[k] : [];
@@ -67,10 +75,16 @@ function serverTags(project: string): Promise<string[]> {
   return p;
 }
 
-/** 專案裡的標籤：伺服器上的，加上自己用過的。 */
+/**
+ * 專案裡的標籤：以伺服器為準（伺服器上刪掉的不再列），加上這次剛用的。
+ * 伺服器沒有標籤的 API 或讀不到時，用這台電腦記住的。
+ */
 export async function projectTags(project: string): Promise<string[]> {
-  const mine = readStore()[storeKey(project)];
-  return mergeTags(await serverTags(project), Array.isArray(mine) ? mine : []);
+  const k = storeKey(project);
+  const server = await serverTags(project);
+  const mine = readStore()[k];
+  const local = server.length ? [] : Array.isArray(mine) ? mine : [];
+  return mergeTags(server, fresh.get(k) ?? [], local);
 }
 
 let lists = 0;

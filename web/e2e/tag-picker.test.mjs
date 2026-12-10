@@ -171,3 +171,55 @@ test("工作項目的「＋ 標籤」：列出專案的標籤（已經有的不�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+for (const [server, expected, label] of [
+  [TAGS, TAGS, "伺服器讀得到標籤：以伺服器為準，伺服器上已經沒有的不列"],
+  [[], ["舊版相容"], "伺服器沒有標籤的 API：列這台電腦記住的"],
+]) {
+  test(`建立工作項目的標籤清單：${label}`, async () => {
+    const { page, context, errors } = await open({
+      desktop: {
+        ado_account: ACCOUNT,
+        ado_work_items: [[]],
+        ado_work_item_filters: { projects: ["產品"], kinds: ["Bug"] },
+        ado_project_members: [[]],
+        ado_teams: [[]],
+        ado_work_item_scope: { areas: ["產品"], people: [] },
+        ado_work_item_type_fields: {
+          priority: true,
+          estimate: false,
+          activity: null,
+        },
+        ado_project_tags: [server],
+        ado_work_item: null,
+      },
+    });
+    await page.evaluate(() =>
+      localStorage.setItem(
+        "md-editor:ado-tags",
+        JSON.stringify({ "https://ado.test/c|產品": ["舊版相容"] }),
+      ),
+    );
+    await page.keyboard.press("Control+Shift+P");
+    await page.locator("dialog[open] input").first().fill("建立工作項目");
+    await page.keyboard.press("Enter");
+    const dialog = page.locator("dialog.wi-create[open]");
+    await dialog.waitFor();
+    await page.waitForFunction(
+      () =>
+        document.querySelector("dialog.wi-create[open] select")?.value ===
+        "產品",
+    );
+    await dialog
+      .locator("label.pdf-field", { hasText: "標籤" })
+      .locator("input")
+      .click();
+    await page
+      .locator(".tag-suggest:not([hidden]) li[role=option]")
+      .first()
+      .waitFor();
+    assert.deepEqual(await shown(page), expected);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
