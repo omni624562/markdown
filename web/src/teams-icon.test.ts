@@ -24,3 +24,23 @@ test("都認不得時看狀態分類；自訂狀態 🔄", () => {
   assert.equal(teamsIcon("Removed"), "🗑️");
   assert.equal(teamsIcon("Packaging"), "🔄");
 });
+
+test("否定的核准算退回：Not Approved、Unapproved、不核准；未核准算等待", () => {
+  assert.equal(teamsIcon("New", "Not Approved"), "🫷");
+  assert.equal(teamsIcon("New", "Unapproved"), "🫷");
+  assert.equal(teamsIcon("New", "Disapproved"), "🫷");
+  assert.equal(teamsIcon("新增", "不核准"), "🫷");
+  assert.equal(teamsIcon("審核中", "未核准"), "⏳");
+  assert.equal(teamsIcon("Deploying", "核准"), "👌");
+});
+
+test("英文比對整個單字：Latest 不算測試、Threshold 不算卡住；做完的過去式不算等待、測試", () => {
+  assert.equal(teamsIcon("Active", "Latest build"), "▶️");
+  assert.equal(teamsIcon("Active", "Threshold"), "▶️");
+  assert.equal(teamsIcon("Deploying", "Reviewed"), "🚀");
+  assert.equal(teamsIcon("Active", "Tested"), "▶️");
+  assert.equal(teamsIcon("Active", "Verified"), "▶️");
+  assert.equal(teamsIcon("On Hold"), "⛔");
+  assert.equal(teamsIcon("In Review"), "⏳");
+  assert.equal(teamsIcon("Ready for QA"), "🧪");
+});
