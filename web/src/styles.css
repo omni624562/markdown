@@ -1133,6 +1133,14 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 .select-menu { max-width: calc(100vw - 16px); }
 .select-menu button[aria-selected="true"] > .icon:last-child { color: var(--accent); }
 .menu-sep { height: 1px; margin: 4px 6px; background: var(--border); }
+/* 項目右邊的小按鈕（例如常用名單的固定 ☆、拿掉 ✕，見 menu.ts）：✕ 只在滑鼠移到這一項時出現；固定了星星填滿。 */
+.menu button .menu-actions { display: flex; flex: none; gap: 2px; margin-right: -4px; font-style: normal; }
+.menu button .menu-action { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 4px; color: var(--muted); }
+.menu button .menu-action:hover { background: var(--menu-open); color: var(--fg); }
+.menu button .menu-action .icon { width: 15px; height: 15px; }
+.menu button .menu-action.on, .menu button .menu-action.on .icon { color: var(--accent); }
+.menu button .menu-action.on svg { fill: currentColor; }
+.menu button:not(:hover):not(:focus-visible) .menu-action.hover-only { visibility: hidden; }
 .menu-head { padding: 6px 10px 2px; color: var(--muted); font-size: 11.5px; cursor: default; }
 .menu button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu button.has-submenu .icon:last-child { width: 15px; height: 15px; margin-right: -2px; }
@@ -2562,6 +2570,10 @@ button.git-info:disabled { cursor: default; }
   color: var(--fg);
   font: 14px var(--font-ui);
 }
+/* 輸入框下面的快速選項（例如「指派給」常用的人，見 choice.ts 的 askText）。 */
+.choice-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.choice-pick { padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-raised); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.choice-pick:hover, .choice-pick:focus-visible { background: var(--menu-hover); }
 .choice-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 /* 即時預覽：HTML 註解（例如目錄的 <!-- toc --> 標記）淡化 */
 .cm-editor.cm-lp .cm-line.cm-lp-comment { color: var(--subtle); font-size: 0.8em; }

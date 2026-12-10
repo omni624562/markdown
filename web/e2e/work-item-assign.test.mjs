@@ -1,6 +1,6 @@
 /**
  * 工作項目的「指派給」（app/work-item-assign.ts）：已經指派給自己也能點；選單列出專案預設團隊的成員
- * （目前指派的人打勾），選了就改指派；「找其他人…」用伺服器的身分搜尋；可以取消指派。
+ * （目前指派的人打勾），選了就改指派；「找其他人…」用伺服器的身分搜尋；可以取消指派；指派過的人記在「常用」。
  * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
  */
 import assert from "node:assert/strict";
@@ -107,6 +107,56 @@ test("找其他人：輸入名字搜尋，找到一個人就指派給他", async
   assert.equal(search.args.query, "志明");
   const [u] = await updates(page);
   assert.equal(u.args.change.assignedTo, "contoso\\zhiming");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("常用：指派過的人記下來列在最上面；☆ 固定、✕ 拿掉；「找其他人…」裡點常用的人直接指派", async () => {
+  const { page, context, errors } = await openItem();
+  // 第一次沒有常用。
+  await openMenu(page);
+  assert.equal(await menu(page).getByText("常用", { exact: true }).count(), 0);
+  // 找來的人指派之後：提示上可以加到常用。
+  await menu(page).locator("button", { hasText: "找其他人…" }).click();
+  assert.equal(await page.locator("dialog[open] .choice-pick").count(), 0, "還沒有常用的人");
+  await page.locator("dialog[open] input").fill("志明");
+  await page.keyboard.press("Enter");
+  const hint = page.locator(".toast", { hasText: "已指派給「張志明」" });
+  await hint.waitFor();
+  assert.equal(await hint.locator("button", { hasText: "加到常用" }).count(), 1);
+
+  // 再打開選單：常用列出張志明（自己不列，用「指派給我」），還沒固定。
+  await page.locator(".ado-hero").waitFor();
+  await openMenu(page);
+  const labels = await menu(page).locator("button").allTextContents();
+  assert.deepEqual(labels, ["張志明", "王小明", "李大同", "陳美玲", "找其他人…", "取消指派"]);
+  const fav = menu(page).locator("button", { hasText: "張志明" });
+  assert.equal(await fav.locator('.menu-action[aria-label="固定在常用"]').count(), 1);
+  // 按 ☆：固定（選單留著、星星變成實心），不會指派。
+  const before = (await updates(page)).length;
+  await fav.hover();
+  await fav.locator('.menu-action[aria-label="固定在常用"]').click();
+  await menu(page).locator('button:has-text("張志明") .menu-action.on[aria-label="取消固定"]').waitFor();
+  assert.equal((await updates(page)).length, before);
+
+  // 「找其他人…」：常用的人列在輸入框下面，打字跟著篩選，點了直接指派。
+  await menu(page).locator("button", { hasText: "找其他人…" }).click();
+  const chip = page.locator("dialog[open] .choice-pick", { hasText: "張志明" });
+  await chip.waitFor();
+  await page.locator("dialog[open] input").fill("李");
+  assert.equal(await chip.isHidden(), true);
+  await page.locator("dialog[open] input").fill("zhiming");
+  assert.equal(await chip.isVisible(), true);
+  await chip.click();
+  await page.waitForFunction((n) => window.__fake.calls.filter((c) => c.cmd === "ado_work_item_update").length > n, before);
+  assert.equal((await updates(page)).at(-1).args.change.assignedTo, "contoso\\zhiming");
+
+  // ✕：從常用拿掉。
+  await openMenu(page);
+  const again = menu(page).locator("button", { hasText: "張志明" });
+  await again.hover();
+  await again.locator('.menu-action[aria-label="從常用拿掉"]').click();
+  await menu(page).locator("button", { hasText: "張志明" }).waitFor({ state: "detached" });
   assert.deepEqual(errors, []);
   await context.close();
 });

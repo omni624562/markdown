@@ -20,11 +20,24 @@ export type MenuEntry =
       danger?: boolean;
       /** 開關：按了不關掉選單，打勾跟著換（可以連續切換好幾個）。 */
       keepOpen?: boolean;
+      /** 右邊的小按鈕（例如固定 ☆、拿掉 ✕）：按了只做那件事，不會選這一項。 */
+      actions?: MenuItemAction[];
     }
   /** 子選單：滑鼠移上去、點一下或按 → 展開。 */
   | { label: string; icon?: string; items: MenuEntry[] }
   /** 一區的小標題（不能點）。 */
   | { heading: string };
+
+export interface MenuItemAction {
+  icon: string;
+  /** 滑鼠移上去的說明（也是螢幕閱讀器念的名稱）。 */
+  label: string;
+  /** 已經打開的狀態（例如已經固定：星星填滿）。 */
+  on?: boolean;
+  /** 只在滑鼠移到這一項（或鍵盤停在這一項）時顯示，例如 ✕。 */
+  hoverOnly?: boolean;
+  run(): void;
+}
 
 /** 把選單放在 `anchor` 旁邊，一律留在視窗內，太高時可以捲動。 */
 function position(menu: HTMLElement, anchor: DOMRect, side: "below" | "right"): void {
@@ -279,6 +292,26 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
         if (entry.danger) item.classList.add("menu-danger");
         if (entry.icon) item.append(leadIcon(entry.icon));
         item.append(Object.assign(document.createElement("span"), { textContent: entry.label }));
+        if (entry.actions?.length) {
+          // 項目本身是按鈕，裡面不能再放按鈕：用 role=button 的 span，點了不讓外面的項目收到。
+          const box = document.createElement("i");
+          box.className = "menu-actions";
+          for (const a of entry.actions) {
+            const b = document.createElement("i");
+            b.className = `menu-action${a.on ? " on" : ""}${a.hoverOnly ? " hover-only" : ""}`;
+            b.setAttribute("role", "button");
+            b.setAttribute("aria-label", a.label);
+            b.title = a.label;
+            b.append(icon(a.icon));
+            b.addEventListener("click", (e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              a.run();
+            });
+            box.append(b);
+          }
+          item.append(box);
+        }
         const check = icon("check");
         if (checked) item.append(check);
         item.addEventListener("click", () => {
