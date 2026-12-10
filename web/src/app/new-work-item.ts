@@ -13,12 +13,14 @@ import { app } from "./context.ts";
 import { forgetListCopies } from "./offline-copies.ts";
 import { commandButton, headingMenu, insertMenu, separator } from "./activity-bar.ts";
 import { reportError } from "./git-actions.ts";
+import { workItemFields } from "./new-work-item-fields.ts";
 import { showWorkItem } from "./work-item-actions.ts";
 import { workItemsPanel } from "./work-items-panel.ts";
 
 
 /**
- * 建立工作項目的對話框：專案、類型、標題、內容（Markdown，送出時轉成 HTML）、上層項目、指派給我。
+ * 建立工作項目的對話框：專案、類型、標題、內容（Markdown，送出時轉成 HTML）、指派給、優先順序、反覆項目、區域、標籤、
+ * Task 的活動與原始估計（見 new-work-item-fields.ts）、上層項目。
  * 建立成功後呼叫 `created`（例如在文件裡補上連結）。
  */
 export function createWorkItemDialog(draft: { title?: string; description?: string } = {}, created?: (w: AdoWorkItem) => void): void {
@@ -29,7 +31,7 @@ export function createWorkItemDialog(draft: { title?: string; description?: stri
   form.method = "dialog";
   const h = document.createElement("h2");
   h.textContent = t("建立工作項目");
-  const field = (label: string, control: HTMLElement) => {
+  const field = (label: string, control: HTMLElement): HTMLLabelElement => {
     const l = document.createElement("label");
     l.className = "pdf-field";
     l.append(Object.assign(document.createElement("span"), { textContent: label }), control);
@@ -52,12 +54,7 @@ export function createWorkItemDialog(draft: { title?: string; description?: stri
   parent.type = "text";
   parent.inputMode = "numeric";
   parent.placeholder = t("例如 1933599（可以不填）");
-  const assign = document.createElement("label");
-  assign.className = "pdf-check";
-  const assignBox = document.createElement("input");
-  assignBox.type = "checkbox";
-  assignBox.checked = storage.load("wi-create-assign") !== "0";
-  assign.append(assignBox, t("建立後指派給我"));
+  const extra = workItemFields(project, kindSel, field);
   const error = document.createElement("p");
   error.className = "wi-create-error";
   error.hidden = true;
@@ -67,7 +64,7 @@ export function createWorkItemDialog(draft: { title?: string; description?: stri
   cancel.addEventListener("click", () => dialog.close());
   const ok = Object.assign(document.createElement("button"), { type: "submit", className: "btn btn-primary", textContent: t("建立") });
   actions.append(cancel, ok);
-  form.append(h, row, field(t("標題（必填）"), title), field(t("內容"), body), field(t("上層工作項目編號"), parent), assign, error, actions);
+  form.append(h, row, field(t("標題（必填）"), title), field(t("內容"), body), extra.element, field(t("上層工作項目編號"), parent), error, actions);
   dialog.append(form);
   dialog.addEventListener("close", () => dialog.remove());
   document.body.append(dialog);
@@ -119,13 +116,13 @@ export function createWorkItemDialog(draft: { title?: string; description?: stri
         kind: kindSel.value,
         title: name,
         description: markdown ? renderMarkdown(markdown, { kind: "markdown" }).html : null,
-        assignToMe: assignBox.checked,
+        ...extra.values(),
         parent: parentId ? Number(parentId) : null,
       })
       .then((w) => {
         storage.save("wi-create-project", project.value);
         storage.save("wi-create-kind", kindSel.value);
-        storage.save("wi-create-assign", assignBox.checked ? "1" : "0");
+        extra.remember();
         dialog.close();
         forgetListCopies("wi-");
         void workItemsPanel?.refresh(true);

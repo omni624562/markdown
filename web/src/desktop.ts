@@ -1228,6 +1228,9 @@ function bridge(core: TauriCore, event: TauriEvent) {
     /** 這個類型有哪些日期欄位（startDate、finishDate、targetDate）。 */
     adoWorkItemTypeDates: (project: string, kind: string) =>
       core.invoke<("startDate" | "finishDate" | "targetDate")[]>("ado_work_item_type_dates", { project, kind }),
+    /** 建立工作項目時這個類型有哪些欄位：優先順序、原始估計，活動的可選值（沒有活動欄位時是 null）。 */
+    adoWorkItemTypeFields: (project: string, kind: string) =>
+      core.invoke<{ priority: boolean; estimate: boolean; activity: string[] | null }>("ado_work_item_type_fields", { project, kind }),
     /** 建立工作項目（`description` 是 HTML）。 */
     adoWorkItemCreate: (item: {
       project: string;
@@ -1240,7 +1243,13 @@ function bridge(core: TauriCore, event: TauriEvent) {
       parent: number | null;
       /** 放進哪個 Sprint（反覆項目的路徑）。 */
       iteration?: string | null;
+      /** 剩餘工時；沒給時用原始估計。 */
       remaining?: number | null;
+      priority?: number | null;
+      area?: string | null;
+      tags?: string[];
+      activity?: string | null;
+      originalEstimate?: number | null;
     }) =>
       core.invoke<AdoWorkItem>("ado_work_item_create", { item }),
     /** 改狀態、指派給我、留言（HTML）、標題、優先順序、Sprint、標籤；`rev` 是開啟時的修訂版本。 */

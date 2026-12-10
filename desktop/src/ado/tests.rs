@@ -1355,6 +1355,87 @@ fn new_task_goes_into_the_sprint_with_hours() {
 }
 
 #[test]
+fn new_item_with_area_priority_tags_activity_and_estimate() {
+    let task = NewWorkItem {
+        kind: "Task".into(),
+        title: "首頁圖片改用延遲載入".into(),
+        area: Some("產品\\前端".into()),
+        priority: Some(1),
+        tags: vec![" 效能 ".into(), "".into(), "前端".into()],
+        activity: Some("Development".into()),
+        original_estimate: Some(4.0),
+        ..Default::default()
+    };
+    let ops = create_ops(&task, "me", "https://tfs/DC");
+    let value = |path: &str| {
+        ops.iter()
+            .find(|o| o["path"] == path)
+            .map(|o| o["value"].clone())
+    };
+    assert_eq!(value("/fields/System.AreaPath").unwrap(), "產品\\前端");
+    assert_eq!(value("/fields/Microsoft.VSTS.Common.Priority").unwrap(), 1);
+    assert_eq!(value("/fields/System.Tags").unwrap(), "效能; 前端");
+    assert_eq!(
+        value("/fields/Microsoft.VSTS.Common.Activity").unwrap(),
+        "Development"
+    );
+    assert_eq!(
+        value("/fields/Microsoft.VSTS.Scheduling.OriginalEstimate").unwrap(),
+        4.0
+    );
+    // 剩餘工時沒填：和原始估計一樣。
+    assert_eq!(
+        value("/fields/Microsoft.VSTS.Scheduling.RemainingWork").unwrap(),
+        4.0
+    );
+    // 不合理的優先順序不送。
+    let odd = NewWorkItem {
+        priority: Some(9),
+        ..Default::default()
+    };
+    assert!(create_ops(&odd, "me", "https://tfs/DC")
+        .iter()
+        .all(|o| o["path"] != "/fields/Microsoft.VSTS.Common.Priority"));
+}
+
+#[test]
+fn type_fields_for_the_create_dialog() {
+    let task = serde_json::json!({ "fields": [
+        { "referenceName": "System.Title" },
+        { "referenceName": "Microsoft.VSTS.Common.Priority" },
+        { "referenceName": "Microsoft.VSTS.Common.Activity", "allowedValues": ["Design", "Development"] },
+        { "referenceName": "Microsoft.VSTS.Scheduling.OriginalEstimate" },
+    ]});
+    let f = type_fields(&task, None);
+    assert!(f.priority && f.estimate);
+    assert_eq!(f.activity.unwrap(), vec!["Design", "Development"]);
+    // 另外讀到的可選值優先。
+    let f = type_fields(&task, Some(vec!["Testing".into()]));
+    assert_eq!(f.activity.unwrap(), vec!["Testing"]);
+    // 沒有可選值：用預設的。
+    let old = serde_json::json!({ "fieldInstances": [{ "referenceName": "Microsoft.VSTS.Common.Activity" }] });
+    assert!(type_fields(&old, Some(vec![]))
+        .activity
+        .unwrap()
+        .contains(&"Development".to_string()));
+    // 沒有活動欄位（例如 Bug）：None。
+    let bug =
+        serde_json::json!({ "fields": [{ "referenceName": "Microsoft.VSTS.Common.Priority" }] });
+    assert_eq!(
+        type_fields(&bug, None),
+        TypeFields {
+            priority: true,
+            estimate: false,
+            activity: None
+        }
+    );
+    assert_eq!(
+        allowed_values(&serde_json::json!({ "allowedValues": ["Design", " "] })),
+        vec!["Design"]
+    );
+}
+
+#[test]
 fn diagnostics_remove_people_titles_and_server_name() {
     let mut v = serde_json::json!({
         "authenticatedUser": { "providerDisplayName": "王小明" },

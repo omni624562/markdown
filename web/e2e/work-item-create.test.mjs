@@ -1,0 +1,117 @@
+/**
+ * 建立工作項目的其他欄位（app/new-work-item-fields.ts）：指派給（我、常用、團隊成員、不指派）、優先順序、
+ * 反覆項目（預設目前的 Sprint）、區域、標籤，Task 才有的活動與原始估計；這個類型沒有的欄位不顯示。
+ * 反覆項目、區域記住每個專案上次選的。
+ * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { calls, open } from "./helpers.mjs";
+
+const TASK_FIELDS = { priority: true, estimate: true, activity: ["Design", "Development", "Testing"] };
+const BUG_FIELDS = { priority: true, estimate: false, activity: null };
+const desktop = () => ({
+  ado_account: { url: "https://ado.test/c", name: "王小明" },
+  ado_work_items: [[]],
+  ado_work_item_filters: { projects: ["產品"], kinds: ["Task", "Bug"] },
+  ado_project_members: [
+    [
+      { name: "王小明", unique: "contoso\\ming", id: "1" },
+      { name: "李大同", unique: "contoso\\datong", id: "2" },
+      { name: "陳美玲", unique: "contoso\\meiling", id: "3" },
+    ],
+  ],
+  ado_teams: [[{ id: "t1", name: "產品團隊", default: true, mine: true }]],
+  ado_team_iterations: [
+    [
+      { id: "i1", name: "Sprint 104", path: "產品\\Sprint 104", start: null, finish: null, current: false },
+      { id: "i2", name: "Sprint 105", path: "產品\\Sprint 105", start: null, finish: null, current: true },
+      { id: "i3", name: "Sprint 106", path: "產品\\Sprint 106", start: null, finish: null, current: false },
+    ],
+  ],
+  ado_work_item_scope: { areas: ["產品", "產品\\前端", "產品\\後端"], people: [] },
+  ado_work_item_type_fields: { $by: "kind", values: { Task: TASK_FIELDS, Bug: BUG_FIELDS } },
+  ado_work_item_create: { id: 4321, kind: "Task", title: "首頁圖片改用延遲載入", state: "New", webUrl: "https://ado.test/c/產品/_workitems/edit/4321" },
+  ado_work_item: null,
+});
+const creates = async (page) => (await calls(page)).filter((c) => c.cmd === "ado_work_item_create").map((c) => c.args.item);
+
+async function openDialog(page) {
+  await page.keyboard.press("Control+Shift+P");
+  await page.locator("dialog[open] input").first().fill("建立工作項目");
+  await page.keyboard.press("Enter");
+  const dialog = page.locator("dialog.wi-create[open]");
+  await dialog.waitFor();
+  // 讀完伺服器的資料（「讀取中…」消失）。
+  await page.waitForFunction(() => {
+    const d = document.querySelector("dialog.wi-create[open]");
+    return d?.querySelector("select")?.value === "產品" && d.querySelector(".wi-create-status")?.textContent === "";
+  });
+  return dialog;
+}
+const select = (dialog, label) => dialog.locator("label.pdf-field", { hasText: label }).locator("select");
+const input = (dialog, label) => dialog.locator("label.pdf-field", { hasText: label }).locator("input");
+
+test("Task：指派給、優先順序、Sprint（預設目前的）、區域、標籤、活動與原始估計一起送出", async () => {
+  const { page, context, errors } = await open({ desktop: desktop() });
+  const dialog = await openDialog(page);
+  assert.equal(await select(dialog, "反覆項目").inputValue(), "產品\\Sprint 105", "預設目前的 Sprint");
+  assert.equal(await select(dialog, "區域").inputValue(), "產品", "預設專案本身");
+  assert.equal(await select(dialog, "優先順序").inputValue(), "2");
+  const assignee = select(dialog, "指派給");
+  assert.equal(await assignee.inputValue(), "me");
+  // 選項：我、團隊成員（自己不重複列）、不指派。
+  const options = await assignee.locator("option").allTextContents();
+  assert.deepEqual(options, ["我（王小明）", "李大同", "陳美玲", "不指派"]);
+  assert.equal(await dialog.locator(".wi-create-task").isVisible(), true);
+
+  await input(dialog, "標題").fill("首頁圖片改用延遲載入");
+  await assignee.selectOption({ label: "李大同" });
+  await select(dialog, "優先順序").selectOption("1");
+  await select(dialog, "反覆項目").selectOption("產品\\Sprint 106");
+  await select(dialog, "區域").selectOption("產品\\前端");
+  await input(dialog, "標籤").fill("效能，前端");
+  await select(dialog, "活動").selectOption("Development");
+  await input(dialog, "原始估計").fill("4");
+  await dialog.getByRole("button", { name: "建立", exact: true }).click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_create"));
+  const [made] = await creates(page);
+  assert.equal(made.assignToMe, false);
+  assert.equal(made.assignedTo, "contoso\\datong");
+  assert.equal(made.priority, 1);
+  assert.equal(made.iteration, "產品\\Sprint 106");
+  assert.equal(made.area, "產品\\前端");
+  assert.deepEqual(made.tags, ["效能", "前端"]);
+  assert.equal(made.activity, "Development");
+  assert.equal(made.originalEstimate, 4);
+
+  // 再開一次：記得這個專案上次選的 Sprint 與區域；指派過的人列在「常用」。
+  const again = await openDialog(page);
+  assert.equal(await select(again, "反覆項目").inputValue(), "產品\\Sprint 106");
+  assert.equal(await select(again, "區域").inputValue(), "產品\\前端");
+  assert.deepEqual(await select(again, "指派給").locator("optgroup").evaluateAll((gs) => gs.map((g) => g.label)), ["常用", "團隊成員"]);
+  assert.deepEqual(await select(again, "指派給").locator("optgroup[label='常用'] option").allTextContents(), ["李大同"]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("Bug 沒有活動、原始估計：那一塊收起來，送出時也不帶；選「不指派」就不指派", async () => {
+  const { page, context, errors } = await open({ desktop: desktop() });
+  const dialog = await openDialog(page);
+  await select(dialog, "類型").selectOption("Bug");
+  await page.waitForFunction(() => document.querySelector("dialog.wi-create .wi-create-task")?.hidden === true);
+  assert.equal(await select(dialog, "優先順序").isVisible(), true);
+  await input(dialog, "標題").fill("登入頁在手機上跑版");
+  await select(dialog, "指派給").selectOption("");
+  await dialog.getByRole("button", { name: "建立", exact: true }).click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_create"));
+  const [made] = await creates(page);
+  assert.equal(made.kind, "Bug");
+  assert.equal(made.assignToMe, false);
+  assert.equal(made.assignedTo, null);
+  assert.equal(made.activity, null);
+  assert.equal(made.originalEstimate, null);
+  assert.equal(made.iteration, "產品\\Sprint 105");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
