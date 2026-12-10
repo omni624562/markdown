@@ -13,6 +13,7 @@ import { shortcutHue, shortcutInitial } from "../wiki-shortcuts.ts";
 import { htmlToMarkdown } from "../html-paste.ts";
 import { pasteImagesInto } from "./work-item-attach.ts";
 import { type Iteration, type LongField, iterationGroups, longFields, lossyHtml, parseTags } from "../work-item-fields.ts";
+import { app } from "./context.ts";
 import { applyMentions, mentionsIn } from "../mentions.ts";
 import { mentionPicker } from "./work-item-mentions.ts";
 import { editableDates } from "./work-item-dates.ts";
@@ -173,7 +174,9 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
       current: () => d()?.assignedTo ?? "",
       me: h.me,
       project: h.project,
-      assign: (change, done) => void h.apply(change, done),
+      server: app.ado?.account?.url ?? "",
+      assign: (change, done) => h.apply(change, done),
+      refresh: () => document.querySelector<HTMLElement>("button#wi-edit-assignee")?.dispatchEvent(new Event("ado-refresh-menu")),
     };
     chipMenu(assigneeChip, "wi-edit-assignee", t("指派給"), () => assigneeEntries(hooks), () =>
       prefetchMembers(h.project, () => document.querySelector<HTMLElement>("button#wi-edit-assignee")?.dispatchEvent(new Event("ado-refresh-menu"))),

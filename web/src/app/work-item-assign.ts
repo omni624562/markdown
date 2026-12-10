@@ -1,13 +1,17 @@
 /**
- * 工作項目的「指派給」選單：指派給我、專案預設團隊的成員（目前指派的人打勾）、
- * 用伺服器的身分搜尋找團隊以外的人、取消指派。
+ * 工作項目的「指派給」選單：指派給我、常用（自動記下指派過的人，☆ 固定、✕ 拿掉，見 assign-favorites.ts）、
+ * 專案預設團隊的成員（目前指派的人打勾）、用伺服器的身分搜尋找團隊以外的人（常用的人列在輸入框下面，點了直接指派）、取消指派。
  */
 import { type AdoTeamMember, desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import type { MenuEntry } from "../ui/menu.ts";
+import { favoritePeople, forgetPerson, isPinned, recordAssigned, setPinned } from "../assign-favorites.ts";
 import { askText, choose } from "../ui/choice.ts";
 import { toast } from "../ui/toast.ts";
 import { projectMembers } from "./work-item-mentions.ts";
+
+/** 指派要用的：顯示名稱與帳號。 */
+type Person = Pick<AdoTeamMember, "name" | "unique">;
 
 /** 找人時最多列幾個結果。 */
 const MAX_FOUND = 6;
@@ -18,8 +22,12 @@ export interface AssignHooks {
   /** 登入的帳號名稱。 */
   me(): string;
   project: string;
-  /** 指派給這個帳號（空字串是取消指派）；`me` 時用「指派給我」。 */
-  assign(change: { assignedTo: string } | { assignToMe: true }, done: string): void;
+  /** 連線的伺服器（常用名單依伺服器分開記）。 */
+  server: string;
+  /** 指派給這個帳號（空字串是取消指派）；`me` 時用「指派給我」。成功時回傳 true。 */
+  assign(change: { assignedTo: string } | { assignToMe: true }, done: string): Promise<boolean>;
+  /** 常用名單改了（固定、拿掉）：重新產生開著的選單。 */
+  refresh(): void;
 }
 
 /** 讀到的成員（選單打開時直接用；還沒讀到時是 null）。 */
@@ -37,31 +45,83 @@ export function prefetchMembers(project: string, then: () => void): void {
 export function assigneeEntries(h: AssignHooks): MenuEntry[] {
   const current = h.current();
   const me = h.me();
-  const assignTo = (m: AdoTeamMember) => {
+  const assignTo = (m: Person) => {
     if (m.name === current) return;
-    if (me && m.name === me) h.assign({ assignToMe: true }, t("已指派給你"));
-    else h.assign({ assignedTo: m.unique }, t("已指派給「{name}」", { name: m.name }));
+    if (me && m.name === me) {
+      void h.assign({ assignToMe: true }, t("已指派給你"));
+      return;
+    }
+    const done = t("已指派給「{name}」", { name: m.name });
+    void h.assign({ assignedTo: m.unique }, done).then((ok) => {
+      if (!ok) return;
+      recordAssigned(h.server, m);
+      // 還沒固定的人：提示上可以順手加到常用。
+      if (!isPinned(h.server, m.unique))
+        toast(done, { tone: "success", action: { label: t("加到常用"), run: () => setPinned(h.server, m, true) } });
+    });
   };
   const out: MenuEntry[] = [];
-  if (me && current !== me) out.push({ label: t("指派給我"), icon: "user-check", run: () => h.assign({ assignToMe: true }, t("已指派給你")) });
+  if (me && current !== me) out.push({ label: t("指派給我"), icon: "user-check", run: () => void h.assign({ assignToMe: true }, t("已指派給你")) });
+  // 常用：固定的在前，再來是最常指派的幾位（自己不列，用「指派給我」）。
+  const favorites = favoritePeople(h.server).filter((p) => p.name !== me);
+  if (favorites.length) {
+    if (out.length) out.push("-");
+    out.push(
+      { heading: t("常用") },
+      ...favorites.map((p) => ({
+        label: p.name,
+        checked: () => p.name === current,
+        run: () => assignTo(p),
+        actions: [
+          {
+            icon: "star",
+            label: p.pinned ? t("取消固定") : t("固定在常用"),
+            on: !!p.pinned,
+            run: () => {
+              setPinned(h.server, p, !p.pinned);
+              h.refresh();
+            },
+          },
+          {
+            icon: "x",
+            label: t("從常用拿掉"),
+            hoverOnly: true,
+            run: () => {
+              forgetPerson(h.server, p.unique);
+              h.refresh();
+            },
+          },
+        ],
+      })),
+    );
+  }
   const members = loaded.get(h.project);
   if (members) {
     const people: MenuEntry[] = members.map((m) => ({ label: m.name, checked: () => m.name === current, run: () => assignTo(m) }));
-    // 目前指派的人不在團隊裡時也列出來（打勾），一看就知道是誰。
-    if (current && !members.some((m) => m.name === current)) people.unshift({ label: current, checked: () => true, run: () => {} });
+    // 目前指派的人不在團隊裡、也不在常用裡時也列出來（打勾），一看就知道是誰。
+    if (current && !members.some((m) => m.name === current) && !favorites.some((p) => p.name === current))
+      people.unshift({ label: current, checked: () => true, run: () => {} });
     if (people.length) {
       if (out.length) out.push("-");
       out.push({ heading: t("團隊成員") }, ...people);
     }
   } else out.push({ label: t("讀取中…"), icon: "loader", run: () => {} });
-  out.push("-", { label: t("找其他人…"), icon: "search", run: () => void findPerson(assignTo) });
-  if (current) out.push({ label: t("取消指派"), icon: "user-x", run: () => h.assign({ assignedTo: "" }, t("已取消指派")) });
+  out.push("-", { label: t("找其他人…"), icon: "search", run: () => void findPerson(assignTo, favorites) });
+  if (current) out.push({ label: t("取消指派"), icon: "user-x", run: () => void h.assign({ assignedTo: "" }, t("已取消指派")) });
   return out;
 }
 
-/** 輸入名字或帳號的一部分，用伺服器的身分搜尋找人；找到好幾個時再選一次。 */
-async function findPerson(assignTo: (m: AdoTeamMember) => void): Promise<void> {
-  const query = await askText(t("指派給"), t("輸入名字或帳號的一部分。"), "", t("搜尋"));
+/** 輸入名字或帳號的一部分，用伺服器的身分搜尋找人；找到好幾個時再選一次。常用的人列在輸入框下面，點了直接指派。 */
+async function findPerson(assignTo: (m: Person) => void, favorites: Person[]): Promise<void> {
+  const picks = favorites.map((p) => ({ label: p.name, keys: [p.name, p.unique], run: () => assignTo(p) }));
+  const query = await askText(
+    t("指派給"),
+    picks.length ? t("輸入名字或帳號的一部分，或點下面常用的人。") : t("輸入名字或帳號的一部分。"),
+    "",
+    t("搜尋"),
+    false,
+    picks,
+  );
   if (!query || !desktop) return;
   let found: AdoTeamMember[];
   try {
