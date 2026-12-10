@@ -2,3 +2,10 @@
 * text=auto eol=lf
 *.png binary
 *.ico binary
+
+# GitHub 的語言統計只算產品程式，不算測試（各語言用同一個標準）。
+web/e2e/** linguist-detectable=false
+*.test.ts linguist-detectable=false
+*.test.mjs linguist-detectable=false
+**/tests.rs linguist-detectable=false
+**/tests/** linguist-detectable=false
