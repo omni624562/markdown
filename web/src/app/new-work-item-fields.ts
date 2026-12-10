@@ -8,7 +8,9 @@ import { favoritePeople, recordAssigned } from "../assign-favorites.ts";
 import { type AdoTeamIteration, type AdoTeamMember, desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import * as storage from "../storage.ts";
+import { parseTags } from "../work-item-fields.ts";
 import { app } from "./context.ts";
+import { rememberTags, tagPicker } from "./tag-picker.ts";
 import { projectMembers } from "./work-item-mentions.ts";
 
 /** 建立時一起送出的欄位（給 adoWorkItemCreate）。 */
@@ -77,7 +79,8 @@ export function workItemFields(
   priority.value = "2";
   const iteration = select();
   const area = select();
-  const tags = Object.assign(document.createElement("input"), { type: "text", placeholder: t("逗號隔開可以填好幾個") });
+  const tags = Object.assign(document.createElement("input"), { type: "text", placeholder: t("從清單挑，或輸入新的（逗號隔開）") });
+  tagPicker(tags, () => project.value);
   const activity = select();
   const estimate = Object.assign(document.createElement("input"), { type: "number", min: "0", step: "0.5", placeholder: t("例如 4") });
 
@@ -222,10 +225,7 @@ export function workItemFields(
       priority: priorityField.hidden ? null : Number(priority.value),
       iteration: iteration.value || null,
       area: area.value || null,
-      tags: tags.value
-        .split(/[,，;；]/)
-        .map((x) => x.trim())
-        .filter(Boolean),
+      tags: parseTags(tags.value),
       activity: task.hidden || activityField.hidden ? null : activity.value || null,
       originalEstimate: task.hidden || estimateField.hidden ? null : number(estimate.value),
     }),
@@ -235,6 +235,7 @@ export function workItemFields(
       const chosen = assignee.selectedOptions[0];
       if (chosen?.value.startsWith("u:")) recordAssigned(server(), { name: chosen.text, unique: chosen.value.slice(2) });
       const p = project.value;
+      rememberTags(p, parseTags(tags.value));
       if (iteration.dataset.project === p) storage.save(`wi-create-iteration:${p}`, iteration.value);
       if (area.dataset.project === p) storage.save(`wi-create-area:${p}`, area.value);
     },

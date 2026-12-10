@@ -529,6 +529,7 @@ fn main() {
             ado::ado_work_item_states,
             ado::ado_work_item_type_dates,
             ado::ado_work_item_type_fields,
+            ado::ado_project_tags,
             ado::ado_work_item_update,
             ado::ado_comment_update,
             ado::ado_comment_delete,

@@ -20,6 +20,7 @@ pub static EN: &[(&str, &str)] = &[
     ("無法開啟附件：{e}", "Couldn't open the attachment: {e}"),
     ("另存附件", "Save Attachment"),
     ("讀取工作項目類型", "Loading work item types"),
+    ("讀取標籤", "Loading tags"),
     ("讀取區域", "Loading areas"),
     ("讀取團隊", "Loading teams"),
     ("讀取團隊成員", "Loading team members"),

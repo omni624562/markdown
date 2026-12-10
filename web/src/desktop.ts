@@ -1231,6 +1231,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
     /** 建立工作項目時這個類型有哪些欄位：優先順序、原始估計，活動的可選值（沒有活動欄位時是 null）。 */
     adoWorkItemTypeFields: (project: string, kind: string) =>
       core.invoke<{ priority: boolean; estimate: boolean; activity: string[] | null }>("ado_work_item_type_fields", { project, kind }),
+    /** 專案裡已經有的標籤（依名稱排序；伺服器沒有標籤的 API 時是空的清單）。 */
+    adoProjectTags: (project: string) => core.invoke<string[]>("ado_project_tags", { project }),
     /** 建立工作項目（`description` 是 HTML）。 */
     adoWorkItemCreate: (item: {
       project: string;

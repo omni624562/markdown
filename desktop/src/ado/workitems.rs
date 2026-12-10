@@ -1864,6 +1864,35 @@ pub async fn ado_work_item_type_fields(
     .await
 }
 
+/// 專案裡已經有的標籤（`_apis/wit/tags` 的 `value[].name`），不分大小寫去掉重複，依名稱排序。
+pub(super) fn tag_names(v: &Value) -> Vec<String> {
+    let mut names: Vec<String> = values(v)
+        .iter()
+        .filter_map(|t| str_of(t, "name"))
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
+        .collect();
+    names.sort_by_key(|t| t.to_lowercase());
+    names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    names
+}
+
+/// 建立工作項目、新增標籤時挑選用：專案裡已經有的標籤。
+/// 標籤的 API 只有預覽版；舊版伺服器沒有這個 API 時回傳空的清單（照樣可以自己輸入）。
+#[tauri::command]
+pub async fn ado_project_tags(app: AppHandle, project: String) -> Result<Vec<String>, String> {
+    let (a, pat) = require(&app)?;
+    crate::io::blocking_for(TIMEOUT, move || {
+        let path = format!("/{}/_apis/wit/tags", encode_segment(&project));
+        let res = ["6.0-preview", "5.0-preview"]
+            .iter()
+            .find_map(|v| get_version(&a.url, &pat, &path, Some(v), &tr!("讀取標籤")).ok());
+        Ok(res.map(|v| tag_names(&v)).unwrap_or_default())
+    })
+    .await
+}
+
 /// 類型定義裡的日期欄位（`fields` 或舊版的 `fieldInstances`），依開始、完成、目標的順序。
 pub(super) fn type_dates(v: &Value) -> Vec<String> {
     let names: Vec<&str> = ["fields", "fieldInstances"]
