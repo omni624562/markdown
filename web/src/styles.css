@@ -4790,7 +4790,14 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 }
 
 /* ---- 建立工作項目 ---- */
-.choice.wi-create { width: min(560px, calc(100vw - 32px)); }
+.choice.wi-create { width: min(600px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
+/* 其他欄位（new-work-item-fields.ts）：「讀取中…」放在右上；Task 才有的活動、原始估計框成一塊。 */
+.wi-create-fields { position: relative; }
+.wi-create-status { position: absolute; top: -2px; right: 0; color: var(--subtle); font-size: 12px; }
+.wi-create-task { margin: 4px 0 12px; padding: 4px 12px 10px; border: 1px dashed var(--border-strong); border-radius: 8px; }
+.wi-create-task[hidden] { display: none; }
+.wi-create-note { display: block; margin-top: 2px; color: var(--subtle); font-size: 12px; }
+.wi-create .pdf-field select { height: 36px; }
 .wiki-new-page .pdf-field select { height: 36px; }
 .wiki-new-page .wiki-new-hint { margin: -4px 0 12px; color: var(--subtle); font-size: 12.5px; }
 .wi-bulk .wi-bulk-note { display: block; margin-top: 4px; color: var(--subtle); font-size: 12px; }

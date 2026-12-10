@@ -1757,6 +1757,113 @@ pub async fn ado_work_item_type_dates(
     .await
 }
 
+/// 建立工作項目時可以填的欄位：這個類型有沒有優先順序、原始估計，活動可以選哪些（沒有活動欄位時是 None）。
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TypeFields {
+    pub priority: bool,
+    pub estimate: bool,
+    pub activity: Option<Vec<String>>,
+}
+
+/// 類型定義裡的欄位名稱（`fields` 或舊版的 `fieldInstances`）。
+fn type_field_names(v: &Value) -> Vec<&str> {
+    ["fields", "fieldInstances"]
+        .iter()
+        .filter_map(|k| v.get(*k).and_then(Value::as_array))
+        .flatten()
+        .filter_map(|f| f.get("referenceName").and_then(Value::as_str))
+        .collect()
+}
+
+/// 類型定義裡某個欄位列出的可選值（新版伺服器才有）。
+fn allowed_in_type(v: &Value, field: &str) -> Vec<String> {
+    ["fields", "fieldInstances"]
+        .iter()
+        .filter_map(|k| v.get(*k).and_then(Value::as_array))
+        .flatten()
+        .filter(|f| {
+            f.get("referenceName")
+                .and_then(Value::as_str)
+                .is_some_and(|n| n.eq_ignore_ascii_case(field))
+        })
+        .filter_map(|f| f.get("allowedValues").and_then(Value::as_array))
+        .flatten()
+        .filter_map(|x| x.as_str().map(str::to_string))
+        .collect()
+}
+
+/// 可選值的清單（`allowedValues` 是字串陣列）。
+pub(super) fn allowed_values(v: &Value) -> Vec<String> {
+    v.get("allowedValues")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.as_str().map(str::to_string))
+        .filter(|x| !x.trim().is_empty())
+        .collect()
+}
+
+/// Agile、Scrum 流程範本預設的活動（伺服器沒列出可選值時用）。
+const DEFAULT_ACTIVITIES: [&str; 6] = [
+    "Deployment",
+    "Design",
+    "Development",
+    "Documentation",
+    "Requirements",
+    "Testing",
+];
+
+pub(super) fn type_fields(v: &Value, activities: Option<Vec<String>>) -> TypeFields {
+    let names = type_field_names(v);
+    let has = |field: &str| names.iter().any(|n| n.eq_ignore_ascii_case(field));
+    TypeFields {
+        priority: has(PRIORITY),
+        estimate: has(ORIGINAL_ESTIMATE),
+        activity: has(ACTIVITY).then(|| {
+            activities
+                .filter(|a| !a.is_empty())
+                .or_else(|| Some(allowed_in_type(v, ACTIVITY)).filter(|a| !a.is_empty()))
+                .unwrap_or_else(|| DEFAULT_ACTIVITIES.iter().map(|a| a.to_string()).collect())
+        }),
+    }
+}
+
+/// 建立工作項目的對話框用：這個類型有哪些欄位、活動可以選哪些。
+#[tauri::command]
+pub async fn ado_work_item_type_fields(
+    app: AppHandle,
+    project: String,
+    kind: String,
+) -> Result<TypeFields, String> {
+    let (a, pat) = require(&app)?;
+    crate::io::blocking_for(TIMEOUT, move || {
+        let path = format!(
+            "/{}/_apis/wit/workitemtypes/{}",
+            encode_segment(&project),
+            encode_segment(&kind)
+        );
+        let v = get(&a.url, &pat, &path, &tr!("讀取工作項目類型"))?;
+        // 活動的可選值另外讀（舊版伺服器讀不到時用類型定義裡的或預設的）。
+        let activities = type_field_names(&v)
+            .iter()
+            .any(|n| n.eq_ignore_ascii_case(ACTIVITY))
+            .then(|| {
+                get(
+                    &a.url,
+                    &pat,
+                    &format!("{path}/fields/{ACTIVITY}?$expand=allowedValues"),
+                    &tr!("讀取工作項目類型"),
+                )
+                .ok()
+                .map(|f| allowed_values(&f))
+            })
+            .flatten();
+        Ok(type_fields(&v, activities))
+    })
+    .await
+}
+
 /// 類型定義裡的日期欄位（`fields` 或舊版的 `fieldInstances`），依開始、完成、目標的順序。
 pub(super) fn type_dates(v: &Value) -> Vec<String> {
     let names: Vec<&str> = ["fields", "fieldInstances"]
@@ -2248,8 +2355,17 @@ pub struct NewWorkItem {
     pub parent: Option<u64>,
     /// 放進哪個反覆項目（Sprint）的路徑；沒給時由伺服器決定（通常是專案的根）。
     pub iteration: Option<String>,
-    /// 剩餘工時（小時）。
+    /// 剩餘工時（小時）；沒給時用原始估計。
     pub remaining: Option<f64>,
+    /// 優先順序（1～4）。
+    pub priority: Option<u8>,
+    /// 區域路徑。
+    pub area: Option<String>,
+    pub tags: Vec<String>,
+    /// 活動（例如 Development；Task 才有）。
+    pub activity: Option<String>,
+    /// 原始估計（小時；Task 才有）。
+    pub original_estimate: Option<f64>,
 }
 
 /// 「指派給我」送出的身分。帳號是「網域\帳號」或信箱時用帳號；有些伺服器的登入資訊只有帳號本身
@@ -2295,8 +2411,48 @@ pub(super) fn create_ops(item: &NewWorkItem, me: &str, base: &str) -> Vec<Value>
     {
         ops.push(serde_json::json!({ "op": "add", "path": "/fields/System.IterationPath", "value": iteration }));
     }
-    if let Some(h) = item.remaining.filter(|h| h.is_finite() && *h >= 0.0) {
-        ops.push(serde_json::json!({ "op": "add", "path": "/fields/Microsoft.VSTS.Scheduling.RemainingWork", "value": h }));
+    if let Some(area) = item
+        .area
+        .as_deref()
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+    {
+        ops.push(
+            serde_json::json!({ "op": "add", "path": "/fields/System.AreaPath", "value": area }),
+        );
+    }
+    if let Some(p) = item.priority.filter(|p| (1..=4).contains(p)) {
+        ops.push(
+            serde_json::json!({ "op": "add", "path": format!("/fields/{PRIORITY}"), "value": p }),
+        );
+    }
+    let tags: Vec<&str> = item
+        .tags
+        .iter()
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+        .collect();
+    if !tags.is_empty() {
+        ops.push(serde_json::json!({ "op": "add", "path": "/fields/System.Tags", "value": tags.join("; ") }));
+    }
+    if let Some(activity) = item
+        .activity
+        .as_deref()
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+    {
+        ops.push(serde_json::json!({ "op": "add", "path": format!("/fields/{ACTIVITY}"), "value": activity }));
+    }
+    let hours = |h: Option<f64>| h.filter(|h| h.is_finite() && *h >= 0.0);
+    let estimate = hours(item.original_estimate);
+    if let Some(h) = estimate {
+        ops.push(serde_json::json!({ "op": "add", "path": format!("/fields/{ORIGINAL_ESTIMATE}"), "value": h }));
+    }
+    // 剩餘工時沒填時和原始估計一樣（網頁版也是這樣用的）。
+    if let Some(h) = hours(item.remaining).or(estimate) {
+        ops.push(
+            serde_json::json!({ "op": "add", "path": format!("/fields/{REMAINING}"), "value": h }),
+        );
     }
     if let Some(parent) = item.parent {
         ops.push(serde_json::json!({
