@@ -64,7 +64,7 @@ export function workItemFields(
   project: HTMLSelectElement,
   kind: HTMLSelectElement,
   field: (label: string, control: HTMLElement) => HTMLLabelElement,
-): { element: HTMLElement; values(): ExtraFields; remember(): void } {
+): { element: HTMLElement; values(): ExtraFields; remember(): void; problem(): { message: string; focus: HTMLElement } | null } {
   const box = document.createElement("div");
   box.className = "wi-create-fields";
   const status = document.createElement("small");
@@ -79,7 +79,7 @@ export function workItemFields(
   const area = select();
   const tags = Object.assign(document.createElement("input"), { type: "text", placeholder: t("逗號隔開可以填好幾個") });
   const activity = select();
-  const estimate = Object.assign(document.createElement("input"), { type: "number", min: "0", step: "0.5", placeholder: t("例如 4") });
+  const estimate = Object.assign(document.createElement("input"), { type: "number", min: "0", step: "any", placeholder: t("例如 4") });
 
   const priorityField = field(t("優先順序"), priority);
   const row1 = document.createElement("div");
@@ -126,28 +126,29 @@ export function workItemFields(
   fillAssignee([]);
 
   // 反覆項目、區域：先放上次選的（還沒讀到清單時也看得到），讀到之後換成完整的清單。
-  const remembered = (what: string, p: string) => storage.load(`wi-create-${what}:${p}`) ?? "";
+  // 沒選過是 null；選過「專案預設」是空字串（要記住，不能當成沒選過）。
+  const remembered = (what: string, p: string) => storage.load(`wi-create-${what}:${p}`);
   const placeholder = (sel: HTMLSelectElement, value: string, label: string) => {
     sel.replaceChildren(new Option(label, value));
     sel.value = value;
   };
   const fillIteration = (p: string, list: AdoTeamIteration[] | null) => {
     const last = iteration.dataset.project === p ? iteration.value : remembered("iteration", p);
-    if (!list) return placeholder(iteration, last, last ? leaf(last) : t("專案預設"));
+    if (!list) return placeholder(iteration, last ?? "", last ? leaf(last) : t("專案預設"));
     const current = list.find((x) => x.current);
     iteration.replaceChildren(
       new Option(t("專案預設（{project}）", { project: p }), ""),
       ...list.map((x) => new Option(x.current ? t("{name}（目前）", { name: x.name }) : x.name, x.path)),
     );
-    const pick = [last, current?.path].find((v) => v !== undefined && list.some((x) => x.path === v));
+    const pick = [last, current?.path].find((v) => v === "" || (v != null && list.some((x) => x.path === v)));
     iteration.value = pick ?? "";
     iteration.dataset.project = p;
   };
   const fillArea = (p: string, list: string[] | null) => {
     const last = area.dataset.project === p ? area.value : remembered("area", p);
-    if (!list) return placeholder(area, last, last || p);
+    if (!list) return placeholder(area, last ?? "", last || p);
     area.replaceChildren(...list.map((a) => new Option(a, a)));
-    area.value = list.includes(last) ? last : list.includes(p) ? p : (list[0] ?? "");
+    area.value = last != null && list.includes(last) ? last : list.includes(p) ? p : (list[0] ?? "");
     area.dataset.project = p;
   };
 
@@ -214,8 +215,13 @@ export function workItemFields(
     const n = Number(s);
     return s.trim() && Number.isFinite(n) && n >= 0 ? n : null;
   };
+  const estimateShown = () => !task.hidden && !estimateField.hidden;
   return {
     element: box,
+    problem: () =>
+      estimateShown() && (estimate.validity.badInput || (estimate.value.trim() !== "" && number(estimate.value) === null))
+        ? { message: t("原始估計要填 0 以上的數字。"), focus: estimate }
+        : null,
     values: () => ({
       assignToMe: assignee.value === ME,
       assignedTo: assignee.value.startsWith("u:") ? assignee.value.slice(2) : null,
@@ -227,7 +233,7 @@ export function workItemFields(
         .map((x) => x.trim())
         .filter(Boolean),
       activity: task.hidden || activityField.hidden ? null : activity.value || null,
-      originalEstimate: task.hidden || estimateField.hidden ? null : number(estimate.value),
+      originalEstimate: estimateShown() ? number(estimate.value) : null,
     }),
     remember: () => {
       storage.save("wi-create-assign", assignee.value === NOBODY ? "0" : "1");

@@ -28,6 +28,8 @@ export function createWorkItemDialog(draft: { title?: string; description?: stri
   const dialog = document.createElement("dialog");
   dialog.className = "choice wi-create";
   const form = document.createElement("form");
+  // 欄位的檢查自己做（錯誤顯示在對話框裡），不用瀏覽器的提示泡泡。
+  form.noValidate = true;
   form.method = "dialog";
   const h = document.createElement("h2");
   h.textContent = t("建立工作項目");
@@ -104,6 +106,13 @@ export function createWorkItemDialog(draft: { title?: string; description?: stri
       error.hidden = false;
       error.textContent = t("上層工作項目要填編號（數字）。");
       parent.focus();
+      return;
+    }
+    const problem = extra.problem();
+    if (problem) {
+      error.hidden = false;
+      error.textContent = problem.message;
+      problem.focus.focus();
       return;
     }
     error.hidden = true;

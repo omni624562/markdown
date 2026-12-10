@@ -115,3 +115,35 @@ test("Bug 沒有活動、原始估計：那一塊收起來，送出時也不帶�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("選了「專案預設」的反覆項目，下次打開還是專案預設", async () => {
+  const { page, context, errors } = await open({ desktop: desktop() });
+  const dialog = await openDialog(page);
+  await input(dialog, "標題").fill("整理部署說明");
+  await select(dialog, "反覆項目").selectOption("");
+  await dialog.getByRole("button", { name: "建立", exact: true }).click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_create"));
+  const [made] = await creates(page);
+  assert.equal(made.iteration, null);
+  const again = await openDialog(page);
+  assert.equal(await select(again, "反覆項目").inputValue(), "", "沿用上次的專案預設，不跳回目前的 Sprint");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("原始估計填負數：顯示錯誤、不送出", async () => {
+  const { page, context, errors } = await open({ desktop: desktop() });
+  const dialog = await openDialog(page);
+  await input(dialog, "標題").fill("補上單元測試");
+  await input(dialog, "原始估計").fill("-2");
+  await dialog.getByRole("button", { name: "建立", exact: true }).click();
+  await dialog.locator(".wi-create-error", { hasText: "原始估計要填 0 以上的數字。" }).waitFor();
+  assert.deepEqual(await creates(page), []);
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("type")), "number");
+  await input(dialog, "原始估計").fill("1.25");
+  await dialog.getByRole("button", { name: "建立", exact: true }).click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_create"));
+  assert.equal((await creates(page))[0].originalEstimate, 1.25, "不限 0.5 的倍數");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
