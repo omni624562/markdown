@@ -226,3 +226,65 @@ test("正在看工作項目時建立：專案、反覆項目、區域照那個�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("上層工作項目：「挑選…」列出正在看的與指派給我的，也能打字找；一鍵設成正在看的；打編號會寫出是哪一個", async () => {
+  const ITEM = { id: 4218, title: "結帳頁面改版", state: "Active", kind: "User Story", project: "產品", assignedTo: "王小明", changed: "2026-12-01T02:00:00Z", priority: 2, webUrl: "https://ado.test/c/產品/_workitems/edit/4218" };
+  const MINE = { ...ITEM, id: 4300, title: "會員中心的通知設定", kind: "Feature" };
+  const FOUND = { ...ITEM, id: 4400, title: "購物車的運費計算", kind: "User Story", assignedTo: "李大同" };
+  const { page, context, errors } = await open({
+    desktop: {
+      ...desktop(),
+      ado_work_items: { $by: "search", values: { "": [ITEM, MINE], "4218": [ITEM], "運費": [FOUND] } },
+      ado_work_item: { ...ITEM, createdBy: "李大同", area: "產品", iteration: "產品", tags: [], description: null, details: null, rev: 3, relations: [], attachments: [], comments: [] },
+      ado_work_item_rev: 3,
+      ado_work_items_by_ids: [[MINE]],
+    },
+  });
+  // 先打開 4218（正在看的）。
+  await page.keyboard.press("Control+P");
+  await page.locator("dialog[open] input").first().fill("#4218");
+  await page.locator("dialog[open] [role=option]").first().waitFor();
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".ado-hero");
+  await page.keyboard.press("Control+Shift+P");
+  await page.locator("dialog[open] input").first().fill("建立工作項目");
+  await page.keyboard.press("Enter");
+  const dialog = page.locator("dialog.wi-create[open]");
+  await dialog.waitFor();
+  const parent = input(dialog, "上層工作項目").first();
+  const note = dialog.locator(".wi-create-parent .wi-create-note");
+
+  // 一鍵設成正在看的。
+  await dialog.locator(".wi-create-parent-here").click();
+  assert.equal(await parent.inputValue(), "4218");
+  assert.equal(await note.textContent(), "User Story 4218「結帳頁面改版」");
+  assert.equal(await dialog.locator(".wi-create-parent-here").isHidden(), true, "已經是它了：不用再按");
+
+  // 「挑選…」：沒打字時列出正在看的與指派給我的。
+  await dialog.locator("button", { hasText: "挑選…" }).click();
+  const picker = page.locator("dialog[open]").last();
+  await picker.locator("[role=option]").first().waitFor();
+  assert.deepEqual(await picker.locator(".palette-section").allTextContents(), ["正在看的", "指派給我的"]);
+  assert.equal(await picker.locator("[role=option]").count(), 2);
+  // 打字找。
+  await picker.locator("input").fill("運費");
+  await picker.locator("[role=option]", { hasText: "購物車的運費計算" }).waitFor();
+  await page.keyboard.press("Enter");
+  assert.equal(await parent.inputValue(), "4400");
+  assert.equal(await note.textContent(), "User Story 4400「購物車的運費計算」");
+  assert.equal(await dialog.isVisible(), true, "挑完回到建立的對話框");
+  assert.equal(await dialog.locator(".wi-create-parent-here").isVisible(), true, "換成別的：又可以一鍵設回來");
+
+  // 自己打編號：寫出是哪一個。
+  await parent.fill("4300");
+  await parent.press("Tab");
+  await page.waitForFunction(() => document.querySelector(".wi-create-parent .wi-create-note")?.textContent === "Feature 4300「會員中心的通知設定」");
+
+  await input(dialog, "標題").fill("運費的單元測試");
+  await dialog.locator("button", { hasText: "建立" }).click();
+  await dialog.waitFor({ state: "detached" });
+  const [item] = await creates(page);
+  assert.equal(item.parent, 4300);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
