@@ -5614,3 +5614,7 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .wi-create-parent-here { align-self: flex-start; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
 .wi-create-parent-here:hover { text-decoration: underline; }
 .wi-create-parent { display: flex; flex-direction: column; }
+/* 合併選取的行（app/join-lines.ts）：下面即時顯示合併後的樣子。 */
+.join-lines .pdf-field { margin-top: 4px; }
+.join-lines-hint { display: block; margin-top: 4px; color: var(--subtle); font-size: 12px; }
+.join-lines-preview { max-height: 120px; margin: 12px 0 0; padding: 8px 10px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); font: 13px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
