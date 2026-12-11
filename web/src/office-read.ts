@@ -179,6 +179,14 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
 }
 
 /** 一個工作表畫成表格（去掉最後面整欄空白的欄）。 */
+/** 欄的字母（0 → A、25 → Z、26 → AA），和 Excel 一樣。 */
+export function columnName(index: number): string {
+  let name = "";
+  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) name = String.fromCharCode(65 + ((n - 1) % 26)) + name;
+  return name;
+}
+
+/** 工作表畫成表格：上面有欄的字母、左邊有列號（和 Excel 一樣，看得出格子與位置）。 */
 export function sheetTable(sheet: Sheet): HTMLTableElement {
   const table = el("table");
   const width = Math.max(0, ...sheet.rows.map((r) => r.length));
@@ -188,12 +196,22 @@ export function sheetTable(sheet: Sheet): HTMLTableElement {
     spans.set(`${m.row},${m.col}`, m);
     for (let r = m.row; r < m.row + m.rows; r++) for (let c = m.col; c < m.col + m.cols; c++) if (r !== m.row || c !== m.col) covered.add(`${r},${c}`);
   }
+  const head = el("thead");
+  const letters = el("tr");
+  letters.append(el("th"), ...Array.from({ length: width }, (_, c) => el("th", columnName(c))));
+  for (const th of letters.children) th.setAttribute("scope", "col");
+  head.append(letters);
   const body = el("tbody");
   sheet.rows.forEach((row, r) => {
     const tr = el("tr");
+    const num = el("th", String(r + 1));
+    num.setAttribute("scope", "row");
+    tr.append(num);
     for (let c = 0; c < width; c++) {
       if (covered.has(`${r},${c}`)) continue;
       const td = el("td", row[c] ?? "");
+      // 數字靠右（和 Excel 一樣）。
+      if (/^[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?$/.test((row[c] ?? "").trim())) td.className = "num";
       const span = spans.get(`${r},${c}`);
       if (span) {
         if (span.rows > 1) td.setAttribute("rowspan", String(span.rows));
@@ -203,7 +221,8 @@ export function sheetTable(sheet: Sheet): HTMLTableElement {
     }
     body.append(tr);
   });
-  table.append(body);
+  table.className = "sheet-grid";
+  table.append(head, body);
   return table;
 }
 

@@ -116,6 +116,13 @@ test("Excel 檔：每個工作表一個頁籤（隱藏的不顯示），數字�
   assert.deepEqual(cells.slice(0, 8), ["項目", "金額", "日期", "比例", "王小明的差旅", "1234.5", "2026/07/21", "25%"]);
   assert.equal(await view.locator('.office-sheet td[colspan="2"]').textContent(), "合計", "合併儲存格");
   assert.ok(cells.includes("0.3"), "浮點數尾巴去掉");
+  // 像 Excel：上面欄的字母、左邊列號，格線看得到，數字靠右。
+  assert.deepEqual(await view.locator(".office-sheet thead th").allTextContents(), ["", "A", "B", "C", "D"]);
+  assert.equal(await view.locator(".office-sheet tbody tr").first().locator("th").textContent(), "1");
+  const cell = view.locator(".office-sheet td", { hasText: "1234.5" });
+  assert.equal(await cell.evaluate((td) => getComputedStyle(td).textAlign), "right");
+  assert.notEqual(await cell.evaluate((td) => getComputedStyle(td).borderRightWidth), "0px");
+  await view.screenshot({ path: process.env.SHOT ?? "/dev/null" }).catch(() => {});
   await view.locator(".office-sheet-tabs button", { hasText: "摘要" }).click();
   assert.deepEqual(await view.locator(".office-sheet td").allTextContents(), ["李大同", "TRUE"]);
   await view.locator(".office-sheet-tabs button", { hasText: "預算" }).click();
