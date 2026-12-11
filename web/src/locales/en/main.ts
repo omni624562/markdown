@@ -750,7 +750,7 @@ export const main: Record<string, Translation> = {
   "建立工作項目": "Create Work Item",
   "Azure DevOps：建立工作項目…": "Azure DevOps: Create Work Item…",
   "Azure DevOps：用選取的文字建立工作項目…": "Azure DevOps: Create Work Item from Selection…",
-  "可以用 Markdown，送出時會轉成格式化的內容": "You can use Markdown; it's converted to formatted text when you create the item",
+  "可以用 Markdown，打 @ 提到同事；送出時會轉成格式化的內容": "You can use Markdown and type @ to mention someone; it's converted to formatted text when you create the item",
   "例如 1933599（可以不填）": "For example, 1933599 (optional)",
   "上層工作項目編號": "Parent Work Item ID",
   "請輸入標題。": "Enter a title.",

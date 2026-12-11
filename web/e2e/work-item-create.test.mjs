@@ -148,6 +148,35 @@ test("原始估計填負數：顯示錯誤、不送出", async () => {
   await context.close();
 });
 
+test("內容打 @ 選同事：清單在對話框裡，選了插入「@名字」，送出時換成 Azure DevOps 的 @", async () => {
+  const { page, context, errors } = await open({ viewport: { width: 1000, height: 560 }, desktop: { ...desktop(), ado_search_people: [[]] } });
+  const dialog = await openDialog(page);
+  await input(dialog, "標題").fill("結帳頁面的錯誤訊息");
+  const body = dialog.locator("textarea");
+  await body.click();
+  await body.pressSequentially("請 @李");
+  const list = dialog.locator(".mention-list");
+  await list.locator("li", { hasText: "李大同" }).waitFor();
+  const box = await list.boundingBox();
+  const view = page.viewportSize();
+  assert.ok(box && box.y + box.height <= view.height + 1, "清單在視窗裡");
+  await page.keyboard.press("Enter");
+  assert.equal(await list.isHidden(), true);
+  await body.pressSequentially("幫忙看");
+  assert.equal(await body.inputValue(), "請 @李大同 幫忙看");
+  // Esc 只關清單，不關對話框。
+  await body.pressSequentially(" @");
+  await list.locator("li").first().waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await dialog.isVisible(), true);
+  await dialog.locator("button", { hasText: "建立" }).click();
+  await dialog.waitFor({ state: "detached" });
+  const [item] = await creates(page);
+  assert.match(item.description, /<a href="#" data-vss-mention="version:2.0,2">@李大同<\/a> 幫忙看/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("正在看工作項目時建立：專案、反覆項目、區域照那個工作項目填；回到文件就不照它", async () => {
   const ITEM = { id: 4218, title: "結帳頁面改版", state: "Active", kind: "User Story", project: "Contoso", assignedTo: "王小明", changed: "2026-12-01T02:00:00Z", priority: 2, webUrl: "https://ado.test/c/Contoso/_workitems/edit/4218" };
   const { page, context, errors } = await open({
