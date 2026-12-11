@@ -332,7 +332,7 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
 function barButton(iconName: string, label: string, className: string, run: () => Promise<void>): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button";
-  b.className = className;
+  b.className = `btn btn-small ${className}`;
   b.append(icon(iconName), document.createTextNode(label));
   b.addEventListener("click", () => void run().catch(reportError));
   return b;
