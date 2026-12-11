@@ -50,3 +50,18 @@ export function stateSteps(
 
 /** 停了幾天（不到一天是 0）。 */
 export const stayedDays = (ms: number): number => Math.floor(ms / DAY);
+
+/** 從 `from` 到 `to` 隔了幾個日曆天（照這台電腦的時區；同一天是 0、昨天是 1），不管差了幾小時。 */
+export function calendarDays(from: number, to: number): number {
+  const day = (ms: number) => {
+    const d = new Date(ms);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY;
+  };
+  return Math.max(0, day(to) - day(from));
+}
+
+/** 下一個午夜（這台電腦的時區）還有多久（毫秒）。 */
+export function untilMidnight(now: number): number {
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() - now;
+}
