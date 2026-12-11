@@ -5452,7 +5452,14 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-sheet-tools { display: flex; gap: 8px; margin-bottom: 8px; }
 .office-sheet-tools button { display: inline-flex; align-items: center; gap: 6px; }
 /* 工作表：像 Excel 的格子（欄的字母、列號、格線），框起來自己捲動，捲動時欄的字母與列號固定。 */
-.office-sheet { overflow: auto; max-height: max(320px, calc(100vh - 260px)); border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); }
+.office-sheet { overflow: auto; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); }
+/* Excel：只捲表格本身。外面的頁面不捲，表格的框撐到視窗底下，不會有兩層捲軸（表格的欄名、列號固定在框裡）。 */
+.issue-scroll:has(> .office-excel) { display: flex; flex-direction: column; }
+.issue-pane .issue-scroll > .issue-body.office-excel { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; padding-bottom: 16px; }
+.office-view.office-excel > .office-view-content { flex: 1; min-height: 0; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding-top: 0; padding-bottom: 0; }
+.office-excel .office-sheet { flex: 0 1 auto; min-height: 120px; }
+.issue-scroll:has(> .office-excel) > .issue-stale { flex: none; }
+.office-excel :is(.office-sheet-tabs, .office-sheet-tools, .office-sheet-note) { flex: none; }
 .office-view-content .office-sheet table.sheet-grid { display: table; width: max-content; min-width: 100%; max-width: none; margin: 0; overflow: visible; border-collapse: separate; border-spacing: 0; background: var(--bg); font: 13px/1.45 var(--font-ui); font-variant-numeric: tabular-nums; }
 .office-view-content .sheet-grid :is(th, td) { box-sizing: border-box; min-width: 0; padding: 4px 8px; border: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); vertical-align: top; text-align: left; text-wrap: wrap; }
 .office-view-content .sheet-grid td { max-width: 420px; background: var(--bg); color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }

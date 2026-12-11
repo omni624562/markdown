@@ -78,6 +78,7 @@ async function excelFile() {
     <row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="str"><v>比例</v></c></row>
     <row r="2"><c r="A2" t="s"><v>3</v></c><c r="B2"><v>1234.5</v></c><c r="C2" s="1"><v>46224</v></c><c r="D2" s="2"><v>0.25</v></c></row>
     <row r="3"><c r="A3" t="s"><v>4</v></c><c r="C3"><f>SUM(B2)</f><v>0.30000000000000004</v></c></row>
+    ${Array.from({ length: 40 }, (_, i) => `<row r="${i + 10}"><c r="B${i + 10}"><v>${i + 1}</v></c></row>`).join("")}
   </sheetData><mergeCells><mergeCell ref="A3:B3"/></mergeCells></worksheet>`);
   zip.file("xl/worksheets/sheet2.xml", `<worksheet ${NS}><sheetData/></worksheet>`);
   zip.file("xl/worksheets/sheet3.xml", `<worksheet ${NS}><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>李大同</t></is></c><c r="B1" t="b"><v>1</v></c></row></sheetData></worksheet>`);
@@ -123,6 +124,18 @@ test("Excel 檔：每個工作表一個頁籤（隱藏的不顯示），數字�
   assert.equal(await cell.evaluate((td) => getComputedStyle(td).textAlign), "right");
   assert.notEqual(await cell.evaluate((td) => getComputedStyle(td).borderRightWidth), "0px");
   await view.screenshot({ path: process.env.SHOT ?? "/dev/null" }).catch(() => {});
+  // 視窗很矮、表格放不下時：只有表格的框自己捲，外面的頁面不捲（不會有兩層捲軸），框的底在頁面裡。
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.waitForFunction(() => { const s = document.querySelector(".office-sheet"); return s && s.scrollHeight > s.clientHeight; });
+  const scroll = await page.evaluate(() => {
+    const outer = document.querySelector(".issue-pane .issue-scroll");
+    return { outer: outer.scrollHeight - outer.clientHeight, bottom: document.querySelector(".office-sheet").getBoundingClientRect().bottom, inner: outer.getBoundingClientRect().bottom };
+  });
+  assert.ok(scroll.outer <= 1, JSON.stringify(scroll));
+  assert.ok(scroll.bottom <= scroll.inner, JSON.stringify(scroll));
+  // 框撐到頁面底下（只留一點邊）。
+  assert.ok(scroll.inner - scroll.bottom < 60, JSON.stringify(scroll));
+  await page.setViewportSize({ width: 1280, height: 800 });
   await view.locator(".office-sheet-tabs button", { hasText: "摘要" }).click();
   assert.deepEqual(await view.locator(".office-sheet td").allTextContents(), ["李大同", "TRUE"]);
   await view.locator(".office-sheet-tabs button", { hasText: "預算" }).click();
