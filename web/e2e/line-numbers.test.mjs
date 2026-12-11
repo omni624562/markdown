@@ -30,6 +30,14 @@ test("行號和內容之間有分隔線，目前這一行的行號跟著那一�
   assert.equal(g.border, "solid");
   assert.equal(g.activeBg, g.lineBg, "行號的底色和目前這一行接在一起");
   assert.notEqual(g.activeColor, g.otherColor, "目前這一行的行號比較深");
+  // 行號區不要佔太多空間：從編輯區的左邊到內文的第一個字不超過 60px。
+  const left = await page.evaluate(() => {
+    const ed = document.querySelector(".editor-pane .cm-editor").getBoundingClientRect().left;
+    const r = document.createRange();
+    r.selectNodeContents(document.querySelector(".editor-pane .cm-line"));
+    return r.getClientRects()[0].left - ed;
+  });
+  assert.ok(left <= 60, String(left));
   assert.deepEqual(errors, []);
   await context.close();
 });
