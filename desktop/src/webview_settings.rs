@@ -7,8 +7,8 @@
 //! - **瀏覽器內建的右鍵選單**（重新整理、另存新檔、列印…）：前端已經把所有右鍵換成自己的選單，
 //!   這裡在原生端再關一次，哪天前端漏了也不會出現。
 //!
-//! - **縮到系統匣時少用記憶體**：視窗藏起來時請瀏覽器核心把用不到的記憶體還給系統，打開時恢復正常
-//!   （`set_background`）。背景檢查與通知照常運作。
+//! - **縮到系統匣、最小化時少用記憶體**：視窗看不到時請瀏覽器核心把用不到的記憶體還給系統，打開或還原時
+//!   恢復正常（`set_background`；最小化見 `on_window_event`）。背景檢查與通知照常運作。
 //!
 //! 其他平台的 webview 沒有這些設定，什麼都不做。
 
@@ -46,7 +46,22 @@ pub fn harden(webview: &Webview) {
     let _ = webview;
 }
 
-/// 視窗藏到系統匣（`true`）或重新打開（`false`）：調整視窗裡每個 webview 的記憶體用量目標。
+/// 這次是因為最小化才調低記憶體用量的嗎（還原時要調回來；縮到系統匣的由 `tray` 自己處理）。
+static MINIMIZED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 視窗最小化時調低記憶體用量，還原時調回來（最小化與還原都會送出 `Resized`）。
+pub fn on_window_event(window: &Window, event: &tauri::WindowEvent) {
+    use std::sync::atomic::Ordering;
+    if !matches!(event, tauri::WindowEvent::Resized(_)) {
+        return;
+    }
+    let minimized = window.is_minimized().unwrap_or(false);
+    if MINIMIZED.swap(minimized, Ordering::Relaxed) != minimized {
+        set_background(window, minimized);
+    }
+}
+
+/// 視窗藏到系統匣、最小化（`true`）或重新打開（`false`）：調整視窗裡每個 webview 的記憶體用量目標。
 /// 舊版的 WebView2 沒有這個設定，就什麼都不做。
 pub fn set_background(window: &Window, background: bool) {
     #[cfg(windows)]

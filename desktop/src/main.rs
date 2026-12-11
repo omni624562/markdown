@@ -119,6 +119,7 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<Window> {
         window_state::track(&tracked, event, was_maximized);
         tray::on_window_event(&tracked, event);
         badge::on_window_event(&tracked, event);
+        webview_settings::on_window_event(&tracked, event);
     });
     let webview = tauri::webview::WebviewBuilder::from_config(&config)
         .auto_resize()
