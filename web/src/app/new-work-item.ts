@@ -14,13 +14,14 @@ import { forgetListCopies } from "./offline-copies.ts";
 import { commandButton, headingMenu, insertMenu, separator } from "./activity-bar.ts";
 import { reportError } from "./git-actions.ts";
 import { workItemFields } from "./new-work-item-fields.ts";
+import { parentField } from "./parent-pick.ts";
 import { showWorkItem } from "./work-item-actions.ts";
 import { workItemsPanel } from "./work-items-panel.ts";
 
 
 /**
  * 建立工作項目的對話框：專案、類型、標題、內容（Markdown，送出時轉成 HTML）、指派給、優先順序、反覆項目、區域、標籤、
- * Task 的活動與原始估計（見 new-work-item-fields.ts）、上層項目。
+ * Task 的活動與原始估計（見 new-work-item-fields.ts）、上層項目（可以挑選，見 parent-pick.ts）。
  * 建立成功後呼叫 `created`（例如在文件裡補上連結）。
  */
 export function createWorkItemDialog(draft: { title?: string; description?: string } = {}, created?: (w: AdoWorkItem) => void): void {
@@ -55,7 +56,7 @@ export function createWorkItemDialog(draft: { title?: string; description?: stri
   const parent = document.createElement("input");
   parent.type = "text";
   parent.inputMode = "numeric";
-  parent.placeholder = t("例如 1933599（可以不填）");
+  parent.placeholder = t("編號，或按「挑選…」找（可以不填）");
   const extra = workItemFields(project, kindSel, field);
   const error = document.createElement("p");
   error.className = "wi-create-error";
@@ -66,7 +67,7 @@ export function createWorkItemDialog(draft: { title?: string; description?: stri
   cancel.addEventListener("click", () => dialog.close());
   const ok = Object.assign(document.createElement("button"), { type: "submit", className: "btn btn-primary", textContent: t("建立") });
   actions.append(cancel, ok);
-  form.append(h, row, field(t("標題（必填）"), title), field(t("內容"), body), extra.element, field(t("上層工作項目編號"), parent), error, actions);
+  form.append(h, row, field(t("標題（必填）"), title), field(t("內容"), body), extra.element, field(t("上層工作項目"), parentField(parent)), error, actions);
   dialog.append(form);
   dialog.addEventListener("close", () => dialog.remove());
   document.body.append(dialog);

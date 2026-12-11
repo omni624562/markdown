@@ -51,6 +51,9 @@ let mineBaseline = (() => {
 /** 讀過的工作項目（開啟時找得到最後更新時間）。 */
 const knownWorkItems = new Map<number, AdoWorkItem>();
 
+/** 讀過的工作項目（清單上或打開過的）；沒讀過是 undefined。 */
+export const knownWorkItem = (id: number): AdoWorkItem | undefined => knownWorkItems.get(id);
+
 function saveSeen(next: SeenMap): void {
   // 指派給你的項目一定留著（不然會被搜尋結果擠掉，又變成「新的」）。
   workItemSeen = trimSeen(next, undefined, new Set(app.pollItems.map((w) => w.id)));

@@ -5593,3 +5593,11 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .tag-suggest li b { font-weight: 600; color: var(--accent); }
 .tag-suggest li[aria-selected="true"] { background: var(--menu-hover); }
 .tag-suggest .tag-suggest-note { color: var(--subtle); cursor: default; }
+/* 建立工作項目的上層：編號輸入框旁邊有「挑選…」，下面寫選到的是哪一個。 */
+.wi-create-parent-row { display: flex; gap: 8px; }
+.wi-create-parent-row input { flex: 1; min-width: 0; }
+.wi-create-parent-row .btn { flex: none; min-height: 36px; padding: 0 14px; border-color: var(--border-strong); background: var(--bg); }
+.wi-create-parent-row .btn:hover { background: var(--surface); }
+.wi-create-parent-here { align-self: flex-start; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+.wi-create-parent-here:hover { text-decoration: underline; }
+.wi-create-parent { display: flex; flex-direction: column; }
