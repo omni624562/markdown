@@ -173,6 +173,9 @@ test("內容打 @ 選同事：清單在對話框裡，選了插入「@名字」�
   await dialog.waitFor({ state: "detached" });
   const [item] = await creates(page);
   assert.match(item.description, /<a href="#" data-vss-mention="version:2.0,2">@李大同<\/a> 幫忙看/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
 
 test("正在看工作項目時建立：專案、反覆項目、區域照那個工作項目填；回到文件就不照它", async () => {
   const ITEM = { id: 4218, title: "結帳頁面改版", state: "Active", kind: "User Story", project: "Contoso", assignedTo: "王小明", changed: "2026-12-01T02:00:00Z", priority: 2, webUrl: "https://ado.test/c/Contoso/_workitems/edit/4218" };
