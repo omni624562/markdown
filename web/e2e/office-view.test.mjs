@@ -74,10 +74,11 @@ async function excelFile() {
   zip.file("xl/_rels/workbook.xml.rels", rels(rel("rId1", "worksheet", "worksheets/sheet1.xml"), rel("rId2", "worksheet", "worksheets/sheet2.xml"), rel("rId3", "worksheet", "worksheets/sheet3.xml")));
   zip.file("xl/sharedStrings.xml", `<sst ${NS}><si><t>項目</t></si><si><t>金額</t></si><si><t>日期</t></si><si><r><t>王小明</t></r><r><t>的差旅</t></r></si><si><t>合計</t></si></sst>`);
   zip.file("xl/styles.xml", `<styleSheet ${NS}><numFmts><numFmt numFmtId="164" formatCode="yyyy/mm/dd"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="164"/><xf numFmtId="9"/></cellXfs></styleSheet>`);
-  zip.file("xl/worksheets/sheet1.xml", `<worksheet ${NS}><sheetData>
+  zip.file("xl/worksheets/sheet1.xml", `<worksheet ${NS}><cols><col min="1" max="1" width="20" customWidth="1"/><col min="4" max="4" width="30" customWidth="1"/></cols><sheetData>
     <row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="str"><v>比例</v></c></row>
     <row r="2"><c r="A2" t="s"><v>3</v></c><c r="B2"><v>1234.5</v></c><c r="C2" s="1"><v>46224</v></c><c r="D2" s="2"><v>0.25</v></c></row>
     <row r="3"><c r="A3" t="s"><v>4</v></c><c r="C3"><f>SUM(B2)</f><v>0.30000000000000004</v></c></row>
+    <row r="5"><c r="D5" t="inlineStr"><is><t>${Array.from({ length: 10 }, (_, i) => `第 ${i + 1} 行`).join("\n")}</t></is></c></row>
     ${Array.from({ length: 40 }, (_, i) => `<row r="${i + 10}"><c r="B${i + 10}"><v>${i + 1}</v></c></row>`).join("")}
   </sheetData><mergeCells><mergeCell ref="A3:B3"/></mergeCells></worksheet>`);
   zip.file("xl/worksheets/sheet2.xml", `<worksheet ${NS}><sheetData/></worksheet>`);
@@ -123,6 +124,24 @@ test("Excel 檔：每個工作表一個頁籤（隱藏的不顯示），數字�
   const cell = view.locator(".office-sheet td", { hasText: "1234.5" });
   assert.equal(await cell.evaluate((td) => getComputedStyle(td).textAlign), "right");
   assert.notEqual(await cell.evaluate((td) => getComputedStyle(td).borderRightWidth), "0px");
+  // 欄寬照檔案：A 欄 20、D 欄 30 個字寬（145px、215px），沒記的欄是預設的 64px；放不下數字、日期的欄加寬到放得下（B 欄 1234.5、C 欄日期）。
+  assert.deepEqual(await view.locator(".office-sheet col").evaluateAll((list) => list.slice(1).map((c) => c.style.width)), ["145px", "68px", "100px", "215px"]);
+  const date = view.locator(".office-sheet td", { hasText: "2026/07/21" }).locator(".sheet-cell");
+  assert.ok(await date.evaluate((d) => d.scrollWidth <= d.clientWidth), "日期整個看得到");
+  // 用滿整個寬度，不像文件一樣限制在中間。
+  const [inner, outer] = [(await page.locator(".issue-pane .office-excel").boundingBox()).width, (await page.locator(".issue-pane .issue-scroll").boundingBox()).width];
+  assert.ok(outer - inner < 2, `${inner} ${outer}`);
+  // 頁籤在表格下面。
+  assert.ok((await view.locator(".office-sheet-tabs").boundingBox()).y > (await view.locator(".office-sheet").boundingBox()).y);
+  // 很長的格子只顯示前幾行，點一下展開、再點收回。
+  const long = view.locator("td.clipped");
+  await long.waitFor();
+  const shut = (await long.boundingBox()).height;
+  await long.click();
+  assert.ok((await long.boundingBox()).height > shut + 40);
+  assert.equal(await long.getAttribute("aria-expanded"), "true");
+  await long.click();
+  assert.equal(await long.getAttribute("aria-expanded"), "false");
   await view.screenshot({ path: process.env.SHOT ?? "/dev/null" }).catch(() => {});
   // 視窗很矮、表格放不下時：只有表格的框自己捲，外面的頁面不捲（不會有兩層捲軸），框的底在頁面裡。
   await page.setViewportSize({ width: 1280, height: 600 });

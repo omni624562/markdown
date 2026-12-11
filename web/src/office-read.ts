@@ -77,6 +77,14 @@ export interface Sheet {
   merges: { row: number; col: number; rows: number; cols: number }[];
   /** 超過上限沒有顯示的部分。 */
   truncated: boolean;
+  /** 每一欄的寬度（像素，照檔案裡記的欄寬）；沒記的欄是 `defaultWidth`。 */
+  widths: number[];
+  defaultWidth: number;
+}
+
+/** Excel 的欄寬（以「0」這個字的寬度為單位）換成像素，和 Excel 用預設字型時一樣（8.43 → 64px）。 */
+export function columnPixels(width: number): number {
+  return Math.round(width * 7 + 5);
 }
 
 /** `B12` → 欄 1、列 11（從 0 開始）。 */
@@ -142,8 +150,20 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
     const id = s.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ?? s.getAttribute("r:id") ?? "";
     const path = bookRels.get(id);
     const doc = path ? await xml(zip, path) : null;
-    const sheet: Sheet = { name: s.getAttribute("name") ?? "", rows: [], merges: [], truncated: false };
+    const sheet: Sheet = { name: s.getAttribute("name") ?? "", rows: [], merges: [], truncated: false, widths: [], defaultWidth: columnPixels(8.43) };
     if (doc) {
+      // 欄寬：<sheetFormatPr defaultColWidth>、<col min max width>（min、max 從 1 開始）。
+      const format = first(doc, "sheetFormatPr");
+      const fallback = Number(format?.getAttribute("defaultColWidth"));
+      const base = Number(format?.getAttribute("baseColWidth"));
+      if (fallback > 0) sheet.defaultWidth = columnPixels(fallback);
+      else if (base > 0) sheet.defaultWidth = columnPixels(base + 0.71);
+      for (const col of all(doc, "col")) {
+        const [min, max, width] = ["min", "max", "width"].map((a) => Number(col.getAttribute(a)));
+        if (!(min >= 1 && max >= min && width >= 0)) continue;
+        const px = col.getAttribute("hidden") === "1" || col.getAttribute("hidden") === "true" ? 0 : columnPixels(width);
+        for (let c = min - 1; c < Math.min(max, MAX_COLS); c++) sheet.widths[c] = px;
+      }
       for (const row of all(doc, "row")) {
         for (const c of kids(row, "c")) {
           const at = cellRef(c.getAttribute("r") ?? "");
@@ -186,6 +206,11 @@ export function columnName(index: number): string {
   return name;
 }
 
+/** 數字、百分比、日期與時間（靠右、不換行）。 */
+function isNumberLike(v: string): boolean {
+  return /^[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?$/.test(v) || /^\d{4}\/\d{2}\/\d{2}(?: \d{2}:\d{2})?$|^\d{2}:\d{2}$/.test(v);
+}
+
 /** 工作表畫成表格：上面有欄的字母、左邊有列號（和 Excel 一樣，看得出格子與位置）。 */
 export function sheetTable(sheet: Sheet): HTMLTableElement {
   const table = el("table");
@@ -195,6 +220,24 @@ export function sheetTable(sheet: Sheet): HTMLTableElement {
   for (const m of sheet.merges) {
     spans.set(`${m.row},${m.col}`, m);
     for (let r = m.row; r < m.row + m.rows; r++) for (let c = m.col; c < m.col + m.cols; c++) if (r !== m.row || c !== m.col) covered.add(`${r},${c}`);
+  }
+  // 欄寬照檔案（和在 Excel 裡看到的比例一樣）；藏起來的欄很窄但看得到。檔案沒記任何欄寬時照內容自動排
+  // （每一欄都用預設的 64px 會把長字擠成很多行）。
+  const sized = sheet.widths.some((w) => w !== undefined);
+  const cols = el("colgroup");
+  // 數字、日期不換行：欄太窄放不下時加寬到放得下（Excel 會顯示 ####，這裡直接讓它看得到）。
+  const fit: number[] = [];
+  sheet.rows.forEach((row) => row.forEach((v, c) => {
+    if (v && isNumberLike(v.trim())) fit[c] = Math.max(fit[c] ?? 0, v.trim().length * 8 + 20);
+  }));
+  const px = (c: number) => Math.max(sheet.widths[c] ?? sheet.defaultWidth, fit[c] ?? 0, 24);
+  const numCol = el("col");
+  numCol.className = "sheet-num-col";
+  cols.append(numCol);
+  for (let c = 0; c < width; c++) {
+    const col = el("col");
+    if (sized) col.style.width = `${px(c)}px`;
+    cols.append(col);
   }
   const head = el("thead");
   const letters = el("tr");
@@ -209,9 +252,14 @@ export function sheetTable(sheet: Sheet): HTMLTableElement {
     tr.append(num);
     for (let c = 0; c < width; c++) {
       if (covered.has(`${r},${c}`)) continue;
-      const td = el("td", row[c] ?? "");
+      const td = el("td");
+      // 內容放在一層裡：太長時只顯示前幾行（`office-view` 量過後加上「展開」）。
+      const box = el("div", row[c] ?? "");
+      box.className = "sheet-cell";
+      td.append(box);
       // 數字靠右（和 Excel 一樣）。
-      if (/^[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?$/.test((row[c] ?? "").trim())) td.className = "num";
+      // 日期也靠右、不換行（Excel 裡日期是數字）。
+      if (isNumberLike((row[c] ?? "").trim())) td.className = "num";
       const span = spans.get(`${r},${c}`);
       if (span) {
         if (span.rows > 1) td.setAttribute("rowspan", String(span.rows));
@@ -221,8 +269,9 @@ export function sheetTable(sheet: Sheet): HTMLTableElement {
     }
     body.append(tr);
   });
-  table.className = "sheet-grid";
-  table.append(head, body);
+  table.className = sized ? "sheet-grid sized" : "sheet-grid";
+  if (sized) table.style.width = `${36 + Array.from({ length: width }, (_, c) => px(c)).reduce((a, b) => a + b, 0)}px`;
+  table.append(cols, head, body);
   return table;
 }
 

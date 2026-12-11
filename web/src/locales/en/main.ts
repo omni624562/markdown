@@ -1179,4 +1179,5 @@ export const main: Record<string, Translation> = {
   "連接符號": "Separator",
   "空白也算；\\t 是 Tab、\\n 是換行。可以留空直接接在一起。": "Spaces count; \\t is a tab and \\n is a line break. Leave it empty to join without a separator.",
   "文件已經改過了，請重新選取再合併。": "The document changed. Select the lines again and join them.",
+  "點一下看全文，再點一下收回": "Click to show the full text, click again to collapse",
 };

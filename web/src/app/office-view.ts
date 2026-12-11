@@ -203,6 +203,8 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     const cut = contained ? t("只顯示前 {rows} 列、{cols} 欄；完整內容請另存到電腦再開啟。", content.limit) : t("只顯示前 {rows} 列、{cols} 欄；完整內容請用預設的程式開啟。", content.limit);
     const note = sheet.truncated ? [Object.assign(document.createElement("p"), { className: "office-sheet-note", textContent: cut })] : [];
     view.replaceChildren(...note, sheet.rows.length ? content.table(sheet) : Object.assign(document.createElement("p"), { textContent: t("這個工作表是空的。") }));
+    view.scrollTo(0, 0);
+    requestAnimationFrame(() => markClipped(view));
   };
   sheets.forEach((sheet, i) => {
     const b = document.createElement("button");
@@ -225,8 +227,36 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
       app.openDocument(`${name.replace(/\.xlsx$/i, "")}-${sheet.name}.md`, sheetMarkdown(sheet), null, { kind: "markdown", fromFile: false });
     }),
   );
-  box.replaceChildren(tabs, tools, view);
+  // 頁籤在表格下面（和 Excel 一樣）。
+  box.replaceChildren(tools, view, tabs);
   select(0);
+  // 點被截掉的格子展開、再點收回；鍵盤用 Enter、空白鍵。
+  const toggle = (e: Event) => {
+    const td = (e.target as Element).closest?.("td.clipped");
+    if (!td || (e instanceof MouseEvent && window.getSelection()?.toString())) return;
+    td.classList.toggle("open");
+    td.setAttribute("aria-expanded", String(td.classList.contains("open")));
+  };
+  view.addEventListener("click", toggle);
+  view.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      if (!(e.target as Element).matches("td.clipped")) return;
+      e.preventDefault();
+      toggle(e);
+    }
+  });
+}
+
+/** 內容超過六行（被截掉）的格子：標成可以展開，滑鼠提示說明怎麼看全文。 */
+function markClipped(view: HTMLElement): void {
+  for (const cell of view.querySelectorAll<HTMLElement>(".sheet-cell")) {
+    if (cell.scrollHeight <= cell.clientHeight + 1) continue;
+    const td = cell.parentElement!;
+    td.classList.add("clipped");
+    td.tabIndex = 0;
+    td.setAttribute("aria-expanded", "false");
+    td.title = t("點一下看全文，再點一下收回");
+  }
 }
 
 /** 工作表的文字（Tab 分隔，貼到 Excel、Word 會分成欄）。 */
