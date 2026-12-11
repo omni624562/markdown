@@ -13,6 +13,9 @@ test("下面放不下就放上方；左右不超出視窗", () => {
   assert.deepEqual(place(rect(380, 570, 40, 20), { width: 100, height: 30 }, view), { left: 350, top: 534 });
   assert.equal(place(rect(0, 100, 20, 20), { width: 200, height: 30 }, view).left, 8);
   assert.equal(place(rect(790, 100, 10, 20), { width: 200, height: 30 }, view).left, 592);
+  // 卡片和多行的提示：左邊和元素對齊，右邊放不下時往左移。
+  assert.equal(place(rect(380, 100, 40, 20), { width: 300, height: 30 }, view, "start").left, 380);
+  assert.equal(place(rect(700, 100, 40, 20), { width: 300, height: 30 }, view, "start").left, 492);
 });
 
 test("卡片的欄位：第一個冒號前是欄位", () => {

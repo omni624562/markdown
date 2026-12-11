@@ -6,6 +6,7 @@
  * - 指著的時候把 `title` 暫時搬到 `data-tip`（不然內建的提示還是會跳出來），離開時放回去，
  *   所以其他程式（和測試）讀到的 `title` 不變；指著時程式改了 `title`，提示跟著換。
  * - 多行的提示：第一行粗體當標題，其餘是說明。放在元素下方，下面放不下就放上方，左右不超出視窗。
+ *   一行的短提示對齊元素的中間；多行的提示和卡片比元素寬很多，對齊元素的左邊（從指著的地方往右展開，不會蓋到左邊）。
  * - 按下滑鼠、按鍵、捲動、滾輪、視窗失去焦點時收起來。觸控（Android）不顯示，照舊。
  * - 元素有 `data-tip-badge`（捷徑圖示上的字）時改成卡片：標題列帶著捷徑的顏色（`data-tip-hue`）與圖示，
  *   下面每一行「欄位：值」左右兩欄對齊（標題列的篩選捷徑）。
@@ -120,12 +121,17 @@ function render(text: string, anchor: HTMLElement): void {
   }
 }
 
-/** 放在元素下方（放不下就上方），左右留在視窗內。 */
-export function place(anchor: DOMRect, size: { width: number; height: number }, view: { width: number; height: number }): { left: number; top: number } {
+/** 放在元素下方（放不下就上方），左右留在視窗內；`start` 時左邊和元素對齊，不然對齊中間。 */
+export function place(
+  anchor: DOMRect,
+  size: { width: number; height: number },
+  view: { width: number; height: number },
+  align: "center" | "start" = "center",
+): { left: number; top: number } {
   const below = anchor.bottom + GAP;
   const top = below + size.height <= view.height - EDGE ? below : Math.max(EDGE, anchor.top - GAP - size.height);
-  const centered = anchor.left + anchor.width / 2 - size.width / 2;
-  const left = Math.min(Math.max(EDGE, centered), Math.max(EDGE, view.width - EDGE - size.width));
+  const wanted = align === "start" ? anchor.left : anchor.left + anchor.width / 2 - size.width / 2;
+  const left = Math.min(Math.max(EDGE, wanted), Math.max(EDGE, view.width - EDGE - size.width));
   return { left, top };
 }
 
@@ -137,7 +143,8 @@ function show(): void {
   render(text, target);
   const el = box();
   if (!el.matches(":popover-open")) el.showPopover();
-  const { left, top } = place(target.getBoundingClientRect(), el.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
+  const align = target.dataset.tipBadge || text.includes("\n") ? "start" : "center";
+  const { left, top } = place(target.getBoundingClientRect(), el.getBoundingClientRect(), { width: innerWidth, height: innerHeight }, align);
   el.style.left = `${left}px`;
   el.style.top = `${top}px`;
 }

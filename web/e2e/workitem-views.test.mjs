@@ -126,6 +126,9 @@ test("存了 2 個：在標題列釘選的指令後面、搜尋框左邊，左�
   await tip.waitFor();
   assert.deepEqual(await tip.evaluate((el) => [el.querySelector(".app-tip-head .wiki-badge").textContent, el.querySelector(".app-tip-head > span:last-child").textContent, el.style.getPropertyValue("--hue") !== ""]), ["產", "產品本週", true]);
   assert.deepEqual(await tip.locator(".app-tip-fields > span").allTextContents(), ["專案", "產品", "Sprint", "本週的 Sprint（每週自動換）", "人", "所有人", "類型", "Bug", "狀態", "全部狀態"]);
+  // 卡片比方塊寬很多：左邊和方塊對齊（不是置中蓋到左邊的面板）。
+  const [chipLeft, tipLeft] = [(await shortcuts(page).nth(1).boundingBox()).x, (await tip.boundingBox()).x];
+  assert.ok(Math.abs(chipLeft - tipLeft) < 1, `${chipLeft} ${tipLeft}`);
   await page.mouse.move(600, 500);
 
   // 側邊欄在別的面板：點了換到工作項目，篩選是「產品、本週的 Sprint、Bug」。
