@@ -15,7 +15,7 @@ function viewed(): AdoWorkItem | null {
   return m ? (knownWorkItem(Number(m[1])) ?? null) : null;
 }
 
-const name = (w: AdoWorkItem) => `${w.kind} ${w.id}「${w.title}」`;
+const name = (w: AdoWorkItem) => t("{kind} {id}「{title}」", { kind: w.kind, id: w.id, title: w.title });
 
 let seq = 0;
 let onPick: ((w: AdoWorkItem) => void) | null = null;
