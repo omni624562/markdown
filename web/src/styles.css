@@ -4809,6 +4809,7 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .wi-create-task { margin: 4px 0 12px; padding: 4px 12px 10px; border: 1px dashed var(--border-strong); border-radius: 8px; }
 .wi-create-task[hidden] { display: none; }
 .wi-create-note { display: block; margin-top: 2px; color: var(--subtle); font-size: 12px; }
+.wi-create-from { margin: -4px 0 8px; color: var(--subtle); font-size: 12px; }
 .wi-create .pdf-field select { height: 36px; }
 .wiki-new-page .pdf-field select { height: 36px; }
 .wiki-new-page .wiki-new-hint { margin: -4px 0 12px; color: var(--subtle); font-size: 12.5px; }

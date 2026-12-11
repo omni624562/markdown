@@ -2,6 +2,7 @@
  * 建立工作項目對話框裡的其他欄位：指派給、優先順序、反覆項目、區域、標籤，Task 才有的活動與原始估計。
  * - 伺服器的資料還沒讀到時先顯示預設值或上次的選擇，欄位旁寫「讀取中…」；成員、Sprint、區域、類型的欄位一起讀。
  * - 反覆項目、區域記住每個專案上次選的；指派給記住上次是不是指派給自己（「我」或「不指派」）。
+ * - 從工作項目的分頁建立（`from`）：同一個專案時，反覆項目、區域先照那個工作項目填。
  * - 這個類型沒有優先順序、活動、原始估計時（流程範本不同）不顯示。
  */
 import { favoritePeople, recordAssigned } from "../assign-favorites.ts";
@@ -66,6 +67,7 @@ export function workItemFields(
   project: HTMLSelectElement,
   kind: HTMLSelectElement,
   field: (label: string, control: HTMLElement) => HTMLLabelElement,
+  from: { project: string; iteration: string | null; area: string | null } | null = null,
 ): { element: HTMLElement; values(): ExtraFields; remember(): void; problem(): { message: string; focus: HTMLElement } | null } {
   const box = document.createElement("div");
   box.className = "wi-create-fields";
@@ -131,25 +133,35 @@ export function workItemFields(
   // 反覆項目、區域：先放上次選的（還沒讀到清單時也看得到），讀到之後換成完整的清單。
   // 沒選過是 null；選過「專案預設」是空字串（要記住，不能當成沒選過）。
   const remembered = (what: string, p: string) => storage.load(`wi-create-${what}:${p}`);
+  // 從工作項目建立：照它的反覆項目（專案本身就是「專案預設」）、區域。
+  const fromIteration = (p: string) =>
+    from?.project === p && from.iteration ? (from.iteration === p ? "" : from.iteration) : null;
+  const fromArea = (p: string) => (from?.project === p && from.area ? from.area : null);
   const placeholder = (sel: HTMLSelectElement, value: string, label: string) => {
     sel.replaceChildren(new Option(label, value));
     sel.value = value;
   };
   const fillIteration = (p: string, list: AdoTeamIteration[] | null) => {
-    const last = iteration.dataset.project === p ? iteration.value : remembered("iteration", p);
+    const given = fromIteration(p);
+    const last = iteration.dataset.project === p ? iteration.value : (given ?? remembered("iteration", p));
     if (!list) return placeholder(iteration, last ?? "", last ? leaf(last) : t("專案預設"));
     const current = list.find((x) => x.current);
+    // 那個工作項目的反覆項目不是團隊選用的 Sprint：照樣列出來。
+    const all: Pick<AdoTeamIteration, "name" | "path" | "current">[] =
+      given && !list.some((x) => x.path === given) ? [...list, { name: leaf(given), path: given, current: false }] : list;
     iteration.replaceChildren(
       new Option(t("專案預設（{project}）", { project: p }), ""),
-      ...list.map((x) => new Option(x.current ? t("{name}（目前）", { name: x.name }) : x.name, x.path)),
+      ...all.map((x) => new Option(x.current ? t("{name}（目前）", { name: x.name }) : x.name, x.path)),
     );
-    const pick = [last, current?.path].find((v) => v === "" || (v != null && list.some((x) => x.path === v)));
+    const pick = [last, current?.path].find((v) => v === "" || (v != null && all.some((x) => x.path === v)));
     iteration.value = pick ?? "";
     iteration.dataset.project = p;
   };
   const fillArea = (p: string, list: string[] | null) => {
-    const last = area.dataset.project === p ? area.value : remembered("area", p);
+    const given = fromArea(p);
+    const last = area.dataset.project === p ? area.value : (given ?? remembered("area", p));
     if (!list) return placeholder(area, last ?? "", last || p);
+    if (given && !list.includes(given)) list = [...list, given];
     area.replaceChildren(...list.map((a) => new Option(a, a)));
     area.value = last != null && list.includes(last) ? last : list.includes(p) ? p : (list[0] ?? "");
     area.dataset.project = p;
