@@ -1,7 +1,7 @@
 /**
  * 在 oMarker 的分頁裡唯讀檢視 Office 文件（Word .docx、Excel .xlsx、PowerPoint .pptx）與 Outlook 郵件（.msg）：原生端只讀出檔案內容（`read_office`，
  * 只限工作區、開過的檔案與下載的附件），在這裡轉成 HTML，經過白名單（office-html.ts）再顯示。
- * 分頁上方有「用預設的程式開啟」；Word 另外可以「轉成 Markdown 編輯」（開成新分頁，存檔時再選位置），
+ * 標頭上有「用預設的程式開啟」；Word 另外可以「轉成 Markdown 編輯」（開成新分頁，存檔時再選位置），
  * Excel 每個工作表一個頁籤，可以複製表格或轉成 Markdown 表格。
  */
 import { desktop } from "../desktop.ts";
@@ -274,13 +274,16 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
       insertAtCursor(fileLink(path, app.cur.fileHandle?.path));
       announce(t("已插入「{name}」的連結", { name }));
     },
+    // 「用預設的程式開啟」（壓縮檔裡的是「另存到電腦…」）放在標頭，和其他按鈕在一起。
+    external: opts.contained
+      ? opts.contained.saveAs
+        ? { label: t("另存到電腦…"), icon: "download", run: () => void opts.contained!.saveAs!().catch(reportError) }
+        : undefined
+      : { label: t("用預設的程式開啟"), icon: "external-link", run: () => void openExternally().catch(reportError) },
     decorate: (body) => {
       body.classList.add("office-view", `office-${kind}`);
       const bar = document.createElement("div");
       bar.className = "office-view-bar";
-      const saveAs = opts.contained?.saveAs;
-      if (!opts.contained) bar.append(barButton("external-link", t("用預設的程式開啟"), "office-view-external", () => openExternally()));
-      else if (saveAs) bar.append(barButton("download", t("另存到電腦…"), "office-view-save", () => saveAs()));
       if (kind === "word") {
         bar.append(
           barButton("file-pen-line", t("轉成 Markdown 編輯"), "office-view-convert", async () => {
@@ -293,12 +296,15 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
       const content = document.createElement("div");
       content.className = "office-view-content markdown-body";
       content.textContent = t("讀取中…");
+      // 只有 Word（轉成 Markdown）、郵件（建立工作項目）有按鈕。
+      bar.hidden = !bar.childElementCount;
       body.replaceChildren(bar, content);
       load().then(
         (data) => {
           show(data, content, name, !!opts.contained, key);
           // 郵件：連上 Azure DevOps 時可以用主旨和內文建立工作項目。
           if (data.kind === "mail" && app.ado?.account && !bar.querySelector(".office-view-workitem")) {
+            bar.hidden = false;
             bar.append(
               barButton("square-plus", t("建立工作項目"), "office-view-workitem", async () => {
                 const { createWorkItemDialog } = await import("./new-work-item.ts");

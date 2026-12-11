@@ -181,8 +181,8 @@ test("點壓縮檔裡的圖片、PDF、文字檔：用現有的檢視方式開�
   await frame.waitFor({ state: "attached" });
   assert.match(decodeURIComponent(await frame.getAttribute("src")), /omarker-zip.*規格書\.pdf$/);
   assert.deepEqual((await of(page, "zip_view_file")).map((c) => c.args), [{ id: "z1", index: 1 }]);
-  assert.equal(await page.locator(".pdf-view-external").count(), 0);
-  await page.locator(".pdf-view-save", { hasText: "另存到電腦…" }).click();
+  assert.equal(await page.locator('#issue-external:not([hidden])[aria-label="用預設的程式開啟"]').count(), 0);
+  await page.locator('#issue-external:not([hidden])[aria-label="另存到電腦…"]').click();
   await count(page, "zip_save_entry", 1);
   assert.deepEqual((await of(page, "zip_save_entry"))[0].args, { id: "z1", index: 1 });
   await page.keyboard.press("Alt+ArrowLeft");
@@ -416,12 +416,12 @@ test("郵件（.msg）裡的 ZIP 附件：點一下列出內容；從壓縮檔�
   await entry(page, "轉寄的通知.msg").click();
   const inner = page.locator(".issue-pane:not([hidden]) .office-view-content");
   await inner.locator(".office-mail-open", { hasText: "規格書.pdf" }).waitFor();
-  assert.equal(await page.locator(".issue-pane:not([hidden]) .office-view-external").count(), 0);
-  assert.equal(await page.locator(".issue-pane:not([hidden]) .office-view-save").count(), 1);
+  assert.equal(await page.locator('#issue-external:not([hidden])[aria-label="用預設的程式開啟"]').count(), 0);
+  assert.equal(await page.locator('#issue-external:not([hidden])[aria-label="另存到電腦…"]').count(), 1);
   await inner.locator(".office-mail-open", { hasText: "規格書.pdf" }).click();
   await page.locator(".pdf-view iframe.pdf-view-frame").waitFor({ state: "attached" });
   assert.equal((await of(page, "view_temp_file"))[0].args.isolated, true);
-  assert.equal(await page.locator(".issue-pane:not([hidden]) .pdf-view-external").count(), 0);
+  assert.equal(await page.locator('#issue-external:not([hidden])[aria-label="用預設的程式開啟"]').count(), 0);
   assert.deepEqual(await of(page, "open_with_default"), []);
   assert.deepEqual(errors, []);
   await context.close();

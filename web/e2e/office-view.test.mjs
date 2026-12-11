@@ -52,7 +52,7 @@ test("Word 檔：在分頁裡唯讀檢視（標題、粗體、表格、連結）
   assert.deepEqual(await page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "read_office").map((c) => c.args.path)), [ROOT + "\\系統設計書.docx"]);
   assert.equal(await page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "reopen_file").length), 0, "不當成文字檔讀");
 
-  await page.locator(".office-view-external").click();
+  await page.locator('#issue-external[aria-label="用預設的程式開啟"]').click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "open_with_default"));
 
   // 轉成 Markdown 編輯：開成新的分頁（還沒存檔），內容是轉好的 Markdown。

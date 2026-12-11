@@ -1,12 +1,11 @@
 /**
  * 在 oMarker 的分頁裡檢視 PDF：用 Windows 內建的 PDF 檢視器（WebView2，可以搜尋、縮放、列印、翻頁），
  * 檔案由原生端的 `mdimg:` 協定提供（只提供工作區、已開啟檔案的資料夾與下載的附件，見 desktop/src/image_protocol.rs）。
- * 工具列可以插入連結到目前的文件；內容上方有「用預設的程式開啟」。
+ * 工具列可以插入連結到目前的文件；標頭上有「用預設的程式開啟」。
  */
 import { desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { basename, folderLabel } from "../paths.ts";
-import { icon } from "../ui/icons.ts";
 import { announce } from "../ui/toast.ts";
 import { app } from "./context.ts";
 import { reportError } from "./git-actions.ts";
@@ -43,6 +42,7 @@ export function showPdf(path: string, opts: PdfOptions = {}): Promise<void> {
   if (!d) return Promise.resolve();
   const name = basename(path);
   const openExternally = opts.openExternally ?? (() => d.openWithDefault(path));
+  const saveAs = opts.contained?.saveAs;
   return openItem({
     key: `pdf:${path}`,
     origin: { kind: "pdf", icon: "file-text", text: "PDF" },
@@ -56,28 +56,20 @@ export function showPdf(path: string, opts: PdfOptions = {}): Promise<void> {
       insertAtCursor(fileLink(path, app.cur.fileHandle?.path));
       announce(t("已插入「{name}」的連結", { name }));
     },
+    // 「用預設的程式開啟」（壓縮檔裡的是「另存到電腦…」）放在標頭，和其他按鈕在一起。
+    external: opts.contained
+      ? saveAs
+        ? { label: t("另存到電腦…"), icon: "download", run: () => void saveAs().catch(reportError) }
+        : undefined
+      : { label: t("用預設的程式開啟"), icon: "external-link", run: () => void openExternally().catch(reportError) },
     decorate: (body) => {
       body.classList.add("pdf-view");
-      const bar = document.createElement("div");
-      bar.className = "pdf-view-bar";
-      const external = document.createElement("button");
-      external.type = "button";
-      const saveAs = opts.contained?.saveAs;
-      if (opts.contained) {
-        external.className = "pdf-view-save";
-        external.append(icon("download"), document.createTextNode(t("另存到電腦…")));
-        if (saveAs) external.addEventListener("click", () => void saveAs().catch(reportError));
-      } else {
-        external.className = "pdf-view-external";
-        external.append(icon("external-link"), document.createTextNode(t("用預設的程式開啟")));
-        external.addEventListener("click", () => void openExternally().catch(reportError));
-      }
-      if (!opts.contained || saveAs) bar.append(external);
       const frame = document.createElement("iframe");
       frame.className = "pdf-view-frame";
-      frame.title = name;
+      // 給讀螢幕軟體的名稱；不用 title（滑鼠移到 PDF 上會一直跳出檔名）。
+      frame.setAttribute("aria-label", name);
       frame.src = d.fileUrl(opts.local ?? path);
-      body.replaceChildren(bar, frame);
+      body.replaceChildren(frame);
     },
   });
 }

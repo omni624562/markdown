@@ -154,7 +154,7 @@ test("附件：PDF 直接開啟；.rdp 這類不在允許清單裡的類型（�
   await count("ado_attachment_view", 1);
   assert.deepEqual(await names("ado_attachment_view"), ["規格書.pdf"]);
   await page.locator(".pdf-view iframe.pdf-view-frame").waitFor({ state: "attached" });
-  await page.locator(".pdf-view-external").click();
+  await page.locator('#issue-external[aria-label="用預設的程式開啟"]').click();
   await count("ado_attachment_open", 1);
   assert.deepEqual(await names("ado_attachment_open"), ["規格書.pdf"]);
 

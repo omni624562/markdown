@@ -69,7 +69,7 @@ test("20 MB 的 PDF：顯示讀取進度，讀完開成分頁；標頭、用預�
   const label = await page.locator(".issue-label").textContent();
   assert.match(label, /產品文件/, "標頭是原本的位置");
   assert.doesNotMatch(label, /omarker-viewing|Temp/);
-  await page.locator(".pdf-view-external").click();
+  await page.locator('#issue-external[aria-label="用預設的程式開啟"]').click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "open_with_default"));
   assert.deepEqual((await of(page, "open_with_default")).map((c) => c.args.path), [at(PDF)], "交給預設程式的是原本的檔案");
   const saved = await page.evaluate(() => JSON.stringify(Object.entries(localStorage)));
@@ -184,7 +184,7 @@ test("同一個檔案第二次開：用複製好的那一份，不再複製（Wo
   assert.equal(await progress(page).count(), 0);
   assert.ok((await of(page, "read_office")).every((c) => c.args.path === temp(NAME)));
   // 用預設的程式開啟：原本的檔案。
-  await page.locator(".office-view-external").click();
+  await page.locator('#issue-external[aria-label="用預設的程式開啟"]').click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "open_with_default"));
   assert.deepEqual((await of(page, "open_with_default")).map((c) => c.args.path), [at(NAME)]);
   assert.deepEqual(errors, []);
