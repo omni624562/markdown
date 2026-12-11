@@ -60,6 +60,11 @@ export interface IssueSource {
   addChild?(): void;
   /** 「刪除這一頁」（Wiki 頁面；不能刪除的不給）。 */
   remove?(): void;
+  /**
+   * 標頭上「在瀏覽器開啟」的位置換成這個（沒有網址的檔案，例如 PDF、Office 文件：「用預設的程式開啟」；
+   * 壓縮檔裡的：「另存到電腦…」）。
+   */
+  external?: { label: string; icon: string; run(): void };
   /** 「刪除工作項目」（Azure DevOps 工作項目）：放在選單最後面，紅字。 */
   deleteItem?(): void;
   /** 右上角的「Teams」：要通知的人（工作項目的建立者、指派的人）；沒有人時不顯示按鈕。 */
@@ -237,6 +242,8 @@ export class IssueView {
   #editBtn: HTMLButtonElement;
   /** 「在瀏覽器開啟」：沒有網址的內容（例如本機圖片）不顯示。 */
   #browseBtn = iconButton(t("在瀏覽器開啟"), "external-link", () => this.#source && this.#h.browse(this.#source.webUrl));
+  /** 檔案的「用預設的程式開啟」「另存到電腦…」（見 `IssueSource.external`）。 */
+  #externalBtn = Object.assign(iconButton("", "external-link", () => this.#source?.external?.run()), { id: "issue-external" });
   #historyBtn: HTMLButtonElement;
   #teamsBtn: HTMLButtonElement;
   #actions: MenuEntry[] = [];
@@ -398,6 +405,7 @@ export class IssueView {
       this.#teamsBtn,
       this.#historyBtn,
       this.#browseBtn,
+      this.#externalBtn,
       sep,
       iconButton(t("在內容中尋找"), "search", () => this.openFind(), "Mod-f"),
       iconButton(t("重新整理"), "refresh-cw", () => void this.refresh()),
@@ -684,6 +692,13 @@ export class IssueView {
     this.#updateNav();
     this.#pane.dataset.source = source.origin.kind;
     this.#browseBtn.hidden = !source.webUrl;
+    const external = source.external;
+    this.#externalBtn.hidden = !external;
+    if (external) {
+      this.#externalBtn.title = external.label;
+      this.#externalBtn.setAttribute("aria-label", external.label);
+      this.#externalBtn.replaceChildren(icon(external.icon));
+    }
     this.#pane.dataset.sourceName = source.origin.text;
     // 換內容時標頭的標題直接藏起來，不要淡出：淡出的那一下已經換成新分頁的標題，看起來像閃了一下。
     this.#pane.classList.add("issue-switching");
