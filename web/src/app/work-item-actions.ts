@@ -29,6 +29,7 @@ import { deleteWorkItem } from "./work-item-delete.ts";
 import { app } from "./context.ts";
 import { workItemLoaded } from "./work-item-updates.ts";
 import { stateGraphLoaded } from "./state-graph-panel.ts";
+import { noteWorkItemDetail } from "./viewed-work-item.ts";
 import { dueChanged } from "./notifications.ts";
 import { teamsEntries } from "./teams-notify.ts";
 import { issueView } from "./wiki-edit.ts";
@@ -198,6 +199,7 @@ export function showWorkItem(item: AdoWorkItem): void {
       const d = await desktop!.adoWorkItem(item.id);
       workItemLoaded(d);
       stateGraphLoaded(d);
+      noteWorkItemDetail(d);
       related = new Map(d.relations.map((r) => [r.id, r]));
       detail = d;
       editing.update(d);

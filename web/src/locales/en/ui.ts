@@ -719,6 +719,7 @@ export const ui: Record<string, Translation> = {
   "不指派": "Unassigned",
   "專案預設": "Project default",
   "專案預設（{project}）": "Project default ({project})",
+  "專案、反覆項目、區域照 {name} 填好了。": "Project, iteration and area are filled in from {name}.",
   "原始估計要填 0 以上的數字。": "Original estimate must be a number of 0 or more.",
   "（不填）": "(None)",
   "輸入名字或帳號的一部分，或點下面常用的人。": "Type part of a name or account, or pick someone you often assign below.",

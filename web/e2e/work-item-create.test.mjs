@@ -173,6 +173,53 @@ test("內容打 @ 選同事：清單在對話框裡，選了插入「@名字」�
   await dialog.waitFor({ state: "detached" });
   const [item] = await creates(page);
   assert.match(item.description, /<a href="#" data-vss-mention="version:2.0,2">@李大同<\/a> 幫忙看/);
+
+test("正在看工作項目時建立：專案、反覆項目、區域照那個工作項目填；回到文件就不照它", async () => {
+  const ITEM = { id: 4218, title: "結帳頁面改版", state: "Active", kind: "User Story", project: "Contoso", assignedTo: "王小明", changed: "2026-12-01T02:00:00Z", priority: 2, webUrl: "https://ado.test/c/Contoso/_workitems/edit/4218" };
+  const { page, context, errors } = await open({
+    desktop: {
+      ...desktop(),
+      ado_work_item_filters: { projects: ["產品", "Contoso"], kinds: ["Task", "Bug"] },
+      ado_work_items: [[ITEM]],
+      ado_work_item: { ...ITEM, createdBy: "李大同", area: "Contoso\\後端", iteration: "Contoso\\Sprint 7", tags: [], description: null, details: null, rev: 3, relations: [], attachments: [], comments: [] },
+      ado_work_item_rev: 3,
+      ado_work_item_scope: { areas: ["Contoso", "Contoso\\前端", "Contoso\\後端"], people: [] },
+    },
+  });
+  await page.keyboard.press("Control+P");
+  await page.locator("dialog[open] input").first().fill("#4218");
+  await page.locator("dialog[open] [role=option]").first().waitFor();
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".ado-hero");
+
+  await page.keyboard.press("Control+Shift+P");
+  await page.locator("dialog[open] input").first().fill("建立工作項目");
+  await page.keyboard.press("Enter");
+  const dialog = page.locator("dialog.wi-create[open]");
+  await dialog.waitFor();
+  await page.waitForFunction(() => {
+    const d = document.querySelector("dialog.wi-create[open]");
+    return d?.querySelector("select")?.value === "Contoso" && d.querySelector(".wi-create-status")?.textContent === "";
+  });
+  assert.equal(await dialog.locator(".wi-create-from").textContent(), "專案、反覆項目、區域照 User Story 4218 填好了。");
+  assert.equal(await select(dialog, "反覆項目").inputValue(), "Contoso\\Sprint 7", "不是團隊選用的 Sprint 也照樣列出來");
+  assert.equal(await select(dialog, "區域").inputValue(), "Contoso\\後端");
+  await input(dialog, "標題").fill("結帳按鈕的文字");
+  await dialog.locator("button", { hasText: "建立" }).click();
+  await dialog.waitFor({ state: "detached" });
+  const [item] = await creates(page);
+  assert.equal(item.project, "Contoso");
+  assert.equal(item.iteration, "Contoso\\Sprint 7");
+  assert.equal(item.area, "Contoso\\後端");
+
+  // 回到文件：不照工作項目填，也不顯示說明。
+  await page.keyboard.press("Escape");
+  await page.locator(".ado-hero").waitFor({ state: "detached" });
+  await page.keyboard.press("Control+Shift+P");
+  await page.locator("dialog[open] input").first().fill("建立工作項目");
+  await page.keyboard.press("Enter");
+  await dialog.waitFor();
+  assert.equal(await dialog.locator(".wi-create-from").isHidden(), true);
   assert.deepEqual(errors, []);
   await context.close();
 });
