@@ -67,9 +67,12 @@ const theme = EditorView.theme({
   },
   ".cm-content": { padding: "20px 0 40vh", caretColor: "var(--accent)" },
   ".cm-line": { padding: "0 20px" },
+  // 行號：數字小一點靠右、等寬；目前這一行的行號用內文的顏色、底色和目前這一行接在一起。
+  // 打開行號時和內容之間的分隔線在 styles.css（只有摺疊的箭頭時不畫）。
   ".cm-gutters": { backgroundColor: "var(--bg)", color: "var(--subtle)", border: "none" },
+  ".cm-lineNumbers .cm-gutterElement": { minWidth: "3ch", padding: "0 6px 0 14px", fontSize: "0.85em", fontVariantNumeric: "tabular-nums" },
   ".cm-activeLine": { backgroundColor: "var(--active-line)" },
-  ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--muted)" },
+  ".cm-activeLineGutter": { backgroundColor: "var(--active-line)", color: "var(--fg)" },
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection": {
     backgroundColor: "var(--selection) !important",
   },
