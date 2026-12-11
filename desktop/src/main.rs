@@ -385,6 +385,7 @@ fn main() {
             std::thread::spawn(update::remove_leftovers);
             std::thread::spawn(view_copy::remove_leftovers);
             std::thread::spawn(zip_view::remove_leftovers);
+            std::thread::spawn(ado::remove_attachment_leftovers);
             create_main_window(app)?;
             tray::create(app.handle())?;
             if CUSTOM_TITLE_BAR {

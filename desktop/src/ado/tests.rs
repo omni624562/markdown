@@ -1970,3 +1970,35 @@ fn project_tags_sorted_without_duplicates() {
     assert_eq!(tag_names(&v), ["Accessibility", "UAT", "前端"]);
     assert!(tag_names(&serde_json::json!({})).is_empty());
 }
+
+#[test]
+fn trim_temp_keeps_newest_and_the_one_just_written() {
+    use std::time::{Duration, SystemTime};
+    let base = std::env::temp_dir().join(format!("md-ado-trim-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let at = SystemTime::now() - Duration::from_secs(3600);
+    // 五份，各 10 位元組，第 i 份的時間是 at + i 分鐘。
+    let dirs: Vec<_> = (0..5)
+        .map(|i| {
+            let dir = base.join(format!("d{i}"));
+            std::fs::create_dir_all(&dir).unwrap();
+            let file = dir.join("報價單.pdf");
+            std::fs::write(&file, [0u8; 10]).unwrap();
+            std::fs::File::options()
+                .write(true)
+                .open(&file)
+                .unwrap()
+                .set_modified(at + Duration::from_secs(60 * i))
+                .unwrap();
+            dir
+        })
+        .collect();
+    // 最多三份：留下最新的三份。
+    super::files::trim_temp(&base, &dirs[4], 3, u64::MAX);
+    let left = |dirs: &[std::path::PathBuf]| dirs.iter().map(|d| d.exists()).collect::<Vec<_>>();
+    assert_eq!(left(&dirs), [false, false, true, true, true]);
+    // 總共最多 25 位元組：剛寫的那份（即使比較舊）一定留著，其他的再從新的開始留。
+    super::files::trim_temp(&base, &dirs[2], usize::MAX, 25);
+    assert_eq!(left(&dirs), [false, false, true, false, true]);
+    std::fs::remove_dir_all(&base).unwrap();
+}
