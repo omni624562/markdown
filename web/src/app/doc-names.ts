@@ -100,6 +100,14 @@ export function docName(doc: Doc): string {
   return contentNamed(doc) ? shortTitle(fullName(doc)) : fields(doc).name;
 }
 
+/**
+ * 視窗標題用的名稱：還沒存成檔案、用內容命名的文件一律是「未命名」。視窗標題會出現在工作列、Alt+Tab、
+ * 工作管理員（連 WebView2 的程序名稱也是），不要把文件的內容露在 oMarker 外面；分頁上照樣用內容命名。
+ */
+export function windowName(doc: Doc): string {
+  return contentNamed(doc) ? t("未命名") : docName(doc);
+}
+
 /** 分頁的提示：還沒存成檔案的文件是完整的名稱加「（尚未存檔）」；其他的是檔名（有路徑時呼叫端顯示路徑）。 */
 export function docTooltip(doc: Doc): string {
   return unsavedDoc(doc) ? t("{name}（尚未存檔）", { name: fullName(doc) }) : fields(doc).name;

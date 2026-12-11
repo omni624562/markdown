@@ -27,12 +27,13 @@ async function newTab(page) {
   await page.waitForFunction(() => document.activeElement?.closest(".cm-content"));
 }
 
-test("分頁用第一個標題命名：去掉 # 與行內符號，提示加「（尚未存檔）」，視窗標題與快速開啟也一樣", async () => {
+test("分頁用第一個標題命名：去掉 # 與行內符號，提示加「（尚未存檔）」，快速開啟也一樣；視窗標題不露出內容", async () => {
   const { page, context, errors } = await open();
   await setText(page, "前言\n\n## 第三季 **產品** 規劃\n\n# 後面的標題");
   await expectNames(page, ["第三季 產品 規劃"]);
   assert.equal(await activeTab(page).getAttribute("title"), "第三季 產品 規劃（尚未存檔）");
-  await page.waitForFunction(() => document.title === "● 第三季 產品 規劃 - oMarker");
+  // 視窗標題會出現在工作列、工作管理員：還沒存檔的文件只寫「未命名」，不露出內容。
+  await page.waitForFunction(() => document.title === "● 未命名 - oMarker");
 
   // 改標題：分頁跟著變。
   await setText(page, "# 會議紀錄");
