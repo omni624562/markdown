@@ -31,3 +31,22 @@ test("有流程圖的文件：並排預覽打字時，沒改到的段落與流�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("預覽用和介面不同的字型（等寬）：流程圖方塊的寬度照預覽的字型量，長的標籤不會被切掉", async () => {
+  const doc = ["```mermaid", "flowchart LR", "  A[資料來源] --> B[AdminCardTagController]", "  B --> C[pneumonoultramicroscopicsilicovolcanoconiosis]", "```"].join("\n");
+  const { page, context, errors } = await open({ settings: { docFont: "mono" } });
+  await setText(page, doc);
+  await page.click('button[data-view="split"]');
+  await page.waitForSelector("#preview figure.mermaid-diagram > svg", { timeout: 30000 });
+  const labels = await page.evaluate(() =>
+    [...document.querySelectorAll("#preview svg .node foreignObject")].map((fo) => {
+      const div = fo.firstElementChild;
+      return { text: div.textContent, box: Number(fo.getAttribute("width")), text_width: div.scrollWidth };
+    }),
+  );
+  assert.equal(labels.length, 3);
+  for (const l of labels) assert.ok(l.text_width <= l.box + 1, `「${l.text}」寬 ${l.text_width}，方塊只有 ${l.box}`);
+  assert.equal(await page.locator('#preview div[id^="dmermaid-"]').count(), 0, "量字用的暫存元素拿掉了");
+  assert.deepEqual(errors, []);
+  await context.close();
+});

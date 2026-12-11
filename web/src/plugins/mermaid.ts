@@ -77,16 +77,22 @@ export function setMermaidBlockRemote(fn: () => boolean): void {
   blockRemote = fn;
 }
 
-/** 把 Mermaid 原始碼畫成 SVG（同樣的原始碼與主題只畫一次）。語法錯誤時丟出例外。 */
-export async function renderMermaid(code: string): Promise<string> {
+/**
+ * 把 Mermaid 原始碼畫成 SVG（同樣的原始碼、主題與字型只畫一次）。語法錯誤時丟出例外。
+ * `host` 是圖要放的地方：在它裡面量文字，方塊才會和顯示時的字型一樣寬。圖的字型跟著外面（`fontFamily: "inherit"`），
+ * 在 body 裡量的話用的是介面的字型，預覽換了文件字型（例如等寬、楷體）時長的標籤會被切掉。
+ */
+export async function renderMermaid(code: string, host?: Element): Promise<string> {
   const block = blockRemote();
   const mermaid = await loadMermaid(block);
-  const key = `${initializedTheme}\u0000${block ? 1 : 0}\u0000${code}`;
+  const style = host?.isConnected ? getComputedStyle(host) : null;
+  const font = style ? `${style.fontFamily}|${style.fontSize}|${style.fontWeight}` : "";
+  const key = `${initializedTheme}\u0000${block ? 1 : 0}\u0000${font}\u0000${code}`;
   let svg = cache.get(key);
   if (svg === undefined) {
     const id = `mermaid-${++seq}`;
     try {
-      ({ svg } = await mermaid.render(id, block ? blockRemoteInMermaid(code) : code));
+      ({ svg } = await mermaid.render(id, block ? blockRemoteInMermaid(code) : code, style ? host : undefined));
       if (block) svg = blockRemoteInSvg(svg);
     } finally {
       // 語法錯誤時 Mermaid 會把繪圖用的暫存元素留在 body 裡（連標籤名稱一起找，不會刪到同名 id 的標題）。
@@ -134,7 +140,8 @@ export function mermaidPlugin(enabled: () => boolean, actions?: DiagramActions):
   /** 畫好（或畫失敗）之後填進圖框。 */
   const fill = async (figure: HTMLElement, source: string, withTools: boolean) => {
     try {
-      const svg = await renderMermaid(source);
+      // 預覽裡的圖框在畫面上：在圖框裡量字（和預覽同一個字型）；匯出時還沒放進畫面，照預覽的字型量。
+      const svg = await renderMermaid(source, figure.isConnected ? figure : (document.getElementById("preview") ?? undefined));
       figure.innerHTML = svg;
       if (withTools && actions) {
         figure.classList.add("has-tools");

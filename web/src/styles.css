@@ -2396,6 +2396,8 @@ button.git-info:disabled { cursor: default; }
 .code-block:hover .code-copy, .code-copy:focus-visible, .code-copy.copied { opacity: 1; }
 .code-copy:hover { color: var(--fg); border-color: var(--border-strong); }
 .code-copy.copied { color: var(--accent); }
+/* Mermaid 量字用的暫存元素（放在圖框或預覽裡，字型才會一樣）：不要看得到。 */
+:is(.mermaid-diagram, #preview) > div[id^="dmermaid-"] { position: absolute; visibility: hidden; pointer-events: none; }
 /* 預覽中的流程圖：滑過時右上角「放大」「複製成圖片」，點圖也能放大。 */
 .markdown-body .mermaid-diagram.has-tools { position: relative; cursor: zoom-in; }
 .diagram-tools { position: absolute; top: 4px; right: 4px; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); box-shadow: 0 2px 8px rgb(0 0 0 / 10%); opacity: 0; transition: opacity 0.12s; cursor: default; }
