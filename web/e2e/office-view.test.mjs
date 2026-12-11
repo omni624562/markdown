@@ -135,7 +135,6 @@ test("Excel 檔：每個工作表一個頁籤（隱藏的不顯示），數字�
   assert.ok(scroll.bottom <= scroll.inner, JSON.stringify(scroll));
   // 框撐到頁面底下（只留一點邊）。
   assert.ok(scroll.inner - scroll.bottom < 60, JSON.stringify(scroll));
-  await page.screenshot({ path: process.env.SHOT2 ?? "/dev/null" });
   await page.setViewportSize({ width: 1280, height: 800 });
   await view.locator(".office-sheet-tabs button", { hasText: "摘要" }).click();
   assert.deepEqual(await view.locator(".office-sheet td").allTextContents(), ["李大同", "TRUE"]);
