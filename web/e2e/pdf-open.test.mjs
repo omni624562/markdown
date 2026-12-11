@@ -26,8 +26,13 @@ test("點 PDF：在分頁裡顯示（內建的 PDF 檢視器），可以改用�
   assert.match(decodeURIComponent(await frame.getAttribute("src")), /報告\.pdf$/, "用 mdimg 協定載入這個 PDF");
   assert.equal(await page.locator("#tab-bar .tab[aria-selected=true] .tab-name").textContent(), "報告.pdf");
   assert.equal((await page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "open_with_default" || c.cmd === "reopen_file"))).length, 0, "不當成文字檔讀、也不交給外部程式");
-  // 「用預設的程式開啟」：交給 Windows。
-  await page.locator(".pdf-view-external").click();
+  // 滑鼠移到 PDF 上不跳出檔名（沒有 title），讀螢幕軟體照樣讀得到名稱。
+  assert.equal(await frame.getAttribute("title"), null);
+  assert.equal(await frame.getAttribute("aria-label"), "報告.pdf");
+  // 「用預設的程式開啟」：在標頭，和其他按鈕一樣是圖示按鈕；內容上方沒有另外一列。
+  assert.equal(await page.locator('#issue-external[aria-label="用預設的程式開啟"]').getAttribute("class"), "btn icon-only");
+  assert.equal(await page.locator(".pdf-view > :not(iframe)").count(), 0);
+  await page.locator('#issue-external[aria-label="用預設的程式開啟"]').click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "open_with_default"));
   assert.deepEqual(await page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "open_with_default").map((c) => c.args.path)), [at("報告.pdf")]);
 
