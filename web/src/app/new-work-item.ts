@@ -16,10 +16,12 @@ import { reportError } from "./git-actions.ts";
 import { workItemFields } from "./new-work-item-fields.ts";
 import { showWorkItem } from "./work-item-actions.ts";
 import { workItemsPanel } from "./work-items-panel.ts";
+import { mentionPicker } from "./work-item-mentions.ts";
+import { applyMentions } from "../mentions.ts";
 
 
 /**
- * 建立工作項目的對話框：專案、類型、標題、內容（Markdown，送出時轉成 HTML）、指派給、優先順序、反覆項目、區域、標籤、
+ * 建立工作項目的對話框：專案、類型、標題、內容（Markdown，送出時轉成 HTML；打 @ 選同事）、指派給、優先順序、反覆項目、區域、標籤、
  * Task 的活動與原始估計（見 new-work-item-fields.ts）、上層項目。
  * 建立成功後呼叫 `created`（例如在文件裡補上連結）。
  */
@@ -51,12 +53,14 @@ export function createWorkItemDialog(draft: { title?: string; description?: stri
   const body = document.createElement("textarea");
   body.rows = 6;
   body.value = draft.description ?? "";
-  body.placeholder = t("可以用 Markdown，送出時會轉成格式化的內容");
+  body.placeholder = t("可以用 Markdown，打 @ 提到同事；送出時會轉成格式化的內容");
   const parent = document.createElement("input");
   parent.type = "text";
   parent.inputMode = "numeric";
   parent.placeholder = t("例如 1933599（可以不填）");
   const extra = workItemFields(project, kindSel, field);
+  // 內容打 @ 選同事（和留言一樣）：送出時換成 Azure DevOps 的 @，對方會收到通知。
+  const people = mentionPicker(body, () => project.value);
   const error = document.createElement("p");
   error.className = "wi-create-error";
   error.hidden = true;
@@ -124,7 +128,7 @@ export function createWorkItemDialog(draft: { title?: string; description?: stri
         project: project.value,
         kind: kindSel.value,
         title: name,
-        description: markdown ? renderMarkdown(markdown, { kind: "markdown" }).html : null,
+        description: markdown ? applyMentions(renderMarkdown(markdown, { kind: "markdown" }).html, people.mentions()) : null,
         ...extra.values(),
         parent: parentId ? Number(parentId) : null,
       })
