@@ -5448,16 +5448,18 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-view-content img { max-width: 100%; height: auto; }
 .office-view-content table { display: block; overflow-x: auto; }
 .office-view-error { color: var(--danger); }
-.office-sheet-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
-.office-sheet-tabs button { border: none; border-bottom: 2px solid transparent; background: none; padding: 4px 10px; border-radius: 0; }
-.office-sheet-tabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
+/* 工作表的頁籤在表格下面（和 Excel 一樣）：排成一列，放不下時左右捲動，不換行。 */
+.office-sheet-tabs { display: flex; gap: 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; margin-top: 6px; border-top: 1px solid var(--border); }
+.office-sheet-tabs button { flex: none; white-space: nowrap; border: none; border-top: 2px solid transparent; background: none; padding: 5px 12px; border-radius: 0 0 6px 6px; color: var(--muted); }
+.office-sheet-tabs button:hover { background: var(--surface); color: var(--fg); }
+.office-sheet-tabs button[aria-selected="true"] { border-top-color: var(--accent); background: var(--surface); color: var(--accent); font-weight: 600; }
 .office-sheet-tools { display: flex; gap: 8px; margin-bottom: 8px; }
 .office-sheet-tools button { display: inline-flex; align-items: center; gap: 6px; }
 /* 工作表：像 Excel 的格子（欄的字母、列號、格線），框起來自己捲動，捲動時欄的字母與列號固定。 */
 .office-sheet { overflow: auto; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); }
 /* Excel：只捲表格本身。外面的頁面不捲，表格的框撐到視窗底下，不會有兩層捲軸（表格的欄名、列號固定在框裡）。 */
 .issue-scroll:has(> .office-excel) { display: flex; flex-direction: column; }
-.issue-pane .issue-scroll > .issue-body.office-excel { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; padding-bottom: 16px; }
+.issue-pane .issue-scroll > .issue-body.office-excel { flex: 1; min-height: 0; width: 100%; max-width: none; display: flex; flex-direction: column; padding: 8px 16px 12px; }
 .office-view.office-excel > .office-view-content { flex: 1; min-height: 0; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding-top: 0; padding-bottom: 0; }
 .office-excel .office-sheet { flex: 0 1 auto; min-height: 120px; }
 .issue-scroll:has(> .office-excel) > .issue-stale { flex: none; }
@@ -5465,9 +5467,19 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-view-content .office-sheet table.sheet-grid { display: table; width: max-content; min-width: 100%; max-width: none; margin: 0; overflow: visible; border-collapse: separate; border-spacing: 0; background: var(--bg); font: 13px/1.45 var(--font-ui); font-variant-numeric: tabular-nums; }
 .office-view-content .sheet-grid :is(th, td) { box-sizing: border-box; min-width: 0; padding: 4px 8px; border: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); vertical-align: top; text-align: left; text-wrap: wrap; }
 .office-view-content .sheet-grid td { max-width: 420px; background: var(--bg); color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 檔案有記欄寬：照欄寬排，太長的字在格子裡換行。 */
+.office-view-content .office-sheet table.sheet-grid.sized { table-layout: fixed; min-width: 0; }
+.office-view-content .sheet-grid.sized td { max-width: none; overflow: hidden; }
+.office-view-content .sheet-grid.sized td.num > .sheet-cell { overflow: hidden; text-overflow: ellipsis; }
+.office-view-content .sheet-grid col.sheet-num-col { width: 36px; }
+/* 內容很長的格子只顯示前六行，下緣淡出；點一下（或按 Enter）展開、再點收回。 */
+.office-view-content .sheet-cell { max-height: calc(1.45em * 6); overflow: hidden; }
+.office-view-content td.clipped > .sheet-cell { mask-image: linear-gradient(to bottom, #000 70%, transparent); cursor: pointer; }
+.office-view-content td.clipped.open > .sheet-cell { max-height: none; mask-image: none; }
+.office-view-content td.clipped:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .office-view-content .sheet-grid td.num { text-align: right; white-space: nowrap; }
 .office-view-content .sheet-grid th { background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
-.office-view-content .sheet-grid thead th { position: sticky; top: 0; z-index: 2; min-width: 64px; text-align: center; border-bottom-color: var(--border-strong); }
+.office-view-content .sheet-grid thead th { position: sticky; top: 0; z-index: 2; min-width: 0; text-align: center; border-bottom-color: var(--border-strong); }
 .office-view-content .sheet-grid tbody th { position: sticky; left: 0; z-index: 1; min-width: 36px; text-align: right; border-right-color: var(--border-strong); }
 .office-view-content .sheet-grid thead th:first-child { left: 0; z-index: 3; min-width: 36px; }
 .office-view-content .sheet-grid tbody tr:hover td { background: var(--active-line); }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cellRef, columnName, excelDate, isDateFormat, plainNumber } from "./office-read.ts";
+import { cellRef, columnName, columnPixels, excelDate, isDateFormat, plainNumber } from "./office-read.ts";
 
 test("cellRef：儲存格位置換成列、欄（從 0 開始）", () => {
   assert.deepEqual(cellRef("A1"), { row: 0, col: 0 });
@@ -32,4 +32,10 @@ test("plainNumber：去掉浮點數尾巴，其他照原樣", () => {
 
 test("欄的字母和 Excel 一樣", () => {
   assert.deepEqual([0, 1, 25, 26, 27, 51, 52, 701, 702].map(columnName), ["A", "B", "Z", "AA", "AB", "AZ", "BA", "ZZ", "AAA"]);
+});
+
+test("欄寬換成像素：和 Excel 用預設字型時一樣", () => {
+  assert.equal(columnPixels(8.43), 64);
+  assert.equal(columnPixels(0), 5);
+  assert.equal(columnPixels(30), 215);
 });
