@@ -50,6 +50,7 @@ import { app } from "./context.ts";
 import { closeProject, davDialog, setRightOutline, setWorkspace, showPanel, sshDialog } from "./workspace-ui.ts";
 import { closeSide, openBeside } from "./side-by-side.ts";
 import { quickOpen } from "./quick-open.ts";
+import { joinSelectedLines } from "./join-lines.ts";
 
 /** 目前開著的專案的名稱（自訂的名稱，沒有就是資料夾名稱）。 */
 const projectName = () => app.projectUi?.current?.label ?? app.workspaceRoot?.name ?? "";
@@ -672,6 +673,14 @@ export function initCommands(): void {
     // 快速鍵只是顯示用（shownKeys）：按鍵本身由編輯區、輸入框各自處理，焦點在別處時見 undo-keys.ts。
     { id: "undo", title: t("復原"), group: t("編輯"), icon: "undo-2", shownKeys: "Mod-z", when: canUndo, run: () => void undoDoc() },
     { id: "redo", title: t("重做"), group: t("編輯"), icon: "redo-2", shownKeys: isMac ? "Mod-Shift-z" : "Mod-y", when: canUndo, run: () => void undoDoc(true) },
+    {
+      id: "join-lines",
+      title: t("合併選取的行…"),
+      group: t("編輯"),
+      icon: "text-wrap",
+      when: () => app.view !== "preview",
+      run: () => joinSelectedLines(),
+    },
     {
       id: "fix-terms",
       title: t("修正兩國用語、錯字與標點（整份文件）"),
