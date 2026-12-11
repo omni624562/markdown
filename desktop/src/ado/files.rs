@@ -353,8 +353,66 @@ pub async fn ado_zip_repo_file(
 }
 
 /// 下載的內容寫進暫存資料夾（每次一個亂數命名的資料夾）並標上「從網際網路下載」。
+/// 寫好後整理一次暫存資料夾（[`trim_temp`]），不會越積越多。
 fn write_temp(file: &str, bytes: Vec<u8>) -> Result<std::path::PathBuf, String> {
-    write_temp_in(&attachments_dir(), file, bytes)
+    let base = attachments_dir();
+    let path = write_temp_in(&base, file, bytes)?;
+    if let Some(keep) = path.parent() {
+        trim_temp(&base, keep, MAX_TEMP_FILES, MAX_TEMP_BYTES);
+    }
+    Ok(path)
+}
+
+/// 附件的暫存資料夾最多留幾份。
+const MAX_TEMP_FILES: usize = 100;
+/// 附件的暫存資料夾總共最多多大。
+const MAX_TEMP_BYTES: u64 = 1024 * 1024 * 1024;
+
+/// 程式啟動時清掉上次留下的附件暫存檔（同時只會有一個 oMarker 在執行）。
+/// 還被別的程式開著的（例如 Excel 還開著附件）Windows 刪不掉，就留到下次。
+pub fn remove_attachment_leftovers() {
+    let _ = fs::remove_dir_all(attachments_dir());
+}
+
+/// 暫存資料夾超過 `max_files` 份或總共 `max_bytes` 時，從最久以前寫的開始刪（`keep` 是剛寫的那份，一定留著）。
+/// 刪不掉的（還被別的程式開著）跳過。
+pub(crate) fn trim_temp(base: &Path, keep: &Path, max_files: usize, max_bytes: u64) {
+    let Ok(entries) = fs::read_dir(base) else {
+        return;
+    };
+    let mut dirs: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> = entries
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| {
+            let dir = e.path();
+            let (mut newest, mut size) = (std::time::SystemTime::UNIX_EPOCH, 0);
+            for f in fs::read_dir(&dir).into_iter().flatten().flatten() {
+                if let Ok(m) = f.metadata() {
+                    size += m.len();
+                    newest = newest.max(m.modified().unwrap_or(newest));
+                }
+            }
+            (newest, size, dir)
+        })
+        .collect();
+    // 新的在前：留下前面的，超過上限的刪掉。
+    dirs.sort_by_key(|d| std::cmp::Reverse(d.0));
+    // 剛寫的那份先算進去，其他的從新到舊排在它後面。
+    let (mut count, mut total) = dirs
+        .iter()
+        .find(|d| d.2 == keep)
+        .map_or((0usize, 0u64), |d| (1, d.1));
+    for (_, size, dir) in dirs {
+        if dir == keep {
+            continue;
+        }
+        if count < max_files && total + size <= max_bytes {
+            count += 1;
+            total += size;
+        } else {
+            let _ = fs::remove_dir_all(&dir);
+        }
+    }
 }
 
 /// 同 [`write_temp`]，放在指定的暫存資料夾 `base` 底下。
