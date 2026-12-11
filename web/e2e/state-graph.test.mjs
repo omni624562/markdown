@@ -104,3 +104,40 @@ test("建立時的狀態不到一天就改掉：寫成一行「建立」，不�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("目前的狀態照日期算：昨天下午改成 Closed，今天早上看是「昨天」，不是「今天」", async () => {
+  const closed = [
+    rev(3, "2026-12-10T07:00:00Z", "王小明", [["System.State", "Active", "Closed"], ["System.Reason", "Implementation started", "Acceptance tests pass"]]),
+    rev(2, "2026-12-08T03:00:00Z", "王小明", [["System.State", "New", "Active"], ["System.Reason", "New", "Implementation started"]]),
+    rev(1, "2026-12-08T02:00:00Z", "王小明", [["System.State", null, "New"], ["System.Reason", null, "New"]]),
+  ];
+  const { page, context, errors } = await open({
+    viewport: { width: 1400, height: 900 },
+    timezoneId: "Asia/Taipei",
+    now: new Date("2026-12-11T11:51:00+08:00"),
+    desktop: {
+      ado_account: { url: "https://ado.test/c", name: "王小明" },
+      ado_work_items: [[ITEM]],
+      ado_work_item: { ...detail, state: "Closed", rev: 3 },
+      ado_work_item_rev: 3,
+      ado_work_item_states: [["New", "Active", "Resolved", "Closed"]],
+      ado_work_item_history: [closed],
+    },
+  });
+  await page.keyboard.press("Control+P");
+  await page.locator("dialog[open] input").first().fill("#4218");
+  await page.locator("dialog[open] [role=option]").first().waitFor();
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".ado-hero");
+  await page.locator("button#wi-edit-state").click();
+  await page.locator("#wi-edit-state-popover:popover-open button", { hasText: "狀態變化…" }).click();
+  const graph = page.locator(".right-history .state-graph");
+  await graph.waitFor();
+  assert.equal(await graph.locator(".state-graph-sub").textContent(), "建立至今 3 天，改了 2 次狀態");
+  assert.deepEqual(await graph.locator(".state-graph-steps li > div").allTextContents(), [
+    "Active · 停 2 天Implementation started王小明 · 12/8",
+    "Closed · 昨天Acceptance tests pass王小明 · 12/10",
+  ]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

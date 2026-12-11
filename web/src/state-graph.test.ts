@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AdoWorkItemRevision } from "./desktop.ts";
-import { stateSteps, stayedDays } from "./state-graph.ts";
+import {
+  calendarDays,
+  stateSteps,
+  stayedDays,
+  untilMidnight,
+} from "./state-graph.ts";
 
 const rev = (
   n: number,
@@ -79,4 +84,14 @@ test("沒有日期、狀態是空的略過；沒有改過狀態時是空的；�
     [["New", 0, true]],
   );
   assert.equal(stayedDays(86_399_999), 0);
+});
+
+test("隔了幾個日曆天：昨天晚上到今天早上是 1，不管差幾小時；下一個午夜", () => {
+  const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
+  assert.equal(calendarDays(at(10, 15), at(11, 11, 51)), 1);
+  assert.equal(calendarDays(at(11, 0, 5), at(11, 23, 59)), 0);
+  assert.equal(calendarDays(at(8, 23), at(11, 1)), 3);
+  assert.equal(calendarDays(new Date(2026, 11, 31, 22).getTime(), new Date(2027, 0, 1, 8).getTime()), 1);
+  assert.equal(calendarDays(at(11, 9), at(10, 9)), 0, "時間倒退不算負的");
+  assert.equal(untilMidnight(at(11, 23, 30)), 30 * 60_000);
 });

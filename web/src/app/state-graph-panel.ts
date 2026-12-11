@@ -7,7 +7,13 @@
  */
 import { type AdoWorkItemDetail, desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
-import { type StateStep, stateSteps, stayedDays } from "../state-graph.ts";
+import {
+  calendarDays,
+  type StateStep,
+  stateSteps,
+  stayedDays,
+  untilMidnight,
+} from "../state-graph.ts";
 import { icon } from "../ui/icons.ts";
 import { stateTone } from "../work-item-state.ts";
 import { app } from "./context.ts";
@@ -82,13 +88,34 @@ const fmtDate = (ms: number) =>
     month: "numeric",
     day: "numeric",
   });
-const stayText = (s: StateStep) => {
+const stayText = (s: StateStep, now: number) => {
+  // 目前的狀態照日期算（昨天晚上改的，今天早上看是「昨天」，不是「今天」）。
+  if (s.current) {
+    const days = calendarDays(s.at, now);
+    if (days === 0) return t("今天");
+    return days === 1 ? t("昨天") : t("已經 {n} 天", { n: days });
+  }
   const days = stayedDays(s.stayed);
-  if (s.current) return days ? t("已經 {n} 天", { n: days }) : t("今天");
   return days ? t("停 {n} 天", { n: days }) : t("不到 1 天");
 };
 
+/** 各個面板等著過午夜重畫的計時器。 */
+const midnight = new WeakMap<HTMLElement, number>();
+
 function draw(el: HTMLElement, steps: StateStep[]): void {
+  const now = Date.now();
+  // 讀過的步驟會留著重用：目前的狀態停多久算到現在。
+  const last = steps.at(-1);
+  if (last?.current) last.stayed = Math.max(0, now - last.at);
+  // 開著過了午夜：重畫一次，「今天」「建立至今」跟著換。
+  clearTimeout(midnight.get(el));
+  const path = el.dataset.path;
+  midnight.set(
+    el,
+    window.setTimeout(() => {
+      if (el.isConnected && el.dataset.path === path) draw(el, steps);
+    }, untilMidnight(now) + 1000),
+  );
   const box = document.createElement("div");
   box.className = "state-graph";
   const head = document.createElement("h3");
@@ -104,10 +131,10 @@ function draw(el: HTMLElement, steps: StateStep[]): void {
     sub.textContent =
       steps.length > 1
         ? t("建立至今 {days} 天，改了 {n} 次狀態", {
-            days: stayedDays(Date.now() - first),
+            days: calendarDays(first, now),
             n: steps.length - 1,
           })
-        : t("建立至今 {days} 天", { days: stayedDays(Date.now() - first) });
+        : t("建立至今 {days} 天", { days: calendarDays(first, now) });
     box.append(sub);
     // 色帶：每個狀態照停留的時間比例（至少看得到一點）。
     if (total > 0) {
@@ -117,7 +144,7 @@ function draw(el: HTMLElement, steps: StateStep[]): void {
         const seg = document.createElement("span");
         seg.className = `ado-state-dot ${stateTone(s.state)}`;
         seg.style.flexGrow = String(Math.max(s.stayed / total, 0.01));
-        seg.title = `${s.state}：${stayText(s)}`; // i18n-ignore
+        seg.title = `${s.state}：${stayText(s, now)}`; // i18n-ignore
         bar.append(seg);
       }
       const ends = document.createElement("div");
@@ -155,7 +182,7 @@ function draw(el: HTMLElement, steps: StateStep[]): void {
       });
       const stay = Object.assign(document.createElement("span"), {
         className: "state-graph-stay",
-        textContent: ` · ${stayText(s)}`,
+        textContent: ` · ${stayText(s, now)}`,
       });
       text.append(name, stay);
       if (s.reason)

@@ -373,6 +373,7 @@ export const ui: Record<string, Translation> = {
   "標成未完成": "Mark as Not Done",
   "標成完成": "Mark as Done",
   "今天": "Today",
+  "昨天": "Yesterday",
   "截止日 {date}": "Due {date}",
   // filetree.ts
   "新名稱": "New name",
