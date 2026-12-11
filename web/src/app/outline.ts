@@ -5,7 +5,7 @@ import { desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { subtreeEnd, moveSection, sectionRange, swapSection } from "../sections.ts";
 import { app } from "./context.ts";
-import { docName, refreshDocName } from "./doc-names.ts";
+import { refreshDocName, windowName } from "./doc-names.ts";
 import { renderDocLanguage } from "./doc-language.ts";
 import { renderFileFormat } from "./file-format.ts";
 import { commands } from "./commands.ts";
@@ -146,7 +146,7 @@ export function renderSaveState(): void {
   markBlankTab();
   app.editor.setFileName(app.cur.fileName);
   renderDocLanguage();
-  const title = blank ? "oMarker" : `${dirty ? "● " : ""}${docName(app.active)} - oMarker`;
+  const title = blank ? "oMarker" : `${dirty ? "● " : ""}${windowName(app.active)} - oMarker`;
   if (document.title !== title) {
     document.title = title;
     desktop?.setTitle(title).catch(console.error);
