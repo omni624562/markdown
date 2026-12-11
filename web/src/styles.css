@@ -3115,6 +3115,8 @@ button.git-info:disabled { cursor: default; }
 
 /* 摺疊：箭頭平常隱藏，滑鼠移到左邊才出現；摺起來的一直顯示。 */
 .cm-foldGutter .cm-gutterElement { padding: 0 2px; cursor: pointer; }
+/* 打開行號時：行號和內容之間一條分隔線，一眼看得出哪裡是行號、哪裡是內容。 */
+.cm-gutters:has(> .cm-lineNumbers) { border-right: 1px solid var(--border) !important; }
 .cm-fold-marker { display: inline-block; width: 12px; color: var(--subtle); font: 16px/1 var(--font-ui); text-align: center; opacity: 0; transform: rotate(90deg); transition: opacity 0.12s; }
 .cm-gutters:hover .cm-fold-marker, .cm-fold-marker:focus-visible { opacity: 1; }
 .cm-fold-marker.folded { color: var(--accent); opacity: 1; transform: none; }
