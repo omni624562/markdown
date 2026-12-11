@@ -67,7 +67,7 @@ export function initMainMenu(): void {
     {
       label: t("編輯與工具"),
       icon: "pencil",
-      items: ["undo", "redo", "find", "-", "doc-stats", "history", "-", "save-as-template", "delete-template", "daily-note", "-", "fix-terms", "check-links", "s2t"],
+      items: ["undo", "redo", "find", "join-lines", "-", "doc-stats", "history", "-", "save-as-template", "delete-template", "daily-note", "-", "fix-terms", "check-links", "s2t"],
     },
     "-",
     { label: t("AI 與終端機"), icon: "sparkles", items: ["toggle-terminal", "start-claude", "start-codex", "-", "ai-settings"] },
