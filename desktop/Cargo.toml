@@ -51,7 +51,7 @@ quick-xml = "0.42.0"
 flate2 = "1.1"
 # 自動更新下載壓縮過的執行檔（Brotli）；Tauri 本來就用這個套件解開內嵌的網頁資源，不會多打包東西。
 brotli-decompressor = "6.0.1"
-cfb = "0.14"
+cfb = "0.16"
 # SSH 遠端資料夾（SFTP）。用 ring（rustls 已經在用），不多編譯一套密碼學程式庫。
 russh = { version = "0.65.0", default-features = false, features = ["ring", "rsa", "flate2"] }
 russh-sftp = "3.0.1"
