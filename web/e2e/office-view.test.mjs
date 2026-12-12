@@ -382,6 +382,30 @@ test("寬視窗：Excel 的表格與 Office 預覽撐滿分頁的寬度，不受
   await context.close();
 });
 
+test("讀不到的 Word 檔（加密、權限保護或舊版格式）：說明原因，照樣可以用 Office 預覽", async () => {
+  // OLE 複合文件的開頭（加密的 Office 檔、舊版的 .doc 都是）。
+  const cfb = Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), Buffer.alloc(504)]).toString("base64");
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("受保護的報告.docx")] } },
+      read_office: { $base64: cfb },
+      office_preview_available: true,
+    },
+  });
+  await row(page, "受保護的報告.docx").click();
+  const content = page.locator(".office-view .office-view-content").last();
+  await content.locator(".office-preview-host").waitFor();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "office_preview_open"));
+  assert.equal(await content.locator(".office-view-error").isHidden(), true);
+  await content.locator(".office-preview-toggle").click();
+  const error = content.locator(".office-view-error");
+  await error.waitFor();
+  assert.match(await error.textContent(), /加密或權限保護/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Excel 檔的樣式：字型、底色、框線、數字格式、對齊、換行和 Excel 一樣", async () => {
   const { page, context, errors } = await open({
     desktop: {

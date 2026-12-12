@@ -1191,6 +1191,7 @@ export const main: Record<string, Translation> = {
   "解除封鎖後，這個檔案會被當成你自己電腦上的檔案，Office 會直接開啟它的內容（和檔案總管「內容」裡的「解除封鎖」一樣）。只解除你信任的檔案。": "After unblocking, the file is treated like one created on your computer and Office opens its contents directly (the same as Unblock in File Explorer's Properties). Only unblock files you trust.",
   "解除封鎖並預覽": "Unblock and preview",
   "用 Office 預覽": "Use Office preview",
+  "這個檔案有加密或權限保護（例如公司的敏感度標籤），或是舊版的 Office 格式（.doc、.xls、.ppt），oMarker 內建的檢視讀不到內容": "The file is encrypted or protected (for example, by a sensitivity label), or it's in an older Office format (.doc, .xls, .ppt), so oMarker's built-in view can't read it",
   "Windows 有安裝 Office 時，Word、Excel、PowerPoint 檔用 Office 的預覽顯示，版面、格式與圖表和在 Office 裡一樣；檢視時也可以按「改用內建檢視」切換":
     "When Office is installed on Windows, Word, Excel and PowerPoint files are shown with Office's preview, so layout, formatting and charts look the same as in Office. You can also switch with Use built-in view while viewing.",
 };

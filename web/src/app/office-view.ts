@@ -554,14 +554,21 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
           if (viewedFile(key)) viewedText.set(key, { name, text: plainText(data) });
         },
         (e) => {
-          content.replaceChildren(
-            Object.assign(document.createElement("p"), {
-              className: "office-view-error",
-              textContent: opts.contained
-                ? t("沒辦法在 oMarker 裡顯示「{name}」：{error}。可以另存到電腦再開啟。", { name, error: e instanceof Error ? e.message : String(e) })
-                : t("沒辦法在 oMarker 裡顯示「{name}」：{error}。可以用預設的程式開啟。", { name, error: e instanceof Error ? e.message : String(e) }),
-            }),
-          );
+          const error = Object.assign(document.createElement("p"), {
+            className: "office-view-error",
+            textContent: opts.contained
+              ? t("沒辦法在 oMarker 裡顯示「{name}」：{error}。可以另存到電腦再開啟。", { name, error: e instanceof Error ? e.message : String(e) })
+              : t("沒辦法在 oMarker 裡顯示「{name}」：{error}。可以用預設的程式開啟。", { name, error: e instanceof Error ? e.message : String(e) }),
+          });
+          content.replaceChildren(error);
+          // 內建的檢視讀不到（例如舊版格式），Office 自己的預覽可能還看得到：照樣提供。
+          if (kind !== "mail" && !opts.contained) {
+            const tools = document.createElement("div");
+            tools.className = "office-sheet-tools office-preview-tools";
+            tools.hidden = true;
+            content.prepend(tools);
+            void offerPreview(opts.local ?? path, tools, [error], error).catch(reportError);
+          }
         },
       );
     },
