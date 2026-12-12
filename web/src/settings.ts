@@ -55,6 +55,8 @@ export interface Settings {
   lineNumbers: boolean;
   /** 桌面版（Windows、有安裝 Office）：Word、Excel、PowerPoint 檔用 Office 自己的預覽元件顯示（和檔案總管的預覽窗格一樣）。預設開啟。 */
   officePreview: boolean;
+  /** Excel 檔內建檢視的縮放（百分比，見 `SHEET_ZOOMS`）。 */
+  sheetZoom: number;
   /** 從網路下載的檔案（例如工作項目的附件）不再詢問，自動解除封鎖並用 Office 預覽。使用者自己開啟才會這樣做，預設關閉。 */
   officePreviewUnblock: boolean;
   /** 自動補上右括號與引號（含全形「」（）等）。 */
@@ -218,6 +220,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   editorFontSize: 15,
   lineNumbers: false,
   officePreview: true,
+  sheetZoom: 100,
   officePreviewUnblock: false,
   autoPairBrackets: true,
   tableAutoFormat: true,
@@ -343,6 +346,8 @@ export const termCheckLabel = (): string => t("檢查兩國用語、錯字與標
 export const SPELL_IGNORE_LIMIT = 2000;
 
 export const FONT_SIZE_RANGE = { min: 12, max: 24 } as const;
+/** Excel 檔內建檢視可以選的縮放（百分比），和瀏覽器的縮放級距差不多。 */
+export const SHEET_ZOOMS = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200] as const;
 /** 助理側欄字級的範圍（px）。 */
 export const ASSISTANT_FONT_RANGE = { min: 11, max: 22 } as const;
 
@@ -585,6 +590,11 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
     if (typeof n === "number" && Number.isFinite(n)) {
       out.editorFontSize = Math.round(Math.min(FONT_SIZE_RANGE.max, Math.max(FONT_SIZE_RANGE.min, n)));
     } else problems++;
+  }
+  if ("sheetZoom" in input) {
+    const n = input.sheetZoom;
+    if (typeof n === "number" && (SHEET_ZOOMS as readonly number[]).includes(n)) out.sheetZoom = n;
+    else problems++;
   }
   if ("previewWidth" in input) {
     const w = input.previewWidth;

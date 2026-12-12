@@ -18,6 +18,8 @@ import { choose } from "../ui/choice.ts";
 import { icon } from "../ui/icons.ts";
 import { announce, copied } from "../ui/toast.ts";
 import { app } from "./context.ts";
+import { SHEET_ZOOM_EVENT, nextZoom } from "./sheet-zoom.ts";
+import { SHEET_ZOOMS } from "../settings.ts";
 import { reportError } from "./git-actions.ts";
 import { insertAtCursor } from "./image-paste.ts";
 import { viewedFile } from "../item-tabs.ts";
@@ -217,8 +219,11 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     const cut = contained ? t("只顯示前 {rows} 列、{cols} 欄；完整內容請另存到電腦再開啟。", content.limit) : t("只顯示前 {rows} 列、{cols} 欄；完整內容請用預設的程式開啟。", content.limit);
     const note = sheet.truncated ? [Object.assign(document.createElement("p"), { className: "office-sheet-note", textContent: cut })] : [];
     // 和 Excel 一樣：內容不夠填滿時，後面畫空白的格子補滿看得到的範圍。
-    const fill = { width: view.clientWidth, height: view.clientHeight };
+    // 縮放時補滿的範圍也跟著變（縮小時要多畫幾欄、幾列）。
+    const scale = app.settings.value.sheetZoom / 100;
+    const fill = { width: view.clientWidth / scale, height: view.clientHeight / scale };
     view.replaceChildren(...note, sheet.rows.length ? content.table(sheet, fill) : Object.assign(document.createElement("p"), { textContent: t("這個工作表是空的。") }));
+    applyZoom();
     view.scrollTo(0, 0);
     requestAnimationFrame(() => {
       markClipped(view);
@@ -245,6 +250,53 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
       const sheet = current();
       app.openDocument(`${name.replace(/\.xlsx$/i, "")}-${sheet.name}.md`, sheetMarkdown(sheet), null, { kind: "markdown", fromFile: false });
     }),
+  );
+  // 縮放（和 Excel 右下角一樣）：−、目前的百分比（按一下回到 100%）、＋；Ctrl+滾輪、Ctrl+=、Ctrl+-、Ctrl+0 也可以。
+  const zoom = document.createElement("div");
+  zoom.className = "sheet-zoom";
+  const zoomOut = barButton("zoom-out", "", "sheet-zoom-out", async () => setZoom(-1));
+  const zoomLevel = document.createElement("button");
+  zoomLevel.type = "button";
+  zoomLevel.className = "btn btn-small sheet-zoom-level";
+  zoomLevel.addEventListener("click", () => setZoom(0));
+  const zoomIn = barButton("zoom-in", "", "sheet-zoom-in", async () => setZoom(1));
+  zoomOut.setAttribute("aria-label", t("縮小表格"));
+  zoomIn.setAttribute("aria-label", t("放大表格"));
+  zoomOut.title = t("縮小表格（Ctrl+-）");
+  zoomIn.title = t("放大表格（Ctrl+=）");
+  zoomLevel.title = t("恢復 100%（Ctrl+0）");
+  zoom.append(zoomOut, zoomLevel, zoomIn);
+  tools.append(zoom);
+  function applyZoom(): void {
+    const z = app.settings.value.sheetZoom;
+    const table = view.querySelector<HTMLElement>("table.sheet-grid");
+    if (table) table.style.zoom = String(z / 100);
+    zoomLevel.replaceChildren(document.createTextNode(`${z}%`));
+    zoomOut.disabled = z <= SHEET_ZOOMS[0];
+    zoomIn.disabled = z >= SHEET_ZOOMS[SHEET_ZOOMS.length - 1];
+  }
+  function setZoom(step: -1 | 0 | 1): void {
+    const z = nextZoom(app.settings.value.sheetZoom, step);
+    if (z === app.settings.value.sheetZoom) return;
+    // 保持畫面中央看的那一格不動。
+    const before = app.settings.value.sheetZoom;
+    const cx = view.scrollLeft + view.clientWidth / 2;
+    const cy = view.scrollTop + view.clientHeight / 2;
+    app.settings.update({ sheetZoom: z });
+    // 縮小時要補更多空白格子：重畫目前的工作表（捲動位置照比例換算）。
+    const i = Math.max(0, sheets.indexOf(current()));
+    select(i);
+    view.scrollTo((cx * z) / before - view.clientWidth / 2, (cy * z) / before - view.clientHeight / 2);
+  }
+  view.addEventListener(SHEET_ZOOM_EVENT, (e) => setZoom((e as CustomEvent<-1 | 0 | 1>).detail));
+  view.addEventListener(
+    "wheel",
+    (e) => {
+      if (!e.ctrlKey || e.deltaY === 0) return;
+      e.preventDefault();
+      setZoom(e.deltaY < 0 ? 1 : -1);
+    },
+    { passive: false },
   );
   // 頁籤在表格下面（和 Excel 一樣）。
   box.replaceChildren(tools, view, tabs);
@@ -393,17 +445,19 @@ function freezePanes(view: HTMLElement): void {
   if (!table?.querySelector(".frozen-row, .frozen-col")) return;
   // 位置用前面的格子實際的寬、高加起來（sticky 的格子量到的位置會跟著捲動變，不能直接用）。
   const place = () => {
+    // 量到的大小是縮放後的，sticky 的位置要用縮放前的。
+    const z = Number(table.style.zoom) || 1;
     const lefts: number[] = [];
     let x = 0;
     for (const th of table.tHead?.rows[0]?.cells ?? []) {
       lefts.push(x);
-      x += th.getBoundingClientRect().width;
+      x += th.getBoundingClientRect().width / z;
     }
     for (const cell of table.querySelectorAll<HTMLElement>(".frozen-col")) cell.style.left = `${lefts[Number(cell.dataset.c) + 1] ?? 0}px`;
-    let y = table.tHead?.getBoundingClientRect().height ?? 0;
+    let y = (table.tHead?.getBoundingClientRect().height ?? 0) / z;
     for (const tr of table.querySelectorAll<HTMLTableRowElement>("tbody tr.frozen-row")) {
       for (const cell of tr.cells) cell.style.top = `${y}px`;
-      y += tr.getBoundingClientRect().height;
+      y += tr.getBoundingClientRect().height / z;
     }
   };
   place();

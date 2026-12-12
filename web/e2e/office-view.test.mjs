@@ -439,6 +439,52 @@ test("從網路下載的檔案：選「以後一律自動解除」之後，下�
   await context.close();
 });
 
+test("Excel 檔的縮放：按鈕、Ctrl+=／Ctrl+-／Ctrl+0、Ctrl+滾輪；凍結窗格照樣對齊，編輯區字級不變", async () => {
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("清單.xlsx")] } },
+      read_office: { $base64: await linkedExcelFile() },
+    },
+  });
+  await row(page, "清單.xlsx").click();
+  const view = page.locator(".office-view .office-view-content");
+  const sheet = view.locator(".office-sheet");
+  await sheet.locator("table").waitFor();
+  const zoomOf = () => sheet.locator("table").evaluate((t) => t.style.zoom);
+  const level = view.locator(".sheet-zoom-level");
+  assert.equal((await level.textContent()).trim(), "100%");
+  await view.locator(".sheet-zoom-in").click();
+  assert.equal(await zoomOf(), "1.1");
+  assert.equal((await level.textContent()).trim(), "110%");
+  // 看著工作表時，Ctrl+= 縮放表格，不是調整編輯區的字級。
+  const fontBefore = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--editor-font-size"));
+  await sheet.click({ position: { x: 300, y: 200 } });
+  await page.keyboard.press("Control+Equal");
+  await page.waitForFunction(() => document.querySelector(".office-sheet table")?.style.zoom === "1.25");
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--editor-font-size")), fontBefore);
+  // 放大後捲動：凍結的第一列、A 欄還是在原位（sticky 的位置換算過縮放）。
+  const head = sheet.locator("td", { hasText: "名稱" });
+  const before = await head.boundingBox();
+  await sheet.evaluate((el) => el.scrollTo(300, 400));
+  await page.waitForTimeout(100);
+  const after = await head.boundingBox();
+  assert.ok(Math.abs(after.x - before.x) <= 2 && Math.abs(after.y - before.y) <= 2, JSON.stringify({ before, after }));
+  const rowNumber = await sheet.locator("tbody th").first().boundingBox();
+  assert.ok(after.x >= rowNumber.x + rowNumber.width - 2, "A 欄沒被列號蓋住");
+  // Ctrl+滾輪縮小，Ctrl+0 回到 100%。
+  const box = await sheet.boundingBox();
+  await page.mouse.move(box.x + 300, box.y + 200);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, 100);
+  await page.keyboard.up("Control");
+  await page.waitForFunction(() => document.querySelector(".office-sheet table")?.style.zoom === "1.1");
+  await page.keyboard.press("Control+0");
+  await page.waitForFunction(() => document.querySelector(".office-sheet table")?.style.zoom === "1");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Excel 檔的樣式：字型、底色、框線、數字格式、對齊、換行和 Excel 一樣", async () => {
   const { page, context, errors } = await open({
     desktop: {
