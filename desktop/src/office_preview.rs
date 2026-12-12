@@ -113,9 +113,9 @@ mod imp {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, DispatchMessageW, GetMessageW, PeekMessageW,
-        PostThreadMessageW, SetTimer, SetWindowPos, ShowWindow, TranslateMessage, HWND_TOP, MSG,
-        PM_NOREMOVE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, WINDOW_EX_STYLE, WM_NULL, WS_CHILD,
-        WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+        PostThreadMessageW, SetParent, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+        TranslateMessage, GWL_STYLE, HWND_TOP, MSG, PM_NOREMOVE, SWP_NOACTIVATE, SWP_SHOWWINDOW,
+        SW_HIDE, WINDOW_EX_STYLE, WM_NULL, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_POPUP,
     };
 
     /// 檔案總管的預覽元件在登錄檔裡的類別（`shellex\{…}`）。
@@ -280,18 +280,20 @@ mod imp {
         let clsid = handler_for(&ext).ok_or_else(|| {
             windows::core::Error::from_hresult(windows::Win32::Foundation::E_NOINTERFACE)
         })?;
-        // SAFETY: 在這個執行緒建立子視窗與預覽元件；失敗時把建立到一半的收掉。
+        // SAFETY: 在這個執行緒建立視窗與預覽元件；失敗時把建立到一半的收掉。
+        // 載入要一兩秒（等 prevhost.exe 開檔）：這段期間視窗先不掛在 oMarker 的視窗底下（還沒顯示的獨立視窗），
+        // 否則兩個執行緒的輸入佇列會連在一起，主畫面也跟著卡住。載入好才改成子視窗、放到位置上。
         unsafe {
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 windows::core::w!("STATIC"),
                 PCWSTR::null(),
-                WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
-                area.x,
-                area.y,
+                WS_POPUP | WS_CLIPCHILDREN,
+                0,
+                0,
                 area.w.max(1),
                 area.h.max(1),
-                Some(HWND(parent as *mut _)),
+                None,
                 None,
                 None,
                 None,
@@ -327,6 +329,16 @@ mod imp {
             })();
             match ready {
                 Ok(handler) => {
+                    SetWindowLongPtrW(
+                        hwnd,
+                        GWL_STYLE,
+                        (WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS).0 as isize,
+                    );
+                    if let Err(e) = SetParent(hwnd, Some(HWND(parent as *mut _))) {
+                        let _ = handler.Unload();
+                        let _ = DestroyWindow(hwnd);
+                        return Err(e);
+                    }
                     let s = Shown { hwnd, handler };
                     place(&s, Some(area), &[]);
                     Ok(s)
