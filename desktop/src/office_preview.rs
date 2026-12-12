@@ -106,6 +106,7 @@ mod imp {
         CLSIDFromString, CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER,
         CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, STGM_READ, STGM_SHARE_DENY_NONE,
     };
+    use windows::Win32::System::Ole::OleInitialize;
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::Shell::PropertiesSystem::{IInitializeWithFile, IInitializeWithStream};
     use windows::Win32::UI::Shell::{
@@ -114,10 +115,9 @@ mod imp {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, DispatchMessageW, GetMessageW, PeekMessageW,
-        PostThreadMessageW, SetParent, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-        TranslateMessage, GWL_STYLE, HWND_TOP, MSG, PM_NOREMOVE, SWP_NOACTIVATE, SWP_SHOWWINDOW,
-        SW_HIDE, WM_NULL, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
+        PostThreadMessageW, SetTimer, SetWindowPos, ShowWindow, TranslateMessage, HWND_BOTTOM,
+        HWND_TOP, MSG, PM_NOREMOVE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
+        SW_HIDE, WINDOW_EX_STYLE, WM_NULL, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_VISIBLE,
     };
 
     /// 檔案總管的預覽元件在登錄檔裡的類別（`shellex\{…}`）。
@@ -229,7 +229,8 @@ mod imp {
     fn run(rx: Receiver<Cmd>, id: Sender<u32>) {
         // SAFETY: 這個執行緒自己的 COM 初始化與訊息迴圈；視窗、預覽元件都只在這裡操作。
         unsafe {
-            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            // OLE（不只 COM）：預覽元件在同一個程序執行時會用到拖放、剪貼簿。
+            let _ = OleInitialize(None);
             let mut msg = MSG::default();
             // 先建立訊息佇列，PostThreadMessageW 才送得到。
             let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE);
@@ -332,25 +333,34 @@ mod imp {
             )
         })?;
         // SAFETY: 在這個執行緒建立視窗與預覽元件；失敗時把建立到一半的收掉。
-        // 載入要一兩秒（等 prevhost.exe 開檔）：這段期間視窗先不掛在 oMarker 的視窗底下（還沒顯示的獨立視窗），
-        // 否則兩個執行緒的輸入佇列會連在一起，主畫面也跟著卡住。載入好才改成子視窗、放到位置上。
+        // 和檔案總管一樣：一開始就是 oMarker 視窗裡、看得到、放在實際位置的子視窗。Office 的預覽元件要知道
+        // 視窗在哪個螢幕上（縮放比例）才畫得出來，放在螢幕外面或藏起來的視窗會在 DoPreview 失敗（0x80004005）。
+        // 載入期間壓在網頁下面（HWND_BOTTOM），看到的還是「讀取中」；載入好才拉到最上面。
         unsafe {
-            // 載入期間放在螢幕外面、看得到（有些預覽元件在隱藏的視窗裡不肯畫），不搶焦點、不出現在工作列。
             let hwnd = CreateWindowExW(
-                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                WINDOW_EX_STYLE(0),
                 windows::core::w!("STATIC"),
                 PCWSTR::null(),
-                WS_POPUP | WS_CLIPCHILDREN | WS_VISIBLE,
-                -32000,
-                -32000,
+                WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+                area.x,
+                area.y,
                 area.w.max(1),
                 area.h.max(1),
-                None,
+                Some(HWND(parent as *mut _)),
                 None,
                 None,
                 None,
             )
             .map_err(|e| (Step::Window, e))?;
+            let _ = SetWindowPos(
+                hwnd,
+                Some(HWND_BOTTOM),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
             let ready = (|| -> Result<IPreviewHandler, (Step, windows::core::Error)> {
                 // Office 的預覽元件登記成在另一個程序（prevhost.exe）裡執行，和檔案總管一樣；不行再試同一個程序。
                 let handler: IPreviewHandler = CoCreateInstance(&clsid, None, CLSCTX_LOCAL_SERVER)
@@ -390,16 +400,6 @@ mod imp {
             })();
             match ready {
                 Ok(handler) => {
-                    SetWindowLongPtrW(
-                        hwnd,
-                        GWL_STYLE,
-                        (WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS).0 as isize,
-                    );
-                    if let Err(e) = SetParent(hwnd, Some(HWND(parent as *mut _))) {
-                        let _ = handler.Unload();
-                        let _ = DestroyWindow(hwnd);
-                        return Err((Step::Window, e));
-                    }
                     let s = Shown { hwnd, handler };
                     place(&s, Some(area), &[]);
                     Ok(s)
