@@ -43,6 +43,21 @@ export async function previewAvailable(path: string): Promise<boolean> {
   }
 }
 
+/** 檔案是從網路下載的（例如工作項目的附件），Windows 不讓預覽，要先解除封鎖。 */
+export async function previewBlocked(path: string): Promise<boolean> {
+  if (!desktop) return false;
+  try {
+    return !!(await desktop.officePreviewBlocked(path));
+  } catch {
+    return false;
+  }
+}
+
+/** 拿掉檔案「從網路下載」的標記（和檔案總管「內容」裡的「解除封鎖」一樣）。 */
+export async function unblockPreview(path: string): Promise<void> {
+  await desktop?.officePreviewUnblock(path);
+}
+
 /** 用 Office 預覽開啟 `path`，蓋在 `host` 上（已經開著別的就先關掉）。開不了時丟出錯誤。 */
 export async function attachPreview(host: HTMLElement, path: string): Promise<void> {
   const d = desktop;

@@ -14,6 +14,7 @@ import { basename, folderLabel } from "../paths.ts";
 import { fileLink } from "../file-link.ts";
 import { fileSize } from "../attachments.ts";
 import { bytesToBase64 } from "../files.ts";
+import { choose } from "../ui/choice.ts";
 import { icon } from "../ui/icons.ts";
 import { announce, copied } from "../ui/toast.ts";
 import { app } from "./context.ts";
@@ -266,8 +267,9 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
  * （設定裡可以關掉），工具列多一個按鈕在兩種檢視之間切換。開不了時退回內建的檢視，並說明原因。
  */
 async function offerPreview(path: string, tools: HTMLElement, hide: HTMLElement[], after: HTMLElement): Promise<void> {
-  const { attachPreview, detachPreview, previewAvailable, previewing } = await import("./office-preview.ts");
-  if (!(await previewAvailable(path)) || !after.isConnected) return;
+  const { attachPreview, detachPreview, previewAvailable, previewBlocked, previewing, unblockPreview } = await import("./office-preview.ts");
+  const [available, blocked] = await Promise.all([previewAvailable(path), previewBlocked(path)]);
+  if (!available || !after.isConnected) return;
   const article = after.closest<HTMLElement>(".office-view");
   const host = document.createElement("div");
   host.className = "office-preview-host";
@@ -302,6 +304,29 @@ async function offerPreview(path: string, tools: HTMLElement, hide: HTMLElement[
   new IntersectionObserver((entries) => {
     if (using && entries.some((e) => e.isIntersecting) && !previewing(host)) void setMode(true);
   }).observe(host);
+  if (blocked) {
+    // 從網路下載的檔案（例如附件）：Windows 不讓預覽（和檔案總管一樣），不去試；使用者確認後才解除封鎖。
+    await setMode(false);
+    toggle.disabled = true;
+    note.textContent = t("這個檔案是從網路下載的，Windows 不允許預覽。");
+    const unblock = barButton("lock-open", t("解除封鎖並預覽…"), "office-preview-unblock", async () => {
+      const ok = await choose(
+        t("解除封鎖？"),
+        t("解除封鎖後，這個檔案會被當成你自己電腦上的檔案，Office 會直接開啟它的內容（和檔案總管「內容」裡的「解除封鎖」一樣）。只解除你信任的檔案。"),
+        [
+          { id: "unblock", label: t("解除封鎖並預覽"), danger: true },
+          { id: "cancel", label: t("取消"), primary: true },
+        ],
+      );
+      if (ok !== "unblock") return;
+      await unblockPreview(path);
+      unblock.remove();
+      toggle.disabled = false;
+      await setMode(true);
+    });
+    note.after(unblock);
+    return;
+  }
   await setMode(app.settings.value.officePreview);
 }
 

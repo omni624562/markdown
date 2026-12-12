@@ -529,6 +529,8 @@ fn main() {
             office_preview::office_preview_open,
             office_preview::office_preview_place,
             office_preview::office_preview_close,
+            office_preview::office_preview_blocked,
+            office_preview::office_preview_unblock,
             view_copy::view_prepare,
             view_copy::view_copy,
             view_copy::view_cancel,

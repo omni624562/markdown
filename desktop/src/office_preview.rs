@@ -53,6 +53,9 @@ pub async fn office_preview_open(
     if crate::zip_view::is_extracted(&target) {
         return Err(tr!("壓縮檔裡的檔案只能用 oMarker 內建的檢視"));
     }
+    if from_internet(&target) {
+        return Err(tr!("這個檔案是從網路下載的，Windows 不允許預覽"));
+    }
     #[cfg(windows)]
     {
         let parent = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
@@ -63,6 +66,66 @@ pub async fn office_preview_open(
         let _ = (window, area, target);
         Err(tr!("這台電腦不能用 Office 預覽"))
     }
+}
+
+/// 檔案有沒有「從網路下載」的標記（例如工作項目的附件）：有的話 Windows 和 Office 都不讓預覽
+/// （和檔案總管的預覽窗格一樣），要先 [`office_preview_unblock`]。
+#[tauri::command]
+pub async fn office_preview_blocked(app: AppHandle, path: String) -> bool {
+    let Ok(target) = crate::workspace::office_target(&app, std::path::Path::new(&path)) else {
+        return false;
+    };
+    crate::io::blocking(move || Ok::<_, String>(from_internet(&target)))
+        .await
+        .unwrap_or(false)
+}
+
+/// 拿掉檔案「從網路下載」的標記（使用者確認過才呼叫；和檔案總管「內容」裡的「解除封鎖」一樣）。
+/// 只限 [`crate::workspace::office_target`] 允許的檔案。
+#[tauri::command]
+pub async fn office_preview_unblock(app: AppHandle, path: String) -> Result<(), String> {
+    let target = crate::workspace::office_target(&app, std::path::Path::new(&path))?;
+    crate::io::blocking(move || unblock(&target)).await
+}
+
+/// 檔案有沒有 Windows 的「從網路下載」標記（`Zone.Identifier` 資料流的 ZoneId 是 3 網際網路或 4 限制的網站）。
+#[cfg(windows)]
+fn from_internet(path: &std::path::Path) -> bool {
+    std::fs::read_to_string(zone_stream(path))
+        .map(|t| internet_zone(&t))
+        .unwrap_or(false)
+}
+
+#[cfg(not(windows))]
+fn from_internet(_path: &std::path::Path) -> bool {
+    false
+}
+
+#[cfg(windows)]
+fn zone_stream(path: &std::path::Path) -> std::path::PathBuf {
+    let mut zone = path.as_os_str().to_os_string();
+    zone.push(":Zone.Identifier");
+    zone.into()
+}
+
+#[cfg(windows)]
+fn unblock(path: &std::path::Path) -> Result<(), String> {
+    match std::fs::remove_file(zone_stream(path)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(not(windows))]
+fn unblock(_path: &std::path::Path) -> Result<(), String> {
+    Ok(())
+}
+
+/// `Zone.Identifier` 的內容是不是網際網路（3）或限制的網站（4）。
+#[cfg_attr(not(windows), allow(dead_code))]
+fn internet_zone(text: &str) -> bool {
+    text.lines()
+        .any(|l| matches!(l.trim(), "ZoneId=3" | "ZoneId=4"))
 }
 
 /// 移動預覽（`area` 是 None 時藏起來）；`holes` 是被選單、對話框蓋住的地方（相對於 `area`）。
@@ -266,7 +329,7 @@ mod imp {
                     old.close();
                 }
                 let result = create(parent, &path, area).map(|s| *shown = Some(s));
-                let _ = done.send(result.map_err(|e| failure(&path, e)));
+                let _ = done.send(result.map_err(failure));
             }
             Cmd::Place(area, holes) => {
                 if let Some(s) = shown {
@@ -290,33 +353,15 @@ mod imp {
         Show,
     }
 
-    /// 失敗的說明：哪一步、錯誤代碼；檔案有「從網路下載」的標記時補一句（Office 可能因此不讓預覽）。
-    fn failure(path: &Path, (step, codes): (Step, String)) -> String {
+    /// 失敗的說明：哪一步、錯誤代碼。
+    fn failure((step, codes): (Step, String)) -> String {
         let what = match step {
             Step::Window => tr!("建立預覽視窗時失敗"),
             Step::Create => tr!("啟動 Office 的預覽元件時失敗"),
             Step::Load => tr!("預覽元件讀取檔案時失敗"),
             Step::Show => tr!("預覽元件顯示內容時失敗"),
         };
-        let mut text = tr!("{what}（{code}）", what = what, code = codes);
-        if from_internet(path) {
-            text.push_str(&tr!(
-                "。這個檔案是從網路下載的（例如工作項目的附件），Office 可能因此不讓預覽"
-            ));
-        }
-        text
-    }
-
-    /// 檔案有沒有 Windows 的「從網路下載」標記（`Zone.Identifier` 資料流的 ZoneId 是 3 網際網路或 4 限制的網站）。
-    fn from_internet(path: &Path) -> bool {
-        let mut zone = path.as_os_str().to_os_string();
-        zone.push(":Zone.Identifier");
-        std::fs::read_to_string(zone)
-            .map(|t| {
-                t.lines()
-                    .any(|l| matches!(l.trim(), "ZoneId=3" | "ZoneId=4"))
-            })
-            .unwrap_or(false)
+        tr!("{what}（{code}）", what = what, code = codes)
     }
 
     fn create(parent: isize, path: &Path, area: Area) -> Result<Shown, (Step, String)> {
@@ -504,11 +549,21 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
-    use super::extension;
+    use super::{extension, internet_zone};
 
     #[test]
     fn extension_is_lowercase_with_dot() {
         assert_eq!(extension(r"C:\Users\me\報表.XLSX"), ".xlsx");
         assert_eq!(extension("/tmp/無副檔名"), "");
+    }
+
+    #[test]
+    fn internet_and_restricted_zones_are_blocked() {
+        assert!(internet_zone(
+            "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://ado.test/a.xlsx\r\n"
+        ));
+        assert!(internet_zone("[ZoneTransfer]\nZoneId=4\n"));
+        assert!(!internet_zone("[ZoneTransfer]\nZoneId=1\n"));
+        assert!(!internet_zone(""));
     }
 }
