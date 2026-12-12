@@ -16,6 +16,7 @@ import { fileSize } from "../attachments.ts";
 import { bytesToBase64 } from "../files.ts";
 import { choose } from "../ui/choice.ts";
 import { icon } from "../ui/icons.ts";
+import { setupMenu } from "../ui/menu.ts";
 import { announce, copied } from "../ui/toast.ts";
 import { app } from "./context.ts";
 import { SHEET_ZOOM_EVENT, nextZoom } from "./sheet-zoom.ts";
@@ -213,6 +214,10 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   tabs.setAttribute("role", "tablist");
   const view = document.createElement("div");
   view.className = "office-sheet";
+  /** 調整過的凍結窗格（工作表的索引 → 凍結幾列、幾欄）。 */
+  const frozenBy = new Map<number, { rows: number; cols: number }>();
+  /** 點選的儲存格（「凍結窗格」從這一格的上方與左邊凍結）。 */
+  let picked: { row: number; col: number } | null = null;
   const select = (i: number) => {
     for (const [j, b] of [...tabs.children].entries()) b.setAttribute("aria-selected", String(i === j));
     const sheet = sheets[i];
@@ -222,7 +227,11 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     // 縮放時補滿的範圍也跟著變（縮小時要多畫幾欄、幾列）。
     const scale = app.settings.value.sheetZoom / 100;
     const fill = { width: view.clientWidth / scale, height: view.clientHeight / scale };
-    view.replaceChildren(...note, sheet.rows.length ? content.table(sheet, fill) : Object.assign(document.createElement("p"), { textContent: t("這個工作表是空的。") }));
+    // 使用者在這裡調整過凍結窗格時照調整的畫（只影響畫面，不改檔案）。
+    const frozen = frozenBy.get(i);
+    const shown = frozen ? { ...sheet, frozen } : sheet;
+    view.replaceChildren(...note, sheet.rows.length ? content.table(shown, fill) : Object.assign(document.createElement("p"), { textContent: t("這個工作表是空的。") }));
+    picked = null;
     applyZoom();
     view.scrollTo(0, 0);
     requestAnimationFrame(() => {
@@ -251,6 +260,51 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
       app.openDocument(`${name.replace(/\.xlsx$/i, "")}-${sheet.name}.md`, sheetMarkdown(sheet), null, { kind: "markdown", fromFile: false });
     }),
   );
+  // 凍結窗格（和 Excel「檢視 → 凍結窗格」一樣）：點一下儲存格，再選「凍結窗格」，那一格上方的列、左邊的欄捲動時固定。
+  const freezeButton = barButton("snowflake", t("凍結窗格"), "sheet-freeze", async () => {});
+  freezeButton.id = `sheet-freeze-${Math.random().toString(36).slice(2)}`;
+  const index = () => Math.max(0, sheets.indexOf(current()));
+  const frozenNow = () => frozenBy.get(index()) ?? current().frozen;
+  const refreeze = (frozen: { rows: number; cols: number }) => {
+    const i = index();
+    const at = { x: view.scrollLeft, y: view.scrollTop };
+    const keep = picked;
+    const same = current().frozen;
+    if (frozen.rows === same.rows && frozen.cols === same.cols) frozenBy.delete(i);
+    else frozenBy.set(i, frozen);
+    select(i);
+    view.scrollTo(at.x, at.y);
+    if (keep) pick(keep.row, keep.col);
+  };
+  setupMenu(freezeButton, null, () => [
+    {
+      label: picked ? t("凍結窗格（{cell} 的上方與左邊）", { cell: `${columnLetters(picked.col)}${picked.row + 1}` }) : t("凍結窗格（先點一下儲存格）"),
+      icon: "snowflake",
+      run: () => {
+        if (!picked) return announce(t("先點一下儲存格：那一格上方的列、左邊的欄會固定"));
+        refreeze({ rows: picked.row, cols: picked.col });
+      },
+    },
+    { label: t("凍結首列"), icon: "panel-top", run: () => refreeze({ rows: 1, cols: 0 }) },
+    { label: t("凍結首欄"), icon: "panel-left", run: () => refreeze({ rows: 0, cols: 1 }) },
+    { label: t("取消凍結窗格"), icon: "x", when: () => frozenNow().rows + frozenNow().cols > 0, run: () => refreeze({ rows: 0, cols: 0 }) },
+  ]);
+  tools.append(freezeButton);
+  // 點一下儲存格：標出來（凍結窗格的位置）。
+  function pick(row: number, col: number): void {
+    for (const old of view.querySelectorAll(".sheet-selected")) old.classList.remove("sheet-selected");
+    const tr = view.querySelectorAll<HTMLTableRowElement>("table.sheet-grid tbody tr")[row];
+    const td = tr?.querySelector<HTMLElement>(`td[data-c="${col}"]`);
+    if (!td) return;
+    td.classList.add("sheet-selected");
+    picked = { row, col };
+  }
+  view.addEventListener("click", (e) => {
+    const td = (e.target as Element).closest?.<HTMLTableCellElement>("tbody td[data-c]");
+    if (!td || (e.target as Element).closest("a.sheet-link, .sheet-comment")) return;
+    const tr = td.parentElement as HTMLTableRowElement;
+    pick([...tr.parentElement!.children].indexOf(tr), Number(td.dataset.c));
+  });
   // 縮放（和 Excel 右下角一樣）：−、目前的百分比（按一下回到 100%）、＋；Ctrl+滾輪、Ctrl+=、Ctrl+-、Ctrl+0 也可以。
   const zoom = document.createElement("div");
   zoom.className = "sheet-zoom";
@@ -423,6 +477,13 @@ function markClipped(view: HTMLElement): void {
     td.setAttribute("aria-expanded", "false");
     td.title = t("點一下看全文，再點一下收回");
   }
+}
+
+/** 欄的字母（0 → A、26 → AA），和 office-read 的 columnName 一樣（這裡不載入 office-read）。 */
+function columnLetters(index: number): string {
+  let name = "";
+  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) name = String.fromCharCode(65 + ((n - 1) % 26)) + name;
+  return name;
 }
 
 /** 捲到某一格並標出來（合併儲存格蓋住的格子用左邊的那一格）。 */
