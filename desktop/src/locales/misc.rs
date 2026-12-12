@@ -1,6 +1,10 @@
 //! 其他：圖片、PDF、版本記錄、設定等。
 
 pub static EN: &[(&str, &str)] = &[
+    ("壓縮檔裡的檔案只能用 oMarker 內建的檢視", "Files inside a ZIP can only use oMarker's built-in view"),
+    ("這台電腦不能用 Office 預覽", "Office preview isn't available on this computer"),
+    ("Office 預覽沒有回應", "Office preview isn't responding"),
+    ("沒辦法用 Office 預覽：{e}", "Couldn't use Office preview: {e}"),
     ("oMarker {version} 可以更新了", "oMarker {version} is available"),
     ("點一下看這一版改了什麼", "Click to see what's new"),
     ("Azure DevOps 的權杖已過期 {n} 天", "Your Azure DevOps token expired {n} day(s) ago"),

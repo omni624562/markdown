@@ -45,6 +45,7 @@ mod login;
 mod navigation;
 mod new_project;
 mod notify;
+mod office_preview;
 mod office_text;
 mod offline;
 mod pdf;
@@ -524,6 +525,10 @@ fn main() {
             zip_view::zip_save_entry,
             zip_view::zip_extract_all,
             workspace::read_office,
+            office_preview::office_preview_available,
+            office_preview::office_preview_open,
+            office_preview::office_preview_place,
+            office_preview::office_preview_close,
             view_copy::view_prepare,
             view_copy::view_copy,
             view_copy::view_cancel,

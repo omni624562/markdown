@@ -32,6 +32,14 @@ declare global {
   }
 }
 
+/** 視窗內容區裡的一塊範圍（實體像素），Office 預覽用。 */
+export interface PreviewArea {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface DesktopFile {
   path: string;
   name: string;
@@ -1332,6 +1340,15 @@ function bridge(core: TauriCore, event: TauriEvent) {
     adoAttachmentOpen: (url: string, name: string) => core.invoke<void>("ado_attachment_open", { url, name }),
     /** 讀取 Office 文件（.docx、.xlsx、.pptx）的內容給分頁檢視（只限工作區、開過的檔案與下載的附件）。 */
     readOffice: (path: string) => core.invoke<ArrayBuffer>("read_office", { path }),
+    /** Windows 有安裝 Office、這種檔案有預覽元件（和檔案總管的預覽窗格一樣）時是 true。 */
+    officePreviewAvailable: (path: string) => core.invoke<boolean>("office_preview_available", { path }),
+    /**
+     * 用 Office 的預覽元件開啟，蓋在視窗的 `area`（實體像素，相對於視窗內容區）上。一次只有一個；
+     * `officePreviewPlace` 移動（`null` 藏起來，`holes` 是被選單蓋住、要挖空的地方），`officePreviewClose` 關掉。
+     */
+    officePreviewOpen: (path: string, area: PreviewArea) => core.invoke<void>("office_preview_open", { path, area }),
+    officePreviewPlace: (area: PreviewArea | null, holes: PreviewArea[]) => core.invoke<void>("office_preview_place", { area, holes }),
+    officePreviewClose: () => core.invoke<void>("office_preview_close"),
     /**
      * 準備在分頁裡檢視 PDF、Office 文件（授權和 `readOffice`、`openWithDefault` 一樣）：回傳大小，以及這次複製過、
      * 可以直接用的暫存檔（`local`），或要先複製（`copy`）；兩者都沒有時照原本的方式直接開（小檔案）。

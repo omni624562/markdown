@@ -1180,4 +1180,11 @@ export const main: Record<string, Translation> = {
   "空白也算；\\t 是 Tab、\\n 是換行。可以留空直接接在一起。": "Spaces count; \\t is a tab and \\n is a line break. Leave it empty to join without a separator.",
   "文件已經改過了，請重新選取再合併。": "The document changed. Select the lines again and join them.",
   "點一下看全文，再點一下收回": "Click to show the full text, click again to collapse",
+  "正在用 Office 預覽開啟…": "Opening with Office preview…",
+  "改用內建檢視": "Use built-in view",
+  "改用 Office 預覽": "Use Office preview",
+  "Office 預覽無法使用：{error}": "Office preview isn't available: {error}",
+  "Excel 用 Office 預覽": "Use Office preview for Excel",
+  "Windows 有安裝 Office 時，Excel 檔用 Office 的預覽顯示，格式與圖表和在 Excel 裡一樣；檢視時也可以按「改用內建檢視」切換":
+    "When Office is installed on Windows, Excel files are shown with Office's preview, so formatting and charts look the same as in Excel. You can also switch with Use built-in view while viewing.",
 };
