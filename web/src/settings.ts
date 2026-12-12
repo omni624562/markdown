@@ -55,6 +55,8 @@ export interface Settings {
   lineNumbers: boolean;
   /** 桌面版（Windows、有安裝 Office）：Word、Excel、PowerPoint 檔用 Office 自己的預覽元件顯示（和檔案總管的預覽窗格一樣）。預設開啟。 */
   officePreview: boolean;
+  /** 從網路下載的檔案（例如工作項目的附件）不再詢問，自動解除封鎖並用 Office 預覽。使用者自己開啟才會這樣做，預設關閉。 */
+  officePreviewUnblock: boolean;
   /** 自動補上右括號與引號（含全形「」（）等）。 */
   autoPairBrackets: boolean;
   /** 在表格中按 Tab 時自動對齊整個表格。 */
@@ -216,6 +218,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   editorFontSize: 15,
   lineNumbers: false,
   officePreview: true,
+  officePreviewUnblock: false,
   autoPairBrackets: true,
   tableAutoFormat: true,
   smartPaste: true,
@@ -373,6 +376,7 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   };
   bool("lineNumbers");
   bool("officePreview");
+  bool("officePreviewUnblock");
   bool("autoPairBrackets");
   bool("tableAutoFormat");
   bool("smartPaste");

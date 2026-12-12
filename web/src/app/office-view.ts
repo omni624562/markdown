@@ -326,26 +326,36 @@ async function offerPreview(path: string, tools: HTMLElement, hide: HTMLElement[
     if (using && entries.some((e) => e.isIntersecting) && !previewing(host)) void setMode(true);
   }).observe(host);
   if (blocked) {
+    const unblock = async () => {
+      await unblockPreview(path);
+      button.remove();
+      toggle.disabled = false;
+      await setMode(true);
+    };
     // 從網路下載的檔案（例如附件）：Windows 不讓預覽（和檔案總管一樣），不去試；使用者確認後才解除封鎖。
+    // 設定了「自動解除封鎖」時直接解除（只有使用者自己開啟這個設定）。
+    if (app.settings.value.officePreviewUnblock && app.settings.value.officePreview) {
+      await unblockPreview(path);
+      await setMode(true);
+      return;
+    }
     await setMode(false);
     toggle.disabled = true;
     note.textContent = t("這個檔案是從網路下載的，Windows 不允許預覽。");
-    const unblock = barButton("lock-open", t("解除封鎖並預覽…"), "office-preview-unblock", async () => {
+    const button = barButton("lock-open", t("解除封鎖並預覽…"), "office-preview-unblock", async () => {
       const ok = await choose(
         t("解除封鎖？"),
         t("解除封鎖後，這個檔案會被當成你自己電腦上的檔案，Office 會直接開啟它的內容（和檔案總管「內容」裡的「解除封鎖」一樣）。只解除你信任的檔案。"),
         [
-          { id: "unblock", label: t("解除封鎖並預覽"), danger: true },
+          { id: "unblock", label: t("解除封鎖並預覽") },
+          { id: "always", label: t("以後一律自動解除"), danger: true },
           { id: "cancel", label: t("取消"), primary: true },
         ],
       );
-      if (ok !== "unblock") return;
-      await unblockPreview(path);
-      unblock.remove();
-      toggle.disabled = false;
-      await setMode(true);
+      if (ok === "always") app.settings.update({ officePreviewUnblock: true });
+      if (ok === "unblock" || ok === "always") await unblock();
     });
-    note.after(unblock);
+    note.after(button);
     return;
   }
   await setMode(app.settings.value.officePreview);
