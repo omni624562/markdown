@@ -290,10 +290,10 @@ async function offerPreview(path: string, box: HTMLElement, tools: HTMLElement, 
   await setMode(app.settings.value.officePreview);
 }
 
-/** 內容超過六行（被截掉）的格子：標成可以展開，滑鼠提示說明怎麼看全文。 */
+/** 內容超過六行、或只排一行卻放不下（被截掉）的格子：標成可以展開，滑鼠提示說明怎麼看全文。 */
 function markClipped(view: HTMLElement): void {
   for (const cell of view.querySelectorAll<HTMLElement>(".sheet-cell")) {
-    if (cell.scrollHeight <= cell.clientHeight + 1) continue;
+    if (cell.scrollHeight <= cell.clientHeight + 1 && cell.scrollWidth <= cell.clientWidth + 1) continue;
     const td = cell.parentElement!;
     td.classList.add("clipped");
     td.tabIndex = 0;

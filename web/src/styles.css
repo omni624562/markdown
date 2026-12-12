@@ -5466,23 +5466,29 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-excel :is(.office-sheet-tabs, .office-sheet-tools, .office-sheet-note) { flex: none; }
 .office-view-content .office-sheet table.sheet-grid { display: table; width: max-content; min-width: 100%; max-width: none; margin: 0; overflow: visible; border-collapse: separate; border-spacing: 0; background: var(--bg); font: 13px/1.45 var(--font-ui); font-variant-numeric: tabular-nums; }
 .office-view-content .sheet-grid :is(th, td) { box-sizing: border-box; min-width: 0; padding: 4px 8px; border: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); vertical-align: top; text-align: left; text-wrap: wrap; }
-.office-view-content .sheet-grid td { max-width: 420px; background: var(--bg); color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 格子和 Excel 一樣是白底黑字（深色主題也一樣）：檔案裡的字色、底色是照白底配的，換成深色底會看不清楚。 */
+.office-view-content .sheet-grid td { max-width: 420px; background: #fff; color: #000; border-color: #dadce0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.office-view-content .sheet-grid.no-grid td { border-color: transparent; }
 /* 檔案有記欄寬：照欄寬排，太長的字在格子裡換行。 */
 .office-view-content .office-sheet table.sheet-grid.sized { table-layout: fixed; min-width: 0; }
-.office-view-content .sheet-grid.sized td { max-width: none; overflow: hidden; }
+.office-view-content .sheet-grid.sized td { max-width: none; overflow: hidden; vertical-align: bottom; }
+/* 沒設定「自動換行」的文字只排一行；右邊是空格子時延伸過去（寬度由 office-read.ts 算好）。 */
+.office-view-content .sheet-grid td.line > .sheet-cell { white-space: pre; }
+.office-view-content .sheet-grid.sized td.spill { overflow: visible; position: relative; z-index: 1; }
 .office-view-content .sheet-grid.sized td.num > .sheet-cell { overflow: hidden; text-overflow: ellipsis; }
 .office-view-content .sheet-grid col.sheet-num-col { width: 36px; }
 /* 內容很長的格子只顯示前六行，下緣淡出；點一下（或按 Enter）展開、再點收回。 */
 .office-view-content .sheet-cell { max-height: calc(1.45em * 6); overflow: hidden; }
 .office-view-content td.clipped > .sheet-cell { mask-image: linear-gradient(to bottom, #000 70%, transparent); cursor: pointer; }
-.office-view-content td.clipped.open > .sheet-cell { max-height: none; mask-image: none; }
+.office-view-content td.clipped.line > .sheet-cell { mask-image: linear-gradient(to right, #000 85%, transparent); }
+.office-view-content td.clipped.open > .sheet-cell { max-height: none; mask-image: none; white-space: pre-wrap; width: auto !important; }
 .office-view-content td.clipped:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .office-view-content .sheet-grid td.num { text-align: right; white-space: nowrap; }
 .office-view-content .sheet-grid th { background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
-.office-view-content .sheet-grid thead th { position: sticky; top: 0; z-index: 2; min-width: 0; text-align: center; border-bottom-color: var(--border-strong); }
-.office-view-content .sheet-grid tbody th { position: sticky; left: 0; z-index: 1; min-width: 36px; text-align: right; border-right-color: var(--border-strong); }
-.office-view-content .sheet-grid thead th:first-child { left: 0; z-index: 3; min-width: 36px; }
-.office-view-content .sheet-grid tbody tr:hover td { background: var(--active-line); }
+.office-view-content .sheet-grid thead th { position: sticky; top: 0; z-index: 3; min-width: 0; text-align: center; border-bottom-color: var(--border-strong); }
+.office-view-content .sheet-grid tbody th { position: sticky; left: 0; z-index: 2; min-width: 36px; text-align: right; border-right-color: var(--border-strong); }
+.office-view-content .sheet-grid thead th:first-child { left: 0; z-index: 4; min-width: 36px; }
+.office-view-content .sheet-grid tbody tr:hover td { background: #eef3fb; }
 .office-sheet-note { color: var(--subtle); font-size: 0.9em; }
 /* Office 預覽（app/office-preview.ts）：原生的預覽視窗蓋在這一塊上面；還沒開好時看得到「讀取中」。 */
 .office-excel :is(.office-sheet, .office-sheet-tabs)[hidden], .office-preview-host[hidden] { display: none; }

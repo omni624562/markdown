@@ -86,6 +86,32 @@ async function excelFile() {
   return (await zip.generateAsync({ type: "nodebuffer" })).toString("base64");
 }
 
+/** 有樣式的活頁簿：粗體白字配佈景主題色的底、框線、千分位、負數紅字、置中、自動換行、延伸到右邊空格子的長字、關掉格線。 */
+async function styledExcelFile() {
+  const zip = new JSZip();
+  zip.file("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
+  zip.file("xl/workbook.xml", `<workbook ${NS}><sheets><sheet name="報表" sheetId="1" r:id="rId1"/></sheets></workbook>`);
+  zip.file("xl/_rels/workbook.xml.rels", rels(rel("rId1", "worksheet", "worksheets/sheet1.xml")));
+  zip.file("xl/styles.xml", `<styleSheet ${NS}>
+    <numFmts><numFmt numFmtId="164" formatCode="#,##0;[Red]-#,##0"/></numFmts>
+    <fonts><font><sz val="11"/></font><font><b/><sz val="14"/><color theme="0"/></font><font><i/><u/><sz val="11"/><color rgb="FF1F4E79"/></font></fonts>
+    <fills><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor theme="4"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor theme="4" tint="0.7999816888943144"/></patternFill></fill></fills>
+    <borders><border/><border><left/><right style="thin"><color rgb="FF000000"/></right><top/><bottom style="medium"><color rgb="FFC00000"/></bottom></border></borders>
+    <cellXfs>
+      <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+      <xf numFmtId="0" fontId="1" fillId="2" borderId="1"><alignment horizontal="center" vertical="center"/></xf>
+      <xf numFmtId="164" fontId="0" fillId="3" borderId="0"/>
+      <xf numFmtId="0" fontId="2" fillId="0" borderId="0"><alignment wrapText="1"/></xf>
+    </cellXfs></styleSheet>`);
+  zip.file("xl/worksheets/sheet1.xml", `<worksheet ${NS}><sheetViews><sheetView showGridLines="0"/></sheetViews><cols><col min="1" max="3" width="12" customWidth="1"/></cols><sheetData>
+    <row r="1" ht="30" customHeight="1"><c r="A1" s="1" t="inlineStr"><is><t>產品</t></is></c><c r="B1" s="1" t="inlineStr"><is><t>數量</t></is></c></row>
+    <row r="2"><c r="A2" t="inlineStr"><is><t>Contoso 年度維護合約</t></is></c><c r="B2" s="2"><v>1234567</v></c></row>
+    <row r="3"><c r="A3" s="3" t="inlineStr"><is><t>這一格的說明比較長所以會自動換行</t></is></c><c r="B3" s="2"><v>-5</v></c></row>
+    <row r="4"><c r="A4" t="inlineStr"><is><t>這一列的說明很長，右邊沒有內容，所以延伸到右邊的格子</t></is></c></row>
+  </sheetData></worksheet>`);
+  return (await zip.generateAsync({ type: "nodebuffer" })).toString("base64");
+}
+
 const P = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 async function powerPointFile() {
@@ -216,6 +242,43 @@ test("Excel 檔的 Office 預覽：有安裝 Office 時蓋在表格的位置，�
   const note = page.locator(".office-view .office-preview-note", { hasText: "Office 預覽無法使用" });
   await note.waitFor();
   assert.equal(await page.locator(".office-view .office-sheet table").last().isVisible(), true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("Excel 檔的樣式：字型、底色、框線、數字格式、對齊、換行和 Excel 一樣", async () => {
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("報表.xlsx")] } },
+      read_office: { $base64: await styledExcelFile() },
+    },
+  });
+  await row(page, "報表.xlsx").click();
+  const view = page.locator(".office-view .office-view-content");
+  await view.locator(".office-sheet table").waitFor();
+  const style = (text, ...props) => view.locator(".office-sheet td", { hasText: text }).first().evaluate((td, props) => { const s = getComputedStyle(td); return props.map((p) => s[p]); }, props);
+  // 標題：粗體、白字、佈景主題色的底、置中、右框線細黑、下框線粗紅，字比較大。
+  assert.deepEqual(await style("產品", "fontWeight", "color", "backgroundColor", "textAlign", "verticalAlign", "borderRightWidth", "borderBottomColor", "borderBottomWidth"), ["700", "rgb(255, 255, 255)", "rgb(68, 114, 196)", "center", "middle", "1px", "rgb(192, 0, 0)", "2px"]);
+  assert.ok(Number.parseFloat((await style("產品", "fontSize"))[0]) > 16);
+  assert.equal(await view.locator(".office-sheet tbody tr").first().evaluate((tr) => tr.style.height), "40px", "列高 30 點");
+  // 千分位、淺色的底；負數用紅字。
+  assert.deepEqual(await style("1,234,567", "backgroundColor", "textAlign"), ["rgb(218, 227, 243)", "right"]);
+  assert.deepEqual(await style("-5", "color"), ["rgb(255, 0, 0)"]);
+  // 斜體、底線、指定的字色、自動換行（不只一行）。
+  assert.deepEqual(await style("自動換行", "fontStyle", "textDecorationLine", "color", "whiteSpace"), ["italic", "underline", "rgb(31, 78, 121)", "pre-wrap"]);
+  assert.ok((await view.locator("td", { hasText: "自動換行" }).boundingBox()).height > 30);
+  // 沒設定換行的長字只排一行，右邊沒內容時延伸過去；右邊有內容時截掉，點一下看全文。
+  const spill = view.locator("td.spill", { hasText: "延伸到右邊" });
+  assert.ok((await spill.locator(".sheet-cell").boundingBox()).width > 140, "比自己的欄（89px）寬");
+  const cut = view.locator("td.line", { hasText: "Contoso" });
+  assert.equal(await cut.evaluate((td) => td.classList.contains("clipped")), true);
+  const before = (await cut.boundingBox()).height;
+  await cut.click();
+  assert.ok((await cut.boundingBox()).height > before);
+  // 關掉格線。
+  assert.equal((await style("延伸到右邊", "borderRightColor"))[0], "rgba(0, 0, 0, 0)");
+  await view.screenshot({ path: process.env.SHOT_STYLE }).catch(() => {});
   assert.deepEqual(errors, []);
   await context.close();
 });
