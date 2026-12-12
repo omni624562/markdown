@@ -5490,6 +5490,10 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-view-content .sheet-grid thead th:first-child { left: 0; z-index: 4; min-width: 36px; }
 .office-view-content .sheet-grid tbody tr:hover td { background: #eef3fb; }
 .office-sheet-note { color: var(--subtle); font-size: 0.9em; }
+/* Office 預覽（app/office-preview.ts）：原生的預覽視窗蓋在這一塊上面；還沒開好時看得到「讀取中」。 */
+.office-excel :is(.office-sheet, .office-sheet-tabs)[hidden], .office-preview-host[hidden] { display: none; }
+.office-preview-host { flex: 1; min-height: 200px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border-strong); border-radius: 6px; background: #fff; color: #555; }
+.office-preview-note { align-self: center; color: var(--subtle); font-size: 0.9em; }
 .office-slide { border: 1px solid var(--border); border-radius: 8px; padding: 12px 20px; margin: 0 0 16px; }
 .office-slide > small { color: var(--subtle); }
 .office-slide li { white-space: pre-wrap; }

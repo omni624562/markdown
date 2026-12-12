@@ -153,8 +153,10 @@ function plainText(content: Content): string {
   return content.kind === "mail" && content.attachments.length ? `${text}\n\n${content.attachments.map((a) => a.name).join("\n")}` : text;
 }
 
-/** 畫出讀好的內容。 */
-function show(content: Content, box: HTMLElement, name: string, contained = false, key = name): void {
+/**
+ * 畫出讀好的內容。`preview`：Excel 檔的實際路徑，可以用 Office 預覽時表格換成預覽（見 office-preview.ts）。
+ */
+function show(content: Content, box: HTMLElement, name: string, contained = false, key = name, preview?: string): void {
   if (content.kind === "mail") {
     box.replaceChildren(cleanOfficeHtml(content.html));
     if (content.attachments.length) {
@@ -230,6 +232,7 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   // 頁籤在表格下面（和 Excel 一樣）。
   box.replaceChildren(tools, view, tabs);
   select(0);
+  if (preview) void offerPreview(preview, box, tools, view, tabs).catch(reportError);
   // 點被截掉的格子展開、再點收回；鍵盤用 Enter、空白鍵。
   const toggle = (e: Event) => {
     const td = (e.target as Element).closest?.("td.clipped");
@@ -245,6 +248,46 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
       toggle(e);
     }
   });
+}
+
+/**
+ * Windows 有安裝 Office 時：表格與頁籤換成 Office 的預覽（設定裡可以關掉），工具列多一個按鈕在兩種檢視之間切換。
+ * 開不了時退回內建的檢視，並說明原因。
+ */
+async function offerPreview(path: string, box: HTMLElement, tools: HTMLElement, view: HTMLElement, tabs: HTMLElement): Promise<void> {
+  const { attachPreview, detachPreview, previewAvailable, previewing } = await import("./office-preview.ts");
+  if (!(await previewAvailable(path)) || !box.isConnected) return;
+  const host = document.createElement("div");
+  host.className = "office-preview-host";
+  host.textContent = t("正在用 Office 預覽開啟…");
+  const note = document.createElement("span");
+  note.className = "office-preview-note";
+  let using = false;
+  const toggle = barButton("table", "", "office-preview-toggle", () => setMode(!using));
+  const setMode = async (on: boolean): Promise<void> => {
+    using = on;
+    view.hidden = tabs.hidden = on;
+    host.hidden = !on;
+    toggle.replaceChildren(icon(on ? "table" : "file-spreadsheet"), document.createTextNode(on ? t("改用內建檢視") : t("改用 Office 預覽")));
+    if (!on) {
+      if (previewing(host)) detachPreview();
+      return;
+    }
+    note.textContent = "";
+    try {
+      await attachPreview(host, path);
+    } catch (e) {
+      note.textContent = t("Office 預覽無法使用：{error}", { error: e instanceof Error ? e.message : String(e) });
+      await setMode(false);
+    }
+  };
+  tools.append(toggle, note);
+  view.after(host);
+  // 切到別的分頁再切回來（預覽已經給了別的檔案、或閒置太久關掉了）：看得到時重新開。
+  new IntersectionObserver((entries) => {
+    if (using && entries.some((e) => e.isIntersecting) && !previewing(host)) void setMode(true);
+  }).observe(host);
+  await setMode(app.settings.value.officePreview);
 }
 
 /** 內容超過六行、或只排一行卻放不下（被截掉）的格子：標成可以展開，滑鼠提示說明怎麼看全文。 */
@@ -331,7 +374,8 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
       body.replaceChildren(bar, content);
       load().then(
         (data) => {
-          show(data, content, name, !!opts.contained, key);
+          const preview = kind === "excel" && !opts.contained ? (opts.local ?? path) : undefined;
+          show(data, content, name, !!opts.contained, key, preview);
           // 郵件：連上 Azure DevOps 時可以用主旨和內文建立工作項目。
           if (data.kind === "mail" && app.ado?.account && !bar.querySelector(".office-view-workitem")) {
             bar.hidden = false;

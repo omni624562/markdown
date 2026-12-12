@@ -192,6 +192,60 @@ test("Excel 檔：每個工作表一個頁籤（隱藏的不顯示），數字�
   await context.close();
 });
 
+test("Excel 檔的 Office 預覽：有安裝 Office 時蓋在表格的位置，選單蓋到的地方挖空，可以切回內建檢視；開不了時退回內建檢視", async () => {
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("預算.xlsx"), entry("報表.xlsx")] } },
+      read_office: { $base64: await excelFile() },
+      office_preview_available: true,
+      // 第一次（預算.xlsx）開得了，第二次（報表.xlsx）開不了。
+      office_preview_open: [null, { $error: "找不到預覽元件" }],
+    },
+  });
+  const calls = (cmd) => page.evaluate((cmd) => window.__fake.calls.filter((c) => c.cmd === cmd).map((c) => c.args), cmd);
+  await row(page, "預算.xlsx").click();
+  const view = page.locator(".office-view .office-view-content");
+  const host = view.locator(".office-preview-host");
+  await host.waitFor();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "office_preview_place"));
+  // 預覽蓋在原本表格的位置（實體像素），表格與頁籤藏起來，複製、轉成 Markdown 照樣可以用。
+  const [opened] = await calls("office_preview_open");
+  assert.equal(opened.path, `${ROOT}\\預算.xlsx`);
+  const box = await host.boundingBox();
+  const scale = await page.evaluate(() => devicePixelRatio);
+  assert.ok(Math.abs(opened.area.x - box.x * scale) <= 1 && Math.abs(opened.area.w - box.width * scale) <= 2, JSON.stringify({ opened, box }));
+  assert.equal(await view.locator(".office-sheet").isHidden(), true);
+  assert.equal(await view.locator(".office-sheet-tabs").isHidden(), true);
+  assert.equal(await view.locator(".office-sheet-copy").isVisible(), true);
+  // 選單蓋到預覽：那一塊挖空。
+  await page.evaluate(() => {
+    const m = Object.assign(document.createElement("div"), { className: "menu", id: "test-menu" });
+    const r = document.querySelector(".office-preview-host").getBoundingClientRect();
+    Object.assign(m.style, { position: "fixed", left: `${r.left + 10}px`, top: `${r.top + 10}px`, width: "120px", height: "80px", background: "#eee" });
+    document.body.append(m);
+  });
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "office_preview_place").some((c) => c.args.holes.length));
+  const hole = (await calls("office_preview_place")).findLast((a) => a.holes.length).holes[0];
+  const menu = await page.locator("#test-menu").boundingBox();
+  assert.ok(Math.abs(hole.x - 10 * scale) <= 1 && Math.abs(hole.w - menu.width * scale) <= 2 && Math.abs(hole.h - menu.height * scale) <= 2, JSON.stringify({ hole, menu }));
+  await page.evaluate(() => document.querySelector("#test-menu").remove());
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "office_preview_place").at(-1).args.holes.length === 0);
+  // 切回內建檢視：關掉預覽，表格回來。
+  await view.locator(".office-preview-toggle").click();
+  assert.ok((await calls("office_preview_close")).length >= 1);
+  await view.locator(".office-sheet table").waitFor();
+  assert.equal(await host.isHidden(), true);
+  assert.equal((await view.locator(".office-preview-toggle").textContent()).trim(), "改用 Office 預覽");
+  // 開不了：退回內建檢視並說明。
+  await row(page, "報表.xlsx").click();
+  const note = page.locator(".office-view .office-preview-note", { hasText: "Office 預覽無法使用" });
+  await note.waitFor();
+  assert.equal(await page.locator(".office-view .office-sheet table").last().isVisible(), true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Excel 檔的樣式：字型、底色、框線、數字格式、對齊、換行和 Excel 一樣", async () => {
   const { page, context, errors } = await open({
     desktop: {

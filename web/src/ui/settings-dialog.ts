@@ -223,6 +223,12 @@ const LOOK_GROUPS: Group[] = [
       { key: "math", label: t("顯示數學公式"), hint: t("$…$ 與 $$…$$，使用 KaTeX") },
       { key: "mermaid", label: t("顯示流程圖"), hint: t("```mermaid 程式碼區塊") },
       { key: "blockRemoteImages", label: t("封鎖遠端圖片"), hint: t("不載入網路上的圖片，避免別人得知你何時開啟文件") },
+      {
+        key: "officePreview",
+        label: t("Excel 用 Office 預覽"),
+        hint: t("Windows 有安裝 Office 時，Excel 檔用 Office 的預覽顯示，格式與圖表和在 Excel 裡一樣；檢視時也可以按「改用內建檢視」切換"),
+        desktopOnly: true,
+      },
     ],
   },
 ];
