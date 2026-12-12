@@ -94,7 +94,7 @@ async function styledExcelFile() {
   zip.file("xl/_rels/workbook.xml.rels", rels(rel("rId1", "worksheet", "worksheets/sheet1.xml")));
   zip.file("xl/styles.xml", `<styleSheet ${NS}>
     <numFmts><numFmt numFmtId="164" formatCode="#,##0;[Red]-#,##0"/></numFmts>
-    <fonts><font><sz val="11"/></font><font><b/><sz val="14"/><color theme="0"/></font><font><i/><u/><sz val="11"/><color rgb="FF1F4E79"/></font></fonts>
+    <fonts><font><sz val="11"/></font><font><b/><sz val="14"/><color theme="0"/></font><font><i/><u/><sz val="11"/><color rgb="FF1F4E79"/></font><font><sz val="8"/></font></fonts>
     <fills><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor theme="4"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor theme="4" tint="0.7999816888943144"/></patternFill></fill></fills>
     <borders><border/><border><left/><right style="thin"><color rgb="FF000000"/></right><top/><bottom style="medium"><color rgb="FFC00000"/></bottom></border></borders>
     <cellXfs>
@@ -102,12 +102,14 @@ async function styledExcelFile() {
       <xf numFmtId="0" fontId="1" fillId="2" borderId="1"><alignment horizontal="center" vertical="center"/></xf>
       <xf numFmtId="164" fontId="0" fillId="3" borderId="0"/>
       <xf numFmtId="0" fontId="2" fillId="0" borderId="0"><alignment wrapText="1"/></xf>
+      <xf numFmtId="0" fontId="3" fillId="0" borderId="0"><alignment wrapText="1" vertical="center"/></xf>
     </cellXfs></styleSheet>`);
   zip.file("xl/worksheets/sheet1.xml", `<worksheet ${NS}><sheetViews><sheetView showGridLines="0"/></sheetViews><cols><col min="1" max="3" width="12" customWidth="1"/></cols><sheetData>
     <row r="1" ht="30" customHeight="1"><c r="A1" s="1" t="inlineStr"><is><t>產品</t></is></c><c r="B1" s="1" t="inlineStr"><is><t>數量</t></is></c></row>
     <row r="2"><c r="A2" t="inlineStr"><is><t>Contoso 年度維護合約</t></is></c><c r="B2" s="2"><v>1234567</v></c></row>
     <row r="3"><c r="A3" s="3" t="inlineStr"><is><t>這一格的說明比較長所以會自動換行</t></is></c><c r="B3" s="2"><v>-5</v></c></row>
     <row r="4"><c r="A4" t="inlineStr"><is><t>這一列的說明很長，右邊沒有內容，所以延伸到右邊的格子</t></is></c></row>
+    <row r="5" ht="300" customHeight="1"><c r="A5" s="4" t="inlineStr"><is><t>八點的小字</t></is></c></row>
   </sheetData></worksheet>`);
   return (await zip.generateAsync({ type: "nodebuffer" })).toString("base64");
 }
@@ -262,6 +264,9 @@ test("Excel 檔的樣式：字型、底色、框線、數字格式、對齊、�
   assert.deepEqual(await style("產品", "fontWeight", "color", "backgroundColor", "textAlign", "verticalAlign", "borderRightWidth", "borderBottomColor", "borderBottomWidth"), ["700", "rgb(255, 255, 255)", "rgb(68, 114, 196)", "center", "middle", "1px", "rgb(192, 0, 0)", "2px"]);
   assert.ok(Number.parseFloat((await style("產品", "fontSize"))[0]) > 16);
   assert.equal(await view.locator(".office-sheet tbody tr").first().evaluate((tr) => tr.style.height), "40px", "列高 30 點");
+  // 檔案裡很小的字放大到看得清楚；很高的列不留一大片空白。
+  assert.equal((await style("八點的小字", "fontSize"))[0], "12px");
+  assert.ok((await view.locator("tr", { hasText: "八點的小字" }).boundingBox()).height <= 130);
   // 千分位、淺色的底；負數用紅字。
   assert.deepEqual(await style("1,234,567", "backgroundColor", "textAlign"), ["rgb(218, 227, 243)", "right"]);
   assert.deepEqual(await style("-5", "color"), ["rgb(255, 0, 0)"]);
