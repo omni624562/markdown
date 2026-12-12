@@ -50,7 +50,7 @@ const ICONS: Record<OfficeKind, string> = { word: "file-text", excel: "file-spre
 /** 讀好的內容：Word 是 mammoth 轉出的 HTML，Excel 是工作表，PowerPoint 是投影片的 HTML（都還沒經過白名單）。 */
 type Content =
   | { kind: "word"; html: string }
-  | { kind: "excel"; sheets: Sheet[]; table(sheet: Sheet): HTMLTableElement; limit: { rows: number; cols: number } }
+  | { kind: "excel"; sheets: Sheet[]; table(sheet: Sheet, fill?: { width: number; height: number }): HTMLTableElement; limit: { rows: number; cols: number } }
   | { kind: "powerpoint"; html: string }
   | { kind: "mail"; subject: string; text: string; html: string; attachments: MailAttachment[] };
 
@@ -216,7 +216,9 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     const sheet = sheets[i];
     const cut = contained ? t("只顯示前 {rows} 列、{cols} 欄；完整內容請另存到電腦再開啟。", content.limit) : t("只顯示前 {rows} 列、{cols} 欄；完整內容請用預設的程式開啟。", content.limit);
     const note = sheet.truncated ? [Object.assign(document.createElement("p"), { className: "office-sheet-note", textContent: cut })] : [];
-    view.replaceChildren(...note, sheet.rows.length ? content.table(sheet) : Object.assign(document.createElement("p"), { textContent: t("這個工作表是空的。") }));
+    // 和 Excel 一樣：內容不夠填滿時，後面畫空白的格子補滿看得到的範圍。
+    const fill = { width: view.clientWidth, height: view.clientHeight };
+    view.replaceChildren(...note, sheet.rows.length ? content.table(sheet, fill) : Object.assign(document.createElement("p"), { textContent: t("這個工作表是空的。") }));
     view.scrollTo(0, 0);
     requestAnimationFrame(() => {
       markClipped(view);

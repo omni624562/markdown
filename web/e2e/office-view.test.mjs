@@ -160,18 +160,19 @@ test("Excel 檔：每個工作表一個頁籤（隱藏的不顯示），數字�
   const view = page.locator(".office-view .office-view-content");
   await view.locator(".office-sheet table").waitFor();
   assert.deepEqual(await view.locator(".office-sheet-tabs button").allTextContents(), ["預算", "摘要"]);
-  const cells = await view.locator(".office-sheet td").allTextContents();
+  // 只看 A～D 欄（後面是補滿畫面的空白格子）。
+  const cells = await view.locator(".office-sheet tbody tr").evaluateAll((rows) => rows.flatMap((tr) => [...tr.querySelectorAll("td")].filter((td) => Number(td.dataset.c) < 4).map((td) => td.textContent)));
   assert.deepEqual(cells.slice(0, 8), ["項目", "金額", "日期", "比例", "王小明的差旅", "1234.5", "2026/07/21", "25%"]);
   assert.equal(await view.locator('.office-sheet td[colspan="2"]').textContent(), "合計", "合併儲存格");
   assert.ok(cells.includes("0.3"), "浮點數尾巴去掉");
   // 像 Excel：上面欄的字母、左邊列號，格線看得到，數字靠右。
-  assert.deepEqual(await view.locator(".office-sheet thead th").allTextContents(), ["", "A", "B", "C", "D"]);
+  assert.deepEqual((await view.locator(".office-sheet thead th").allTextContents()).slice(0, 5), ["", "A", "B", "C", "D"]);
   assert.equal(await view.locator(".office-sheet tbody tr").first().locator("th").textContent(), "1");
   const cell = view.locator(".office-sheet td", { hasText: "1234.5" });
   assert.equal(await cell.evaluate((td) => getComputedStyle(td).textAlign), "right");
   assert.notEqual(await cell.evaluate((td) => getComputedStyle(td).borderRightWidth), "0px");
   // 欄寬照檔案：A 欄 20、D 欄 30 個字寬（145px、215px），沒記的欄是預設的 64px；放不下數字、日期的欄加寬到放得下（B 欄 1234.5、C 欄日期）。
-  assert.deepEqual(await view.locator(".office-sheet col").evaluateAll((list) => list.slice(1).map((c) => c.style.width)), ["145px", "68px", "100px", "215px"]);
+  assert.deepEqual(await view.locator(".office-sheet col").evaluateAll((list) => list.slice(1, 5).map((c) => c.style.width)), ["145px", "68px", "100px", "215px"]);
   const date = view.locator(".office-sheet td", { hasText: "2026/07/21" }).locator(".sheet-cell");
   assert.ok(await date.evaluate((d) => d.scrollWidth <= d.clientWidth), "日期整個看得到");
   // 用滿整個寬度，不像文件一樣限制在中間。
@@ -202,7 +203,7 @@ test("Excel 檔：每個工作表一個頁籤（隱藏的不顯示），數字�
   assert.ok(scroll.inner - scroll.bottom < 60, JSON.stringify(scroll));
   await page.setViewportSize({ width: 1280, height: 800 });
   await view.locator(".office-sheet-tabs button", { hasText: "摘要" }).click();
-  assert.deepEqual(await view.locator(".office-sheet td").allTextContents(), ["李大同", "TRUE"]);
+  assert.deepEqual((await view.locator(".office-sheet td").allTextContents()).filter(Boolean), ["李大同", "TRUE"]);
   await view.locator(".office-sheet-tabs button", { hasText: "預算" }).click();
   await view.locator(".office-sheet-markdown").click();
   await page.waitForFunction(() => document.querySelector("#tab-bar .tab[aria-selected=true] .tab-name")?.textContent === "預算-預算.md");
@@ -373,6 +374,12 @@ test("寬視窗：Excel 的表格與 Office 預覽撐滿分頁的寬度，不受
   await sheet.locator("table").waitFor();
   const [outer, inner] = [await pane.boundingBox(), await sheet.boundingBox()];
   assert.ok(outer.width - inner.width <= 40, JSON.stringify({ outer, inner }));
+  // 內容很少的工作表也和 Excel 一樣滿版：表格區撐滿高度（頁籤在最下面），後面畫空白的格子補滿。
+  await page.locator(".office-view .office-sheet-tabs button", { hasText: "摘要" }).last().click();
+  await sheet.locator("td", { hasText: "合計" }).waitFor();
+  const [frame, grid] = [await sheet.boundingBox(), await sheet.locator("table").boundingBox()];
+  assert.ok(frame.height > outer.height - 160, JSON.stringify({ frame, outer }));
+  assert.ok(grid.height >= frame.height - 30 && grid.width >= frame.width - 30, JSON.stringify({ frame, grid }));
   await row(page, "預算.xlsx").click();
   const host = page.locator(".office-view .office-preview-host").last();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "office_preview_place"));

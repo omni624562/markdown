@@ -459,8 +459,11 @@ function applyFormat(td: HTMLElement, f: CellFormat | undefined, color: string |
   if (f?.indent) td.style[f.align === "right" ? "paddingRight" : "paddingLeft"] = `${8 + f.indent * 9}px`;
 }
 
+/** 空白的列大約的高度（像素），用來估計補滿畫面要幾列。 */
+const EMPTY_ROW_PIXELS = 24;
+
 /** 工作表畫成表格：上面有欄的字母、左邊有列號（和 Excel 一樣，看得出格子與位置）。 */
-export function sheetTable(sheet: Sheet): HTMLTableElement {
+export function sheetTable(sheet: Sheet, fill?: { width: number; height: number }): HTMLTableElement {
   const table = el("table");
   const used = Math.max(0, ...sheet.rows.map((r) => r.length));
   const covered = new Set<string>();
@@ -495,6 +498,13 @@ export function sheetTable(sheet: Sheet): HTMLTableElement {
       width = Math.max(width, n);
     });
   }
+  // 補滿看得到的範圍：欄加到超過可見寬度（有記欄寬時才算得出來），列加到大約超過可見高度。
+  if (fill && sized) {
+    let total = 36;
+    for (let c = 0; c < width; c++) total += px(c);
+    while (total < fill.width && width < MAX_COLS) total += px(width++);
+  }
+  const rowCount = Math.min(MAX_ROWS, Math.max(sheet.rows.length, fill ? Math.ceil(fill.height / EMPTY_ROW_PIXELS) : 0));
   const numCol = el("col");
   numCol.className = "sheet-num-col";
   cols.append(numCol);
@@ -515,7 +525,8 @@ export function sheetTable(sheet: Sheet): HTMLTableElement {
   head.append(letters);
   const body = el("tbody");
   const empty = (r: number, c: number) => !sheet.rows[r]?.[c] && !covered.has(`${r},${c}`) && !spans.has(`${r},${c}`);
-  sheet.rows.forEach((row, r) => {
+  for (let r = 0; r < rowCount; r++) {
+    const row = sheet.rows[r] ?? [];
     const tr = el("tr");
     // 很高的列（裝了很長的內容）照樣只顯示前幾行，不留一大片空白；展開格子時整列跟著變高。
     if (sheet.heights[r]) tr.style.height = `${Math.min(sheet.heights[r], MAX_ROW_PIXELS)}px`;
@@ -593,7 +604,7 @@ export function sheetTable(sheet: Sheet): HTMLTableElement {
       tr.append(td);
     }
     body.append(tr);
-  });
+  }
   table.className = ["sheet-grid", sized && "sized", !sheet.grid && "no-grid"].filter(Boolean).join(" ");
   if (sized) table.style.width = `${36 + Array.from({ length: width }, (_, c) => px(c)).reduce((a, b) => a + b, 0)}px`;
   table.append(cols, head, body);
