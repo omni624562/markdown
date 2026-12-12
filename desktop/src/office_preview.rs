@@ -116,7 +116,8 @@ mod imp {
         CreateWindowExW, DestroyWindow, DispatchMessageW, GetMessageW, PeekMessageW,
         PostThreadMessageW, SetParent, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
         TranslateMessage, GWL_STYLE, HWND_TOP, MSG, PM_NOREMOVE, SWP_NOACTIVATE, SWP_SHOWWINDOW,
-        SW_HIDE, WINDOW_EX_STYLE, WM_NULL, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_POPUP,
+        SW_HIDE, WM_NULL, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
     };
 
     /// 檔案總管的預覽元件在登錄檔裡的類別（`shellex\{…}`）。
@@ -261,7 +262,7 @@ mod imp {
                     old.close();
                 }
                 let result = create(parent, &path, area).map(|s| *shown = Some(s));
-                let _ = done.send(result.map_err(|e| tr!("沒辦法用 Office 預覽：{e}", e = e)));
+                let _ = done.send(result.map_err(|e| failure(&path, e)));
             }
             Cmd::Place(area, holes) => {
                 if let Some(s) = shown {
@@ -276,47 +277,104 @@ mod imp {
         }
     }
 
-    fn create(parent: isize, path: &Path, area: Area) -> windows::core::Result<Shown> {
+    /// 哪一步失敗（說明裡寫出來，回報問題時看得出卡在哪裡）。
+    #[derive(Clone, Copy)]
+    enum Step {
+        Window,
+        Create,
+        Load,
+        Show,
+    }
+
+    /// 失敗的說明：哪一步、錯誤代碼；檔案有「從網路下載」的標記時補一句（Office 可能因此不讓預覽）。
+    fn failure(path: &Path, (step, e): (Step, windows::core::Error)) -> String {
+        let what = match step {
+            Step::Window => tr!("建立預覽視窗時失敗"),
+            Step::Create => tr!("啟動 Office 的預覽元件時失敗"),
+            Step::Load => tr!("預覽元件讀取檔案時失敗"),
+            Step::Show => tr!("預覽元件顯示內容時失敗"),
+        };
+        let mut text = tr!(
+            "{what}（{code}）",
+            what = what,
+            code = format!("0x{:08X}", e.code().0 as u32)
+        );
+        if from_internet(path) {
+            text.push_str(&tr!(
+                "。這個檔案是從網路下載的（例如工作項目的附件），Office 可能因此不讓預覽"
+            ));
+        }
+        text
+    }
+
+    /// 檔案有沒有 Windows 的「從網路下載」標記（`Zone.Identifier` 資料流的 ZoneId 是 3 網際網路或 4 限制的網站）。
+    fn from_internet(path: &Path) -> bool {
+        let mut zone = path.as_os_str().to_os_string();
+        zone.push(":Zone.Identifier");
+        std::fs::read_to_string(zone)
+            .map(|t| {
+                t.lines()
+                    .any(|l| matches!(l.trim(), "ZoneId=3" | "ZoneId=4"))
+            })
+            .unwrap_or(false)
+    }
+
+    fn create(
+        parent: isize,
+        path: &Path,
+        area: Area,
+    ) -> Result<Shown, (Step, windows::core::Error)> {
         let ext = super::extension(&path.to_string_lossy());
         let clsid = handler_for(&ext).ok_or_else(|| {
-            windows::core::Error::from_hresult(windows::Win32::Foundation::E_NOINTERFACE)
+            (
+                Step::Create,
+                windows::core::Error::from_hresult(windows::Win32::Foundation::E_NOINTERFACE),
+            )
         })?;
         // SAFETY: 在這個執行緒建立視窗與預覽元件；失敗時把建立到一半的收掉。
         // 載入要一兩秒（等 prevhost.exe 開檔）：這段期間視窗先不掛在 oMarker 的視窗底下（還沒顯示的獨立視窗），
         // 否則兩個執行緒的輸入佇列會連在一起，主畫面也跟著卡住。載入好才改成子視窗、放到位置上。
         unsafe {
+            // 載入期間放在螢幕外面、看得到（有些預覽元件在隱藏的視窗裡不肯畫），不搶焦點、不出現在工作列。
             let hwnd = CreateWindowExW(
-                WINDOW_EX_STYLE(0),
+                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
                 windows::core::w!("STATIC"),
                 PCWSTR::null(),
-                WS_POPUP | WS_CLIPCHILDREN,
-                0,
-                0,
+                WS_POPUP | WS_CLIPCHILDREN | WS_VISIBLE,
+                -32000,
+                -32000,
                 area.w.max(1),
                 area.h.max(1),
                 None,
                 None,
                 None,
                 None,
-            )?;
-            let ready = (|| -> windows::core::Result<IPreviewHandler> {
+            )
+            .map_err(|e| (Step::Window, e))?;
+            let ready = (|| -> Result<IPreviewHandler, (Step, windows::core::Error)> {
                 // Office 的預覽元件登記成在另一個程序（prevhost.exe）裡執行，和檔案總管一樣；不行再試同一個程序。
                 let handler: IPreviewHandler = CoCreateInstance(&clsid, None, CLSCTX_LOCAL_SERVER)
-                    .or_else(|_| CoCreateInstance(&clsid, None, CLSCTX_INPROC_SERVER))?;
+                    .or_else(|_| CoCreateInstance(&clsid, None, CLSCTX_INPROC_SERVER))
+                    .map_err(|e| (Step::Create, e))?;
                 let wide = HSTRING::from(path.as_os_str());
-                if let Ok(init) = handler.cast::<IInitializeWithStream>() {
+                // 能直接給路徑就給路徑（Office 自己開檔），不行再給資料流。
+                let by_file = handler
+                    .cast::<IInitializeWithFile>()
+                    .and_then(|init| init.Initialize(&wide, STGM_READ.0));
+                if let Err(file_error) = by_file {
+                    let init = handler
+                        .cast::<IInitializeWithStream>()
+                        .map_err(|_| (Step::Load, file_error))?;
                     let stream = SHCreateStreamOnFileEx(
                         &wide,
                         (STGM_READ | STGM_SHARE_DENY_NONE).0,
                         0,
                         false,
                         None,
-                    )?;
-                    init.Initialize(&stream, STGM_READ.0)?;
-                } else {
-                    handler
-                        .cast::<IInitializeWithFile>()?
-                        .Initialize(&wide, STGM_READ.0)?;
+                    )
+                    .map_err(|e| (Step::Load, e))?;
+                    init.Initialize(&stream, STGM_READ.0)
+                        .map_err(|e| (Step::Load, e))?;
                 }
                 let rect = RECT {
                     left: 0,
@@ -324,8 +382,10 @@ mod imp {
                     right: area.w,
                     bottom: area.h,
                 };
-                handler.SetWindow(hwnd, &rect)?;
-                handler.DoPreview()?;
+                handler
+                    .SetWindow(hwnd, &rect)
+                    .map_err(|e| (Step::Show, e))?;
+                handler.DoPreview().map_err(|e| (Step::Show, e))?;
                 Ok(handler)
             })();
             match ready {
@@ -338,7 +398,7 @@ mod imp {
                     if let Err(e) = SetParent(hwnd, Some(HWND(parent as *mut _))) {
                         let _ = handler.Unload();
                         let _ = DestroyWindow(hwnd);
-                        return Err(e);
+                        return Err((Step::Window, e));
                     }
                     let s = Shown { hwnd, handler };
                     place(&s, Some(area), &[]);
