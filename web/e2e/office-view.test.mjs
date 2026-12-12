@@ -485,6 +485,47 @@ test("Excel 檔的縮放：按鈕、Ctrl+=／Ctrl+-／Ctrl+0、Ctrl+滾輪；凍
   await context.close();
 });
 
+test("Excel 檔的凍結窗格可以調整：點一下儲存格再選「凍結窗格」、凍結首列、凍結首欄、取消凍結", async () => {
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("清單.xlsx")] } },
+      read_office: { $base64: await linkedExcelFile() },
+    },
+  });
+  await row(page, "清單.xlsx").click();
+  const view = page.locator(".office-view .office-view-content");
+  const sheet = view.locator(".office-sheet");
+  await sheet.locator("table").waitFor();
+  const frozen = () => sheet.evaluate((el) => ({ rows: el.querySelectorAll("tbody tr.frozen-row").length, cols: el.querySelectorAll("thead th.frozen-col").length }));
+  // 檔案裡凍結了第一列與 A 欄。
+  assert.deepEqual(await frozen(), { rows: 1, cols: 1 });
+  const menu = async (label) => {
+    await view.locator(".sheet-freeze").click();
+    await page.locator(".menu:popover-open").getByText(label, { exact: false }).first().click();
+  };
+  // 點 C4 再凍結：上面三列、左邊兩欄固定。
+  await sheet.locator("tbody tr").nth(3).locator('td[data-c="2"]').click();
+  assert.equal(await sheet.locator("td.sheet-selected").count(), 1);
+  await menu("C4 的上方與左邊");
+  assert.deepEqual(await frozen(), { rows: 3, cols: 2 });
+  // 捲動後 B3 還在原位。
+  const b3 = sheet.locator("tbody tr").nth(2).locator('td[data-c="1"]');
+  const before = await b3.boundingBox();
+  await sheet.evaluate((el) => el.scrollTo(400, 600));
+  await page.waitForTimeout(100);
+  const after = await b3.boundingBox();
+  assert.ok(Math.abs(after.x - before.x) <= 1 && Math.abs(after.y - before.y) <= 1, JSON.stringify({ before, after }));
+  await menu("凍結首列");
+  assert.deepEqual(await frozen(), { rows: 1, cols: 0 });
+  await menu("凍結首欄");
+  assert.deepEqual(await frozen(), { rows: 0, cols: 1 });
+  await menu("取消凍結窗格");
+  assert.deepEqual(await frozen(), { rows: 0, cols: 0 });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Excel 檔的樣式：字型、底色、框線、數字格式、對齊、換行和 Excel 一樣", async () => {
   const { page, context, errors } = await open({
     desktop: {
