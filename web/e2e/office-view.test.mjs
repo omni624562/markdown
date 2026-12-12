@@ -382,6 +382,32 @@ test("寬視窗：Excel 的表格與 Office 預覽撐滿分頁的寬度，不受
   await context.close();
 });
 
+test("從網路下載的檔案：選「以後一律自動解除」之後，下一個下載的檔案不再詢問，直接解除封鎖並用 Office 預覽", async () => {
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("下載的報表.xlsx"), entry("下載的預算.xlsx")] } },
+      read_office: { $base64: await excelFile() },
+      office_preview_available: true,
+      office_preview_blocked: true,
+    },
+  });
+  const calls = (cmd) => page.evaluate((cmd) => window.__fake.calls.filter((c) => c.cmd === cmd).map((c) => c.args.path), cmd);
+  await row(page, "下載的報表.xlsx").click();
+  const view = page.locator(".office-view .office-view-content").last();
+  await view.locator(".office-preview-unblock").click();
+  await page.locator("dialog.choice[open]").getByRole("button", { name: "以後一律自動解除", exact: true }).click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "office_preview_open"));
+  // 下一個下載的檔案：不問，直接解除封鎖並預覽。
+  await row(page, "下載的預算.xlsx").click();
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "office_preview_open").length === 2);
+  assert.deepEqual(await calls("office_preview_unblock"), [`${ROOT}\\下載的報表.xlsx`, `${ROOT}\\下載的預算.xlsx`]);
+  assert.equal(await page.locator("dialog.choice[open]").count(), 0);
+  assert.equal(await page.locator(".office-view .office-preview-unblock").count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Excel 檔的樣式：字型、底色、框線、數字格式、對齊、換行和 Excel 一樣", async () => {
   const { page, context, errors } = await open({
     desktop: {
