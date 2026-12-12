@@ -8,7 +8,10 @@
  */
 import JSZip from "jszip";
 import { t } from "./i18n.ts";
-import { BUILTIN_FORMATS, DEFAULT_THEME, borderCss, colorOf, formatDate, formatNumber, themeOrder } from "./sheet-style.ts";
+import { BUILTIN_FORMATS, DEFAULT_THEME, borderCss, colorOf, formatDate, formatNumber, sheetFontPixels, themeOrder } from "./sheet-style.ts";
+
+/** 列高最多多高（像素）：格子最多顯示六行，再高只是空白。 */
+const MAX_ROW_PIXELS = 128;
 import { zipUncompressedSize } from "./zip-size.ts";
 
 /** 解壓縮後超過這個大小就不讀（可能是損毀或惡意的檔案）。 */
@@ -102,7 +105,7 @@ export interface CellFormat {
   italic?: boolean;
   underline?: boolean;
   strike?: boolean;
-  /** 字的大小（相對於活頁簿預設字型的倍數）。 */
+  /** 字的大小（點，檔案裡記的）；畫面上換算見 `sheetFontPixels`。 */
   size?: number;
   color?: string;
   fill?: string;
@@ -199,7 +202,6 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
       size: Number(kids(f, "sz")[0]?.getAttribute("val")) || 0,
       color: color(kids(f, "color")[0]),
     }));
-    const baseSize = fonts[0]?.size || 11;
     const fills = list("fills", "fill").map((f) => {
       const p = kids(f, "patternFill")[0];
       const type = p?.getAttribute("patternType") ?? "none";
@@ -227,7 +229,7 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
         italic: font?.italic || undefined,
         underline: font?.underline || undefined,
         strike: font?.strike || undefined,
-        size: font?.size && font.size !== baseSize ? Math.min(3, Math.max(0.6, font.size / baseSize)) : undefined,
+        size: font?.size || undefined,
         color: font?.color,
         fill: fills[Number(xf.getAttribute("fillId") ?? 0)],
         border: borders[Number(xf.getAttribute("borderId") ?? 0)] ?? {},
@@ -329,7 +331,7 @@ function applyFormat(td: HTMLElement, f: CellFormat | undefined, color: string |
   if (f?.italic) td.style.fontStyle = "italic";
   const lines = [f?.underline && "underline", f?.strike && "line-through"].filter(Boolean).join(" ");
   if (lines) td.style.textDecoration = lines;
-  if (f?.size) td.style.fontSize = `${f.size.toFixed(2)}em`;
+  if (f?.size) td.style.fontSize = `${sheetFontPixels(f.size)}px`;
   if (color ?? f?.color) td.style.color = (color ?? f?.color)!;
   if (f?.fill) td.style.backgroundColor = f.fill;
   if (f?.align) td.style.textAlign = f.align;
@@ -390,7 +392,8 @@ export function sheetTable(sheet: Sheet): HTMLTableElement {
   const empty = (r: number, c: number) => !sheet.rows[r]?.[c] && !covered.has(`${r},${c}`) && !spans.has(`${r},${c}`);
   sheet.rows.forEach((row, r) => {
     const tr = el("tr");
-    if (sheet.heights[r]) tr.style.height = `${sheet.heights[r]}px`;
+    // 很高的列（裝了很長的內容）照樣只顯示前幾行，不留一大片空白；展開格子時整列跟著變高。
+    if (sheet.heights[r]) tr.style.height = `${Math.min(sheet.heights[r], MAX_ROW_PIXELS)}px`;
     const num = el("th", String(r + 1));
     num.setAttribute("scope", "row");
     tr.append(num);

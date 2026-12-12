@@ -93,6 +93,14 @@ export function borderCss(style: string | null | undefined, color = "#000000"): 
   }
 }
 
+/**
+ * 字的大小（點）換成畫面上的像素：比 Excel 的 100% 小一點（和介面的 13px 對齊：11 點是 13px），
+ * 但不小於 12px、不大於 22px。檔案裡常把內文設成 8、9 點（在 Excel 裡靠放大比例看），照比例縮小會看不清楚。
+ */
+export function sheetFontPixels(points: number): number {
+  return Math.min(22, Math.max(12, Math.round(points * 1.2)));
+}
+
 /** 內建的數字格式（numFmtId → 格式代碼），日期另外處理。 */
 export const BUILTIN_FORMATS: Record<number, string> = {
   1: "0",
