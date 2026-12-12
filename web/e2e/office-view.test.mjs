@@ -248,6 +248,40 @@ test("Excel 檔的 Office 預覽：有安裝 Office 時蓋在表格的位置，�
   await context.close();
 });
 
+test("從網路下載的 Excel 檔：不去試 Office 預覽，說明原因；確認解除封鎖後才改用 Office 預覽", async () => {
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("下載的報表.xlsx")] } },
+      read_office: { $base64: await excelFile() },
+      office_preview_available: true,
+      office_preview_blocked: true,
+    },
+  });
+  const calls = (cmd) => page.evaluate((cmd) => window.__fake.calls.filter((c) => c.cmd === cmd).map((c) => c.args), cmd);
+  await row(page, "下載的報表.xlsx").click();
+  const view = page.locator(".office-view .office-view-content");
+  await view.locator(".office-preview-note", { hasText: "從網路下載" }).waitFor();
+  // 內建檢視照樣顯示；切換按鈕停用，不去開預覽。
+  assert.equal(await view.locator(".office-sheet table").isVisible(), true);
+  assert.equal(await view.locator(".office-preview-toggle").isDisabled(), true);
+  assert.deepEqual(await calls("office_preview_open"), []);
+  // 取消：什麼都不改。
+  await view.locator(".office-preview-unblock").click();
+  await page.locator("dialog.choice[open]").getByRole("button", { name: "取消", exact: true }).click();
+  assert.deepEqual(await calls("office_preview_unblock"), []);
+  // 確認：解除封鎖，改用 Office 預覽。
+  await view.locator(".office-preview-unblock").click();
+  await page.locator("dialog.choice[open]").getByRole("button", { name: "解除封鎖並預覽", exact: true }).click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "office_preview_open"));
+  assert.deepEqual((await calls("office_preview_unblock")).map((a) => a.path), [`${ROOT}\\下載的報表.xlsx`]);
+  assert.equal(await view.locator(".office-preview-unblock").count(), 0);
+  assert.equal(await view.locator(".office-preview-toggle").isDisabled(), false);
+  assert.equal(await view.locator(".office-sheet").isHidden(), true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Excel 檔的樣式：字型、底色、框線、數字格式、對齊、換行和 Excel 一樣", async () => {
   const { page, context, errors } = await open({
     desktop: {

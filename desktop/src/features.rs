@@ -167,6 +167,8 @@ mod tests {
         "office_preview_open",
         "office_preview_place",
         "office_preview_close",
+        "office_preview_blocked",
+        "office_preview_unblock",
         "view_prepare",
         "view_copy",
         "view_cancel",

@@ -10,8 +10,8 @@ pub static EN: &[(&str, &str)] = &[
     ("預覽元件讀取檔案時失敗", "The previewer couldn't read the file"),
     ("預覽元件顯示內容時失敗", "The previewer couldn't show the file"),
     (
-        "。這個檔案是從網路下載的（例如工作項目的附件），Office 可能因此不讓預覽",
-        ". The file was downloaded from the internet (for example, a work item attachment), which may be why Office won't preview it",
+        "這個檔案是從網路下載的，Windows 不允許預覽",
+        "This file was downloaded from the internet, so Windows won't preview it",
     ),
     ("oMarker {version} 可以更新了", "oMarker {version} is available"),
     ("點一下看這一版改了什麼", "Click to see what's new"),

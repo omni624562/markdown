@@ -1349,6 +1349,10 @@ function bridge(core: TauriCore, event: TauriEvent) {
     officePreviewOpen: (path: string, area: PreviewArea) => core.invoke<void>("office_preview_open", { path, area }),
     officePreviewPlace: (area: PreviewArea | null, holes: PreviewArea[]) => core.invoke<void>("office_preview_place", { area, holes }),
     officePreviewClose: () => core.invoke<void>("office_preview_close"),
+    /** 檔案有「從網路下載」的標記（例如工作項目的附件），Windows 不讓預覽時是 true。 */
+    officePreviewBlocked: (path: string) => core.invoke<boolean>("office_preview_blocked", { path }),
+    /** 拿掉「從網路下載」的標記（使用者確認過才呼叫；和檔案總管的「解除封鎖」一樣）。 */
+    officePreviewUnblock: (path: string) => core.invoke<void>("office_preview_unblock", { path }),
     /**
      * 準備在分頁裡檢視 PDF、Office 文件（授權和 `readOffice`、`openWithDefault` 一樣）：回傳大小，以及這次複製過、
      * 可以直接用的暫存檔（`local`），或要先複製（`copy`）；兩者都沒有時照原本的方式直接開（小檔案）。
