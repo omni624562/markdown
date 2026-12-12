@@ -477,7 +477,7 @@ dependencies = [
 
 [[package]]
 name = "md-cli"
-version = "1.200.7"
+version = "1.200.8"
 dependencies = [
  "clap",
  "md-core",
@@ -485,7 +485,7 @@ dependencies = [
 
 [[package]]
 name = "md-core"
-version = "1.200.7"
+version = "1.200.8"
 dependencies = [
  "ammonia",
  "comrak",
@@ -496,14 +496,14 @@ dependencies = [
 
 [[package]]
 name = "md-docx"
-version = "1.200.7"
+version = "1.200.8"
 dependencies = [
  "md-core",
 ]
 
 [[package]]
 name = "md-text"
-version = "1.200.7"
+version = "1.200.8"
 dependencies = [
  "serde",
  "serde_json",
@@ -511,7 +511,7 @@ dependencies = [
 
 [[package]]
 name = "md-wasm"
-version = "1.200.7"
+version = "1.200.8"
 dependencies = [
  "md-core",
  "md-text",
