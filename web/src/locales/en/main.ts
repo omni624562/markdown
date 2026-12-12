@@ -1180,6 +1180,7 @@ export const main: Record<string, Translation> = {
   "空白也算；\\t 是 Tab、\\n 是換行。可以留空直接接在一起。": "Spaces count; \\t is a tab and \\n is a line break. Leave it empty to join without a separator.",
   "文件已經改過了，請重新選取再合併。": "The document changed. Select the lines again and join them.",
   "點一下看全文，再點一下收回": "Click to show the full text, click again to collapse",
+  "註解：{text}": "Comment: {text}",
   "正在用 Office 預覽開啟…": "Opening with Office preview…",
   "改用內建檢視": "Use built-in view",
   "改用 Office 預覽": "Use Office preview",

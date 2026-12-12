@@ -5485,10 +5485,28 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-view-content td.clipped:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .office-view-content .sheet-grid td.num { text-align: right; white-space: nowrap; }
 .office-view-content .sheet-grid th { background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
-.office-view-content .sheet-grid thead th { position: sticky; top: 0; z-index: 3; min-width: 0; text-align: center; border-bottom-color: var(--border-strong); }
-.office-view-content .sheet-grid tbody th { position: sticky; left: 0; z-index: 2; min-width: 36px; text-align: right; border-right-color: var(--border-strong); }
-.office-view-content .sheet-grid thead th:first-child { left: 0; z-index: 4; min-width: 36px; }
+.office-view-content .sheet-grid thead th { position: sticky; top: 0; z-index: 6; min-width: 0; text-align: center; border-bottom-color: var(--border-strong); }
+.office-view-content .sheet-grid tbody th { position: sticky; left: 0; z-index: 4; min-width: 36px; text-align: right; border-right-color: var(--border-strong); }
+.office-view-content .sheet-grid thead th:first-child { left: 0; z-index: 8; min-width: 36px; }
 .office-view-content .sheet-grid tbody tr:hover td { background: #eef3fb; }
+/* 凍結窗格：凍結的列、欄捲動時固定（位置由 office-view 照實際大小設定），和其他格子之間畫一條較深的線。 */
+/* `.sheet-grid.sheet-grid`：比延伸到右邊的格子（td.spill 是 relative）優先。 */
+.office-view-content .sheet-grid.sheet-grid tr.frozen-row > td, .office-view-content .sheet-grid.sheet-grid td.frozen-col { position: sticky; z-index: 2; }
+.office-view-content .sheet-grid.sheet-grid tr.frozen-row > td.frozen-col { z-index: 3; }
+.office-view-content .sheet-grid tr.frozen-row > th { top: 0; z-index: 5; }
+.office-view-content .sheet-grid thead th.frozen-col { z-index: 7; }
+.office-view-content .sheet-grid tr.freeze-bottom > :is(td, th) { box-shadow: inset 0 -2px 0 #a0a4a8; }
+.office-view-content .sheet-grid :is(td, th).freeze-right { box-shadow: inset -2px 0 0 #a0a4a8; }
+.office-view-content .sheet-grid tr.freeze-bottom > :is(td, th).freeze-right { box-shadow: inset 0 -2px 0 #a0a4a8, inset -2px 0 0 #a0a4a8; }
+/* 超連結：沒指定字色時用 Excel 的連結藍。 */
+.office-view-content .sheet-grid a.sheet-link { color: #0563c1; text-decoration: underline; cursor: pointer; }
+/* 註解：右上角的紅色三角形（和 Excel 一樣），滑過或點一下顯示內容。 */
+.office-view-content .sheet-grid td.commented { position: relative; }
+.office-view-content .sheet-grid .sheet-comment { position: absolute; top: 0; right: 0; width: 14px; height: 14px; padding: 0; border: 0; background: linear-gradient(to bottom left, #d13438 50%, transparent 50%); cursor: pointer; }
+.office-view-content .sheet-grid .sheet-comment:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.office-view-content .sheet-grid td.sheet-target { outline: 2px solid #217346; outline-offset: -2px; }
+.sheet-comment-box { position: fixed; z-index: 50; max-width: min(360px, calc(100vw - 16px)); max-height: 50vh; overflow: auto; padding: 8px 10px; border: 1px solid #c8c6c4; border-radius: 4px; background: #fffbe6; color: #000; box-shadow: 0 4px 12px rgb(0 0 0 / 0.18); font: 13px/1.5 var(--font-ui); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sheet-comment-box[hidden] { display: none; }
 .office-sheet-note { color: var(--subtle); font-size: 0.9em; }
 /* Office 預覽（app/office-preview.ts）：原生的預覽視窗蓋在這一塊上面；還沒開好時看得到「讀取中」。 */
 .office-view :is(.office-sheet, .office-sheet-tabs, .office-sheet-tools, .office-doc, .office-preview-host)[hidden] { display: none; }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cellRef, columnName, columnPixels, excelDate, isDateFormat, plainNumber } from "./office-read.ts";
+import { cellRef, columnName, columnPixels, excelDate, isDateFormat, linkLocation, plainNumber } from "./office-read.ts";
 
 test("cellRef：儲存格位置換成列、欄（從 0 開始）", () => {
   assert.deepEqual(cellRef("A1"), { row: 0, col: 0 });
@@ -38,4 +38,12 @@ test("欄寬換成像素：和 Excel 用預設字型時一樣", () => {
   assert.equal(columnPixels(8.43), 64);
   assert.equal(columnPixels(0), 5);
   assert.equal(columnPixels(30), 215);
+});
+
+test("linkLocation：超連結指到活頁簿裡的位置", () => {
+  assert.deepEqual(linkLocation("摘要!B3"), { sheet: "摘要", cell: { row: 2, col: 1 } });
+  assert.deepEqual(linkLocation("'王小明的 清單'!$A$1"), { sheet: "王小明的 清單", cell: { row: 0, col: 0 } });
+  assert.deepEqual(linkLocation("'李大同''s'!C2:D4"), { sheet: "李大同's", cell: { row: 1, col: 2 } });
+  assert.deepEqual(linkLocation("C3"), { sheet: undefined, cell: { row: 2, col: 2 } });
+  assert.equal(linkLocation("名稱定義"), null);
 });

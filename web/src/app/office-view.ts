@@ -218,7 +218,10 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     const note = sheet.truncated ? [Object.assign(document.createElement("p"), { className: "office-sheet-note", textContent: cut })] : [];
     view.replaceChildren(...note, sheet.rows.length ? content.table(sheet) : Object.assign(document.createElement("p"), { textContent: t("這個工作表是空的。") }));
     view.scrollTo(0, 0);
-    requestAnimationFrame(() => markClipped(view));
+    requestAnimationFrame(() => {
+      markClipped(view);
+      freezePanes(view);
+    });
   };
   sheets.forEach((sheet, i) => {
     const b = document.createElement("button");
@@ -245,8 +248,24 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   box.replaceChildren(tools, view, tabs);
   select(0);
   if (preview) void offerPreview(preview, tools, [view, tabs], view).catch(reportError);
+  // 超連結：網址照一般連結的規則開（連到 Azure DevOps 的在 oMarker 裡開）；活頁簿裡的位置切到那個工作表、捲到那一格。
+  view.addEventListener("click", (e) => {
+    const a = (e.target as Element).closest?.<HTMLAnchorElement>("a.sheet-link");
+    if (!a) return;
+    e.preventDefault();
+    if (a.dataset.sheet === undefined && !a.dataset.cell) {
+      void import("./follow-link.ts").then(({ followLink }) => followLink(a.getAttribute("href") ?? "")).catch(reportError);
+      return;
+    }
+    const target = a.dataset.sheet === undefined ? -1 : sheets.findIndex((s) => s.name === a.dataset.sheet);
+    if (target >= 0 && sheets[target] !== current()) select(target);
+    const [row, col] = (a.dataset.cell ?? "0,0").split(",").map(Number);
+    requestAnimationFrame(() => showCell(view, row, col));
+  });
+  commentPopup(view);
   // 點被截掉的格子展開、再點收回；鍵盤用 Enter、空白鍵。
   const toggle = (e: Event) => {
+    if ((e.target as Element).closest?.("a.sheet-link, .sheet-comment")) return;
     const td = (e.target as Element).closest?.("td.clipped");
     if (!td || (e instanceof MouseEvent && window.getSelection()?.toString())) return;
     td.classList.toggle("open");
@@ -340,6 +359,111 @@ function markClipped(view: HTMLElement): void {
     td.setAttribute("aria-expanded", "false");
     td.title = t("點一下看全文，再點一下收回");
   }
+}
+
+/** 捲到某一格並標出來（合併儲存格蓋住的格子用左邊的那一格）。 */
+function showCell(view: HTMLElement, row: number, col: number): void {
+  const tr = view.querySelectorAll<HTMLTableRowElement>("table.sheet-grid tbody tr")[row];
+  if (!tr) return;
+  const cells = [...tr.querySelectorAll<HTMLElement>("td[data-c]")];
+  const td = cells.filter((c) => Number(c.dataset.c) <= col).pop() ?? cells[0];
+  if (!td) return;
+  td.scrollIntoView({ block: "center", inline: "center" });
+  for (const old of view.querySelectorAll(".sheet-target")) old.classList.remove("sheet-target");
+  td.classList.add("sheet-target");
+}
+
+/** 凍結窗格：凍結的列固定在欄的字母下面、凍結的欄固定在列號右邊；位置照實際排出來的大小算，大小變了（展開格子）再算一次。 */
+const freezeObservers = new WeakMap<HTMLElement, ResizeObserver>();
+function freezePanes(view: HTMLElement): void {
+  freezeObservers.get(view)?.disconnect();
+  const table = view.querySelector<HTMLTableElement>("table.sheet-grid");
+  if (!table?.querySelector(".frozen-row, .frozen-col")) return;
+  // 位置用前面的格子實際的寬、高加起來（sticky 的格子量到的位置會跟著捲動變，不能直接用）。
+  const place = () => {
+    const lefts: number[] = [];
+    let x = 0;
+    for (const th of table.tHead?.rows[0]?.cells ?? []) {
+      lefts.push(x);
+      x += th.getBoundingClientRect().width;
+    }
+    for (const cell of table.querySelectorAll<HTMLElement>(".frozen-col")) cell.style.left = `${lefts[Number(cell.dataset.c) + 1] ?? 0}px`;
+    let y = table.tHead?.getBoundingClientRect().height ?? 0;
+    for (const tr of table.querySelectorAll<HTMLTableRowElement>("tbody tr.frozen-row")) {
+      for (const cell of tr.cells) cell.style.top = `${y}px`;
+      y += tr.getBoundingClientRect().height;
+    }
+  };
+  place();
+  const observer = new ResizeObserver(place);
+  observer.observe(table);
+  freezeObservers.set(view, observer);
+}
+
+/** 註解：滑過、取得焦點時顯示，點一下固定顯示（再點一下、按 Esc 或點別的地方收起）。框留在視窗裡。 */
+function commentPopup(view: HTMLElement): void {
+  const box = document.createElement("div");
+  box.className = "sheet-comment-box";
+  box.setAttribute("role", "tooltip");
+  box.hidden = true;
+  view.after(box);
+  let pinned: HTMLElement | null = null;
+  let shown: HTMLElement | null = null;
+  const show = (mark: HTMLElement) => {
+    shown = mark;
+    box.textContent = mark.dataset.comment ?? "";
+    box.hidden = false;
+    const r = mark.getBoundingClientRect();
+    const w = box.offsetWidth;
+    const h = box.offsetHeight;
+    box.style.left = `${Math.max(8, Math.min(r.right + 4, innerWidth - w - 8))}px`;
+    box.style.top = `${Math.max(8, Math.min(r.top, innerHeight - h - 8))}px`;
+  };
+  const hide = () => {
+    pinned = null;
+    box.hidden = true;
+  };
+  const markOf = (e: Event) => (e.target as Element).closest?.<HTMLElement>(".sheet-comment") ?? null;
+  view.addEventListener("pointerover", (e) => {
+    const m = markOf(e);
+    if (m && !pinned) show(m);
+  });
+  view.addEventListener("pointerout", (e) => {
+    if (markOf(e) && !pinned) box.hidden = true;
+  });
+  view.addEventListener("focusin", (e) => {
+    const m = markOf(e);
+    if (m) show(m);
+  });
+  view.addEventListener("focusout", (e) => {
+    if (markOf(e) && !pinned) box.hidden = true;
+  });
+  view.addEventListener("click", (e) => {
+    const m = markOf(e);
+    if (!m) return;
+    e.stopPropagation();
+    if (pinned === m) return hide();
+    pinned = m;
+    show(m);
+  });
+  // 捲動時跟著三角形移動；三角形捲出看得到的範圍就收起。
+  view.addEventListener(
+    "scroll",
+    () => {
+      if (box.hidden || !shown) return;
+      const r = shown.getBoundingClientRect();
+      const v = view.getBoundingClientRect();
+      if (!shown.isConnected || r.bottom < v.top || r.top > v.bottom || r.right < v.left || r.left > v.right) hide();
+      else show(shown);
+    },
+    { passive: true },
+  );
+  document.addEventListener("pointerdown", (e) => {
+    if (pinned && !markOf(e) && !box.contains(e.target as Node)) hide();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !box.hidden) hide();
+  });
 }
 
 /** 工作表的文字（Tab 分隔，貼到 Excel、Word 會分成欄）。 */

@@ -47,15 +47,23 @@ function kids(node: Element, local: string): Element[] {
 
 /** 關聯檔（`_rels/x.xml.rels`）：id → 目標路徑（相對於 `base` 資料夾，整理成 ZIP 裡的完整路徑）。 */
 async function rels(zip: JSZip, owner: string): Promise<Map<string, string>> {
+  return new Map((await relList(zip, owner)).map((r) => [r.id, r.target]));
+}
+
+/** 關聯檔的每一筆：類型（網址的最後一段，例如 `comments`）、目標（外部的網址照原樣）。 */
+async function relList(zip: JSZip, owner: string): Promise<{ id: string; type: string; target: string }[]> {
   const dir = owner.slice(0, owner.lastIndexOf("/") + 1);
   const doc = await xml(zip, `${dir}_rels/${owner.slice(dir.length)}.rels`);
-  const map = new Map<string, string>();
-  if (!doc) return map;
-  for (const r of all(doc, "Relationship")) {
+  if (!doc) return [];
+  return all(doc, "Relationship").map((r) => {
     const target = r.getAttribute("Target") ?? "";
-    map.set(r.getAttribute("Id") ?? "", target.startsWith("/") ? target.slice(1) : normalize(dir + target));
-  }
-  return map;
+    const external = r.getAttribute("TargetMode") === "External";
+    return {
+      id: r.getAttribute("Id") ?? "",
+      type: (r.getAttribute("Type") ?? "").split("/").pop() ?? "",
+      target: external ? target : target.startsWith("/") ? target.slice(1) : normalize(dir + target),
+    };
+  });
 }
 
 function normalize(path: string): string {
@@ -97,6 +105,25 @@ export interface Sheet {
   heights: number[];
   /** 顯示格線（Excel 裡可以關掉）。 */
   grid: boolean;
+  /** 凍結窗格：上面幾列、左邊幾欄捲動時固定不動。 */
+  frozen: { rows: number; cols: number };
+  /** 超連結（鍵是 `列,欄`）。 */
+  links: Map<string, CellLink>;
+  /** 註解（鍵是 `列,欄`）：新版的對話式註解含回覆，一則一段。 */
+  comments: Map<string, CellComment[]>;
+}
+
+/** 儲存格的超連結：外部網址（只留 http、https、mailto），或活頁簿裡的位置（工作表與儲存格）。 */
+export interface CellLink {
+  href?: string;
+  sheet?: string;
+  cell?: { row: number; col: number };
+  tip?: string;
+}
+
+export interface CellComment {
+  author: string;
+  text: string;
 }
 
 /** 一種儲存格格式（styles.xml 的 `<cellXfs><xf>`）換成畫面上用得到的部分。 */
@@ -172,7 +199,14 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
   const zip = await openZip(data, "Excel");
   const book = await xml(zip, "xl/workbook.xml");
   if (!book) throw new Error(t("這不是有效的 {what} 檔案", { what: "Excel" }));
-  const bookRels = await rels(zip, "xl/workbook.xml");
+  const bookRelList = await relList(zip, "xl/workbook.xml");
+  const bookRels = new Map(bookRelList.map((r) => [r.id, r.target]));
+  // 對話式註解的作者（xl/persons/person.xml）。
+  const people = new Map<string, string>();
+  for (const r of bookRelList.filter((r) => r.type === "person")) {
+    const doc = await xml(zip, r.target);
+    if (doc) for (const p of all(doc, "person")) people.set(p.getAttribute("id") ?? "", p.getAttribute("displayName") ?? "");
+  }
   // 共用字串。
   const strings: string[] = [];
   const sst = await xml(zip, "xl/sharedStrings.xml");
@@ -246,10 +280,16 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
     const id = s.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ?? s.getAttribute("r:id") ?? "";
     const path = bookRels.get(id);
     const doc = path ? await xml(zip, path) : null;
-    const sheet: Sheet = { name: s.getAttribute("name") ?? "", rows: [], merges: [], truncated: false, widths: [], defaultWidth: columnPixels(8.43), styles: [], numbers: [], colors: [], formats, heights: [], grid: true };
+    const sheet: Sheet = { name: s.getAttribute("name") ?? "", rows: [], merges: [], truncated: false, widths: [], defaultWidth: columnPixels(8.43), styles: [], numbers: [], colors: [], formats, heights: [], grid: true, frozen: { rows: 0, cols: 0 }, links: new Map(), comments: new Map() };
     if (doc) {
       const view = first(doc, "sheetView");
       if (view && /^(0|false)$/.test(view.getAttribute("showGridLines") ?? "")) sheet.grid = false;
+      // 凍結窗格：<pane xSplit ySplit state="frozen">（只是分割視窗、沒凍結的不算）。
+      const pane = view ? kids(view, "pane")[0] : undefined;
+      if (pane && /^frozen/.test(pane.getAttribute("state") ?? "")) {
+        const split = (a: string) => Math.min(Math.max(0, Math.floor(Number(pane.getAttribute(a)) || 0)), 50);
+        sheet.frozen = { rows: split("ySplit"), cols: split("xSplit") };
+      }
       // 欄寬：<sheetFormatPr defaultColWidth>、<col min max width>（min、max 從 1 開始）。
       const format = first(doc, "sheetFormatPr");
       const fallback = Number(format?.getAttribute("defaultColWidth"));
@@ -306,10 +346,90 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
         const [a, b] = (m.getAttribute("ref") ?? "").split(":").map(cellRef);
         if (a && b && a.row < MAX_ROWS && a.col < MAX_COLS) sheet.merges.push({ row: a.row, col: a.col, rows: b.row - a.row + 1, cols: b.col - a.col + 1 });
       }
+      const sheetRels = path ? await relList(zip, path) : [];
+      readLinks(doc, sheetRels, sheet);
+      await readComments(zip, sheetRels, people, sheet);
     }
     sheets.push(sheet);
   }
   return sheets;
+}
+
+/** `A1`、`$B$2`、`A1:C3`（範圍取左上角到右下角）。 */
+function cellRange(ref: string): { from: { row: number; col: number }; to: { row: number; col: number } } | null {
+  const [a, b] = ref.replace(/\$/g, "").split(":");
+  const from = cellRef(a ?? "");
+  const to = b ? cellRef(b) : from;
+  return from && to ? { from, to } : null;
+}
+
+/** 活頁簿裡的位置：`工作表!A1`、`'有 空白'!B2`、只有 `C3`（同一個工作表）。名稱定義之類的認不出來時是 null。 */
+export function linkLocation(location: string): { sheet?: string; cell?: { row: number; col: number } } | null {
+  const bang = location.lastIndexOf("!");
+  const rawSheet = bang >= 0 ? location.slice(0, bang) : "";
+  const sheet = rawSheet.replace(/^'(.*)'$/, "$1").replace(/''/g, "'") || undefined;
+  const range = cellRange(location.slice(bang + 1));
+  if (!range && !sheet) return null;
+  return { sheet, cell: range?.from };
+}
+
+/** 工作表的超連結（`<hyperlinks><hyperlink ref r:id location tooltip>`）。 */
+function readLinks(doc: Document, sheetRels: { id: string; target: string }[], sheet: Sheet): void {
+  const targets = new Map(sheetRels.map((r) => [r.id, r.target]));
+  for (const h of all(doc, "hyperlink")) {
+    const range = cellRange(h.getAttribute("ref") ?? "");
+    if (!range) continue;
+    const id = h.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ?? h.getAttribute("r:id");
+    const tip = h.getAttribute("tooltip") || undefined;
+    let link: CellLink | null = null;
+    if (id) {
+      const target = targets.get(id) ?? "";
+      if (/^(https?:|mailto:)/i.test(target)) link = { href: target, tip };
+    } else {
+      const at = linkLocation(h.getAttribute("location") ?? "");
+      if (at) link = { ...at, tip };
+    }
+    if (!link) continue;
+    for (let r = range.from.row; r <= Math.min(range.to.row, MAX_ROWS - 1); r++)
+      for (let c = range.from.col; c <= Math.min(range.to.col, MAX_COLS - 1); c++) sheet.links.set(`${r},${c}`, link);
+  }
+}
+
+/** 工作表的註解：新版的對話式註解（threadedComments，含回覆）優先，其他用舊版的註解（comments）。 */
+async function readComments(zip: JSZip, sheetRels: { type: string; target: string }[], people: Map<string, string>, sheet: Sheet): Promise<void> {
+  for (const r of sheetRels.filter((r) => r.type === "threadedComment")) {
+    const doc = await xml(zip, r.target);
+    if (!doc) continue;
+    for (const c of all(doc, "threadedComment")) {
+      const at = cellRef((c.getAttribute("ref") ?? "").replace(/\$/g, ""));
+      if (!at) continue;
+      const key = `${at.row},${at.col}`;
+      const list = sheet.comments.get(key) ?? [];
+      list.push({ author: people.get(c.getAttribute("personId") ?? "") ?? "", text: (first(c, "text")?.textContent ?? "").trim() });
+      sheet.comments.set(key, list);
+    }
+  }
+  for (const r of sheetRels.filter((r) => r.type === "comments")) {
+    const doc = await xml(zip, r.target);
+    if (!doc) continue;
+    const authors = all(doc, "author").map((a) => a.textContent ?? "");
+    for (const c of all(doc, "comment")) {
+      const at = cellRef((c.getAttribute("ref") ?? "").replace(/\$/g, ""));
+      if (!at || sheet.comments.has(`${at.row},${at.col}`)) continue;
+      const text = all(c, "t").map((x) => x.textContent ?? "").join("");
+      const author = authors[Number(c.getAttribute("authorId"))] ?? "";
+      // 舊版註解的內容開頭常是「作者:」（Excel 自動加的粗體），已經另外顯示作者就去掉。
+      const body = author && text.startsWith(`${author}:`) ? text.slice(author.length + 1) : text;
+      sheet.comments.set(`${at.row},${at.col}`, [{ author, text: body.trim() }]);
+    }
+  }
+  // 註解在空白的格子上：表格也要畫到那一格。
+  for (const key of sheet.comments.keys()) {
+    const [row, col] = key.split(",").map(Number);
+    if (row >= MAX_ROWS || col >= MAX_COLS) continue;
+    while (sheet.rows.length <= row) sheet.rows.push([]);
+    sheet.rows[row][col] ??= "";
+  }
 }
 
 /** 一個工作表畫成表格（去掉最後面整欄空白的欄）。 */
@@ -387,6 +507,11 @@ export function sheetTable(sheet: Sheet): HTMLTableElement {
   const letters = el("tr");
   letters.append(el("th"), ...Array.from({ length: width }, (_, c) => el("th", columnName(c))));
   for (const th of letters.children) th.setAttribute("scope", "col");
+  [...letters.children].slice(1, 1 + sheet.frozen.cols).forEach((th, c) => {
+    th.classList.add("frozen-col");
+    (th as HTMLElement).dataset.c = String(c);
+    if (c === sheet.frozen.cols - 1) th.classList.add("freeze-right");
+  });
   head.append(letters);
   const body = el("tbody");
   const empty = (r: number, c: number) => !sheet.rows[r]?.[c] && !covered.has(`${r},${c}`) && !spans.has(`${r},${c}`);
@@ -396,6 +521,10 @@ export function sheetTable(sheet: Sheet): HTMLTableElement {
     if (sheet.heights[r]) tr.style.height = `${Math.min(sheet.heights[r], MAX_ROW_PIXELS)}px`;
     const num = el("th", String(r + 1));
     num.setAttribute("scope", "row");
+    if (r < sheet.frozen.rows) {
+      tr.className = "frozen-row";
+      if (r === sheet.frozen.rows - 1) tr.classList.add("freeze-bottom");
+    }
     tr.append(num);
     for (let c = 0; c < width; c++) {
       if (covered.has(`${r},${c}`)) continue;
@@ -403,9 +532,37 @@ export function sheetTable(sheet: Sheet): HTMLTableElement {
       const text = row[c] ?? "";
       const f = format(r, c);
       // 內容放在一層裡：太長時只顯示前幾行（`office-view` 量過後加上「展開」）。
-      const box = el("div", text);
+      const box = el("div");
       box.className = "sheet-cell";
+      td.dataset.c = String(c);
+      const link = sheet.links.get(`${r},${c}`);
+      if (link && text) {
+        // 超連結：點了由 office-view 處理（網址交給 followLink，活頁簿裡的位置切過去）。
+        const a = el("a", text);
+        a.className = "sheet-link";
+        a.href = link.href ?? "#";
+        if (link.sheet !== undefined) a.dataset.sheet = link.sheet;
+        if (link.cell) a.dataset.cell = `${link.cell.row},${link.cell.col}`;
+        a.title = link.tip ?? link.href ?? [link.sheet, link.cell && `${columnName(link.cell.col)}${link.cell.row + 1}`].filter(Boolean).join("!");
+        if (sheet.colors[r]?.[c] ?? f?.color) a.style.color = "inherit";
+        box.append(a);
+      } else box.textContent = text;
       td.append(box);
+      const notes = sheet.comments.get(`${r},${c}`);
+      if (notes?.length) {
+        // 註解：右上角的紅色三角形，滑過、點一下或按 Enter 顯示（office-view 處理）。
+        const mark = el("button");
+        mark.type = "button";
+        mark.className = "sheet-comment";
+        mark.dataset.comment = notes.map((n) => (n.author ? `${n.author}：${n.text}` : n.text)).join("\n\n"); // i18n-ignore 作者與內容之間的冒號
+        mark.setAttribute("aria-label", t("註解：{text}", { text: mark.dataset.comment }));
+        td.classList.add("commented");
+        td.append(mark);
+      }
+      if (c < sheet.frozen.cols) {
+        td.classList.add("frozen-col");
+        if (c + (spans.get(`${r},${c}`)?.cols ?? 1) >= sheet.frozen.cols) td.classList.add("freeze-right");
+      }
       const span = spans.get(`${r},${c}`) ?? { rows: 1, cols: 1 };
       if (span.rows > 1) td.setAttribute("rowspan", String(span.rows));
       if (span.cols > 1) td.setAttribute("colspan", String(span.cols));
@@ -424,7 +581,7 @@ export function sheetTable(sheet: Sheet): HTMLTableElement {
           box.style.width = `${own + reach - 17}px`;
         }
       }
-      if (classes.length) td.className = classes.join(" ");
+      if (classes.length) td.classList.add(...classes);
       applyFormat(td, f, sheet.colors[r]?.[c]);
       // 框線：每一格畫自己的右邊、下面（左邊、上面的由前一格畫），所以右邊的格子設定的左框線、下面的格子設定的上框線也畫在這裡。
       const right = format(r, c + span.cols - 1)?.border.right ?? format(r, c + span.cols)?.border.left;

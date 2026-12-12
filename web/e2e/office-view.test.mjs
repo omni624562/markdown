@@ -114,6 +114,24 @@ async function styledExcelFile() {
   return (await zip.generateAsync({ type: "nodebuffer" })).toString("base64");
 }
 
+/** 有凍結窗格、超連結（網址與活頁簿裡的位置）、註解（新版的對話式與舊版的）的活頁簿。 */
+async function linkedExcelFile() {
+  const zip = new JSZip();
+  zip.file("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
+  zip.file("xl/workbook.xml", `<workbook ${NS}><sheets><sheet name="清單" sheetId="1" r:id="rId1"/><sheet name="摘要" sheetId="2" r:id="rId2"/></sheets></workbook>`);
+  zip.file("xl/_rels/workbook.xml.rels", rels(rel("rId1", "worksheet", "worksheets/sheet1.xml"), rel("rId2", "worksheet", "worksheets/sheet2.xml"), rel("rId3", "person", "persons/person.xml")));
+  zip.file("xl/persons/person.xml", '<personList xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"><person displayName="王小明" id="{P1}"/><person displayName="李大同" id="{P2}"/></personList>');
+  const rows = Array.from({ length: 80 }, (_, i) => `<row r="${i + 2}"><c r="A${i + 2}" t="inlineStr"><is><t>項目 ${i + 1}</t></is></c>${Array.from({ length: 20 }, (_, j) => `<c r="${String.fromCharCode(66 + j)}${i + 2}"><v>${i * 20 + j}</v></c>`).join("")}</row>`).join("");
+  zip.file("xl/worksheets/sheet1.xml", `<worksheet ${NS}><sheetViews><sheetView><pane xSplit="1" ySplit="1" topLeftCell="B2" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="22" width="14" customWidth="1"/></cols><sheetData>
+    <row r="1"><c r="A1" t="inlineStr"><is><t>名稱</t></is></c><c r="B1" t="inlineStr"><is><t>網站</t></is></c><c r="C1" t="inlineStr"><is><t>看摘要</t></is></c></row>${rows}
+  </sheetData><hyperlinks><hyperlink ref="B1" r:id="rId7" tooltip="Contoso 網站"/><hyperlink ref="C1" location="'摘要'!B3"/></hyperlinks></worksheet>`);
+  zip.file("xl/worksheets/_rels/sheet1.xml.rels", rels('<Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://contoso.test/products" TargetMode="External"/>', rel("rId8", "threadedComment", "../threadedComments/threadedComment1.xml"), rel("rId9", "comments", "../comments1.xml")));
+  zip.file("xl/threadedComments/threadedComment1.xml", '<ThreadedComments xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"><threadedComment ref="A1" personId="{P1}" id="{C1}"><text>請確認名稱</text></threadedComment><threadedComment ref="A1" personId="{P2}" id="{C2}" parentId="{C1}"><text>已確認</text></threadedComment></ThreadedComments>');
+  zip.file("xl/comments1.xml", `<comments ${NS}><authors><author>tc={C1}</author><author>王小明</author></authors><commentList><comment ref="A1" authorId="0"><text><r><t>[Threaded comment] 舊版 Excel 看到的說明</t></r></text></comment><comment ref="D5" authorId="1"><text><r><t>王小明:</t></r><r><t>\n這個數字要再核對</t></r></text></comment></commentList></comments>`);
+  zip.file("xl/worksheets/sheet2.xml", `<worksheet ${NS}><sheetData><row r="3"><c r="A3" t="inlineStr"><is><t>合計</t></is></c><c r="B3"><v>100</v></c></row></sheetData></worksheet>`);
+  return (await zip.generateAsync({ type: "nodebuffer" })).toString("base64");
+}
+
 const P = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 async function powerPointFile() {
@@ -278,6 +296,61 @@ test("從網路下載的 Excel 檔：不去試 Office 預覽，說明原因；�
   assert.equal(await view.locator(".office-preview-unblock").count(), 0);
   assert.equal(await view.locator(".office-preview-toggle").isDisabled(), false);
   assert.equal(await view.locator(".office-sheet").isHidden(), true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("Excel 檔的凍結窗格、超連結與註解：凍結的列、欄捲動時不動；連結開網址或切到那一格；註解滑過、點一下顯示", async () => {
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("清單.xlsx")] } },
+      read_office: { $base64: await linkedExcelFile() },
+    },
+  });
+  await row(page, "清單.xlsx").click();
+  const view = page.locator(".office-view .office-view-content");
+  const sheet = view.locator(".office-sheet");
+  await sheet.locator("table").waitFor();
+  // 凍結窗格：捲到右下，第一列與 A 欄還在原來的位置。
+  const head = sheet.locator("td", { hasText: "名稱" });
+  const firstCol = sheet.locator("td", { hasText: "項目 40" });
+  const before = await head.boundingBox();
+  await sheet.evaluate((el) => el.scrollTo(400, 600));
+  await page.waitForTimeout(100);
+  const after = await head.boundingBox();
+  assert.ok(Math.abs(after.x - before.x) <= 1 && Math.abs(after.y - before.y) <= 1, JSON.stringify({ before, after }));
+  assert.ok(Math.abs((await firstCol.boundingBox()).x - before.x) <= 1, "A 欄捲動後不動");
+  const rowNumber = await sheet.locator("tbody th").first().boundingBox();
+  assert.ok(before.x >= rowNumber.x + rowNumber.width - 1, "A 欄在列號的右邊，沒被蓋住");
+  assert.ok(await head.evaluate((td) => document.elementFromPoint(td.getBoundingClientRect().x + 10, td.getBoundingClientRect().y + 5) === td || td.contains(document.elementFromPoint(td.getBoundingClientRect().x + 10, td.getBoundingClientRect().y + 5))), "A1 在最上面看得到");
+  await sheet.evaluate((el) => el.scrollTo(0, 0));
+  // 網址：照一般連結開（交給系統的瀏覽器）。
+  // 凍結的列裡延伸到右邊的連結也留在第一列。
+  const toSummary = await sheet.locator("a.sheet-link", { hasText: "看摘要" }).boundingBox();
+  assert.ok(Math.abs(toSummary.y - before.y) <= 12, JSON.stringify({ toSummary, before }));
+  const site = sheet.locator("a.sheet-link", { hasText: "網站" });
+  assert.equal(await site.getAttribute("title"), "Contoso 網站");
+  await site.click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "open_external"));
+  assert.equal((await page.evaluate(() => window.__fake.calls.find((c) => c.cmd === "open_external").args.url)), "https://contoso.test/products");
+  // 活頁簿裡的位置：切到「摘要」、標出 B3。
+  await sheet.locator("a.sheet-link", { hasText: "看摘要" }).click();
+  await sheet.locator("td.sheet-target", { hasText: "100" }).waitFor();
+  assert.equal(await view.locator('.office-sheet-tabs button[aria-selected="true"]').textContent(), "摘要");
+  // 註解：新版的對話式註解（含回覆）取代舊版的說明；舊版註解去掉開頭的作者。
+  await view.locator(".office-sheet-tabs button", { hasText: "清單" }).click();
+  const popup = view.locator(".sheet-comment-box");
+  await sheet.locator("td", { hasText: "名稱" }).locator(".sheet-comment").hover();
+  await popup.waitFor();
+  assert.equal(await popup.textContent(), "王小明：請確認名稱\n\n李大同：已確認");
+  const note = sheet.locator("td.commented", { hasText: /^62$/ }).locator(".sheet-comment");
+  await note.click();
+  assert.equal(await popup.textContent(), "王小明：這個數字要再核對");
+  await page.mouse.move(5, 5);
+  assert.equal(await popup.isVisible(), true, "點過之後固定顯示");
+  await page.keyboard.press("Escape");
+  assert.equal(await popup.isHidden(), true);
   assert.deepEqual(errors, []);
   await context.close();
 });
