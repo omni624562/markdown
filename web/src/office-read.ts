@@ -1,12 +1,14 @@
 /**
  * Excel（.xlsx）與 PowerPoint（.pptx）讀成 HTML，給分頁唯讀檢視（app/office-view.ts）。
  * 兩種都是 ZIP 裡放 XML：用 JSZip 解開、用瀏覽器的 DOMParser 讀 XML。只取看得到的內容：
- * - Excel：每個工作表的儲存格值（文字、數字、日期、百分比、TRUE/FALSE），合併儲存格；不含公式、圖表、格式顏色。
+ * - Excel：每個工作表的儲存格值（照數字格式顯示的數字、日期、百分比、TRUE/FALSE、文字），合併儲存格、欄寬列高，
+ *   以及儲存格的樣式（字型、底色、框線、對齊、換行，見 sheet-style.ts）；不含公式結果以外的公式、圖表、條件式格式。
  * - PowerPoint：每張投影片的標題、文字（照段落與縮排）、表格與圖片（PNG、JPEG、GIF）；不是原本的版面。
  * 輸出的 HTML 顯示前還要經過 office-html.ts 的白名單。
  */
 import JSZip from "jszip";
 import { t } from "./i18n.ts";
+import { BUILTIN_FORMATS, DEFAULT_THEME, borderCss, colorOf, formatDate, formatNumber, themeOrder } from "./sheet-style.ts";
 import { zipUncompressedSize } from "./zip-size.ts";
 
 /** 解壓縮後超過這個大小就不讀（可能是損毀或惡意的檔案）。 */
@@ -80,6 +82,35 @@ export interface Sheet {
   /** 每一欄的寬度（像素，照檔案裡記的欄寬）；沒記的欄是 `defaultWidth`。 */
   widths: number[];
   defaultWidth: number;
+  /** 每一格用第幾個格式（`formats` 的索引）。 */
+  styles: number[][];
+  /** 值是數字（含日期）的格子：沒指定對齊時靠右，和 Excel 一樣。 */
+  numbers: boolean[][];
+  /** 照數字格式要顯示成別的顏色的格子（例如負數用紅色）。 */
+  colors: (string | undefined)[][];
+  /** 活頁簿的儲存格格式（所有工作表共用）。 */
+  formats: CellFormat[];
+  /** 自訂的列高（像素）。 */
+  heights: number[];
+  /** 顯示格線（Excel 裡可以關掉）。 */
+  grid: boolean;
+}
+
+/** 一種儲存格格式（styles.xml 的 `<cellXfs><xf>`）換成畫面上用得到的部分。 */
+export interface CellFormat {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  /** 字的大小（相對於活頁簿預設字型的倍數）。 */
+  size?: number;
+  color?: string;
+  fill?: string;
+  border: { top?: string; right?: string; bottom?: string; left?: string };
+  align?: string;
+  valign?: string;
+  wrap?: boolean;
+  indent?: number;
 }
 
 /** Excel 的欄寬（以「0」這個字的寬度為單位）換成像素，和 Excel 用預設字型時一樣（8.43 → 64px）。 */
@@ -98,7 +129,6 @@ export function cellRef(ref: string): { row: number; col: number } | null {
 
 /** 內建的日期格式（numFmtId）。 */
 const DATE_FORMATS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56, 57, 58]);
-const PERCENT_FORMATS = new Set([9, 10]);
 
 /** 格式代碼是日期或時間嗎（去掉引號、方括號、跳脫字元後還有 y、m、d、h、s）。 */
 export function isDateFormat(code: string): boolean {
@@ -123,6 +153,18 @@ export function plainNumber(v: string): string {
   return Number.isFinite(n) ? String(Number(n.toPrecision(15))) : v;
 }
 
+/** 活頁簿的佈景主題色（xl/theme/theme1.xml），順序和 `<color theme>` 的編號一樣；沒有時用 Office 預設的。 */
+async function themeColors(zip: JSZip): Promise<string[]> {
+  const doc = await xml(zip, "xl/theme/theme1.xml");
+  const scheme = doc && first(doc, "clrScheme");
+  if (!scheme) return DEFAULT_THEME;
+  const colors = [...scheme.children].map((c) => {
+    const v = c.children[0];
+    return (v?.getAttribute("lastClr") ?? v?.getAttribute("val") ?? "").toUpperCase();
+  });
+  return colors.length >= 12 ? themeOrder(colors) : DEFAULT_THEME;
+}
+
 export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
   const zip = await openZip(data, "Excel");
   const book = await xml(zip, "xl/workbook.xml");
@@ -132,16 +174,68 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
   const strings: string[] = [];
   const sst = await xml(zip, "xl/sharedStrings.xml");
   if (sst) for (const si of all(sst, "si")) strings.push(all(si, "t").map((x) => x.textContent ?? "").join(""));
-  // 儲存格格式：第幾個格式是日期或百分比。
-  const kinds: ("date" | "percent" | "")[] = [];
+  // 儲存格格式：數字格式（日期、百分比、千分位…）與樣式。
+  const kinds: { date: boolean; code?: string }[] = [];
+  const formats: CellFormat[] = [];
   const styles = await xml(zip, "xl/styles.xml");
   if (styles) {
+    const theme = await themeColors(zip);
     const custom = new Map(all(styles, "numFmt").map((f) => [Number(f.getAttribute("numFmtId")), f.getAttribute("formatCode") ?? ""]));
-    const xfs = first(styles, "cellXfs");
-    for (const xf of xfs ? kids(xfs, "xf") : []) {
+    const list = (name: string, item: string) => {
+      const box = first(styles, name);
+      return box ? kids(box, item) : [];
+    };
+    const color = (node: Element | null | undefined) =>
+      node ? colorOf({ rgb: node.getAttribute("rgb"), theme: node.getAttribute("theme"), indexed: node.getAttribute("indexed"), tint: node.getAttribute("tint"), auto: node.getAttribute("auto") }, theme) : undefined;
+    const on = (node: Element, name: string) => {
+      const e = kids(node, name)[0];
+      return !!e && !/^(0|false)$/.test(e.getAttribute("val") ?? "1");
+    };
+    const fonts = list("fonts", "font").map((f) => ({
+      bold: on(f, "b"),
+      italic: on(f, "i"),
+      underline: !!kids(f, "u")[0] && kids(f, "u")[0].getAttribute("val") !== "none",
+      strike: on(f, "strike"),
+      size: Number(kids(f, "sz")[0]?.getAttribute("val")) || 0,
+      color: color(kids(f, "color")[0]),
+    }));
+    const baseSize = fonts[0]?.size || 11;
+    const fills = list("fills", "fill").map((f) => {
+      const p = kids(f, "patternFill")[0];
+      const type = p?.getAttribute("patternType") ?? "none";
+      if (!p || type === "none" || type === "gray125") return undefined;
+      // 實心以外的花紋（點、斜線）沒辦法照畫，用前景色代替。
+      return color(kids(p, "fgColor")[0]) ?? color(kids(p, "bgColor")[0]);
+    });
+    const borders = list("borders", "border").map((b) => {
+      const side = (name: string) => {
+        const e = kids(b, name)[0];
+        return e ? borderCss(e.getAttribute("style"), color(kids(e, "color")[0])) : undefined;
+      };
+      return { top: side("top"), right: side("right"), bottom: side("bottom"), left: side("left") };
+    });
+    for (const xf of list("cellXfs", "xf")) {
       const id = Number(xf.getAttribute("numFmtId") ?? 0);
-      const code = custom.get(id);
-      kinds.push(DATE_FORMATS.has(id) || (code !== undefined && isDateFormat(code)) ? "date" : PERCENT_FORMATS.has(id) || code?.includes("%") ? "percent" : "");
+      const code = custom.get(id) ?? BUILTIN_FORMATS[id];
+      kinds.push({ date: DATE_FORMATS.has(id) || (code !== undefined && isDateFormat(code)), code });
+      const font = fonts[Number(xf.getAttribute("fontId") ?? 0)];
+      const a = kids(xf, "alignment")[0];
+      const horizontal = a?.getAttribute("horizontal");
+      const vertical = a?.getAttribute("vertical");
+      formats.push({
+        bold: font?.bold || undefined,
+        italic: font?.italic || undefined,
+        underline: font?.underline || undefined,
+        strike: font?.strike || undefined,
+        size: font?.size && font.size !== baseSize ? Math.min(3, Math.max(0.6, font.size / baseSize)) : undefined,
+        color: font?.color,
+        fill: fills[Number(xf.getAttribute("fillId") ?? 0)],
+        border: borders[Number(xf.getAttribute("borderId") ?? 0)] ?? {},
+        align: horizontal ? ({ centerContinuous: "center", distributed: "justify", fill: "left", general: undefined } as Record<string, string | undefined>)[horizontal] ?? horizontal : undefined,
+        valign: vertical ? ({ center: "middle", distributed: "middle", justify: "middle" } as Record<string, string>)[vertical] ?? vertical : undefined,
+        wrap: a?.getAttribute("wrapText") === "1" || a?.getAttribute("wrapText") === "true" || undefined,
+        indent: Number(a?.getAttribute("indent")) || undefined,
+      });
     }
   }
   const sheets: Sheet[] = [];
@@ -150,8 +244,10 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
     const id = s.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ?? s.getAttribute("r:id") ?? "";
     const path = bookRels.get(id);
     const doc = path ? await xml(zip, path) : null;
-    const sheet: Sheet = { name: s.getAttribute("name") ?? "", rows: [], merges: [], truncated: false, widths: [], defaultWidth: columnPixels(8.43) };
+    const sheet: Sheet = { name: s.getAttribute("name") ?? "", rows: [], merges: [], truncated: false, widths: [], defaultWidth: columnPixels(8.43), styles: [], numbers: [], colors: [], formats, heights: [], grid: true };
     if (doc) {
+      const view = first(doc, "sheetView");
+      if (view && /^(0|false)$/.test(view.getAttribute("showGridLines") ?? "")) sheet.grid = false;
       // 欄寬：<sheetFormatPr defaultColWidth>、<col min max width>（min、max 從 1 開始）。
       const format = first(doc, "sheetFormatPr");
       const fallback = Number(format?.getAttribute("defaultColWidth"));
@@ -165,6 +261,9 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
         for (let c = min - 1; c < Math.min(max, MAX_COLS); c++) sheet.widths[c] = px;
       }
       for (const row of all(doc, "row")) {
+        const r = Number(row.getAttribute("r")) - 1;
+        const ht = Number(row.getAttribute("ht"));
+        if (r >= 0 && r < MAX_ROWS && ht > 0 && /^(1|true)$/.test(row.getAttribute("customHeight") ?? "")) sheet.heights[r] = Math.round((ht * 4) / 3);
         for (const c of kids(row, "c")) {
           const at = cellRef(c.getAttribute("r") ?? "");
           if (!at) continue;
@@ -174,18 +273,31 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
           }
           const type = c.getAttribute("t");
           const v = kids(c, "v")[0]?.textContent ?? "";
+          const xf = Number(c.getAttribute("s") ?? 0);
           let text: string;
+          let number = false;
+          let color: string | undefined;
           if (type === "s") text = strings[Number(v)] ?? "";
           else if (type === "inlineStr") text = all(c, "t").map((x) => x.textContent ?? "").join("");
           else if (type === "b") text = v === "1" ? "TRUE" : "FALSE";
           else if (type === "str" || type === "e") text = v;
           else if (v === "") text = "";
           else {
-            const kind = kinds[Number(c.getAttribute("s") ?? 0)];
-            text = kind === "date" ? excelDate(Number(v)) : kind === "percent" ? `${plainNumber(String(Number(v) * 100))}%` : plainNumber(v);
+            const kind = kinds[xf];
+            const n = Number(v);
+            number = true;
+            if (kind?.date) text = kind.code ? formatDate(n, kind.code) : excelDate(n);
+            else {
+              const shown = kind?.code ? formatNumber(n, kind.code) : null;
+              text = shown?.text ?? plainNumber(v);
+              color = shown?.color;
+            }
           }
           while (sheet.rows.length <= at.row) sheet.rows.push([]);
           sheet.rows[at.row][at.col] = text;
+          if (xf) (sheet.styles[at.row] ??= [])[at.col] = xf;
+          if (number) (sheet.numbers[at.row] ??= [])[at.col] = true;
+          if (color) (sheet.colors[at.row] ??= [])[at.col] = color;
         }
       }
       for (const m of all(doc, "mergeCell")) {
@@ -211,26 +323,56 @@ function isNumberLike(v: string): boolean {
   return /^[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?$/.test(v) || /^\d{4}\/\d{2}\/\d{2}(?: \d{2}:\d{2})?$|^\d{2}:\d{2}$/.test(v);
 }
 
+/** 格子的樣式換成 CSS（字型、顏色、底色、對齊、縮排）。值都是自己組的（顏色只有 #RRGGBB），不會帶進檔案裡的文字。 */
+function applyFormat(td: HTMLElement, f: CellFormat | undefined, color: string | undefined): void {
+  if (f?.bold) td.style.fontWeight = "700";
+  if (f?.italic) td.style.fontStyle = "italic";
+  const lines = [f?.underline && "underline", f?.strike && "line-through"].filter(Boolean).join(" ");
+  if (lines) td.style.textDecoration = lines;
+  if (f?.size) td.style.fontSize = `${f.size.toFixed(2)}em`;
+  if (color ?? f?.color) td.style.color = (color ?? f?.color)!;
+  if (f?.fill) td.style.backgroundColor = f.fill;
+  if (f?.align) td.style.textAlign = f.align;
+  if (f?.valign) td.style.verticalAlign = f.valign;
+  if (f?.indent) td.style[f.align === "right" ? "paddingRight" : "paddingLeft"] = `${8 + f.indent * 9}px`;
+}
+
 /** 工作表畫成表格：上面有欄的字母、左邊有列號（和 Excel 一樣，看得出格子與位置）。 */
 export function sheetTable(sheet: Sheet): HTMLTableElement {
   const table = el("table");
-  const width = Math.max(0, ...sheet.rows.map((r) => r.length));
+  const used = Math.max(0, ...sheet.rows.map((r) => r.length));
   const covered = new Set<string>();
   const spans = new Map<string, { rows: number; cols: number }>();
   for (const m of sheet.merges) {
     spans.set(`${m.row},${m.col}`, m);
     for (let r = m.row; r < m.row + m.rows; r++) for (let c = m.col; c < m.col + m.cols; c++) if (r !== m.row || c !== m.col) covered.add(`${r},${c}`);
   }
+  const format = (r: number, c: number): CellFormat | undefined => sheet.formats[sheet.styles[r]?.[c] ?? 0];
+  const isNumber = (r: number, c: number) => !!sheet.numbers[r]?.[c] || isNumberLike((sheet.rows[r]?.[c] ?? "").trim());
   // 欄寬照檔案（和在 Excel 裡看到的比例一樣）；藏起來的欄很窄但看得到。檔案沒記任何欄寬時照內容自動排
   // （每一欄都用預設的 64px 會把長字擠成很多行）。
   const sized = sheet.widths.some((w) => w !== undefined);
   const cols = el("colgroup");
   // 數字、日期不換行：欄太窄放不下時加寬到放得下（Excel 會顯示 ####，這裡直接讓它看得到）。
   const fit: number[] = [];
-  sheet.rows.forEach((row) => row.forEach((v, c) => {
-    if (v && isNumberLike(v.trim())) fit[c] = Math.max(fit[c] ?? 0, v.trim().length * 8 + 20);
+  sheet.rows.forEach((row, r) => row.forEach((v, c) => {
+    if (v && isNumber(r, c) && !spans.has(`${r},${c}`)) fit[c] = Math.max(fit[c] ?? 0, v.trim().length * 8 + 20);
   }));
   const px = (c: number) => Math.max(sheet.widths[c] ?? sheet.defaultWidth, fit[c] ?? 0, 24);
+  // 最右邊的長字延伸出表格時，後面多畫幾個空欄讓它放得下（和 Excel 一樣，右邊還有格子）。
+  let width = used;
+  if (sized) {
+    sheet.rows.forEach((row, r) => {
+      const c = row.length - 1;
+      const text = row[c] ?? "";
+      const f = format(r, c);
+      if (!text || f?.wrap || isNumber(r, c) || (f?.align && f.align !== "left") || spans.has(`${r},${c}`)) return;
+      let need = Math.max(...text.split("\n").map((l) => [...l].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2e7f ? 13 : 7.5), 16))) - px(c);
+      let n = c + 1;
+      for (; need > 0 && n < Math.min(MAX_COLS, used + 20); n++) need -= px(n);
+      width = Math.max(width, n);
+    });
+  }
   const numCol = el("col");
   numCol.className = "sheet-num-col";
   cols.append(numCol);
@@ -245,31 +387,54 @@ export function sheetTable(sheet: Sheet): HTMLTableElement {
   for (const th of letters.children) th.setAttribute("scope", "col");
   head.append(letters);
   const body = el("tbody");
+  const empty = (r: number, c: number) => !sheet.rows[r]?.[c] && !covered.has(`${r},${c}`) && !spans.has(`${r},${c}`);
   sheet.rows.forEach((row, r) => {
     const tr = el("tr");
+    if (sheet.heights[r]) tr.style.height = `${sheet.heights[r]}px`;
     const num = el("th", String(r + 1));
     num.setAttribute("scope", "row");
     tr.append(num);
     for (let c = 0; c < width; c++) {
       if (covered.has(`${r},${c}`)) continue;
       const td = el("td");
+      const text = row[c] ?? "";
+      const f = format(r, c);
       // 內容放在一層裡：太長時只顯示前幾行（`office-view` 量過後加上「展開」）。
-      const box = el("div", row[c] ?? "");
+      const box = el("div", text);
       box.className = "sheet-cell";
       td.append(box);
-      // 數字靠右（和 Excel 一樣）。
-      // 日期也靠右、不換行（Excel 裡日期是數字）。
-      if (isNumberLike((row[c] ?? "").trim())) td.className = "num";
-      const span = spans.get(`${r},${c}`);
-      if (span) {
-        if (span.rows > 1) td.setAttribute("rowspan", String(span.rows));
-        if (span.cols > 1) td.setAttribute("colspan", String(span.cols));
+      const span = spans.get(`${r},${c}`) ?? { rows: 1, cols: 1 };
+      if (span.rows > 1) td.setAttribute("rowspan", String(span.rows));
+      if (span.cols > 1) td.setAttribute("colspan", String(span.cols));
+      const classes: string[] = [];
+      // 數字、日期沒指定對齊時靠右、不換行（和 Excel 一樣）。
+      if (isNumber(r, c)) classes.push("num");
+      if (sized && text && !f?.wrap && !isNumber(r, c)) {
+        // 沒設定「自動換行」的文字只排一行（和 Excel 一樣）；靠左的字右邊是空格子時延伸過去，直到下一個有內容的格子。
+        classes.push("line");
+        let reach = 0;
+        if (!f?.align || f.align === "left") for (let n = c + span.cols; n < width && empty(r, n); n++) reach += px(n);
+        if (reach) {
+          classes.push("spill");
+          let own = 0;
+          for (let n = c; n < c + span.cols; n++) own += px(n);
+          box.style.width = `${own + reach - 17}px`;
+        }
       }
+      if (classes.length) td.className = classes.join(" ");
+      applyFormat(td, f, sheet.colors[r]?.[c]);
+      // 框線：每一格畫自己的右邊、下面（左邊、上面的由前一格畫），所以右邊的格子設定的左框線、下面的格子設定的上框線也畫在這裡。
+      const right = format(r, c + span.cols - 1)?.border.right ?? format(r, c + span.cols)?.border.left;
+      const bottom = format(r + span.rows - 1, c)?.border.bottom ?? format(r + span.rows, c)?.border.top;
+      if (right) td.style.borderRight = right;
+      if (bottom) td.style.borderBottom = bottom;
+      if (c === 0 && f?.border.left) td.style.borderLeft = f.border.left;
+      if (r === 0 && f?.border.top) td.style.borderTop = f.border.top;
       tr.append(td);
     }
     body.append(tr);
   });
-  table.className = sized ? "sheet-grid sized" : "sheet-grid";
+  table.className = ["sheet-grid", sized && "sized", !sheet.grid && "no-grid"].filter(Boolean).join(" ");
   if (sized) table.style.width = `${36 + Array.from({ length: width }, (_, c) => px(c)).reduce((a, b) => a + b, 0)}px`;
   table.append(cols, head, body);
   return table;
