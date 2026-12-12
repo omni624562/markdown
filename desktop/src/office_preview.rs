@@ -98,20 +98,23 @@ mod imp {
     use std::sync::OnceLock;
     use std::time::Duration;
     use windows::core::{Interface, GUID, HSTRING, PCWSTR, PWSTR};
+    use windows::Win32::Foundation::S_FALSE;
     use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
         CombineRgn, CreateRectRgn, DeleteObject, SetWindowRgn, RGN_DIFF,
     };
+    use windows::Win32::System::Com::CLSCTX;
     use windows::Win32::System::Com::{
         CLSIDFromString, CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER,
         CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, STGM_READ, STGM_SHARE_DENY_NONE,
     };
-    use windows::Win32::System::Ole::OleInitialize;
+    use windows::Win32::System::Ole::{IObjectWithSite, OleInitialize};
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::Shell::PropertiesSystem::{IInitializeWithFile, IInitializeWithStream};
     use windows::Win32::UI::Shell::{
-        AssocQueryStringW, IPreviewHandler, SHCreateStreamOnFileEx, ASSOCF_INIT_DEFAULTTOSTAR,
-        ASSOCSTR_SHELLEXTENSION,
+        AssocQueryStringW, IPreviewHandler, IPreviewHandlerFrame, IPreviewHandlerFrame_Impl,
+        SHCreateStreamOnFileEx, ASSOCF_INIT_DEFAULTTOSTAR, ASSOCSTR_SHELLEXTENSION,
+        PREVIEWHANDLERFRAMEINFO,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, DispatchMessageW, GetMessageW, PeekMessageW,
@@ -288,18 +291,14 @@ mod imp {
     }
 
     /// 失敗的說明：哪一步、錯誤代碼；檔案有「從網路下載」的標記時補一句（Office 可能因此不讓預覽）。
-    fn failure(path: &Path, (step, e): (Step, windows::core::Error)) -> String {
+    fn failure(path: &Path, (step, codes): (Step, String)) -> String {
         let what = match step {
             Step::Window => tr!("建立預覽視窗時失敗"),
             Step::Create => tr!("啟動 Office 的預覽元件時失敗"),
             Step::Load => tr!("預覽元件讀取檔案時失敗"),
             Step::Show => tr!("預覽元件顯示內容時失敗"),
         };
-        let mut text = tr!(
-            "{what}（{code}）",
-            what = what,
-            code = format!("0x{:08X}", e.code().0 as u32)
-        );
+        let mut text = tr!("{what}（{code}）", what = what, code = codes);
         if from_internet(path) {
             text.push_str(&tr!(
                 "。這個檔案是從網路下載的（例如工作項目的附件），Office 可能因此不讓預覽"
@@ -320,18 +319,9 @@ mod imp {
             .unwrap_or(false)
     }
 
-    fn create(
-        parent: isize,
-        path: &Path,
-        area: Area,
-    ) -> Result<Shown, (Step, windows::core::Error)> {
+    fn create(parent: isize, path: &Path, area: Area) -> Result<Shown, (Step, String)> {
         let ext = super::extension(&path.to_string_lossy());
-        let clsid = handler_for(&ext).ok_or_else(|| {
-            (
-                Step::Create,
-                windows::core::Error::from_hresult(windows::Win32::Foundation::E_NOINTERFACE),
-            )
-        })?;
+        let clsid = handler_for(&ext).ok_or_else(|| (Step::Create, "no previewer".to_string()))?;
         // SAFETY: 在這個執行緒建立視窗與預覽元件；失敗時把建立到一半的收掉。
         // 和檔案總管一樣：一開始就是 oMarker 視窗裡、看得到、放在實際位置的子視窗。Office 的預覽元件要知道
         // 視窗在哪個螢幕上（縮放比例）才畫得出來，放在螢幕外面或藏起來的視窗會在 DoPreview 失敗（0x80004005）。
@@ -351,7 +341,7 @@ mod imp {
                 None,
                 None,
             )
-            .map_err(|e| (Step::Window, e))?;
+            .map_err(|e| (Step::Window, format!("0x{:08X}", e.code().0 as u32)))?;
             let _ = SetWindowPos(
                 hwnd,
                 Some(HWND_BOTTOM),
@@ -361,43 +351,31 @@ mod imp {
                 0,
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
             );
-            let ready = (|| -> Result<IPreviewHandler, (Step, windows::core::Error)> {
-                // Office 的預覽元件登記成在另一個程序（prevhost.exe）裡執行，和檔案總管一樣；不行再試同一個程序。
-                let handler: IPreviewHandler = CoCreateInstance(&clsid, None, CLSCTX_LOCAL_SERVER)
-                    .or_else(|_| CoCreateInstance(&clsid, None, CLSCTX_INPROC_SERVER))
-                    .map_err(|e| (Step::Create, e))?;
-                let wide = HSTRING::from(path.as_os_str());
-                // 能直接給路徑就給路徑（Office 自己開檔），不行再給資料流。
-                let by_file = handler
-                    .cast::<IInitializeWithFile>()
-                    .and_then(|init| init.Initialize(&wide, STGM_READ.0));
-                if let Err(file_error) = by_file {
-                    let init = handler
-                        .cast::<IInitializeWithStream>()
-                        .map_err(|_| (Step::Load, file_error))?;
-                    let stream = SHCreateStreamOnFileEx(
-                        &wide,
-                        (STGM_READ | STGM_SHARE_DENY_NONE).0,
-                        0,
-                        false,
-                        None,
-                    )
-                    .map_err(|e| (Step::Load, e))?;
-                    init.Initialize(&stream, STGM_READ.0)
-                        .map_err(|e| (Step::Load, e))?;
+            // 依序試不同的載入方式，第一個成功的就用（每一種的結果都記下來，全部失敗時寫進說明）：
+            // 1. 和檔案總管一樣，在另一個程序（prevhost.exe）裡執行、給資料流；2. 同上、給路徑；
+            // 3、4. 在 oMarker 自己的程序裡執行（Outlook 和一些看圖程式這樣用）。
+            let tries = [
+                (CLSCTX_LOCAL_SERVER, true, "out/stream"),
+                (CLSCTX_LOCAL_SERVER, false, "out/file"),
+                (CLSCTX_INPROC_SERVER, true, "in/stream"),
+                (CLSCTX_INPROC_SERVER, false, "in/file"),
+            ];
+            let mut failed: Vec<String> = Vec::new();
+            let mut last = None;
+            let mut ready = None;
+            for (ctx, by_stream, label) in tries {
+                match attempt(&clsid, ctx, by_stream, path, hwnd, area) {
+                    Ok(handler) => {
+                        ready = Some(handler);
+                        break;
+                    }
+                    Err((step, e)) => {
+                        failed.push(format!("{label} 0x{:08X}", e.code().0 as u32));
+                        last = Some(step);
+                    }
                 }
-                let rect = RECT {
-                    left: 0,
-                    top: 0,
-                    right: area.w,
-                    bottom: area.h,
-                };
-                handler
-                    .SetWindow(hwnd, &rect)
-                    .map_err(|e| (Step::Show, e))?;
-                handler.DoPreview().map_err(|e| (Step::Show, e))?;
-                Ok(handler)
-            })();
+            }
+            let ready = ready.ok_or_else(|| (last.unwrap_or(Step::Create), failed.join(", ")));
             match ready {
                 Ok(handler) => {
                     let s = Shown { hwnd, handler };
@@ -408,6 +386,81 @@ mod imp {
                     let _ = DestroyWindow(hwnd);
                     Err(e)
                 }
+            }
+        }
+    }
+
+    /// 給預覽元件的「外框」（檔案總管也會給）：有些預覽元件要問得到外框才肯顯示。沒有快速鍵要交給它，
+    /// 按鍵一律回答「沒處理」（S_FALSE），由預覽元件自己處理。
+    #[windows::core::implement(IPreviewHandlerFrame)]
+    struct Frame;
+
+    impl IPreviewHandlerFrame_Impl for Frame_Impl {
+        fn GetWindowContext(&self) -> windows::core::Result<PREVIEWHANDLERFRAMEINFO> {
+            Ok(PREVIEWHANDLERFRAMEINFO::default())
+        }
+        fn TranslateAccelerator(&self, _msg: *const MSG) -> windows::core::Result<()> {
+            Err(windows::core::Error::from_hresult(S_FALSE))
+        }
+    }
+
+    /// 用一種方式建立預覽元件、載入檔案、顯示在 `hwnd`；失敗時把元件收掉。
+    unsafe fn attempt(
+        clsid: &GUID,
+        ctx: CLSCTX,
+        by_stream: bool,
+        path: &Path,
+        hwnd: HWND,
+        area: Area,
+    ) -> Result<IPreviewHandler, (Step, windows::core::Error)> {
+        let handler: IPreviewHandler =
+            CoCreateInstance(clsid, None, ctx).map_err(|e| (Step::Create, e))?;
+        let run = || -> Result<(), (Step, windows::core::Error)> {
+            if let Ok(site) = handler.cast::<IObjectWithSite>() {
+                let frame: IPreviewHandlerFrame = Frame.into();
+                let _ = site.SetSite(&frame);
+            }
+            let wide = HSTRING::from(path.as_os_str());
+            if by_stream {
+                let init = handler
+                    .cast::<IInitializeWithStream>()
+                    .map_err(|e| (Step::Load, e))?;
+                let stream = SHCreateStreamOnFileEx(
+                    &wide,
+                    (STGM_READ | STGM_SHARE_DENY_NONE).0,
+                    0,
+                    false,
+                    None,
+                )
+                .map_err(|e| (Step::Load, e))?;
+                init.Initialize(&stream, STGM_READ.0)
+                    .map_err(|e| (Step::Load, e))?;
+            } else {
+                handler
+                    .cast::<IInitializeWithFile>()
+                    .and_then(|init| init.Initialize(&wide, STGM_READ.0))
+                    .map_err(|e| (Step::Load, e))?;
+            }
+            let rect = RECT {
+                left: 0,
+                top: 0,
+                right: area.w,
+                bottom: area.h,
+            };
+            handler
+                .SetWindow(hwnd, &rect)
+                .map_err(|e| (Step::Show, e))?;
+            let _ = handler.SetRect(&rect);
+            handler.DoPreview().map_err(|e| (Step::Show, e))
+        };
+        match run() {
+            Ok(()) => Ok(handler),
+            Err(e) => {
+                let _ = handler.Unload();
+                if let Ok(site) = handler.cast::<IObjectWithSite>() {
+                    let _ = site.SetSite(None);
+                }
+                Err(e)
             }
         }
     }
