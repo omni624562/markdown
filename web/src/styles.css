@@ -5455,6 +5455,10 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-sheet-tabs button[aria-selected="true"] { border-top-color: var(--accent); background: var(--surface); color: var(--accent); font-weight: 600; }
 .office-sheet-tools { display: flex; gap: 8px; margin-bottom: 8px; }
 .office-sheet-tools button { display: inline-flex; align-items: center; gap: 6px; }
+/* 縮放放在工具列最右邊；用 Office 預覽時沒有作用，藏起來。 */
+.office-sheet-tools .sheet-zoom { order: 9; display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.office-sheet-tools .sheet-zoom-level { min-width: 4.5em; justify-content: center; font-variant-numeric: tabular-nums; }
+.office-previewing .sheet-zoom { display: none; }
 /* 工作表：像 Excel 的格子（欄的字母、列號、格線），框起來自己捲動，捲動時欄的字母與列號固定。 */
 .office-sheet { overflow: auto; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); }
 /* Excel：只捲表格本身。外面的頁面不捲，表格的框撐到視窗底下，不會有兩層捲軸（表格的欄名、列號固定在框裡）。 */

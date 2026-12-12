@@ -35,6 +35,7 @@ import { rightSideUsable } from "./right-tabs.ts";
 import { type TableEdit, inTable } from "../table.ts";
 import { exportPdf } from "./pdf-export.ts";
 import { settingsDialog, fixTerms, convertToTraditional, changeFontSize } from "./settings-ui.ts";
+import { zoomVisibleSheet } from "./sheet-zoom.ts";
 import { issueSide, issueView } from "./wiki-edit.ts";
 import { gitPanel } from "./work-item-updates.ts";
 import { foldAll, unfoldAll } from "@codemirror/language";
@@ -963,7 +964,7 @@ export function initCommands(): void {
       group: t("檢視"),
       icon: "a-arrow-up",
       keys: "Mod-Equal",
-      run: () => changeFontSize(1),
+      run: () => void (zoomVisibleSheet(1) || changeFontSize(1)),
     },
     {
       id: "font-smaller",
@@ -971,7 +972,7 @@ export function initCommands(): void {
       group: t("檢視"),
       icon: "a-arrow-down",
       keys: "Mod-Minus",
-      run: () => changeFontSize(-1),
+      run: () => void (zoomVisibleSheet(-1) || changeFontSize(-1)),
     },
     {
       id: "font-reset",
@@ -979,7 +980,7 @@ export function initCommands(): void {
       group: t("檢視"),
       icon: "text-cursor",
       keys: "Mod-0",
-      run: () => app.settings.update({ editorFontSize: DEFAULT_SETTINGS.editorFontSize }),
+      run: () => void (zoomVisibleSheet(0) || app.settings.update({ editorFontSize: DEFAULT_SETTINGS.editorFontSize })),
     },
     {
       id: "toggle-outline",
