@@ -112,6 +112,10 @@ export interface Sheet {
   links: Map<string, CellLink>;
   /** 註解（鍵是 `列,欄`）：新版的對話式註解含回覆，一則一段。 */
   comments: Map<string, CellComment[]>;
+  /** 在檢視裡調整過的欄寬（像素；只影響畫面，不改檔案）。 */
+  colPixels?: (number | undefined)[];
+  /** 在檢視裡調整過的列高（像素；0 是自動調整，不照檔案記的列高）。 */
+  rowPixels?: (number | undefined)[];
 }
 
 /** 儲存格的超連結：外部網址（只留 http、https、mailto），或活頁簿裡的位置（工作表與儲存格）。 */
@@ -477,17 +481,19 @@ export function sheetTable(sheet: Sheet, fill?: { width: number; height: number 
   const isNumber = (r: number, c: number) => !!sheet.numbers[r]?.[c] || isNumberLike((sheet.rows[r]?.[c] ?? "").trim());
   // 欄寬照檔案（和在 Excel 裡看到的比例一樣）；藏起來的欄很窄但看得到。檔案沒記任何欄寬時照內容自動排
   // （每一欄都用預設的 64px 會把長字擠成很多行）。
-  const sized = sheet.widths.some((w) => w !== undefined);
+  const fileSized = sheet.widths.some((w) => w !== undefined);
+  // 在檢視裡調整過欄寬時也照指定的寬度畫（文字照原本的方式排，不因此改成只排一行）。
+  const sized = fileSized || !!sheet.colPixels?.some((w) => w !== undefined);
   const cols = el("colgroup");
   // 數字、日期不換行：欄太窄放不下時加寬到放得下（Excel 會顯示 ####，這裡直接讓它看得到）。
   const fit: number[] = [];
   sheet.rows.forEach((row, r) => row.forEach((v, c) => {
     if (v && isNumber(r, c) && !spans.has(`${r},${c}`)) fit[c] = Math.max(fit[c] ?? 0, v.trim().length * 8 + 20);
   }));
-  const px = (c: number) => Math.max(sheet.widths[c] ?? sheet.defaultWidth, fit[c] ?? 0, 24);
+  const px = (c: number) => sheet.colPixels?.[c] ?? Math.max(sheet.widths[c] ?? sheet.defaultWidth, fit[c] ?? 0, 24);
   // 最右邊的長字延伸出表格時，後面多畫幾個空欄讓它放得下（和 Excel 一樣，右邊還有格子）。
   let width = used;
-  if (sized) {
+  if (fileSized) {
     sheet.rows.forEach((row, r) => {
       const c = row.length - 1;
       const text = row[c] ?? "";
@@ -530,7 +536,13 @@ export function sheetTable(sheet: Sheet, fill?: { width: number; height: number 
     const row = sheet.rows[r] ?? [];
     const tr = el("tr");
     // 很高的列（裝了很長的內容）照樣只顯示前幾行，不留一大片空白；展開格子時整列跟著變高。
-    if (sheet.heights[r]) tr.style.height = `${Math.min(sheet.heights[r], MAX_ROW_PIXELS)}px`;
+    const fixed = sheet.rowPixels?.[r];
+    if (fixed) {
+      // 在檢視裡調整過的列高：照指定的高度，內容超過時截掉（可以點一下展開）。
+      tr.style.height = `${fixed}px`;
+      tr.style.setProperty("--row-h", `${fixed}px`);
+      tr.classList.add("sized-row");
+    } else if (fixed !== 0 && sheet.heights[r]) tr.style.height = `${Math.min(sheet.heights[r], MAX_ROW_PIXELS)}px`;
     const num = el("th", String(r + 1));
     num.setAttribute("scope", "row");
     if (r < sheet.frozen.rows) {
@@ -581,7 +593,7 @@ export function sheetTable(sheet: Sheet, fill?: { width: number; height: number 
       const classes: string[] = [];
       // 數字、日期沒指定對齊時靠右、不換行（和 Excel 一樣）。
       if (isNumber(r, c)) classes.push("num");
-      if (sized && text && !f?.wrap && !isNumber(r, c)) {
+      if (fileSized && text && !f?.wrap && !isNumber(r, c)) {
         // 沒設定「自動換行」的文字只排一行（和 Excel 一樣）；靠左的字右邊是空格子時延伸過去，直到下一個有內容的格子。
         classes.push("line");
         let reach = 0;
