@@ -1184,7 +1184,7 @@ export const main: Record<string, Translation> = {
   "改用內建檢視": "Use built-in view",
   "改用 Office 預覽": "Use Office preview",
   "Office 預覽無法使用：{error}": "Office preview isn't available: {error}",
-  "Excel 用 Office 預覽": "Use Office preview for Excel",
-  "Windows 有安裝 Office 時，Excel 檔用 Office 的預覽顯示，格式與圖表和在 Excel 裡一樣；檢視時也可以按「改用內建檢視」切換":
-    "When Office is installed on Windows, Excel files are shown with Office's preview, so formatting and charts look the same as in Excel. You can also switch with Use built-in view while viewing.",
+  "用 Office 預覽": "Use Office preview",
+  "Windows 有安裝 Office 時，Word、Excel、PowerPoint 檔用 Office 的預覽顯示，版面、格式與圖表和在 Office 裡一樣；檢視時也可以按「改用內建檢視」切換":
+    "When Office is installed on Windows, Word, Excel and PowerPoint files are shown with Office's preview, so layout, formatting and charts look the same as in Office. You can also switch with Use built-in view while viewing.",
 };

@@ -283,6 +283,33 @@ test("Excel 檔的樣式：字型、底色、框線、數字格式、對齊、�
   await context.close();
 });
 
+test("Word、PowerPoint 檔的 Office 預覽：轉出來的內容換成預覽，撐滿分頁；可以切回內建檢視", async () => {
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("系統設計書.docx"), entry("產品介紹.pptx")] } },
+      read_office: [{ $base64: await wordFile() }, { $base64: await powerPointFile() }],
+      office_preview_available: true,
+    },
+  });
+  for (const name of ["系統設計書.docx", "產品介紹.pptx"]) {
+    await row(page, name).click();
+    const content = page.locator(".office-view .office-view-content").last();
+    const host = content.locator(".office-preview-host");
+    await host.waitFor();
+    await page.waitForFunction((p) => window.__fake.calls.some((c) => c.cmd === "office_preview_open" && c.args.path.endsWith(p)), name);
+    assert.equal(await content.locator(".office-doc").isHidden(), true);
+    // 撐滿分頁的寬度與高度，不照文件的寬度排。
+    const [inner, outer] = [await host.boundingBox(), await page.locator(".issue-pane .issue-scroll").last().boundingBox()];
+    assert.ok(outer.width - inner.width < 100 && inner.height > outer.height - 120, JSON.stringify({ inner, outer }));
+    await content.locator(".office-preview-toggle").click();
+    await content.locator(".office-doc").waitFor();
+    assert.equal(await host.isHidden(), true);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("PowerPoint 檔：逐張投影片列出標題、文字（照縮排）、表格與圖片", async () => {
   const { page, context, errors } = await open({
     desktop: {

@@ -53,7 +53,7 @@ export interface Settings {
   /** 編輯區字級（px）。 */
   editorFontSize: number;
   lineNumbers: boolean;
-  /** 桌面版（Windows、有安裝 Office）：Excel 檔用 Office 自己的預覽元件顯示（和檔案總管的預覽窗格一樣）。預設開啟。 */
+  /** 桌面版（Windows、有安裝 Office）：Word、Excel、PowerPoint 檔用 Office 自己的預覽元件顯示（和檔案總管的預覽窗格一樣）。預設開啟。 */
   officePreview: boolean;
   /** 自動補上右括號與引號（含全形「」（）等）。 */
   autoPairBrackets: boolean;

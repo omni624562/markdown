@@ -1,5 +1,6 @@
 //! Office 預覽：Windows 有安裝 Office 時，用 Office 自己的預覽元件（和檔案總管的「預覽窗格」同一個，
-//! Preview Handler）在 oMarker 的分頁裡顯示 Excel，格式、顏色、圖表都和在 Excel 裡看到的一樣（只能看，不能改）。
+//! Preview Handler）在 oMarker 的分頁裡顯示 Word、Excel、PowerPoint，版面、格式、圖表都和在 Office 裡看到的一樣
+//! （只能看，不能改）。
 //!
 //! 預覽是蓋在網頁上面的一個原生子視窗：前端（`web/src/app/office-preview.ts`）量好放表格的位置
 //! 告訴這裡（實體像素，相對於視窗的內容區），也告訴這裡哪些地方被選單、對話框、提示蓋住，
