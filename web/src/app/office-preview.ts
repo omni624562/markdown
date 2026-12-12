@@ -1,5 +1,5 @@
 /**
- * Excel 的 Office 預覽（Windows、有安裝 Office；原生端見 desktop/src/office_preview.rs）：Office 自己的預覽元件
+ * Word、Excel、PowerPoint 的 Office 預覽（Windows、有安裝 Office；原生端見 desktop/src/office_preview.rs）：Office 自己的預覽元件
  * 放在一個原生的子視窗裡，蓋在 `host` 上面，格式、圖表都和在 Excel 裡看到的一樣。
  *
  * 原生視窗不是網頁的一部分，所以這裡要一直追蹤 `host`：

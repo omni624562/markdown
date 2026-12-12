@@ -187,6 +187,17 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   }
   if (content.kind !== "excel") {
     box.replaceChildren(cleanOfficeHtml(content.html));
+    if (preview) {
+      // Word、PowerPoint：轉出來的內容放進一層，可以用 Office 預覽時整層換成預覽；切換按鈕放在上面的工具列。
+      const doc = document.createElement("div");
+      doc.className = "office-doc";
+      doc.append(...box.childNodes);
+      const tools = document.createElement("div");
+      tools.className = "office-sheet-tools office-preview-tools";
+      tools.hidden = true;
+      box.replaceChildren(tools, doc);
+      void offerPreview(preview, tools, [doc], doc).catch(reportError);
+    }
     return;
   }
   const sheets = content.sheets;
@@ -232,7 +243,7 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   // 頁籤在表格下面（和 Excel 一樣）。
   box.replaceChildren(tools, view, tabs);
   select(0);
-  if (preview) void offerPreview(preview, box, tools, view, tabs).catch(reportError);
+  if (preview) void offerPreview(preview, tools, [view, tabs], view).catch(reportError);
   // 點被截掉的格子展開、再點收回；鍵盤用 Enter、空白鍵。
   const toggle = (e: Event) => {
     const td = (e.target as Element).closest?.("td.clipped");
@@ -251,12 +262,13 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
 }
 
 /**
- * Windows 有安裝 Office 時：表格與頁籤換成 Office 的預覽（設定裡可以關掉），工具列多一個按鈕在兩種檢視之間切換。
- * 開不了時退回內建的檢視，並說明原因。
+ * Windows 有安裝 Office 時：內建的檢視（`hide`：Excel 是表格與頁籤，Word、PowerPoint 是轉出來的內容）換成 Office 的預覽
+ * （設定裡可以關掉），工具列多一個按鈕在兩種檢視之間切換。開不了時退回內建的檢視，並說明原因。
  */
-async function offerPreview(path: string, box: HTMLElement, tools: HTMLElement, view: HTMLElement, tabs: HTMLElement): Promise<void> {
+async function offerPreview(path: string, tools: HTMLElement, hide: HTMLElement[], after: HTMLElement): Promise<void> {
   const { attachPreview, detachPreview, previewAvailable, previewing } = await import("./office-preview.ts");
-  if (!(await previewAvailable(path)) || !box.isConnected) return;
+  if (!(await previewAvailable(path)) || !after.isConnected) return;
+  const article = after.closest<HTMLElement>(".office-view");
   const host = document.createElement("div");
   host.className = "office-preview-host";
   host.textContent = t("正在用 Office 預覽開啟…");
@@ -266,8 +278,10 @@ async function offerPreview(path: string, box: HTMLElement, tools: HTMLElement, 
   const toggle = barButton("table", "", "office-preview-toggle", () => setMode(!using));
   const setMode = async (on: boolean): Promise<void> => {
     using = on;
-    view.hidden = tabs.hidden = on;
+    for (const el of hide) el.hidden = on;
     host.hidden = !on;
+    // 預覽撐滿分頁（和 Excel 的表格一樣），不照文件的寬度排。
+    article?.classList.toggle("office-previewing", on);
     toggle.replaceChildren(icon(on ? "table" : "file-spreadsheet"), document.createTextNode(on ? t("改用內建檢視") : t("改用 Office 預覽")));
     if (!on) {
       if (previewing(host)) detachPreview();
@@ -282,7 +296,8 @@ async function offerPreview(path: string, box: HTMLElement, tools: HTMLElement, 
     }
   };
   tools.append(toggle, note);
-  view.after(host);
+  tools.hidden = false;
+  after.after(host);
   // 切到別的分頁再切回來（預覽已經給了別的檔案、或閒置太久關掉了）：看得到時重新開。
   new IntersectionObserver((entries) => {
     if (using && entries.some((e) => e.isIntersecting) && !previewing(host)) void setMode(true);
@@ -374,7 +389,8 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
       body.replaceChildren(bar, content);
       load().then(
         (data) => {
-          const preview = kind === "excel" && !opts.contained ? (opts.local ?? path) : undefined;
+          // Office 預覽：Excel、Word、PowerPoint（郵件不用）；壓縮檔裡的只用內建的檢視。
+          const preview = kind !== "mail" && !opts.contained ? (opts.local ?? path) : undefined;
           show(data, content, name, !!opts.contained, key, preview);
           // 郵件：連上 Azure DevOps 時可以用主旨和內文建立工作項目。
           if (data.kind === "mail" && app.ado?.account && !bar.querySelector(".office-view-workitem")) {
