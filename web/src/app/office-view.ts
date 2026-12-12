@@ -216,6 +216,8 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   view.className = "office-sheet";
   /** 調整過的凍結窗格（工作表的索引 → 凍結幾列、幾欄）。 */
   const frozenBy = new Map<number, { rows: number; cols: number }>();
+  /** 調整過的欄寬、列高（工作表的索引 → 像素；只影響畫面，不改檔案）。 */
+  const sizesBy = new Map<number, { cols: (number | undefined)[]; rows: (number | undefined)[] }>();
   /** 點選的儲存格（「凍結窗格」從這一格的上方與左邊凍結）。 */
   let picked: { row: number; col: number } | null = null;
   const select = (i: number) => {
@@ -229,9 +231,12 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     const fill = { width: view.clientWidth / scale, height: view.clientHeight / scale };
     // 使用者在這裡調整過凍結窗格時照調整的畫（只影響畫面，不改檔案）。
     const frozen = frozenBy.get(i);
-    const shown = frozen ? { ...sheet, frozen } : sheet;
+    const sizes = sizesBy.get(i);
+    const shown = { ...sheet, frozen: frozen ?? sheet.frozen, colPixels: sizes?.cols, rowPixels: sizes?.rows };
     view.replaceChildren(...note, sheet.rows.length ? content.table(shown, fill) : Object.assign(document.createElement("p"), { textContent: t("這個工作表是空的。") }));
     picked = null;
+    addResizeHandles(view);
+    resetSizes.hidden = !sizes;
     applyZoom();
     view.scrollTo(0, 0);
     requestAnimationFrame(() => {
@@ -265,16 +270,20 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   freezeButton.id = `sheet-freeze-${Math.random().toString(36).slice(2)}`;
   const index = () => Math.max(0, sheets.indexOf(current()));
   const frozenNow = () => frozenBy.get(index()) ?? current().frozen;
-  const refreeze = (frozen: { rows: number; cols: number }) => {
-    const i = index();
+  /** 重畫目前的工作表，捲動位置與點選的儲存格不變。 */
+  const redraw = () => {
     const at = { x: view.scrollLeft, y: view.scrollTop };
     const keep = picked;
+    select(index());
+    view.scrollTo(at.x, at.y);
+    if (keep) pick(keep.row, keep.col);
+  };
+  const refreeze = (frozen: { rows: number; cols: number }) => {
+    const i = index();
     const same = current().frozen;
     if (frozen.rows === same.rows && frozen.cols === same.cols) frozenBy.delete(i);
     else frozenBy.set(i, frozen);
-    select(i);
-    view.scrollTo(at.x, at.y);
-    if (keep) pick(keep.row, keep.col);
+    redraw();
   };
   setupMenu(freezeButton, null, () => [
     {
@@ -290,6 +299,85 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     { label: t("取消凍結窗格"), icon: "x", when: () => frozenNow().rows + frozenNow().cols > 0, run: () => refreeze({ rows: 0, cols: 0 }) },
   ]);
   tools.append(freezeButton);
+  // 調整欄寬、列高（和 Excel 一樣）：拖曳欄的字母右邊、列號下面的邊界；按兩下自動調整。只影響畫面，不改檔案。
+  const resize = (kind: "cols" | "rows", n: number, size: number | undefined) => {
+    const i = index();
+    const sizes = sizesBy.get(i) ?? { cols: [], rows: [] };
+    const table = view.querySelector<HTMLTableElement>("table.sheet-grid");
+    if (kind === "cols" && table && !table.classList.contains("sized")) {
+      // 檔案沒記欄寬（照內容自動排）：先記下每一欄現在的寬度，其他欄才不會跟著變。
+      const z = Number(table.style.zoom) || 1;
+      [...(table.tHead?.rows[0]?.cells ?? [])].slice(1).forEach((th, c) => (sizes.cols[c] ??= Math.round(th.getBoundingClientRect().width / z)));
+    }
+    sizes[kind][n] = size;
+    sizesBy.set(i, sizes);
+    redraw();
+  };
+  const resetSizes = barButton("rotate-ccw", t("還原欄寬與列高"), "sheet-resize-reset", async () => {
+    sizesBy.delete(index());
+    redraw();
+  });
+  resetSizes.hidden = true;
+  tools.append(resetSizes);
+  view.addEventListener("pointerdown", (e) => {
+    const handle = (e.target as Element).closest?.<HTMLElement>(".sheet-resize-col, .sheet-resize-row");
+    if (!handle || e.button !== 0) return;
+    e.preventDefault();
+    const table = view.querySelector<HTMLTableElement>("table.sheet-grid");
+    if (!table) return;
+    const z = Number(table.style.zoom) || 1;
+    const col = handle.classList.contains("sheet-resize-col");
+    const cell = handle.parentElement!;
+    const n = col ? [...cell.parentElement!.children].indexOf(cell) - 1 : [...cell.parentElement!.parentElement!.children].indexOf(cell.parentElement!);
+    const rect = cell.getBoundingClientRect();
+    const area = view.getBoundingClientRect();
+    const edge = col ? rect.left : rect.top;
+    const start = Math.round((col ? rect.width : rect.height) / z);
+    // 照按下時的位置算移動了多少（按在邊界的哪一點都一樣）。
+    const from = col ? e.clientX : e.clientY;
+    let size = start;
+    // 拖曳時畫一條虛線、顯示大小，放開才重畫（和 Excel 一樣）。
+    const guide = document.createElement("div");
+    guide.className = `sheet-resize-guide ${col ? "col" : "row"}`;
+    const tip = document.createElement("div");
+    tip.className = "sheet-resize-tip";
+    view.append(guide, tip);
+    const place = (x: number, y: number) => {
+      size = Math.round(Math.min(col ? 1000 : 600, Math.max(col ? 8 : 12, start + ((col ? x : y) - from) / z)));
+      const at = edge + size * z;
+      Object.assign(guide.style, col ? { left: `${at}px`, top: `${area.top}px`, height: `${area.height}px` } : { top: `${at}px`, left: `${area.left}px`, width: `${area.width}px` });
+      tip.textContent = col ? t("寬度：{n} 像素", { n: size }) : t("高度：{n} 像素", { n: size });
+      tip.style.left = `${Math.min(x + 12, window.innerWidth - tip.offsetWidth - 4)}px`;
+      tip.style.top = `${Math.min(y + 16, window.innerHeight - tip.offsetHeight - 4)}px`;
+    };
+    place(e.clientX, e.clientY);
+    handle.setPointerCapture(e.pointerId);
+    const move = (m: PointerEvent) => place(m.clientX, m.clientY);
+    const end = (u: PointerEvent) => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      guide.remove();
+      tip.remove();
+      if (u.type === "pointerup" && size !== start) resize(col ? "cols" : "rows", n, size);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  });
+  view.addEventListener("dblclick", (e) => {
+    const handle = (e.target as Element).closest?.<HTMLElement>(".sheet-resize-col, .sheet-resize-row");
+    if (!handle) return;
+    e.preventDefault();
+    const cell = handle.parentElement!;
+    if (handle.classList.contains("sheet-resize-row")) {
+      // 列高自動調整：照內容（不照檔案記的列高）。
+      resize("rows", [...cell.parentElement!.parentElement!.children].indexOf(cell.parentElement!), 0);
+      return;
+    }
+    const c = [...cell.parentElement!.children].indexOf(cell) - 1;
+    resize("cols", c, fitWidth(view, c) ?? current().defaultWidth);
+  });
   // 點一下儲存格：標出來（凍結窗格的位置）。
   function pick(row: number, col: number): void {
     for (const old of view.querySelectorAll(".sheet-selected")) old.classList.remove("sheet-selected");
@@ -477,6 +565,34 @@ function markClipped(view: HTMLElement): void {
     td.setAttribute("aria-expanded", "false");
     td.title = t("點一下看全文，再點一下收回");
   }
+}
+
+/** 欄的字母右邊、列號下面加上拖曳調整大小的邊界。 */
+function addResizeHandles(view: HTMLElement): void {
+  const table = view.querySelector<HTMLTableElement>("table.sheet-grid");
+  if (!table) return;
+  const handle = (className: string, title: string) => Object.assign(document.createElement("span"), { className, title, ariaHidden: "true" });
+  const colTip = t("拖曳調整欄寬，按兩下自動調整");
+  const rowTip = t("拖曳調整列高，按兩下自動調整");
+  for (const th of [...(table.tHead?.rows[0]?.cells ?? [])].slice(1)) th.append(handle("sheet-resize-col", colTip));
+  for (const th of table.querySelectorAll<HTMLElement>("tbody th")) th.append(handle("sheet-resize-row", rowTip));
+}
+
+/** 欄寬自動調整：量這一欄每一格的文字（每一行）最寬的寬度（像素，縮放前）；沒有內容時是 undefined。 */
+function fitWidth(view: HTMLElement, col: number): number | undefined {
+  const context = document.createElement("canvas").getContext("2d");
+  if (!context) return undefined;
+  let widest = 0;
+  for (const td of view.querySelectorAll<HTMLElement>(`table.sheet-grid tbody td[data-c="${col}"]:not([colspan])`)) {
+    const text = td.querySelector(".sheet-cell")?.textContent ?? "";
+    if (!text.trim()) continue;
+    // `font` 簡寫在有 font-variant-numeric 等設定時是空的，所以自己組。
+    const style = getComputedStyle(td.querySelector(".sheet-cell") ?? td);
+    context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    for (const line of text.split("\n")) widest = Math.max(widest, context.measureText(line).width);
+  }
+  // 左右的留白（各 8px）、框線與一點餘裕。
+  return widest ? Math.min(1000, Math.max(24, Math.ceil(widest + 20))) : undefined;
 }
 
 /** 欄的字母（0 → A、26 → AA），和 office-read 的 columnName 一樣（這裡不載入 office-read）。 */

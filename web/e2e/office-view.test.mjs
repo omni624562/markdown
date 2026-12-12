@@ -526,6 +526,72 @@ test("Excel 檔的凍結窗格可以調整：點一下儲存格再選「凍結�
   await context.close();
 });
 
+test("Excel 檔可以調整欄寬、列高：拖曳邊界、按兩下自動調整、還原；縮放時也對", async () => {
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("清單.xlsx")] } },
+      read_office: { $base64: await linkedExcelFile() },
+    },
+  });
+  await row(page, "清單.xlsx").click();
+  const view = page.locator(".office-view .office-view-content");
+  const sheet = view.locator(".office-sheet");
+  await sheet.locator("table").waitFor();
+  const reset = view.locator(".sheet-resize-reset");
+  assert.equal(await reset.isVisible(), false);
+  // 放大到 150%（110、125、150）：拖曳的距離是畫面上的距離。
+  for (let i = 0; i < 3; i++) await view.locator(".sheet-zoom-in").click();
+  assert.equal(await view.locator(".sheet-zoom-level").textContent(), "150%");
+  await sheet.evaluate((el) => el.scrollTo(0, 0));
+  const colB = sheet.locator("thead th").nth(2);
+  const row3 = sheet.locator("tbody tr").nth(2);
+  const drag = async (handle, dx, dy) => {
+    const box = await handle.boundingBox();
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx / 2, y + dy / 2);
+    await page.mouse.move(x + dx, y + dy);
+    assert.equal(await page.locator(".sheet-resize-guide").count(), 1);
+    assert.match(await page.locator(".sheet-resize-tip").textContent(), /\d+ 像素/);
+    await page.mouse.up();
+    assert.equal(await page.locator(".sheet-resize-guide, .sheet-resize-tip").count(), 0);
+  };
+  // 拖曳 B 欄右邊界 150px（縮放 150%，所以寬 100px）。
+  const b = (await colB.boundingBox()).width;
+  await drag(colB.locator(".sheet-resize-col"), 150, 0);
+  const b2 = (await colB.boundingBox()).width;
+  assert.ok(Math.abs(b2 - b - 150) <= 3, JSON.stringify({ b, b2 }));
+  assert.equal(await reset.isVisible(), true);
+  // 其他欄不變（A 欄寬度一樣）。
+  const a1 = (await sheet.locator("thead th").nth(1).boundingBox()).width;
+  // 第 3 列拉高 60px。
+  const h = (await row3.boundingBox()).height;
+  await drag(row3.locator("th .sheet-resize-row"), 0, 60);
+  const h2 = (await row3.boundingBox()).height;
+  assert.ok(Math.abs(h2 - h - 60) <= 3, JSON.stringify({ h, h2 }));
+  assert.equal((await sheet.locator("thead th").nth(1).boundingBox()).width, a1);
+  // 換工作表再回來：調整的大小還在。
+  await view.locator(".office-sheet-tabs button", { hasText: "摘要" }).click();
+  await view.locator(".office-sheet-tabs button", { hasText: "清單" }).click();
+  assert.ok(Math.abs((await colB.boundingBox()).width - b2) <= 1);
+  // 按兩下自動調整：欄寬配合內容（比拉寬的 100px 窄、比 0 寬）。
+  await colB.locator(".sheet-resize-col").dblclick();
+  const fit = (await colB.boundingBox()).width;
+  assert.ok(fit > 20 && fit < b2, JSON.stringify({ fit, b2 }));
+  const text = await sheet.locator('tbody td[data-c="1"] .sheet-cell').evaluateAll((cells) => cells.filter((c) => c.textContent.trim()).map((c) => ({ text: c.textContent, sw: c.scrollWidth, cw: c.clientWidth, fits: c.scrollWidth <= c.clientWidth + 1, td: c.parentElement.className })));
+  assert.ok(text.every((c) => c.fits), JSON.stringify(text));
+  // 還原：回到原本的大小，按鈕藏起來。
+  await reset.click();
+  assert.ok(Math.abs((await colB.boundingBox()).width - b) <= 1);
+  assert.ok(Math.abs((await row3.boundingBox()).height - h) <= 1);
+  assert.equal(await reset.isVisible(), false);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Excel 檔的樣式：字型、底色、框線、數字格式、對齊、換行和 Excel 一樣", async () => {
   const { page, context, errors } = await open({
     desktop: {
