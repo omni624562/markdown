@@ -355,6 +355,33 @@ test("Excel 檔的凍結窗格、超連結與註解：凍結的列、欄捲動�
   await context.close();
 });
 
+test("寬視窗：Excel 的表格與 Office 預覽撐滿分頁的寬度，不受「預覽寬度」設定限制", async () => {
+  const { page, context, errors } = await open({
+    viewport: { width: 1920, height: 1080 },
+    settings: { previewWidth: "narrow" },
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("清單.xlsx"), entry("預算.xlsx")] } },
+      read_office: [{ $base64: await linkedExcelFile() }, { $base64: await excelFile() }],
+      office_preview_available: true,
+      office_preview_open: [{ $error: "找不到預覽元件" }, null],
+    },
+  });
+  const pane = page.locator(".issue-pane .issue-scroll").last();
+  await row(page, "清單.xlsx").click();
+  const sheet = page.locator(".office-view .office-sheet").last();
+  await sheet.locator("table").waitFor();
+  const [outer, inner] = [await pane.boundingBox(), await sheet.boundingBox()];
+  assert.ok(outer.width - inner.width <= 40, JSON.stringify({ outer, inner }));
+  await row(page, "預算.xlsx").click();
+  const host = page.locator(".office-view .office-preview-host").last();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "office_preview_place"));
+  const [outer2, box] = [await pane.boundingBox(), await host.boundingBox()];
+  assert.ok(outer2.width - box.width <= 40 && box.height > outer2.height - 160, JSON.stringify({ outer2, box }));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Excel 檔的樣式：字型、底色、框線、數字格式、對齊、換行和 Excel 一樣", async () => {
   const { page, context, errors } = await open({
     desktop: {
