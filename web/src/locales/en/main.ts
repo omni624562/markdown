@@ -1191,6 +1191,7 @@ export const main: Record<string, Translation> = {
   "解除封鎖後，這個檔案會被當成你自己電腦上的檔案，Office 會直接開啟它的內容（和檔案總管「內容」裡的「解除封鎖」一樣）。只解除你信任的檔案。": "After unblocking, the file is treated like one created on your computer and Office opens its contents directly (the same as Unblock in File Explorer's Properties). Only unblock files you trust.",
   "解除封鎖並預覽": "Unblock and preview",
   "用 Office 預覽": "Use Office preview",
+  "這個檔案有加密或權限保護（例如公司的敏感度標籤），或是舊版的 Office 格式（.doc、.xls、.ppt），oMarker 內建的檢視讀不到內容": "The file is encrypted or protected (for example, by a sensitivity label), or it's in an older Office format (.doc, .xls, .ppt), so oMarker's built-in view can't read it",
   "從網路下載的檔案自動解除封鎖": "Automatically unblock downloaded files",
   "工作項目的附件等從網路下載的檔案，Windows 不讓預覽；開啟後不再詢問，直接解除封鎖並用 Office 預覽。只在你信任這些檔案的來源時開啟": "Windows won't preview files downloaded from the internet, such as work item attachments. When this is on, they're unblocked and shown in Office preview without asking. Only turn it on if you trust where these files come from.",
   "以後一律自動解除": "Always unblock",

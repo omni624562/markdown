@@ -5,7 +5,7 @@
 import mammoth from "mammoth";
 import { htmlToMarkdown } from "./html-paste.ts";
 import { t } from "./i18n.ts";
-import { zipUncompressedSize } from "./zip-size.ts";
+import { isCompoundFile, protectedMessage, zipUncompressedSize } from "./zip-size.ts";
 
 /** 解壓縮後超過這個大小就不匯入（正常的 Word 檔，連圖片也很少超過幾百 MB）。 */
 const MAX_UNCOMPRESSED = 500 * 1024 * 1024;
@@ -44,6 +44,7 @@ function base64ToBytes(b64: string): Uint8Array {
 /** Word 檔用 mammoth 轉成 HTML（圖片交給 `saveImage` 決定網址）；`html` 還沒整理過，顯示前要經過 office-html.ts 的白名單。 */
 export async function docxToHtml(data: ArrayBuffer, saveImage: SaveImage): Promise<{ html: string; messages: { type: string; message: string }[] }> {
   const size = zipUncompressedSize(data);
+  if (size === null && isCompoundFile(data)) throw new Error(protectedMessage());
   if (size === null) throw new Error(t("這不是有效的 Word（.docx）檔案"));
   if (size > MAX_UNCOMPRESSED) throw new Error(t("這個 Word 檔解壓縮後太大，可能是損毀或惡意的檔案，已取消匯入"));
   const result = await mammoth.convertToHtml(

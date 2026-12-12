@@ -12,7 +12,7 @@ import { BUILTIN_FORMATS, DEFAULT_THEME, borderCss, colorOf, formatDate, formatN
 
 /** 列高最多多高（像素）：格子最多顯示六行，再高只是空白。 */
 const MAX_ROW_PIXELS = 128;
-import { zipUncompressedSize } from "./zip-size.ts";
+import { isCompoundFile, protectedMessage, zipUncompressedSize } from "./zip-size.ts";
 
 /** 解壓縮後超過這個大小就不讀（可能是損毀或惡意的檔案）。 */
 const MAX_UNCOMPRESSED = 500 * 1024 * 1024;
@@ -22,6 +22,7 @@ export const MAX_COLS = 200;
 
 async function openZip(data: ArrayBuffer, what: string): Promise<JSZip> {
   const size = zipUncompressedSize(data);
+  if (size === null && isCompoundFile(data)) throw new Error(protectedMessage());
   if (size === null) throw new Error(t("這不是有效的 {what} 檔案", { what }));
   if (size > MAX_UNCOMPRESSED) throw new Error(t("這個檔案解壓縮後太大，可能是損毀或惡意的檔案"));
   return JSZip.loadAsync(data);
