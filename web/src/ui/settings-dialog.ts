@@ -229,6 +229,12 @@ const LOOK_GROUPS: Group[] = [
         hint: t("Windows 有安裝 Office 時，Word、Excel、PowerPoint 檔用 Office 的預覽顯示，版面、格式與圖表和在 Office 裡一樣；檢視時也可以按「改用內建檢視」切換"),
         desktopOnly: true,
       },
+      {
+        key: "officePreviewUnblock",
+        label: t("從網路下載的檔案自動解除封鎖"),
+        hint: t("工作項目的附件等從網路下載的檔案，Windows 不讓預覽；開啟後不再詢問，直接解除封鎖並用 Office 預覽。只在你信任這些檔案的來源時開啟"),
+        desktopOnly: true,
+      },
     ],
   },
 ];

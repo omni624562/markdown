@@ -50,7 +50,7 @@ const ICONS: Record<OfficeKind, string> = { word: "file-text", excel: "file-spre
 /** 讀好的內容：Word 是 mammoth 轉出的 HTML，Excel 是工作表，PowerPoint 是投影片的 HTML（都還沒經過白名單）。 */
 type Content =
   | { kind: "word"; html: string }
-  | { kind: "excel"; sheets: Sheet[]; table(sheet: Sheet): HTMLTableElement; limit: { rows: number; cols: number } }
+  | { kind: "excel"; sheets: Sheet[]; table(sheet: Sheet, fill?: { width: number; height: number }): HTMLTableElement; limit: { rows: number; cols: number } }
   | { kind: "powerpoint"; html: string }
   | { kind: "mail"; subject: string; text: string; html: string; attachments: MailAttachment[] };
 
@@ -216,7 +216,9 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     const sheet = sheets[i];
     const cut = contained ? t("只顯示前 {rows} 列、{cols} 欄；完整內容請另存到電腦再開啟。", content.limit) : t("只顯示前 {rows} 列、{cols} 欄；完整內容請用預設的程式開啟。", content.limit);
     const note = sheet.truncated ? [Object.assign(document.createElement("p"), { className: "office-sheet-note", textContent: cut })] : [];
-    view.replaceChildren(...note, sheet.rows.length ? content.table(sheet) : Object.assign(document.createElement("p"), { textContent: t("這個工作表是空的。") }));
+    // 和 Excel 一樣：內容不夠填滿時，後面畫空白的格子補滿看得到的範圍。
+    const fill = { width: view.clientWidth, height: view.clientHeight };
+    view.replaceChildren(...note, sheet.rows.length ? content.table(sheet, fill) : Object.assign(document.createElement("p"), { textContent: t("這個工作表是空的。") }));
     view.scrollTo(0, 0);
     requestAnimationFrame(() => {
       markClipped(view);
@@ -324,26 +326,36 @@ async function offerPreview(path: string, tools: HTMLElement, hide: HTMLElement[
     if (using && entries.some((e) => e.isIntersecting) && !previewing(host)) void setMode(true);
   }).observe(host);
   if (blocked) {
+    const unblock = async () => {
+      await unblockPreview(path);
+      button.remove();
+      toggle.disabled = false;
+      await setMode(true);
+    };
     // 從網路下載的檔案（例如附件）：Windows 不讓預覽（和檔案總管一樣），不去試；使用者確認後才解除封鎖。
+    // 設定了「自動解除封鎖」時直接解除（只有使用者自己開啟這個設定）。
+    if (app.settings.value.officePreviewUnblock && app.settings.value.officePreview) {
+      await unblockPreview(path);
+      await setMode(true);
+      return;
+    }
     await setMode(false);
     toggle.disabled = true;
     note.textContent = t("這個檔案是從網路下載的，Windows 不允許預覽。");
-    const unblock = barButton("lock-open", t("解除封鎖並預覽…"), "office-preview-unblock", async () => {
+    const button = barButton("lock-open", t("解除封鎖並預覽…"), "office-preview-unblock", async () => {
       const ok = await choose(
         t("解除封鎖？"),
         t("解除封鎖後，這個檔案會被當成你自己電腦上的檔案，Office 會直接開啟它的內容（和檔案總管「內容」裡的「解除封鎖」一樣）。只解除你信任的檔案。"),
         [
-          { id: "unblock", label: t("解除封鎖並預覽"), danger: true },
+          { id: "unblock", label: t("解除封鎖並預覽") },
+          { id: "always", label: t("以後一律自動解除"), danger: true },
           { id: "cancel", label: t("取消"), primary: true },
         ],
       );
-      if (ok !== "unblock") return;
-      await unblockPreview(path);
-      unblock.remove();
-      toggle.disabled = false;
-      await setMode(true);
+      if (ok === "always") app.settings.update({ officePreviewUnblock: true });
+      if (ok === "unblock" || ok === "always") await unblock();
     });
-    note.after(unblock);
+    note.after(button);
     return;
   }
   await setMode(app.settings.value.officePreview);
