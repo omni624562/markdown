@@ -138,3 +138,65 @@ test("工作項目的修改紀錄：同一個分頁開啟，排成時間軸，�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("修改紀錄：Excel 附件換成新版本時寫「更新附件」，按「比較新舊版本」列出改了哪些儲存格", async () => {
+  const JSZip = (await import("jszip")).default;
+  const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const book = async (result) => {
+    const zip = new JSZip();
+    zip.file("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
+    zip.file("xl/workbook.xml", `<workbook ${NS}><sheets><sheet name="測試案例" sheetId="1" r:id="rId1"/></sheets></workbook>`);
+    zip.file(
+      "xl/_rels/workbook.xml.rels",
+      '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    );
+    zip.file(
+      "xl/worksheets/sheet1.xml",
+      `<worksheet ${NS}><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>登入</t></is></c><c r="B1" t="inlineStr"><is><t>${result}</t></is></c></row></sheetData></worksheet>`,
+    );
+    return (await zip.generateAsync({ type: "nodebuffer" })).toString("base64");
+  };
+  const OLD = "https://ado.test/c/_apis/wit/attachments/old1";
+  const NEW = "https://ado.test/c/_apis/wit/attachments/new1";
+  const dir = (id) => `C:\\Users\\me\\AppData\\Local\\Temp\\omarker-attachments\\${id}\\測試案例.xlsx`;
+  const history = [
+    {
+      rev: 5,
+      author: "王小明",
+      date: "2026-10-30T03:00:00Z",
+      fields: [],
+      comment: null,
+      added: [{ kind: "attachment", id: null, name: "測試案例.xlsx", url: NEW }],
+      removed: [{ kind: "attachment", id: null, name: "測試案例.xlsx", url: OLD }],
+    },
+  ];
+  const { page, context, errors } = await open({
+    desktop: {
+      ado_account: { url: "https://ado.test/c", name: "王小明" },
+      ado_work_item: DETAIL,
+      ado_work_item_history: [history],
+      ado_attachment_view: { $by: "url", values: { [OLD]: dir("a1"), [NEW]: dir("b2") } },
+      read_office: { $by: "path", values: { [dir("a1")]: { $base64: await book("未測") }, [dir("b2")]: { $base64: await book("通過") } } },
+    },
+  });
+  await page.keyboard.press("Control+P");
+  await page.locator("dialog[open] input").first().fill("#42");
+  await page.locator("dialog[open] [role=option]").first().waitFor();
+  await page.keyboard.press("Enter");
+  await page.locator(".issue-pane .issue-body", { hasText: "說明" }).waitFor();
+  await page.locator(".issue-pane button[aria-label^='修改紀錄']").click();
+  const body = page.locator(".issue-pane .issue-body");
+  await body.locator(".wih-entry", { hasText: "更新附件" }).waitFor();
+  assert.doesNotMatch(await body.textContent(), /移除附件|加入附件/, "一個移除、一個加入合成「更新附件」");
+  await body.getByRole("link", { name: "比較新舊版本" }).click();
+  await body.locator("table").waitFor();
+  assert.match(await body.locator("h1").textContent(), /比較附件：測試案例\.xlsx/);
+  assert.match(await body.textContent(), /共 1 格不同。/);
+  const rows = await body.locator("table tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.cells].map((td) => td.textContent.trim())));
+  assert.deepEqual(rows, [["B1", "未測", "通過"]]);
+  // 兩個版本都下載下來比較。
+  const urls = await page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "ado_attachment_view").map((c) => c.args.url));
+  assert.deepEqual([...urls].sort(), [NEW, OLD]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

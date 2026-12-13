@@ -1766,7 +1766,8 @@ fn reads_work_item_history() {
         vec![RevisionLink {
             kind: "parent",
             id: Some(42),
-            name: "Parent".into()
+            name: "Parent".into(),
+            url: None,
         }]
     );
     assert_eq!(
@@ -1774,7 +1775,8 @@ fn reads_work_item_history() {
         vec![RevisionLink {
             kind: "attachment",
             id: None,
-            name: "log.txt".into()
+            name: "log.txt".into(),
+            url: Some("https://tfs/DC/_apis/wit/attachments/x".into()),
         }]
     );
     let created = &list[1];

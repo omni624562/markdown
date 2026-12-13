@@ -14,7 +14,7 @@ import { decorateMarks } from "../ui/work-item-marks.ts";
 import { linkWorkItemRefs } from "./work-item-refs.ts";
 import * as storage from "../storage.ts";
 import { isWorkItemShortcut } from "../wiki-shortcuts.ts";
-import { historyMarkdown } from "../work-item-history.ts";
+import { compareLinkOf, historyMarkdown } from "../work-item-history.ts";
 import { type Iteration, longFields } from "../work-item-fields.ts";
 import { openAttachment, saveAttachment, showIssue } from "./ado-files.ts";
 import { insertIssueLink } from "./ado-links.ts";
@@ -288,6 +288,12 @@ function showWorkItemHistory(item: AdoWorkItem): void {
       },
       insertLink: () => insertIssueLink(item),
       link: (href) => {
+        // 「更新附件 … （比較新舊版本）」：列出 Excel 附件改了哪些儲存格。
+        const compare = compareLinkOf(href);
+        if (compare) {
+          void import("./attachment-compare.ts").then((m) => m.showAttachmentCompare(item, compare, () => insertIssueLink(item)), reportError);
+          return true;
+        }
         const id = workItemIdOf(href);
         if (id === null) return false;
         void openWorkItemById(id);

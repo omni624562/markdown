@@ -540,6 +540,8 @@ export interface AdoRevisionLink {
   kind: "parent" | "child" | "related" | "predecessor" | "successor" | "attachment" | "hyperlink" | "other";
   id: number | null;
   name: string;
+  /** 附件的網址（比較同一個附件的新舊版本用）；其他關聯沒有。 */
+  url?: string;
 }
 
 /** 工作項目修改記錄的一筆。 */

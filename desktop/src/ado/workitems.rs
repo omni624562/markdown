@@ -1464,6 +1464,9 @@ pub struct RevisionLink {
     pub(super) kind: &'static str,
     pub(super) id: Option<u64>,
     pub(super) name: String,
+    /// 附件的網址（比較同一個附件的新舊版本用）；其他關聯沒有。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) url: Option<String>,
 }
 
 /// 修改記錄的一筆：誰、什麼時候、改了哪些欄位、留言、加了或移除哪些關聯。
@@ -1568,7 +1571,13 @@ fn revision_link(r: &Value) -> Option<RevisionLink> {
     } else {
         name
     };
-    Some(RevisionLink { kind, id, name })
+    let url = (kind == "attachment" && !url.is_empty()).then(|| url.to_string());
+    Some(RevisionLink {
+        kind,
+        id,
+        name,
+        url,
+    })
 }
 
 /// `wit/workItems/{id}/updates` 的回應整理成修改記錄（最新的在前）；只改了系統欄位的那幾次略過。

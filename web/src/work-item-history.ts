@@ -159,7 +159,46 @@ export interface HistoryEntry {
 }
 
 const timeOf = (date: string | null) => (date ? Date.parse(date) : NaN);
-const linkKey = (l: AdoRevisionLink) => `${l.kind}\u0000${l.id ?? ""}\u0000${l.name}`;
+const linkKey = (l: AdoRevisionLink) => `${l.kind}\u0000${l.id ?? ""}\u0000${l.name}\u0000${l.url ?? ""}`;
+
+/** 修改紀錄裡「比較新舊版本」連結的記號：`<新附件的網址>#omarker-compare=<舊附件的網址>&name=<檔名>`。 */
+const COMPARE = "#omarker-compare=";
+
+const compareLink = (r: { name: string; before: string; after: string }) =>
+  `${r.after}${COMPARE}${encodeURIComponent(r.before)}&name=${encodeURIComponent(r.name)}`;
+
+/** 「比較新舊版本」連結：新舊附件的網址與檔名（不是這種連結時回傳 null）。 */
+export function compareLinkOf(href: string): { before: string; after: string; name: string } | null {
+  const at = href.indexOf(COMPARE);
+  if (at < 0) return null;
+  const params = new URLSearchParams(`before=${href.slice(at + COMPARE.length)}`);
+  return { after: href.slice(0, at), before: params.get("before") ?? "", name: params.get("name") ?? "" };
+}
+
+/**
+ * 加入與移除的附件配對：同名的附件一個移除、一個加入就是「換成新版本」（例如在 oMarker 裡改好 Excel 附件存回）。
+ * 合成一項的幾次修改裡，加了又拿掉的中間版本不算。
+ */
+export function pairAttachments(added: AdoRevisionLink[], removed: AdoRevisionLink[]) {
+  const isAttachment = (l: AdoRevisionLink) => l.kind === "attachment" && !!l.url;
+  const urls = (list: AdoRevisionLink[]) => new Set(list.filter(isAttachment).map((l) => l.url));
+  const [addedUrls, removedUrls] = [urls(added), urls(removed)];
+  // 加了又拿掉（中間版本）：兩邊都不列。
+  let restAdded = added.filter((l) => !isAttachment(l) || !removedUrls.has(l.url));
+  const restRemoved = removed.filter((l) => !isAttachment(l) || !addedUrls.has(l.url));
+  const replaced: { name: string; before: string; after: string }[] = [];
+  const stillRemoved: AdoRevisionLink[] = [];
+  for (const old of restRemoved) {
+    const next = isAttachment(old) ? [...restAdded].reverse().find((l) => isAttachment(l) && l.name.toLowerCase() === old.name.toLowerCase()) : undefined;
+    if (!next) {
+      stillRemoved.push(old);
+      continue;
+    }
+    replaced.push({ name: next.name, before: old.url!, after: next.url! });
+    restAdded = restAdded.filter((l) => l !== next);
+  }
+  return { replaced, added: restAdded, removed: stillRemoved };
+}
 
 function unionLinks(lists: AdoRevisionLink[][]): AdoRevisionLink[] {
   const seen = new Map<string, AdoRevisionLink>();
@@ -237,8 +276,18 @@ function changeLines(item: AdoWorkItem, e: HistoryEntry): { lines: string[]; onl
   }
   const reordered = e.fields.some((f) => RANK_FIELDS.has(f.field));
   if (reordered) lines.push(t("調整 Backlog 順序"));
-  for (const l of e.added) lines.push(t("加入{link}", { link: linkText(item, l) }));
-  for (const l of e.removed) lines.push(t("移除{link}", { link: linkText(item, l) }));
+  const links = pairAttachments(e.added, e.removed);
+  for (const r of links.replaced) {
+    const name = inlineText(r.name);
+    // Excel 活頁簿可以比較改了哪些儲存格。
+    lines.push(
+      /\.xlsx$/i.test(r.name)
+        ? t("更新附件 {name}（{compare}）", { name, compare: "[" + t("比較新舊版本") + "](<" + compareLink(r) + ">)" })
+        : t("更新附件 {name}", { name }),
+    );
+  }
+  for (const l of links.added) lines.push(t("加入{link}", { link: linkText(item, l) }));
+  for (const l of links.removed) lines.push(t("移除{link}", { link: linkText(item, l) }));
   return { lines, onlyReorder: reordered && lines.length === 1 };
 }
 
