@@ -862,6 +862,107 @@ test("長文字延伸到右邊的空格子上時，點那些空格子選的是�
   await context.close();
 });
 
+test("Excel 檔的插入、刪除列：「列」按鈕與列號的右鍵選單；公式、合併儲存格、註解、別的工作表與名稱定義跟著移動；Ctrl+Z 復原；存檔時一起存", async () => {
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("訂單.xlsx")] } },
+      read_office: { $base64: (await rowsExcelFile()).toString("base64") },
+      save_sheet: { kind: "saved", hash: "h2" },
+    },
+  });
+  await row(page, "訂單.xlsx").click();
+  const view = page.locator(".office-view .office-view-content");
+  const sheet = view.locator(".office-sheet");
+  await sheet.locator("table").waitFor();
+  const cell = (r, c) => sheet.locator("tbody tr").nth(r).locator(`td[data-c="${c}"]`);
+  const column = async (c, n) => {
+    const out = [];
+    for (let r = 0; r < n; r++) out.push(await cell(r, c).textContent());
+    return out;
+  };
+  const done = (text) => page.locator(".toast, [role=status]", { hasText: text }).last().waitFor({ state: "attached" });
+  const menu = async (label, after) => {
+    await view.locator(".sheet-rows").click();
+    await page.locator(".menu:popover-open").getByText(label).click();
+    await done(after);
+  };
+  // 還沒點儲存格：說明要先點一下。
+  await view.locator(".sheet-rows").click();
+  await page.locator(".menu:popover-open").getByText("先點一下儲存格").waitFor();
+  await page.keyboard.press("Escape");
+
+  // 點 A3，在上方插入一列：第 3 列空白，下面的往下移；「儲存」變成可以按。
+  await cell(2, 0).click();
+  await menu("在第 3 列上方插入一列", "已在第 3 列插入一列");
+  assert.deepEqual(await column(0, 5), ["名稱", "產品 A", "", "產品 B", "合計"]);
+  assert.equal(await cell(2, 0).evaluate((td) => td.classList.contains("sheet-selected")), true);
+  assert.equal(await view.locator(".sheet-save.sheet-dirty").isVisible(), true);
+  // 合併儲存格（D1:D3 跨過插入的位置，變成 D1:D4）、註解（B3 → B4）跟著移動。
+  assert.equal(await cell(0, 3).getAttribute("rowspan"), "4");
+  assert.equal(await cell(3, 1).evaluate((td) => td.classList.contains("commented")), true);
+  // 新的列可以打字。
+  await page.keyboard.insertText("產品 C");
+  await page.keyboard.press("Tab");
+  await page.keyboard.insertText("5");
+  await page.keyboard.press("Enter");
+
+  // 列號上按右鍵刪除第 2 列（產品 A）。
+  await sheet.locator("tbody tr").nth(1).locator("th").click({ button: "right" });
+  await page.locator(".menu:popover-open").getByText("刪除第 2 列").click();
+  await done("已刪除第 2 列");
+  assert.deepEqual(await column(0, 4), ["名稱", "產品 C", "產品 B", "合計"]);
+  // Ctrl+Z：回到刪除之前（打的字還在）。
+  await cell(0, 0).click();
+  await page.keyboard.press("Control+z");
+  await page.waitForFunction(() => document.querySelectorAll(".office-sheet tbody tr")[1]?.textContent.includes("產品 A"));
+  assert.deepEqual(await column(0, 5), ["名稱", "產品 A", "產品 C", "產品 B", "合計"]);
+  assert.equal(await cell(2, 1).textContent(), "5");
+  // 再刪一次第 2 列，存檔。
+  await cell(1, 0).click();
+  await menu("刪除第 2 列", "已刪除第 2 列");
+  await page.waitForFunction(() => !document.querySelectorAll(".office-sheet tbody tr")[1]?.textContent.includes("產品 A"));
+  await page.keyboard.press("Control+s");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "save_sheet"));
+  const saved = (await page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "save_sheet").map((c) => c.args)))[0];
+  const out = await JSZip.loadAsync(Buffer.from(saved.dataBase64, "base64"));
+  const xml = await out.file("xl/worksheets/sheet1.xml").async("string");
+  assert.match(xml, /<row r="2"><c r="A2" t="inlineStr"><is><t>產品 C<\/t><\/is><\/c><c r="B2"><v>5<\/v><\/c><\/row>/);
+  assert.match(xml, /<row r="3"><c r="A3" t="s"><v>2<\/v><\/c><c r="B3"><v>20<\/v><\/c><c r="C3"><f>B3\*2<\/f><v>40<\/v><\/c><\/row>/);
+  // 合計：範圍縮小；共用公式展開成每一格自己的公式；刪掉的格子變成 #REF!。
+  assert.match(xml, /<c r="B4"><f>SUM\(B2:B3\)<\/f>/);
+  assert.match(xml, /<c r="C4"><f>#REF!\+C3<\/f>/);
+  assert.match(xml, /<mergeCell ref="D1:D3"\/>/);
+  const comments = await out.file("xl/comments1.xml").async("string");
+  assert.match(comments, /<comment ref="B3"/);
+  // 別的工作表、名稱定義裡指到「訂單」的參照。
+  assert.match(await out.file("xl/worksheets/sheet2.xml").async("string"), /<f>訂單!B4\+訂單!A1<\/f>/);
+  assert.match(await out.file("xl/workbook.xml").async("string"), /<definedName name="合計">訂單!\$B\$4<\/definedName>/);
+  // 存好後「儲存」變灰。
+  await view.locator(".sheet-save:not(.sheet-dirty)").waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** 插入、刪除列用的活頁簿：公式（含共用公式）、合併儲存格、註解，另一個工作表與名稱定義指到這個工作表。 */
+async function rowsExcelFile() {
+  const zip = new JSZip();
+  zip.file("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
+  zip.file("xl/workbook.xml", `<workbook ${NS}><sheets><sheet name="訂單" sheetId="1" r:id="rId1"/><sheet name="摘要" sheetId="2" r:id="rId2"/></sheets><definedNames><definedName name="合計">訂單!$B$4</definedName></definedNames></workbook>`);
+  zip.file("xl/_rels/workbook.xml.rels", rels(rel("rId1", "worksheet", "worksheets/sheet1.xml"), rel("rId2", "worksheet", "worksheets/sheet2.xml"), rel("rId3", "sharedStrings", "sharedStrings.xml")));
+  zip.file("xl/sharedStrings.xml", `<sst ${NS}><si><t>名稱</t></si><si><t>產品 A</t></si><si><t>產品 B</t></si><si><t>合計</t></si><si><t>分類</t></si></sst>`);
+  zip.file("xl/worksheets/sheet1.xml", `<worksheet ${NS}><sheetData>
+    <row r="1"><c r="A1" t="s"><v>0</v></c><c r="D1" t="s"><v>4</v></c></row>
+    <row r="2"><c r="A2" t="s"><v>1</v></c><c r="B2"><v>10</v></c><c r="C2"><f t="shared" si="0" ref="C2:C3">B2*2</f><v>20</v></c></row>
+    <row r="3"><c r="A3" t="s"><v>2</v></c><c r="B3"><v>20</v></c><c r="C3"><f t="shared" si="0"/><v>40</v></c></row>
+    <row r="4"><c r="A4" t="s"><v>3</v></c><c r="B4"><f>SUM(B2:B3)</f><v>30</v></c><c r="C4"><f>C2+C3</f><v>60</v></c></row>
+  </sheetData><mergeCells count="1"><mergeCell ref="D1:D3"/></mergeCells></worksheet>`);
+  zip.file("xl/worksheets/_rels/sheet1.xml.rels", rels(rel("rId1", "comments", "../comments1.xml")));
+  zip.file("xl/comments1.xml", `<comments ${NS}><authors><author>王小明</author></authors><commentList><comment ref="B3" authorId="0"><text><t>確認數量</t></text></comment></commentList></comments>`);
+  zip.file("xl/worksheets/sheet2.xml", `<worksheet ${NS}><sheetData><row r="1"><c r="A1"><f>訂單!B4+訂單!A1</f><v>30</v></c></row></sheetData></worksheet>`);
+  return zip.generateAsync({ type: "nodebuffer" });
+}
+
 test("Excel 檔可以貼上從 Excel 複製的範圍：從選到的格子開始填，公式的格子跳過，超出表格的也畫出來；Ctrl+Z 一次復原", async () => {
   const original = await editableExcelFile();
   const { page, context, errors } = await open({

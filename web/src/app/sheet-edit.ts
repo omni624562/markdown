@@ -2,8 +2,10 @@
  * Excel 內建檢視的編輯（目前開啟的資料夾裡的 .xlsx、工作項目的 .xlsx 附件）：按兩下儲存格或按 F2 修改，直接打字取代內容，
  * Delete 清空；Enter、Tab 確定並移到下一格，Esc 取消；Ctrl+Z 復原；Ctrl+S 或「儲存」存回原本的檔案（附件是換掉原本的附件）。
  *
- * 只改文字與數字：有公式的格子不能改（顯示公式）；格式、插入刪除列欄都不做。存檔只改有編輯的格子，
+ * 只改文字與數字：有公式的格子不能改（顯示公式）；格式、欄都不做。存檔只改有編輯的格子，
  * 其他內容原樣保留（見 `sheet-write.ts`）。還沒存就關分頁時先問。
+ *
+ * 插入、刪除列（「列」按鈕、列號上按右鍵）：直接改記在記憶體裡的活頁簿（見 `sheet-rows.ts`），存檔時一起存。
  */
 import { desktop } from "../desktop.ts";
 import { bytesToBase64 } from "../files.ts";
@@ -12,6 +14,7 @@ import { t } from "../i18n.ts";
 import type { Sheet } from "../office-read.ts";
 import { choose } from "../ui/choice.ts";
 import { icon } from "../ui/icons.ts";
+import { type MenuEntry, setupMenu } from "../ui/menu.ts";
 import { announce, toast } from "../ui/toast.ts";
 import { reportError } from "./git-actions.ts";
 import { guardItemClose } from "./item-tabs.ts";
@@ -22,10 +25,19 @@ export interface SheetEditState {
   /** 改過、還沒存的格子：工作表的索引 → `列,欄` → 輸入的文字。 */
   pending: Map<number, Map<string, string>>;
   /** 可以復原的編輯（最新的在最後）。 */
-  undo: { sheet: number; row: number; col: number; before: string; after: string; number: boolean; group?: number }[];
+  undo: { sheet: number; row: number; col: number; before: string; after: string; number: boolean; group?: number; rows?: RowsSnapshot }[];
   /** 最後一次讀到或存好的檔案內容與它的 SHA-256（存檔時比對磁碟上的檔案有沒有被改過）。 */
   base: ArrayBuffer;
   hash?: string;
+  /** 插入、刪除過列（`base` 已經不是檔案原本的內容），還沒存。 */
+  rowsChanged?: boolean;
+}
+
+/** 插入、刪除列之前的狀態（復原時回到這裡）。 */
+interface RowsSnapshot {
+  base: ArrayBuffer;
+  pending: Map<number, Map<string, string>>;
+  rowsChanged: boolean;
 }
 
 export function newEditState(data: ArrayBuffer): SheetEditState {
@@ -92,20 +104,28 @@ export function setupSheetEdit(host: SheetEditHost): void {
   view.dataset.editable = "true";
   view.tabIndex = 0;
 
-  const dirty = () => [...state.pending.values()].some((m) => m.size > 0);
+  const dirty = () => !!state.rowsChanged || [...state.pending.values()].some((m) => m.size > 0);
   const save = document.createElement("button");
   save.type = "button";
   save.className = "btn btn-small sheet-save";
   save.title = t("把改過的儲存格存回檔案（Ctrl+S）");
   const update = () => {
     const n = [...state.pending.values()].reduce((sum, m) => sum + m.size, 0);
-    save.disabled = !n;
+    save.disabled = !dirty();
     // 有還沒存的格子時按鈕上寫幾格（橘色），存好後變灰。
-    save.classList.toggle("sheet-dirty", n > 0);
+    save.classList.toggle("sheet-dirty", dirty());
     save.replaceChildren(icon("save"), document.createTextNode(n ? t("儲存（{n} 格）", { n }) : t("儲存")));
   };
   save.addEventListener("click", () => void saveNow().catch(reportError));
-  tools.append(save);
+  // 插入、刪除列（和 Excel 的「插入 → 插入工作表列」一樣）：選到的格子所在的列。
+  const rowsButton = document.createElement("button");
+  rowsButton.type = "button";
+  rowsButton.className = "btn btn-small sheet-rows";
+  rowsButton.id = `sheet-rows-${Math.random().toString(36).slice(2)}`;
+  rowsButton.append(icon("rows-3"), document.createTextNode(t("列")));
+  rowsButton.title = t("插入、刪除列");
+  setupMenu(rowsButton, null, () => rowEntries());
+  tools.append(rowsButton, save);
   update();
 
   guardItemClose(host.key, {
@@ -303,6 +323,63 @@ export function setupSheetEdit(host: SheetEditHost): void {
     cellAt(row, col)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
+  /** 「列」選單：選到的格子所在的列（還沒選時說明要先點一下）。 */
+  function rowEntries(): MenuEntry[] {
+    const p = host.picked();
+    if (!p) return [{ label: t("先點一下儲存格，再選要插入、刪除哪一列"), run: () => announce(t("先點一下儲存格，再選要插入、刪除哪一列")) }];
+    const n = p.row + 1;
+    return [
+      { label: t("在第 {n} 列上方插入一列", { n }), icon: "between-horizontal-start", run: () => void shiftRows(p.row, 1).catch(reportError) },
+      { label: t("在第 {n} 列下方插入一列", { n }), icon: "between-horizontal-end", run: () => void shiftRows(p.row + 1, 1).catch(reportError) },
+      "-",
+      { label: t("刪除第 {n} 列", { n }), icon: "trash", danger: true, run: () => void shiftRows(p.row, -1).catch(reportError) },
+    ];
+  }
+
+  // 列號上按右鍵：選那一列，打開同一個選單（捷徑；「列」按鈕是看得到的入口）。
+  view.addEventListener("contextmenu", (e) => {
+    const th = (e.target as Element).closest?.<HTMLElement>("tbody th");
+    if (!th || editing) return;
+    e.preventDefault();
+    const tr = th.parentElement as HTMLTableRowElement;
+    host.pick([...tr.parentElement!.children].indexOf(tr), host.picked()?.col ?? 0);
+    const point = new DOMRect(e.clientX, e.clientY, 0, 0);
+    const open = () => void import("./activity-bar.ts").then(({ floatingMenu }) => floatingMenu("sheet-rows-anchor", rowEntries()).open(point)).catch(reportError);
+    // Linux 在按下右鍵時就觸發 contextmenu：等放開再開，免得放開時被當成點在選單外。
+    if (e.buttons & 2) window.addEventListener("pointerup", () => setTimeout(open), { once: true });
+    else open();
+  });
+
+  /** 從第 `row` 列（從 0 開始）插入（`count` 正）或刪除（負）列：還沒存的格子先寫進去，再移動整張工作表。 */
+  async function shiftRows(row: number, count: number): Promise<void> {
+    finish(true);
+    const sheetIndex = host.index();
+    const col = host.picked()?.col ?? 0;
+    // 存檔時要比對檔案原本的內容（見 fileSaver），改掉 `base` 之前先算好。
+    state.hash ??= await sha256(state.base);
+    const snapshot: RowsSnapshot = { base: state.base, pending: new Map([...state.pending].map(([i, m]) => [i, new Map(m)])), rowsChanged: !!state.rowsChanged };
+    const { writeSheetEdits } = await loading;
+    const written = [...state.pending.values()].some((m) => m.size) ? await writeSheetEdits(state.base, pendingEdits()) : state.base;
+    const { shiftSheetRows } = await import("../sheet-rows.ts");
+    const bytes = await shiftSheetRows(written, sheets[sheetIndex].path, { at: row + 1, count });
+    await reload(bytes.slice().buffer);
+    state.pending.clear();
+    state.rowsChanged = true;
+    state.undo.push({ sheet: sheetIndex, row, col, before: "", after: "", number: false, rows: snapshot });
+    update();
+    moveTo(row, col);
+    announce(count > 0 ? t("已在第 {n} 列插入一列", { n: row + 1 }) : t("已刪除第 {n} 列", { n: row + 1 }));
+  }
+
+  /** 換成新的活頁簿內容：重新讀取、重畫（捲動位置不變）。 */
+  async function reload(data: ArrayBuffer): Promise<void> {
+    const { readXlsx } = await import("../office-read.ts");
+    const fresh = await readXlsx(data);
+    sheets.splice(0, sheets.length, ...fresh);
+    state.base = data;
+    host.redraw();
+  }
+
   /** 復原上一次的修改（貼上的一整塊一次復原）。 */
   async function undo(): Promise<void> {
     const group = state.undo.at(-1)?.group;
@@ -313,6 +390,25 @@ export function setupSheetEdit(host: SheetEditHost): void {
   async function undoOne(): Promise<void> {
     const last = state.undo.pop();
     if (!last) return;
+    if (last.rows) {
+      // 插入、刪除列：回到之前的活頁簿與還沒存的格子。
+      finish(false);
+      await reload(last.rows.base);
+      state.pending = last.rows.pending;
+      for (const [i, cells] of state.pending) {
+        const { displayText } = await loading;
+        for (const [key, text] of cells) {
+          const [row, col] = key.split(",").map(Number);
+          const sheet = sheets[i];
+          (sheet.rows[row] ??= [])[col] = displayText(text, sheet.kinds[sheet.styles[row]?.[col] ?? 0]).text;
+        }
+      }
+      state.rowsChanged = last.rows.rowsChanged;
+      host.redraw();
+      update();
+      if (last.sheet === host.index()) moveTo(last.row, last.col);
+      return;
+    }
     await apply(last.sheet, last.row, last.col, last.before, false);
     // 回到原本的內容：不算還沒存。
     const sheet = sheets[last.sheet];
@@ -397,12 +493,9 @@ export function setupSheetEdit(host: SheetEditHost): void {
   });
   view.addEventListener(SHEET_SAVE_EVENT, () => void saveNow().catch(reportError));
 
-  /** 存回檔案；存好（或沒有要存的）時回傳 true。 */
-  async function saveNow(): Promise<boolean> {
-    finish(true);
-    if (!desktop || !dirty()) return true;
-    const { writeSheetEdits } = await loading;
-    const edits = [...state.pending].map(([i, cells]) => ({
+  /** 還沒存的格子，照工作表整理成 `writeSheetEdits` 要的格式。 */
+  function pendingEdits() {
+    return [...state.pending].map(([i, cells]) => ({
       path: sheets[i].path,
       kinds: sheets[i].kinds,
       cells: [...cells].map(([key, text]) => {
@@ -410,7 +503,14 @@ export function setupSheetEdit(host: SheetEditHost): void {
         return { row, col, text, style: sheets[i].styles[row]?.[col] ?? 0 };
       }),
     }));
-    const bytes = await writeSheetEdits(state.base, edits);
+  }
+
+  /** 存回檔案；存好（或沒有要存的）時回傳 true。 */
+  async function saveNow(): Promise<boolean> {
+    finish(true);
+    if (!desktop || !dirty()) return true;
+    const { writeSheetEdits } = await loading;
+    const bytes = await writeSheetEdits(state.base, pendingEdits());
     const data = bytes.slice().buffer;
     // 寫出來的檔案先讀讀看，讀不到就不存（不要弄壞使用者的檔案）。
     const { readXlsx } = await import("../office-read.ts");
@@ -418,6 +518,7 @@ export function setupSheetEdit(host: SheetEditHost): void {
     if (!(await host.saver.save(bytes, state))) return false;
     state.base = data;
     state.pending.clear();
+    state.rowsChanged = false;
     state.undo = [];
     update();
     announce(t("已存檔：{name}", { name: host.name }));
