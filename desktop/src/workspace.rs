@@ -1083,6 +1083,89 @@ pub async fn read_office(app: AppHandle, path: String) -> Result<tauri::ipc::Res
     .await
 }
 
+/// Excel 內建檢視改好的活頁簿存回原本的檔案。只限目前開啟的資料夾（專案）裡的 .xlsx
+/// （工作項目的附件、壓縮檔裡的檔案、暫存的複本都不行）。
+///
+/// `expected` 是開啟時讀到的內容的 SHA-256（十六進位）：磁碟上的檔案在那之後被改過（例如在 Excel 裡存過）
+/// 時不寫入，回傳 `Conflict`；`force` 時照樣覆蓋。檔案在 Excel 裡開著時 Windows 不讓寫入，錯誤會說明。
+/// 寫入時先寫暫存檔再換掉（寫到一半失敗不會留下壞掉的檔案）。
+#[tauri::command]
+pub async fn save_sheet(
+    app: AppHandle,
+    path: String,
+    data_base64: String,
+    expected: String,
+    force: Option<bool>,
+) -> Result<SheetSave, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data_base64.as_bytes())
+        .map_err(|_| tr!("資料格式不正確"))?;
+    crate::io::blocking(move || {
+        let path = PathBuf::from(&path);
+        let target = sheet_save_target(&app, &path)?;
+        let name = display_name(&target);
+        let disk = fs::read(&target)
+            .map_err(|e| crate::io::describe(&e, &tr!("無法讀取「{name}」", name = name)))?;
+        if !force.unwrap_or(false) && !sha256_hex(&disk).eq_ignore_ascii_case(&expected) {
+            return Ok(SheetSave::Conflict);
+        }
+        crate::files::write_atomic(&target, &bytes)
+            .map_err(|e| crate::io::describe(&e, &tr!("無法寫入「{name}」", name = name)))?;
+        Ok(SheetSave::Saved {
+            hash: sha256_hex(&bytes),
+        })
+    })
+    .await
+}
+
+/// [`save_sheet`] 的結果。
+#[derive(serde::Serialize, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SheetSave {
+    /// 寫入了；`hash` 是新內容的 SHA-256（下次存檔時比對用）。
+    Saved { hash: String },
+    /// 磁碟上的檔案在開啟之後被改過，沒有寫入。
+    Conflict,
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// 可以存回的活頁簿：目前開啟的資料夾裡、已經存在的 .xlsx（不是符號連結、不在 `.git` 裡）。
+fn sheet_save_target(app: &AppHandle, path: &Path) -> Result<PathBuf, String> {
+    let xlsx = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"));
+    if !xlsx {
+        return Err(tr!("只能存回 Excel 活頁簿（.xlsx）"));
+    }
+    if crate::ado::is_downloaded_attachment(path)
+        || crate::view_copy::is_copy(path)
+        || crate::zip_view::is_extracted(path)
+    {
+        return Err(tr!("只能存回目前開啟的資料夾裡的檔案"));
+    }
+    let root = app
+        .state::<Workspace>()
+        .root()
+        .ok_or_else(|| tr!("只能存回目前開啟的資料夾裡的檔案"))?;
+    let entry = check_entry(&root, path, &tr!("路徑無效"))?;
+    let meta = fs::symlink_metadata(&entry).map_err(|e| {
+        crate::io::describe(&e, &tr!("無法讀取「{name}」", name = display_name(&entry)))
+    })?;
+    if !meta.is_file() {
+        return Err(tr!("只能存回 Excel 活頁簿（.xlsx）"));
+    }
+    Ok(entry)
+}
+
 /// 「在檔案總管中顯示」可以選取的位置：目前開啟的資料夾內的項目，或使用者開過的檔案
 /// （`opened`：這次開過的、最近開啟、左側圖示列的捷徑，見 `files::may_reopen`）。
 /// 單獨開啟、不在資料夾裡的檔案，分頁的「在檔案總管中顯示」也要能用；其他位置一樣不行。

@@ -531,6 +531,7 @@ fn main() {
             office_preview::office_preview_close,
             office_preview::office_preview_blocked,
             office_preview::office_preview_unblock,
+            workspace::save_sheet,
             view_copy::view_prepare,
             view_copy::view_copy,
             view_copy::view_cancel,

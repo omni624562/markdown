@@ -20,6 +20,7 @@ import { setupMenu } from "../ui/menu.ts";
 import { announce, copied } from "../ui/toast.ts";
 import { app } from "./context.ts";
 import { SHEET_ZOOM_EVENT, nextZoom } from "./sheet-zoom.ts";
+import { type SheetEditState, newEditState, setupSheetEdit } from "./sheet-edit.ts";
 import { SHEET_ZOOMS } from "../settings.ts";
 import { reportError } from "./git-actions.ts";
 import { insertAtCursor } from "./image-paste.ts";
@@ -44,6 +45,8 @@ export interface OfficeOptions {
    * 「另存到電腦…」（`saveAs`；沒給時不顯示按鈕）。
    */
   contained?: { saveAs?(): Promise<void> };
+  /** 可以在內建檢視裡修改並存回（目前開啟的資料夾裡的 Excel 檔，見 app/sheet-edit.ts）。 */
+  editable?: boolean;
 }
 
 const NAMES: Record<OfficeKind, string> = { word: "Word", excel: "Excel", powerpoint: "PowerPoint", mail: "Outlook" };
@@ -53,7 +56,15 @@ const ICONS: Record<OfficeKind, string> = { word: "file-text", excel: "file-spre
 /** 讀好的內容：Word 是 mammoth 轉出的 HTML，Excel 是工作表，PowerPoint 是投影片的 HTML（都還沒經過白名單）。 */
 type Content =
   | { kind: "word"; html: string }
-  | { kind: "excel"; sheets: Sheet[]; table(sheet: Sheet, fill?: { width: number; height: number }): HTMLTableElement; limit: { rows: number; cols: number } }
+  | {
+      kind: "excel";
+      sheets: Sheet[];
+      table(sheet: Sheet, fill?: { width: number; height: number }): HTMLTableElement;
+      limit: { rows: number; cols: number };
+      /** 讀到的檔案內容（存回時從這一份改）與編輯的狀態。 */
+      data: ArrayBuffer;
+      edit?: SheetEditState;
+    }
   | { kind: "powerpoint"; html: string }
   | { kind: "mail"; subject: string; text: string; html: string; attachments: MailAttachment[] };
 
@@ -81,7 +92,7 @@ async function render(kind: OfficeKind, data: ArrayBuffer): Promise<Content> {
   }
   // Excel、PowerPoint 的讀取（含 JSZip）用到才載入。
   const { readXlsx, readPptx, sheetTable, MAX_ROWS, MAX_COLS } = await import("../office-read.ts");
-  if (kind === "excel") return { kind, sheets: await readXlsx(data), table: sheetTable, limit: { rows: MAX_ROWS, cols: MAX_COLS } };
+  if (kind === "excel") return { kind, sheets: await readXlsx(data), table: sheetTable, limit: { rows: MAX_ROWS, cols: MAX_COLS }, data };
   const slides = await readPptx(data);
   return { kind, html: slides.map((s) => s.outerHTML).join("") };
 }
@@ -160,7 +171,7 @@ function plainText(content: Content): string {
 /**
  * 畫出讀好的內容。`preview`：Excel 檔的實際路徑，可以用 Office 預覽時表格換成預覽（見 office-preview.ts）。
  */
-function show(content: Content, box: HTMLElement, name: string, contained = false, key = name, preview?: string): void {
+function show(content: Content, box: HTMLElement, name: string, contained = false, key = name, preview?: string, saveTo?: string): void {
   if (content.kind === "mail") {
     box.replaceChildren(cleanOfficeHtml(content.html));
     if (content.attachments.length) {
@@ -424,10 +435,13 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     if (!td) return;
     td.classList.add("sheet-selected");
     picked = { row, col };
+    afterPick?.();
   }
+  /** 選到的格子換了之後（可以編輯時，輸入框跟著移過去）。 */
+  let afterPick: (() => void) | null = null;
   view.addEventListener("click", (e) => {
     const td = (e.target as Element).closest?.<HTMLTableCellElement>("tbody td[data-c]");
-    if (!td || (e.target as Element).closest("a.sheet-link, .sheet-comment")) return;
+    if (!td || (e.target as Element).closest("a.sheet-link, .sheet-comment, .sheet-editor")) return;
     const tr = td.parentElement as HTMLTableRowElement;
     pick([...tr.parentElement!.children].indexOf(tr), Number(td.dataset.c));
   });
@@ -497,9 +511,14 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     requestAnimationFrame(() => showCell(view, row, col));
   });
   commentPopup(view);
+  // 可以修改並存回（目前開啟的資料夾裡的檔案）。
+  if (saveTo) {
+    content.edit ??= newEditState(content.data);
+    setupSheetEdit({ view, tools, sheets, index, picked: () => picked, pick, onPick: (fn) => (afterPick = fn), state: content.edit, path: saveTo, key, name });
+  }
   // 點被截掉的格子展開、再點收回；鍵盤用 Enter、空白鍵。
   const toggle = (e: Event) => {
-    if ((e.target as Element).closest?.("a.sheet-link, .sheet-comment")) return;
+    if ((e.target as Element).closest?.("a.sheet-link, .sheet-comment, .sheet-editor")) return;
     const td = (e.target as Element).closest?.("td.clipped");
     if (!td || (e instanceof MouseEvent && window.getSelection()?.toString())) return;
     td.classList.toggle("open");
@@ -507,7 +526,8 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   };
   view.addEventListener("click", toggle);
   view.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
+    // 可以編輯時空白鍵是打字（取代格子的內容），不展開。
+    if (e.key === "Enter" || (e.key === " " && !saveTo)) {
       if (!(e.target as Element).matches("td.clipped")) return;
       e.preventDefault();
       toggle(e);
@@ -821,7 +841,7 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
         (data) => {
           // Office 預覽：Excel、Word、PowerPoint（郵件不用）；壓縮檔裡的只用內建的檢視。
           const preview = kind !== "mail" && !opts.contained ? (opts.local ?? path) : undefined;
-          show(data, content, name, !!opts.contained, key, preview);
+          show(data, content, name, !!opts.contained, key, preview, opts.editable && kind === "excel" && !opts.contained ? path : undefined);
           // 郵件：連上 Azure DevOps 時可以用主旨和內文建立工作項目。
           if (data.kind === "mail" && app.ado?.account && !bar.querySelector(".office-view-workitem")) {
             bar.hidden = false;

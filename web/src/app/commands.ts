@@ -35,7 +35,7 @@ import { rightSideUsable } from "./right-tabs.ts";
 import { type TableEdit, inTable } from "../table.ts";
 import { exportPdf } from "./pdf-export.ts";
 import { settingsDialog, fixTerms, convertToTraditional, changeFontSize } from "./settings-ui.ts";
-import { zoomVisibleSheet } from "./sheet-zoom.ts";
+import { saveVisibleSheet, zoomVisibleSheet } from "./sheet-zoom.ts";
 import { issueSide, issueView } from "./wiki-edit.ts";
 import { gitPanel } from "./work-item-updates.ts";
 import { foldAll, unfoldAll } from "@codemirror/language";
@@ -603,7 +603,7 @@ export function initCommands(): void {
       when: () => !!gitPanel,
       run: () => showPanel("git"),
     },
-    { id: "save", title: t("存檔"), group: t("檔案"), icon: "save", keys: "Mod-s", run: () => app.save(false) },
+    { id: "save", title: t("存檔"), group: t("檔案"), icon: "save", keys: "Mod-s", run: () => void (saveVisibleSheet() || app.save(false)) },
     { id: "save-as", title: t("另存新檔…"), group: t("檔案"), icon: "file", keys: "Mod-Shift-s", run: () => app.save(true) },
     {
       id: "export-html",
