@@ -213,7 +213,7 @@ test("Excel 檔：每個工作表一個頁籤（隱藏的不顯示），數字�
   await context.close();
 });
 
-test("Excel 檔的 Office 預覽：有安裝 Office 時蓋在表格的位置，選單蓋到的地方挖空，可以切回內建檢視；開不了時退回內建檢視", async () => {
+test("Excel 檔的 Office 預覽：預設是內建檢視，按「改用 Office 預覽」才蓋在表格的位置，選單蓋到的地方挖空，可以切回內建檢視；開不了時退回內建檢視", async () => {
   const { page, context, errors } = await open({
     desktop: {
       startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
@@ -228,6 +228,13 @@ test("Excel 檔的 Office 預覽：有安裝 Office 時蓋在表格的位置，�
   await row(page, "預算.xlsx").click();
   const view = page.locator(".office-view .office-view-content");
   const host = view.locator(".office-preview-host");
+  // 預設是內建檢視（切分頁比較順）：不開預覽，按鈕是「改用 Office 預覽」。
+  const toggle = view.locator(".office-preview-toggle");
+  await page.waitForFunction(() => document.querySelector(".office-preview-toggle")?.textContent.trim() === "改用 Office 預覽");
+  assert.equal(await view.locator(".office-sheet table").isVisible(), true);
+  assert.equal(await host.isHidden(), true);
+  assert.deepEqual(await calls("office_preview_open"), []);
+  await toggle.click();
   await host.waitFor();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "office_preview_place"));
   // 預覽蓋在原本表格的位置（實體像素），表格與頁籤藏起來，複製、轉成 Markdown 照樣可以用。
@@ -260,6 +267,8 @@ test("Excel 檔的 Office 預覽：有安裝 Office 時蓋在表格的位置，�
   assert.equal((await view.locator(".office-preview-toggle").textContent()).trim(), "改用 Office 預覽");
   // 開不了：退回內建檢視並說明。
   await row(page, "報表.xlsx").click();
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "office_preview_available").length === 2);
+  await page.locator(".office-view .office-preview-toggle:visible").click();
   const note = page.locator(".office-view .office-preview-note", { hasText: "Office 預覽無法使用" });
   await note.waitFor();
   assert.equal(await page.locator(".office-view .office-sheet table").last().isVisible(), true);
@@ -267,7 +276,7 @@ test("Excel 檔的 Office 預覽：有安裝 Office 時蓋在表格的位置，�
   await context.close();
 });
 
-test("從網路下載的 Excel 檔：不去試 Office 預覽，說明原因；確認解除封鎖後才改用 Office 預覽", async () => {
+test("從網路下載的 Excel 檔：先顯示內建檢視；按「改用 Office 預覽」才說明原因，確認解除封鎖後才改用 Office 預覽", async () => {
   const { page, context, errors } = await open({
     desktop: {
       startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
@@ -280,6 +289,11 @@ test("從網路下載的 Excel 檔：不去試 Office 預覽，說明原因；�
   const calls = (cmd) => page.evaluate((cmd) => window.__fake.calls.filter((c) => c.cmd === cmd).map((c) => c.args), cmd);
   await row(page, "下載的報表.xlsx").click();
   const view = page.locator(".office-view .office-view-content");
+  await view.locator(".office-preview-toggle").waitFor();
+  // 一開始不說明封鎖（內建檢視不受影響）；按「改用 Office 預覽」才說明。
+  assert.equal(await view.locator(".office-preview-note").textContent(), "");
+  assert.equal(await view.locator(".office-preview-unblock").count(), 0);
+  await view.locator(".office-preview-toggle").click();
   await view.locator(".office-preview-note", { hasText: "從網路下載" }).waitFor();
   // 內建檢視照樣顯示；切換按鈕停用，不去開預覽。
   assert.equal(await view.locator(".office-sheet table").isVisible(), true);
@@ -365,7 +379,6 @@ test("寬視窗：Excel 的表格與 Office 預覽撐滿分頁的寬度，不受
       list_dir: { $by: "path", values: { [ROOT]: [entry("清單.xlsx"), entry("預算.xlsx")] } },
       read_office: [{ $base64: await linkedExcelFile() }, { $base64: await excelFile() }],
       office_preview_available: true,
-      office_preview_open: [{ $error: "找不到預覽元件" }, null],
     },
   });
   const pane = page.locator(".issue-pane .issue-scroll").last();
@@ -382,6 +395,8 @@ test("寬視窗：Excel 的表格與 Office 預覽撐滿分頁的寬度，不受
   assert.ok(grid.height >= frame.height - 30 && grid.width >= frame.width - 30, JSON.stringify({ frame, grid }));
   await row(page, "預算.xlsx").click();
   const host = page.locator(".office-view .office-preview-host").last();
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "office_preview_available").length === 2);
+  await page.locator(".office-view .office-preview-toggle:visible").click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "office_preview_place"));
   const [outer2, box] = [await pane.boundingBox(), await host.boundingBox()];
   assert.ok(outer2.width - box.width <= 40 && box.height > outer2.height - 160, JSON.stringify({ outer2, box }));
@@ -413,7 +428,7 @@ test("讀不到的 Word 檔（加密、權限保護或舊版格式）：說明�
   await context.close();
 });
 
-test("從網路下載的檔案：選「以後一律自動解除」之後，下一個下載的檔案不再詢問，直接解除封鎖並用 Office 預覽", async () => {
+test("從網路下載的檔案：選「以後一律自動解除」之後，下一個下載的檔案按「改用 Office 預覽」不再詢問，直接解除封鎖並預覽", async () => {
   const { page, context, errors } = await open({
     desktop: {
       startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
@@ -426,11 +441,15 @@ test("從網路下載的檔案：選「以後一律自動解除」之後，下�
   const calls = (cmd) => page.evaluate((cmd) => window.__fake.calls.filter((c) => c.cmd === cmd).map((c) => c.args.path), cmd);
   await row(page, "下載的報表.xlsx").click();
   const view = page.locator(".office-view .office-view-content").last();
+  await view.locator(".office-preview-toggle").click();
   await view.locator(".office-preview-unblock").click();
   await page.locator("dialog.choice[open]").getByRole("button", { name: "以後一律自動解除", exact: true }).click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "office_preview_open"));
   // 下一個下載的檔案：不問，直接解除封鎖並預覽。
   await row(page, "下載的預算.xlsx").click();
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "office_preview_available").length === 2);
+  assert.deepEqual(await calls("office_preview_unblock"), [`${ROOT}\\下載的報表.xlsx`], "Excel 先顯示內建檢視，還不用解除");
+  await page.locator(".office-view .office-preview-toggle:visible").click();
   await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "office_preview_open").length === 2);
   assert.deepEqual(await calls("office_preview_unblock"), [`${ROOT}\\下載的報表.xlsx`, `${ROOT}\\下載的預算.xlsx`]);
   assert.equal(await page.locator("dialog.choice[open]").count(), 0);

@@ -20,7 +20,7 @@ import { setupMenu } from "../ui/menu.ts";
 import { announce, copied } from "../ui/toast.ts";
 import { app } from "./context.ts";
 import { SHEET_ZOOM_EVENT, nextZoom } from "./sheet-zoom.ts";
-import { type SheetEditState, newEditState, setupSheetEdit } from "./sheet-edit.ts";
+import { type SheetEditState, type SheetSaver, fileSaver, newEditState, setupSheetEdit } from "./sheet-edit.ts";
 import { SHEET_ZOOMS } from "../settings.ts";
 import { reportError } from "./git-actions.ts";
 import { insertAtCursor } from "./image-paste.ts";
@@ -47,6 +47,8 @@ export interface OfficeOptions {
   contained?: { saveAs?(): Promise<void> };
   /** 可以在內建檢視裡修改並存回（目前開啟的資料夾裡的 Excel 檔，見 app/sheet-edit.ts）。 */
   editable?: boolean;
+  /** 改好的 Excel 存到別的地方（例如工作項目的附件：上傳後換掉原本的附件）；有給時一樣可以修改。 */
+  saveSheet?: SheetSaver;
 }
 
 const NAMES: Record<OfficeKind, string> = { word: "Word", excel: "Excel", powerpoint: "PowerPoint", mail: "Outlook" };
@@ -171,7 +173,7 @@ function plainText(content: Content): string {
 /**
  * 畫出讀好的內容。`preview`：Excel 檔的實際路徑，可以用 Office 預覽時表格換成預覽（見 office-preview.ts）。
  */
-function show(content: Content, box: HTMLElement, name: string, contained = false, key = name, preview?: string, saveTo?: string): void {
+function show(content: Content, box: HTMLElement, name: string, contained = false, key = name, preview?: string, saveTo?: SheetSaver): void {
   if (content.kind === "mail") {
     box.replaceChildren(cleanOfficeHtml(content.html));
     if (content.attachments.length) {
@@ -495,7 +497,8 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   // 頁籤在表格下面（和 Excel 一樣）。
   box.replaceChildren(tools, view, bar);
   select(0);
-  if (preview) void offerPreview(preview, tools, [view, bar], view).catch(reportError);
+  // Excel 預設用內建檢視（切分頁比較順，也可以直接修改）；要看 Office 的預覽按「改用 Office 預覽」。
+  if (preview) void offerPreview(preview, tools, [view, bar], view, false).catch(reportError);
   // 超連結：網址照一般連結的規則開（連到 Azure DevOps 的在 oMarker 裡開）；活頁簿裡的位置切到那個工作表、捲到那一格。
   view.addEventListener("click", (e) => {
     const a = (e.target as Element).closest?.<HTMLAnchorElement>("a.sheet-link");
@@ -514,7 +517,7 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   // 可以修改並存回（目前開啟的資料夾裡的檔案）。
   if (saveTo) {
     content.edit ??= newEditState(content.data);
-    setupSheetEdit({ view, tools, sheets, index, picked: () => picked, pick, onPick: (fn) => (afterPick = fn), redraw, state: content.edit, path: saveTo, key, name });
+    setupSheetEdit({ view, tools, sheets, index, picked: () => picked, pick, onPick: (fn) => (afterPick = fn), redraw, state: content.edit, saver: saveTo, key, name });
   }
   // 點被截掉的格子展開、再點收回；鍵盤用 Enter、空白鍵。
   const toggle = (e: Event) => {
@@ -538,8 +541,9 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
 /**
  * Windows 有安裝 Office 時：內建的檢視（`hide`：Excel 是表格與頁籤，Word、PowerPoint 是轉出來的內容）換成 Office 的預覽
  * （設定裡可以關掉），工具列多一個按鈕在兩種檢視之間切換。開不了時退回內建的檢視，並說明原因。
+ * `start` 是 false 時（Excel）先顯示內建的檢視，按了按鈕才換成 Office 的預覽。
  */
-async function offerPreview(path: string, tools: HTMLElement, hide: HTMLElement[], after: HTMLElement): Promise<void> {
+async function offerPreview(path: string, tools: HTMLElement, hide: HTMLElement[], after: HTMLElement, start = app.settings.value.officePreview): Promise<void> {
   const { attachPreview, detachPreview, previewAvailable, previewBlocked, previewing, unblockPreview } = await import("./office-preview.ts");
   const [available, blocked] = await Promise.all([previewAvailable(path), previewBlocked(path)]);
   if (!available || !after.isConnected) return;
@@ -550,7 +554,9 @@ async function offerPreview(path: string, tools: HTMLElement, hide: HTMLElement[
   const note = document.createElement("span");
   note.className = "office-preview-note";
   let using = false;
-  const toggle = barButton("table", "", "office-preview-toggle", () => setMode(!using));
+  /** 還沒解除封鎖、也還沒說明過（先顯示內建檢視時）：按「改用 Office 預覽」才問要不要解除封鎖。 */
+  let askUnblock: (() => Promise<void>) | null = null;
+  const toggle = barButton("table", "", "office-preview-toggle", () => (askUnblock && !using ? askUnblock() : setMode(!using)));
   const setMode = async (on: boolean): Promise<void> => {
     using = on;
     for (const el of hide) el.hidden = on;
@@ -578,20 +584,41 @@ async function offerPreview(path: string, tools: HTMLElement, hide: HTMLElement[
     if (using && entries.some((e) => e.isIntersecting) && !previewing(host)) void setMode(true);
   }).observe(host);
   if (blocked) {
-    const unblock = async () => {
-      await unblockPreview(path);
-      button.remove();
-      toggle.disabled = false;
-      await setMode(true);
-    };
     // 從網路下載的檔案（例如附件）：Windows 不讓預覽（和檔案總管一樣），不去試；使用者確認後才解除封鎖。
     // 設定了「自動解除封鎖」時直接解除（只有使用者自己開啟這個設定）。
-    if (app.settings.value.officePreviewUnblock && app.settings.value.officePreview) {
+    if (app.settings.value.officePreviewUnblock && app.settings.value.officePreview && start) {
       await unblockPreview(path);
       await setMode(true);
       return;
     }
     await setMode(false);
+    if (!start) {
+      // 先顯示內建檢視：不用一開始就說明封鎖，按「改用 Office 預覽」時才問（設定了自動解除封鎖就直接解除）。
+      askUnblock = async () => {
+        askUnblock = null;
+        if (app.settings.value.officePreviewUnblock) {
+          await unblockPreview(path);
+          await setMode(true);
+          return;
+        }
+        await explainBlocked();
+      };
+      return;
+    }
+    await explainBlocked();
+    return;
+  }
+  await setMode(start);
+
+  /** 說明檔案被封鎖，給一個「解除封鎖並預覽…」按鈕。 */
+  async function explainBlocked(): Promise<void> {
+    const unblock = async () => {
+      await unblockPreview(path);
+      button.remove();
+      note.textContent = "";
+      toggle.disabled = false;
+      await setMode(true);
+    };
     toggle.disabled = true;
     note.textContent = t("這個檔案是從網路下載的，Windows 不允許預覽。");
     const button = barButton("lock-open", t("解除封鎖並預覽…"), "office-preview-unblock", async () => {
@@ -608,9 +635,7 @@ async function offerPreview(path: string, tools: HTMLElement, hide: HTMLElement[
       if (ok === "unblock" || ok === "always") await unblock();
     });
     note.after(button);
-    return;
   }
-  await setMode(app.settings.value.officePreview);
 }
 
 /** 內容超過六行、或只排一行卻放不下（被截掉）的格子：標成可以展開，滑鼠提示說明怎麼看全文。 */
@@ -841,7 +866,7 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
         (data) => {
           // Office 預覽：Excel、Word、PowerPoint（郵件不用）；壓縮檔裡的只用內建的檢視。
           const preview = kind !== "mail" && !opts.contained ? (opts.local ?? path) : undefined;
-          show(data, content, name, !!opts.contained, key, preview, opts.editable && kind === "excel" && !opts.contained ? path : undefined);
+          show(data, content, name, !!opts.contained, key, preview, kind === "excel" && !opts.contained ? (opts.saveSheet ?? (opts.editable ? fileSaver(path, name) : undefined)) : undefined);
           // 郵件：連上 Azure DevOps 時可以用主旨和內文建立工作項目。
           if (data.kind === "mail" && app.ado?.account && !bar.querySelector(".office-view-workitem")) {
             bar.hidden = false;
