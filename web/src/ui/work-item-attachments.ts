@@ -388,6 +388,8 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
     const hits = sorted.filter(match).length;
     found.hidden = !query;
     found.textContent = hits ? t("{total} 個附件中有 {n} 個符合", { total: entries.length, n: hits }) : t("沒有符合「{text}」的附件", { text: query });
+    // 篩選時不收合：收合時蓋住的（inert）馬上恢復，不要等到下一個畫面才能點。
+    if (query) for (const e of entries) e.tile.inert = e.row.inert = false;
     // 量位置要等排好（卡片一列放幾個看寬度）。
     requestAnimationFrame(clip);
   }
