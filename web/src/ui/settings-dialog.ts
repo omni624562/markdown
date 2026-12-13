@@ -226,7 +226,7 @@ const LOOK_GROUPS: Group[] = [
       {
         key: "officePreview",
         label: t("用 Office 預覽"),
-        hint: t("Windows 有安裝 Office 時，Word、Excel、PowerPoint 檔用 Office 的預覽顯示，版面、格式與圖表和在 Office 裡一樣；檢視時也可以按「改用內建檢視」切換"),
+        hint: t("Windows 有安裝 Office 時，Word、PowerPoint 檔用 Office 的預覽顯示，版面、格式與圖表和在 Office 裡一樣；檢視時也可以按「改用內建檢視」切換。Excel 檔先用內建檢視（切分頁比較順，也可以直接修改），要看 Office 的預覽時按「改用 Office 預覽」"),
         desktopOnly: true,
       },
       {
