@@ -1,6 +1,6 @@
 /**
- * Excel 內建檢視的編輯（目前開啟的資料夾裡的 .xlsx）：按兩下儲存格或按 F2 修改，直接打字取代內容，
- * Delete 清空；Enter、Tab 確定並移到下一格，Esc 取消；Ctrl+Z 復原；Ctrl+S 或「儲存」存回原本的檔案。
+ * Excel 內建檢視的編輯（目前開啟的資料夾裡的 .xlsx、工作項目的 .xlsx 附件）：按兩下儲存格或按 F2 修改，直接打字取代內容，
+ * Delete 清空；Enter、Tab 確定並移到下一格，Esc 取消；Ctrl+Z 復原；Ctrl+S 或「儲存」存回原本的檔案（附件是換掉原本的附件）。
  *
  * 只改文字與數字：有公式的格子不能改（顯示公式）；格式、插入刪除列欄都不做。存檔只改有編輯的格子，
  * 其他內容原樣保留（見 `sheet-write.ts`）。還沒存就關分頁時先問。
@@ -44,10 +44,39 @@ export interface SheetEditHost {
   /** 選到的格子換了（點一下、方向鍵）時呼叫 `fn`。 */
   onPick(fn: () => void): void;
   state: SheetEditState;
-  /** 存回的檔案與分頁的 key、顯示的名稱。 */
-  path: string;
+  /** 存到哪裡（本機檔案或工作項目的附件）與分頁的 key、顯示的名稱。 */
+  saver: SheetSaver;
   key: string;
   name: string;
+}
+
+/** 改好的活頁簿存到哪裡：本機檔案（`fileSaver`）或工作項目的附件（app/attachment-sheet.ts）。 */
+export interface SheetSaver {
+  /** 存好時回傳 true；使用者取消（例如不覆蓋別人的修改）時回傳 false。`state.base` 是開啟或上次存好時的內容。 */
+  save(bytes: Uint8Array, state: SheetEditState): Promise<boolean>;
+}
+
+/** 存回目前開啟的資料夾裡的檔案：開啟之後在別的地方被改過（例如在 Excel 裡存過）時先問要不要覆蓋。 */
+export function fileSaver(path: string, name: string): SheetSaver {
+  return {
+    async save(bytes, state) {
+      const d = desktop!;
+      state.hash ??= await sha256(state.base);
+      const encoded = bytesToBase64(bytes);
+      let result = await d.saveSheet(path, encoded, state.hash);
+      if (result.kind === "conflict") {
+        const choice = await choose(t("「{name}」在其他地方改過了", { name }), t("開啟之後，這個檔案在 oMarker 以外的地方被修改過（例如在 Excel 裡存過）。覆蓋的話那些修改會不見。"), [
+          { id: "overwrite", label: t("仍然覆蓋"), danger: true },
+          { id: "cancel", label: t("取消"), primary: true },
+        ]);
+        if (choice !== "overwrite") return false;
+        result = await d.saveSheet(path, encoded, state.hash, true);
+      }
+      if (result.kind !== "saved") return false;
+      state.hash = result.hash;
+      return true;
+    },
+  };
 }
 
 const writer = () => import("../sheet-write.ts");
@@ -317,8 +346,7 @@ export function setupSheetEdit(host: SheetEditHost): void {
   /** 存回檔案；存好（或沒有要存的）時回傳 true。 */
   async function saveNow(): Promise<boolean> {
     finish(true);
-    const d = desktop;
-    if (!d || !dirty()) return true;
+    if (!desktop || !dirty()) return true;
     const { writeSheetEdits } = await loading;
     const edits = [...state.pending].map(([i, cells]) => ({
       path: sheets[i].path,
@@ -333,20 +361,8 @@ export function setupSheetEdit(host: SheetEditHost): void {
     // 寫出來的檔案先讀讀看，讀不到就不存（不要弄壞使用者的檔案）。
     const { readXlsx } = await import("../office-read.ts");
     await readXlsx(data);
-    state.hash ??= await sha256(state.base);
-    const encoded = bytesToBase64(bytes);
-    let result = await d.saveSheet(host.path, encoded, state.hash);
-    if (result.kind === "conflict") {
-      const choice = await choose(t("「{name}」在其他地方改過了", { name: host.name }), t("開啟之後，這個檔案在 oMarker 以外的地方被修改過（例如在 Excel 裡存過）。覆蓋的話那些修改會不見。"), [
-        { id: "overwrite", label: t("仍然覆蓋"), danger: true },
-        { id: "cancel", label: t("取消"), primary: true },
-      ]);
-      if (choice !== "overwrite") return false;
-      result = await d.saveSheet(host.path, encoded, state.hash, true);
-    }
-    if (result.kind !== "saved") return false;
+    if (!(await host.saver.save(bytes, state))) return false;
     state.base = data;
-    state.hash = result.hash;
     state.pending.clear();
     state.undo = [];
     update();

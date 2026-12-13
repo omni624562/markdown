@@ -1229,4 +1229,11 @@ export const main: Record<string, Translation> = {
   "以後一律自動解除": "Always unblock",
   "Windows 有安裝 Office 時，Word、PowerPoint 檔用 Office 的預覽顯示，版面、格式與圖表和在 Office 裡一樣；檢視時也可以按「改用內建檢視」切換。Excel 檔先用內建檢視（切分頁比較順，也可以直接修改），要看 Office 的預覽時按「改用 Office 預覽」":
     "When Office is installed on Windows, Word and PowerPoint files are shown with Office's preview, so layout, formatting and charts look the same as in Office. You can also switch with Use built-in view while viewing. Excel files open in the built-in view (faster tab switching, and you can edit cells); click Use Office preview to see Office's preview.",
+  // app/attachment-sheet.ts
+  "「{name}」已經不在工作項目上了": "“{name}” is no longer on the work item",
+  "開啟之後，這個附件被換掉或刪除了（可能是別人改的）。要把改好的檔案加入成新的附件嗎？":
+    "Since you opened it, this attachment was replaced or deleted (possibly by someone else). Add your edited file as a new attachment?",
+  "加入成新的附件": "Add as new attachment",
+  "正在上傳「{name}」…": "Uploading “{name}”…",
+  "已更新工作項目 {id} 的附件「{name}」": "Updated attachment “{name}” on work item {id}",
 };
