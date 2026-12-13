@@ -52,7 +52,7 @@ async function rels(zip: JSZip, owner: string): Promise<Map<string, string>> {
 }
 
 /** 關聯檔的每一筆：類型（網址的最後一段，例如 `comments`）、目標（外部的網址照原樣）。 */
-async function relList(zip: JSZip, owner: string): Promise<{ id: string; type: string; target: string }[]> {
+export async function relList(zip: JSZip, owner: string): Promise<{ id: string; type: string; target: string }[]> {
   const dir = owner.slice(0, owner.lastIndexOf("/") + 1);
   const doc = await xml(zip, `${dir}_rels/${owner.slice(dir.length)}.rels`);
   if (!doc) return [];
