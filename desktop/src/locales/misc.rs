@@ -14,7 +14,10 @@ pub static EN: &[(&str, &str)] = &[
         "This file was downloaded from the internet, so Windows won't preview it",
     ),
     ("資料格式不正確", "The data isn't in the expected format"),
-    ("只能存回 Excel 活頁簿（.xlsx）或 Word 文件（.docx）", "Only Excel workbooks (.xlsx) and Word documents (.docx) can be saved back"),
+    (
+        "只能存回 Excel 活頁簿（.xlsx）、Word 文件（.docx）或 PowerPoint 簡報（.pptx）",
+        "Only Excel workbooks (.xlsx), Word documents (.docx) and PowerPoint presentations (.pptx) can be saved back",
+    ),
     (
         "只能存回目前開啟的資料夾裡的檔案",
         "Only files in the open folder can be saved back"

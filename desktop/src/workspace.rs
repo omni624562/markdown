@@ -1137,15 +1137,18 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// 可以存回的活頁簿：目前開啟的資料夾裡、已經存在的 .xlsx（不是符號連結、不在 `.git` 裡）。
+/// 可以存回的檔案：目前開啟的資料夾裡、已經存在的 .xlsx、.docx、.pptx（不是符號連結、不在 `.git` 裡）。
 fn sheet_save_target(app: &AppHandle, path: &Path) -> Result<PathBuf, String> {
-    // 內建檢視可以修改的：Excel 活頁簿、Word 文件。
-    let editable = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx") || e.eq_ignore_ascii_case("docx"));
+    // 內建檢視可以修改的：Excel 活頁簿、Word 文件、PowerPoint 簡報。
+    let editable = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        ["xlsx", "docx", "pptx"]
+            .iter()
+            .any(|x| e.eq_ignore_ascii_case(x))
+    });
     if !editable {
-        return Err(tr!("只能存回 Excel 活頁簿（.xlsx）或 Word 文件（.docx）"));
+        return Err(tr!(
+            "只能存回 Excel 活頁簿（.xlsx）、Word 文件（.docx）或 PowerPoint 簡報（.pptx）"
+        ));
     }
     if crate::ado::is_downloaded_attachment(path)
         || crate::view_copy::is_copy(path)
@@ -1162,7 +1165,9 @@ fn sheet_save_target(app: &AppHandle, path: &Path) -> Result<PathBuf, String> {
         crate::io::describe(&e, &tr!("無法讀取「{name}」", name = display_name(&entry)))
     })?;
     if !meta.is_file() {
-        return Err(tr!("只能存回 Excel 活頁簿（.xlsx）或 Word 文件（.docx）"));
+        return Err(tr!(
+            "只能存回 Excel 活頁簿（.xlsx）、Word 文件（.docx）或 PowerPoint 簡報（.pptx）"
+        ));
     }
     Ok(entry)
 }

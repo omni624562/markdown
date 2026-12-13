@@ -46,9 +46,9 @@ export interface OfficeOptions {
    * 「另存到電腦…」（`saveAs`；沒給時不顯示按鈕）。
    */
   contained?: { saveAs?(): Promise<void> };
-  /** 可以在內建檢視裡修改並存回（目前開啟的資料夾裡的 Excel 檔，見 app/sheet-edit.ts）。 */
+  /** 可以在內建檢視裡修改並存回（目前開啟的資料夾裡的 Excel、Word、PowerPoint 檔，見 app/sheet-edit.ts、app/doc-edit.ts）。 */
   editable?: boolean;
-  /** 改好的 Excel、Word 存到別的地方（例如工作項目的附件：上傳後換掉原本的附件）；有給時一樣可以修改。 */
+  /** 改好的 Excel、Word、PowerPoint 存到別的地方（例如工作項目的附件：上傳後換掉原本的附件）；有給時一樣可以修改。 */
   saveSheet?: SheetSaver;
 }
 
@@ -68,7 +68,7 @@ type Content =
       data: ArrayBuffer;
       edit?: SheetEditState;
     }
-  | { kind: "powerpoint"; html: string }
+  | { kind: "powerpoint"; html: string; data: ArrayBuffer; edit?: DocEditState }
   | { kind: "mail"; subject: string; text: string; html: string; attachments: MailAttachment[] };
 
 /** 讀好的內容（同一個分頁切換回來時不必重讀、重轉）；從檔案面板重新開啟時重讀。 */
@@ -97,7 +97,7 @@ async function render(kind: OfficeKind, data: ArrayBuffer): Promise<Content> {
   const { readXlsx, readPptx, sheetTable, MAX_ROWS, MAX_COLS } = await import("../office-read.ts");
   if (kind === "excel") return { kind, sheets: await readXlsx(data), table: sheetTable, limit: { rows: MAX_ROWS, cols: MAX_COLS }, data };
   const slides = await readPptx(data);
-  return { kind, html: slides.map((s) => s.outerHTML).join("") };
+  return { kind, html: slides.map((s) => s.outerHTML).join(""), data };
 }
 
 const IMAGE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp" };
@@ -216,8 +216,8 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
       box.replaceChildren(tools, doc);
       void offerPreview(preview, tools, [doc], doc).catch(reportError);
     }
-    // Word：可以修改文字並存回（目前開啟的資料夾裡的檔案、工作項目的附件）。
-    if (content.kind === "word" && saveTo) {
+    // Word、PowerPoint：可以修改文字並存回（目前開啟的資料夾裡的檔案、工作項目的附件）。
+    if (saveTo) {
       let doc = box.querySelector<HTMLElement>(".office-doc");
       let tools = box.querySelector<HTMLElement>(".office-sheet-tools");
       if (!doc || !tools) {
@@ -239,9 +239,10 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
             saver: saveTo,
             key,
             name,
+            format: content.kind,
             rerender: async (data) => {
-              const fresh = await render("word", data);
-              if (fresh.kind !== "word") return;
+              const fresh = await render(content.kind, data);
+              if (fresh.kind !== "word" && fresh.kind !== "powerpoint") return;
               content.html = fresh.html;
               content.data = data;
               view.replaceChildren(cleanOfficeHtml(fresh.html));
@@ -902,7 +903,7 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
         (data) => {
           // Office 預覽：Excel、Word、PowerPoint（郵件不用）；壓縮檔裡的只用內建的檢視。
           const preview = kind !== "mail" && !opts.contained ? (opts.local ?? path) : undefined;
-          show(data, content, name, !!opts.contained, key, preview, (kind === "excel" || kind === "word") && !opts.contained ? (opts.saveSheet ?? (opts.editable ? fileSaver(path, name) : undefined)) : undefined);
+          show(data, content, name, !!opts.contained, key, preview, kind !== "mail" && !opts.contained ? (opts.saveSheet ?? (opts.editable ? fileSaver(path, name) : undefined)) : undefined);
           // 郵件：連上 Azure DevOps 時可以用主旨和內文建立工作項目。
           if (data.kind === "mail" && app.ado?.account && !bar.querySelector(".office-view-workitem")) {
             bar.hidden = false;
