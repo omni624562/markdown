@@ -447,6 +447,8 @@ export interface AdoWorkItemDetail extends AdoWorkItem {
 export interface AdoWorkItemChange {
   /** 加入附件：先用 adoAttachmentUpload 上傳，這裡放回傳的網址。 */
   attachments?: string[];
+  /** 拿掉的附件（網址）：改好的 Excel 附件上傳成新的附件後，拿掉原本的那一個（已經不在時不更新）。 */
+  attachmentsRemove?: string[];
   state?: string;
   assignToMe?: boolean;
   /** 留言（HTML）。 */

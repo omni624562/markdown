@@ -2038,6 +2038,18 @@ pub struct WorkItemChange {
     pub links_remove: Vec<LinkChange>,
     /// 加入附件：先用 `ado_attachment_upload` 上傳，這裡是回傳的網址。
     pub attachments: Option<Vec<String>>,
+    /// 拿掉的附件（網址）：在 oMarker 裡改好的 Excel 附件上傳成新的附件後，拿掉原本的那一個。
+    /// 已經不在工作項目上（被別人換掉或刪除）時不更新。
+    pub attachments_remove: Vec<String>,
+}
+
+/// 比對附件網址用：不分大小寫、不看 `?fileName=` 這類參數。
+fn attachment_key(url: &str) -> String {
+    url.split(['?', '#'])
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches('/')
+        .to_ascii_lowercase()
 }
 
 /// 加入或移除的一個關聯：種類（`parent`、`child`、`related`、`predecessor`、`successor`）與對方的編號。
@@ -2093,14 +2105,36 @@ pub(super) fn link_ops(
     if adds.iter().any(|(_, target)| *target == id) {
         return Err(tr!("不能把工作項目連到自己"));
     }
+    let attachment_at = |url: &str| {
+        let key = attachment_key(url);
+        relations.iter().position(|r| {
+            str_of(r, "rel") == Some("AttachedFile")
+                && str_of(r, "url").is_some_and(|u| attachment_key(u) == key)
+        })
+    };
+    if change
+        .attachments_remove
+        .iter()
+        .any(|url| attachment_at(url).is_none())
+    {
+        return Err(tr!(
+            "原本的附件已經不在這個工作項目上了（可能被別人換掉或刪除）"
+        ));
+    }
+    let removed_attachments: Vec<usize> = change
+        .attachments_remove
+        .iter()
+        .filter_map(|url| attachment_at(url))
+        .collect();
     let mut indexes: Vec<usize> = relations
         .iter()
         .enumerate()
-        .filter(|(_, r)| {
+        .filter(|(i, r)| {
             let rel = str_of(r, "rel").unwrap_or_default();
             let target = relation_target(r);
             // 換上層：原本的上層（不管是哪一個）都拿掉。
             (change.parent.is_some() && rel == "System.LinkTypes.Hierarchy-Reverse")
+                || removed_attachments.contains(i)
                 || removes
                     .iter()
                     .any(|(want, t)| *want == rel && Some(*t) == target)
@@ -2313,7 +2347,11 @@ pub async fn ado_work_item_update(
     crate::io::blocking_for(TIMEOUT, move || {
         let me = assign_me(&a);
         let mut ops = change_ops(&change, &me);
-        if change.parent.is_some() || !change.links_add.is_empty() || !change.links_remove.is_empty() {
+        if change.parent.is_some()
+            || !change.links_add.is_empty()
+            || !change.links_remove.is_empty()
+            || !change.attachments_remove.is_empty()
+        {
             // 移除關聯要知道它在第幾個；也順便避免重複加入一樣的關聯。
             let current = get(
                 &a.url,

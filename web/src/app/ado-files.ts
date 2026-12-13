@@ -59,7 +59,7 @@ export const repoImagesPlugin: PreviewPlugin = {
  * 工作項目的附件（連到連線中伺服器上的附件時回傳 true）：文字檔開成唯讀分頁，圖片放大檢視，
  * ZIP 開一個分頁列出裡面的檔案，PDF、Office 文件在分頁裡檢視；其他檔案為了安全只能另存新檔。
  */
-export function openAttachment(href: string): boolean {
+export function openAttachment(href: string, owner?: { id: number; project: string }): boolean {
   const base = app.ado?.account?.url;
   const link = desktop && base ? attachmentLink(href, base) : null;
   if (!link) return false;
@@ -76,12 +76,16 @@ export function openAttachment(href: string): boolean {
       action: { label: t("另存新檔"), run: () => saveAttachment(href) },
     });
   } else if (officeKind(link.name)) {
-    // Word、Excel、PowerPoint：下載後在分頁裡唯讀檢視。
+    // Word、Excel、PowerPoint：下載後在分頁裡檢視。工作項目的 Excel 附件（.xlsx）可以修改，存檔時換掉原本的附件。
     toast(t("正在下載「{name}」…", { name: link.name }));
-    void desktop!
-      .adoAttachmentView(link.url, link.name)
-      .then((path) =>
-        showOffice(path, { label: t("附件"), linkable: false, openExternally: () => desktop!.adoAttachmentOpen(link.url, link.name) }),
+    void Promise.all([desktop!.adoAttachmentView(link.url, link.name), owner && /\.xlsx$/i.test(link.name) ? import("./attachment-sheet.ts") : null])
+      .then(([path, edit]) =>
+        showOffice(path, {
+          label: t("附件"),
+          linkable: false,
+          openExternally: () => desktop!.adoAttachmentOpen(link.url, link.name),
+          saveSheet: edit && owner ? edit.attachmentSaver(owner, link.url, link.name) : undefined,
+        }),
       )
       .catch(reportError);
   } else if (/\.pdf$/i.test(link.name)) {

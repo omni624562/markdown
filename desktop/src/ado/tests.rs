@@ -1674,6 +1674,40 @@ fn attaches_uploaded_files_from_this_server_only() {
 }
 
 #[test]
+fn replaces_an_attachment_by_removing_the_old_one() {
+    let relations = vec![
+        json!({"rel": "System.LinkTypes.Related", "url": "https://tfs/DC/_apis/wit/workItems/7"}),
+        json!({"rel": "AttachedFile", "url": "https://tfs/DC/_apis/wit/attachments/AAA", "attributes": {"name": "報表.xlsx"}}),
+        json!({"rel": "AttachedFile", "url": "https://tfs/DC/_apis/wit/attachments/bbb", "attributes": {"name": "其他.xlsx"}}),
+    ];
+    let change = WorkItemChange {
+        attachments: Some(vec!["https://tfs/DC/_apis/wit/attachments/ccc".into()]),
+        attachments_remove: vec![
+            "https://tfs/DC/_apis/wit/attachments/aaa?fileName=%E5%A0%B1.xlsx".into(),
+        ],
+        links_remove: vec![LinkChange {
+            kind: "related".into(),
+            id: 7,
+        }],
+        ..Default::default()
+    };
+    // 比對網址不分大小寫、不看參數；和其他移除的關聯一起由後往前。
+    assert_eq!(
+        link_ops(&change, &relations, "https://tfs/DC", 42).unwrap(),
+        vec![
+            json!({"op": "remove", "path": "/relations/1"}),
+            json!({"op": "remove", "path": "/relations/0"}),
+        ]
+    );
+    // 原本的附件已經不在：不更新。
+    let gone = WorkItemChange {
+        attachments_remove: vec!["https://tfs/DC/_apis/wit/attachments/zzz".into()],
+        ..Default::default()
+    };
+    assert!(link_ops(&gone, &relations, "https://tfs/DC", 42).is_err());
+}
+
+#[test]
 fn reads_work_item_history() {
     let res = json!({"value": [
         // 建立：系統欄位以外的都列出來。
