@@ -96,7 +96,7 @@ test("工作項目的 ZIP 附件：點一下列出裡面的檔案；資料夾點
   const { page, context, errors } = await open({ desktop });
   await openItem(page);
   const tile = page.locator(".ado-att", { hasText: "測試報告.zip" });
-  assert.equal(await tile.getAttribute("title"), "按一下看裡面的檔案");
+  assert.equal(await tile.getAttribute("title"), null);
   assert.equal(await tile.locator(".ado-att-btn:not(.ado-att-delete)").count(), 1, "原本的下載按鈕還在");
   assert.match(await page.locator(".ado-att", { hasText: "原始碼.7z" }).getAttribute("title"), /另存新檔/, "只做 zip");
   await tile.click();
@@ -292,7 +292,7 @@ test("壓縮檔裡的壓縮檔：可以再點進去看；到第 3 層就不再�
     desktop: { ...desktop, zip_open_nested: { id: "z2", name: "內層.zip" }, zip_list: { $by: "id", values: { z1: TOP, z2: INNER } } },
   });
   await openZip(nested.page);
-  assert.equal(await entry(nested.page, "內層.zip").getAttribute("title"), "按一下看裡面的檔案");
+  assert.equal(await entry(nested.page, "內層.zip").getAttribute("title"), null);
   await entry(nested.page, "內層.zip").click();
   await entry(nested.page, "最裡面.txt").waitFor();
   assert.deepEqual((await of(nested.page, "zip_open_nested")).map((c) => c.args), [{ id: "z1", index: 4 }]);

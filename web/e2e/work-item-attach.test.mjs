@@ -178,6 +178,7 @@ test("附件：卡片與清單上都有「刪除附件…」，先確認；取�
   const tile = page.locator(".ado-att", { hasText: "規格書.pdf" });
   const del = tile.locator(".ado-att-delete");
   assert.equal(await del.getAttribute("title"), "刪除附件…");
+  assert.equal(await tile.getAttribute("title"), null, "點一下就開啟，不另外提示");
   // 取消：不刪除、也不開啟附件。
   await del.click();
   const dialog = page.locator("dialog[open]", { hasText: "刪除附件「規格書.pdf」？" });

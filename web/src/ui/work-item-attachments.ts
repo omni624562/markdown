@@ -117,8 +117,8 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
     const meta = (li.textContent ?? "").slice(name.length).replace(/^・/, "").trim();
     const item = h.items?.[index]?.name === name ? h.items[index] : h.items?.find((x) => x.name === name);
     const kind = attachmentKind(name);
-    const tip =
-      kind === "image" ? t("按一下放大") : kind === "zip" ? t("按一下看裡面的檔案") : kind === "save" ? t("按一下另存新檔（為了安全不直接開啟）") : t("按一下開啟");
+    // 點一下是開啟（圖片放大、ZIP 列出裡面的檔案），不用另外提示；只有不直接開啟、改成另存的類型說明原因。
+    const tip = kind === "save" ? t("按一下另存新檔（為了安全不直接開啟）") : "";
     const activate = (e: Event) => {
       if ((e.target as Element).closest(".ado-att-btn")) return;
       e.preventDefault();
@@ -166,7 +166,7 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
     // 卡片。
     const tile = document.createElement("div");
     tile.className = "ado-att";
-    tile.title = tip;
+    if (tip) tile.title = tip;
     const tileBadge = badge();
     const text = document.createElement("span");
     text.className = "ado-att-text";
@@ -178,7 +178,7 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
     // 清單的一列：名稱、類型、大小、日期、另存。
     const row = document.createElement("tr");
     row.className = "ado-att-row";
-    row.title = tip;
+    if (tip) row.title = tip;
     const rowBadge = badge();
     const cell = (content: string | Node[], className = "") => {
       const td = document.createElement("td");

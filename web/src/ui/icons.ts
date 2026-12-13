@@ -188,6 +188,9 @@ import {
   ArrowLeftRight,
   type IconNode,
   Pipette,
+  Rows3,
+  BetweenHorizontalStart,
+  BetweenHorizontalEnd,
 } from "lucide";
 
 /**
@@ -389,6 +392,9 @@ const ICONS: Record<string, IconNode> = {
   "panel-right-on": PanelRightOn,
   pencil: Pencil,
   plus: Plus,
+  "rows-3": Rows3,
+  "between-horizontal-start": BetweenHorizontalStart,
+  "between-horizontal-end": BetweenHorizontalEnd,
   quote: Quote,
   "refresh-cw": RefreshCw,
   save: Save,

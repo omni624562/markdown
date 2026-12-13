@@ -133,7 +133,6 @@ export const common: Record<string, Translation> = {
   "建立者 {name}": "created by {name}",
   "下載": "Download",
   "按一下另存新檔（為了安全不直接開啟）": "Click to save a copy (not opened directly, for safety)",
-  "按一下開啟": "Click to open",
   "另存「{name}」": "Save \"{name}\" As",
   "已存到 {path}": "Saved to {path}",
   "「{name}」為了安全不直接開啟：直接開啟的只有 PDF、圖片、文字檔、ZIP、Word、Excel、PowerPoint 文件與 Outlook 郵件。需要的話請用「另存新檔」，確認來源可信再開啟。": "\"{name}\" isn't opened directly for safety. Only PDFs, images, text files, ZIP files, Word, Excel, and PowerPoint documents, and Outlook messages open directly. Use \"Save As\" if you need it, and open it only if you trust the source.",
