@@ -1500,4 +1500,22 @@ export const ui: Record<string, Translation> = {
   "想得比較仔細，回答比較慢，費用也比較高": "Thinks more carefully; slower and costs more",
   // ui/settings-phone.ts
   "回到設定分類": "Back to settings",
+  // ui/work-item-attachments.ts
+  "日期（新到舊）": "Date (newest first)",
+  "日期（舊到新）": "Date (oldest first)",
+  "名稱（A → Z）": "Name (A → Z)",
+  "名稱（Z → A）": "Name (Z → A)",
+  "大小（大到小）": "Size (largest first)",
+  "大小（小到大）": "Size (smallest first)",
+  "類型（相同類型放一起）": "Type (grouped)",
+  "篩選附件…": "Filter attachments…",
+  "篩選附件": "Filter attachments",
+  "附件的顯示方式": "Attachment view",
+  "卡片": "Cards",
+  "清單": "List",
+  "依「{name}」排序（再按一次反過來）": "Sort by {name} (click again to reverse)",
+  "顯示其他 {n} 個附件": "Show {n} more attachments",
+  "排序：{name}": "Sort: {name}",
+  "{total} 個附件中有 {n} 個符合": "{n} of {total} attachments match",
+  "沒有符合「{text}」的附件": "No attachments match “{text}”",
 };

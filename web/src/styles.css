@@ -4116,6 +4116,40 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-body .ado-att-btn.icon-only { padding: 4px; color: var(--muted); }
 .issue-body .ado-att-btn .icon { width: 15px; height: 15px; }
 .issue-body .ado-att-btn:hover { background: var(--accent-soft); color: var(--accent); }
+/* 附件的工具（在段落標題列）：篩選、排序、卡片／清單；收合時下一列露出一半，「顯示其他 N 個附件」展開。 */
+.issue-body .ado-att-tools { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; cursor: default; }
+.issue-body .ado-sec:not([open]) .ado-att-tools { display: none; }
+.issue-body .ado-att-tools ~ .ado-sec-edit { margin-left: 0; }
+.issue-body .ado-att-filter { width: 150px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: 12.5px var(--font-ui); }
+.issue-body .ado-att-sort, .issue-body .ado-att-views > button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: 12.5px var(--font-ui); white-space: nowrap; cursor: pointer; }
+.issue-body .ado-att-sort .icon, .issue-body .ado-att-views .icon { width: 14px; height: 14px; color: var(--muted); }
+.issue-body .ado-att-sort:hover, .issue-body .ado-att-views > button:hover { border-color: var(--accent); }
+.issue-body .ado-att-views { display: inline-flex; }
+.issue-body .ado-att-views > button:first-child { border-radius: 6px 0 0 6px; }
+.issue-body .ado-att-views > button:last-child { margin-left: -1px; border-radius: 0 6px 6px 0; }
+.issue-body .ado-att-views > button[aria-pressed="true"] { position: relative; border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.issue-body .ado-att-views > button[aria-pressed="true"] .icon { color: var(--accent); }
+.issue-body .ado-att-clipped { overflow: hidden; mask-image: linear-gradient(#000 calc(100% - 48px), transparent); }
+.issue-body .ado-att-more { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 0.6em; padding: 3px 6px; border: 0; border-radius: 5px; background: none; color: var(--accent); font: 12.5px var(--font-ui); cursor: pointer; }
+.issue-body .ado-att-more .icon { width: 14px; height: 14px; }
+.issue-body .ado-att-more:hover { background: var(--accent-soft); }
+.issue-body .ado-att-found { margin: 0.4em 0; color: var(--muted); font-size: 12.5px; }
+.issue-body .ado-att-list { margin: 0.5em 0 1em; }
+.issue-body .ado-att-table { display: table; width: 100%; margin: 0; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.issue-body .ado-att-table th, .issue-body .ado-att-table td { padding: 5px 8px; border: 0; border-bottom: 1px solid var(--border); background: none; text-align: left; vertical-align: middle; white-space: nowrap; }
+.issue-body .ado-att-table thead th { position: sticky; top: 0; z-index: 1; padding: 0; background: var(--bg); color: var(--muted); font-weight: 600; }
+.issue-body .ado-att-col { width: 100%; padding: 5px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+.issue-body .ado-att-col:hover, .issue-body .ado-att-table th.sorted { color: var(--fg); }
+.issue-body .ado-att-row { cursor: pointer; }
+.issue-body .ado-att-row:hover td { background: var(--accent-soft); }
+.issue-body .ado-att-cell-name { width: 100%; max-width: 0; }
+.issue-body .ado-att-row-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.issue-body .ado-att-cell-name .ado-att-icon { width: 24px; height: 24px; border-radius: 4px; font-size: 8px; }
+.issue-body td.ado-att-cell-name .ado-att-name { min-width: 0; font-size: 13px; }
+.issue-body .ado-att-cell-type { color: var(--muted); }
+.issue-body .ado-att-cell-size { color: var(--muted); text-align: right !important; font-variant-numeric: tabular-nums; }
+.issue-body .ado-att-cell-date { color: var(--muted); font-variant-numeric: tabular-nums; }
+.issue-body .ado-att-cell-save { width: 1%; }
 /* 標籤行（AI-CodeGen / Copilot / …）與檔案路徑。 */
 .issue-body .ado-tags { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; }
 .issue-body .ado-tag { --hue: 260; padding: 0 9px; border: 1px solid light-dark(hsl(var(--hue) 70% 82%), hsl(var(--hue) 40% 40%)); border-radius: 999px; background: light-dark(hsl(var(--hue) 80% 96%), hsl(var(--hue) 35% 20%)); color: light-dark(hsl(var(--hue) 60% 32%), hsl(var(--hue) 70% 82%)); font-size: 12px; line-height: 20px; white-space: nowrap; }

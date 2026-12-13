@@ -11,6 +11,9 @@ import * as storage from "./storage.ts";
 
 /** 背景檢查的間隔（分鐘）。最短 10 分鐘：很多人一起用時，伺服器的負擔才不會太大。 */
 export const BACKGROUND_CHECKS = ["10", "15", "30", "60"] as const;
+/** 工作項目附件的排序：日期（新到舊、舊到新）、名稱、大小、類型（相同類型放一起）。 */
+export const ATTACHMENT_SORTS = ["date-desc", "date-asc", "name-asc", "name-desc", "size-desc", "size-asc", "type"] as const;
+export type AttachmentSort = (typeof ATTACHMENT_SORTS)[number];
 export type BackgroundCheck = (typeof BACKGROUND_CHECKS)[number];
 /** 檢查 oMarker 新版本的間隔（小時）：新版本不急，比工作項目久得多。 */
 export const UPDATE_CHECKS = ["12", "24", "168"] as const;
@@ -57,6 +60,10 @@ export interface Settings {
   officePreview: boolean;
   /** Excel 檔內建檢視的縮放（百分比，見 `SHEET_ZOOMS`）。 */
   sheetZoom: number;
+  /** 工作項目附件的排序、用卡片或清單顯示、附件很多時有沒有展開全部（所有工作項目共用）。 */
+  attachmentSort: AttachmentSort;
+  attachmentView: "cards" | "list";
+  attachmentsExpanded: boolean;
   /** 從網路下載的檔案（例如工作項目的附件）不再詢問，自動解除封鎖並用 Office 預覽。使用者自己開啟才會這樣做，預設關閉。 */
   officePreviewUnblock: boolean;
   /** 自動補上右括號與引號（含全形「」（）等）。 */
@@ -221,6 +228,9 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   lineNumbers: false,
   officePreview: true,
   sheetZoom: 100,
+  attachmentSort: "date-desc",
+  attachmentView: "cards",
+  attachmentsExpanded: false,
   officePreviewUnblock: false,
   autoPairBrackets: true,
   tableAutoFormat: true,
@@ -382,6 +392,17 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   bool("lineNumbers");
   bool("officePreview");
   bool("officePreviewUnblock");
+  bool("attachmentsExpanded");
+  if ("attachmentSort" in input) {
+    const v = String(input.attachmentSort);
+    if ((ATTACHMENT_SORTS as readonly string[]).includes(v)) out.attachmentSort = v as AttachmentSort;
+    else problems++;
+  }
+  if ("attachmentView" in input) {
+    const v = String(input.attachmentView);
+    if (v === "cards" || v === "list") out.attachmentView = v;
+    else problems++;
+  }
   bool("autoPairBrackets");
   bool("tableAutoFormat");
   bool("smartPaste");

@@ -7,7 +7,7 @@ import { timeAgo } from "../history-label.ts";
 import { issueFileName, stateTone, workItemMarkdown, workItemIdOf } from "../issue-doc.ts";
 import type { IssueFact } from "../ui/issue-view.ts";
 import { announce } from "../ui/toast.ts";
-import { decorateAttachments } from "../ui/work-item-attachments.ts";
+import { decorateAttachments, placeAttachmentTools } from "../ui/work-item-attachments.ts";
 import { decorateHistory } from "../ui/work-item-history-look.ts";
 import { decorateWorkItem, type SectionKind } from "../ui/work-item-look.ts";
 import { decorateMarks } from "../ui/work-item-marks.ts";
@@ -213,6 +213,9 @@ export function showWorkItem(item: AdoWorkItem): void {
         open: (href) => void openAttachment(href),
         save: (href) => saveAttachment(href),
         thumb: (href) => desktop!.adoImage(href),
+        items: detail?.attachments,
+        prefs: () => app.settings.value,
+        setPrefs: (patch) => app.settings.update(patch),
       });
       // 規劃的欄位在欄位表裡：表格被整理掉之前先讀出來。
       const plan = readPlan(body);
@@ -241,6 +244,8 @@ export function showWorkItem(item: AdoWorkItem): void {
       });
       if (plan) renderPlan(body, plan);
       editing.enhance(body);
+      // 排序、卡片／清單放到附件段落的標題列（「加入附件…」左邊）。
+      placeAttachmentTools(body);
       // 說明、留言裡的「#編號」：換成工作項目連結。
       linkWorkItemRefs(body);
       // 把檔案拖到這個工作項目上：加入附件。
