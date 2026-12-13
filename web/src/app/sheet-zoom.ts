@@ -28,7 +28,8 @@ export const SHEET_SAVE_EVENT = "sheet-save";
 
 /** 有看得到、可以編輯的工作表時存它並回傳 true；沒有時回傳 false（Ctrl+S 照常存目前的文件）。 */
 export function saveVisibleSheet(): boolean {
-  const sheet = [...document.querySelectorAll<HTMLElement>(".office-view .office-sheet[data-editable]")].find((e) => !e.hidden && e.getClientRects().length > 0);
+  // 正在修改的 Word 文件（app/doc-edit.ts）也一樣。
+  const sheet = [...document.querySelectorAll<HTMLElement>(".office-view :is(.office-sheet, .doc-editor)[data-editable]")].find((e) => !e.hidden && e.getClientRects().length > 0);
   if (!sheet) return false;
   sheet.dispatchEvent(new CustomEvent(SHEET_SAVE_EVENT));
   return true;

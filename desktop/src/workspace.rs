@@ -1139,12 +1139,13 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 /// 可以存回的活頁簿：目前開啟的資料夾裡、已經存在的 .xlsx（不是符號連結、不在 `.git` 裡）。
 fn sheet_save_target(app: &AppHandle, path: &Path) -> Result<PathBuf, String> {
-    let xlsx = path
+    // 內建檢視可以修改的：Excel 活頁簿、Word 文件。
+    let editable = path
         .extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"));
-    if !xlsx {
-        return Err(tr!("只能存回 Excel 活頁簿（.xlsx）"));
+        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx") || e.eq_ignore_ascii_case("docx"));
+    if !editable {
+        return Err(tr!("只能存回 Excel 活頁簿（.xlsx）或 Word 文件（.docx）"));
     }
     if crate::ado::is_downloaded_attachment(path)
         || crate::view_copy::is_copy(path)
@@ -1161,7 +1162,7 @@ fn sheet_save_target(app: &AppHandle, path: &Path) -> Result<PathBuf, String> {
         crate::io::describe(&e, &tr!("無法讀取「{name}」", name = display_name(&entry)))
     })?;
     if !meta.is_file() {
-        return Err(tr!("只能存回 Excel 活頁簿（.xlsx）"));
+        return Err(tr!("只能存回 Excel 活頁簿（.xlsx）或 Word 文件（.docx）"));
     }
     Ok(entry)
 }

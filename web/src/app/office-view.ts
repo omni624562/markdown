@@ -20,6 +20,7 @@ import { setupMenu } from "../ui/menu.ts";
 import { announce, copied } from "../ui/toast.ts";
 import { app } from "./context.ts";
 import { SHEET_ZOOM_EVENT, nextZoom } from "./sheet-zoom.ts";
+import type { DocEditState } from "./doc-edit.ts";
 import { type SheetEditState, type SheetSaver, cellAtPoint, fileSaver, newEditState, setupSheetEdit } from "./sheet-edit.ts";
 import { SHEET_ZOOMS } from "../settings.ts";
 import { reportError } from "./git-actions.ts";
@@ -47,7 +48,7 @@ export interface OfficeOptions {
   contained?: { saveAs?(): Promise<void> };
   /** 可以在內建檢視裡修改並存回（目前開啟的資料夾裡的 Excel 檔，見 app/sheet-edit.ts）。 */
   editable?: boolean;
-  /** 改好的 Excel 存到別的地方（例如工作項目的附件：上傳後換掉原本的附件）；有給時一樣可以修改。 */
+  /** 改好的 Excel、Word 存到別的地方（例如工作項目的附件：上傳後換掉原本的附件）；有給時一樣可以修改。 */
   saveSheet?: SheetSaver;
 }
 
@@ -57,7 +58,7 @@ const ICONS: Record<OfficeKind, string> = { word: "file-text", excel: "file-spre
 
 /** 讀好的內容：Word 是 mammoth 轉出的 HTML，Excel 是工作表，PowerPoint 是投影片的 HTML（都還沒經過白名單）。 */
 type Content =
-  | { kind: "word"; html: string }
+  | { kind: "word"; html: string; data: ArrayBuffer; edit?: DocEditState }
   | {
       kind: "excel";
       sheets: Sheet[];
@@ -82,10 +83,10 @@ async function render(kind: OfficeKind, data: ArrayBuffer): Promise<Content> {
   if (kind === "word") {
     const { docxToHtml } = await import("../docx-import.ts");
     const out = await docxToHtml(data, async (bytes, type) => `data:${type};base64,${bytesToBase64(bytes)}`);
-    if (out.html) return { kind, html: out.html };
+    if (out.html) return { kind, html: out.html, data };
     const empty = document.createElement("p");
     empty.textContent = t("這份文件沒有內容。");
-    return { kind, html: empty.outerHTML };
+    return { kind, html: empty.outerHTML, data };
   }
   if (kind === "mail") {
     // 郵件的讀取（msgreader）用到才載入。
@@ -214,6 +215,40 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
       tools.hidden = true;
       box.replaceChildren(tools, doc);
       void offerPreview(preview, tools, [doc], doc).catch(reportError);
+    }
+    // Word：可以修改文字並存回（目前開啟的資料夾裡的檔案、工作項目的附件）。
+    if (content.kind === "word" && saveTo) {
+      let doc = box.querySelector<HTMLElement>(".office-doc");
+      let tools = box.querySelector<HTMLElement>(".office-sheet-tools");
+      if (!doc || !tools) {
+        doc = document.createElement("div");
+        doc.className = "office-doc";
+        doc.append(...box.childNodes);
+        tools = document.createElement("div");
+        tools.className = "office-sheet-tools office-preview-tools";
+        box.replaceChildren(tools, doc);
+      }
+      content.edit ??= { base: content.data };
+      const view = doc;
+      void import("./doc-edit.ts")
+        .then(({ setupDocEdit }) =>
+          setupDocEdit({
+            view,
+            tools: tools!,
+            state: content.edit!,
+            saver: saveTo,
+            key,
+            name,
+            rerender: async (data) => {
+              const fresh = await render("word", data);
+              if (fresh.kind !== "word") return;
+              content.html = fresh.html;
+              content.data = data;
+              view.replaceChildren(cleanOfficeHtml(fresh.html));
+            },
+          }),
+        )
+        .catch(reportError);
     }
     return;
   }
@@ -867,7 +902,7 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
         (data) => {
           // Office 預覽：Excel、Word、PowerPoint（郵件不用）；壓縮檔裡的只用內建的檢視。
           const preview = kind !== "mail" && !opts.contained ? (opts.local ?? path) : undefined;
-          show(data, content, name, !!opts.contained, key, preview, kind === "excel" && !opts.contained ? (opts.saveSheet ?? (opts.editable ? fileSaver(path, name) : undefined)) : undefined);
+          show(data, content, name, !!opts.contained, key, preview, (kind === "excel" || kind === "word") && !opts.contained ? (opts.saveSheet ?? (opts.editable ? fileSaver(path, name) : undefined)) : undefined);
           // 郵件：連上 Azure DevOps 時可以用主旨和內文建立工作項目。
           if (data.kind === "mail" && app.ado?.account && !bar.querySelector(".office-view-workitem")) {
             bar.hidden = false;
