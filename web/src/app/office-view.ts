@@ -20,7 +20,7 @@ import { setupMenu } from "../ui/menu.ts";
 import { announce, copied } from "../ui/toast.ts";
 import { app } from "./context.ts";
 import { SHEET_ZOOM_EVENT, nextZoom } from "./sheet-zoom.ts";
-import { type SheetEditState, type SheetSaver, fileSaver, newEditState, setupSheetEdit } from "./sheet-edit.ts";
+import { type SheetEditState, type SheetSaver, cellAtPoint, fileSaver, newEditState, setupSheetEdit } from "./sheet-edit.ts";
 import { SHEET_ZOOMS } from "../settings.ts";
 import { reportError } from "./git-actions.ts";
 import { insertAtCursor } from "./image-paste.ts";
@@ -442,8 +442,8 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   /** 選到的格子換了之後（可以編輯時，輸入框跟著移過去）。 */
   let afterPick: (() => void) | null = null;
   view.addEventListener("click", (e) => {
-    const td = (e.target as Element).closest?.<HTMLTableCellElement>("tbody td[data-c]");
-    if (!td || (e.target as Element).closest("a.sheet-link, .sheet-comment, .sheet-editor")) return;
+    const td = cellAtPoint(e);
+    if (!td || (td.contains(e.target as Node) && (e.target as Element).closest("a.sheet-link, .sheet-comment, .sheet-editor"))) return;
     const tr = td.parentElement as HTMLTableRowElement;
     pick([...tr.parentElement!.children].indexOf(tr), Number(td.dataset.c));
   });
@@ -502,7 +502,8 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   // 超連結：網址照一般連結的規則開（連到 Azure DevOps 的在 oMarker 裡開）；活頁簿裡的位置切到那個工作表、捲到那一格。
   view.addEventListener("click", (e) => {
     const a = (e.target as Element).closest?.<HTMLAnchorElement>("a.sheet-link");
-    if (!a) return;
+    // 點到延伸到右邊空格子上的部分：選那一格，不開連結。
+    if (!a || !cellAtPoint(e)?.contains(a)) return;
     e.preventDefault();
     if (a.dataset.sheet === undefined && !a.dataset.cell) {
       void import("./follow-link.ts").then(({ followLink }) => followLink(a.getAttribute("href") ?? "")).catch(reportError);
@@ -522,7 +523,7 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   // 點被截掉的格子展開、再點收回；鍵盤用 Enter、空白鍵。
   const toggle = (e: Event) => {
     if ((e.target as Element).closest?.("a.sheet-link, .sheet-comment, .sheet-editor")) return;
-    const td = (e.target as Element).closest?.("td.clipped");
+    const td = (e instanceof MouseEvent ? cellAtPoint(e) : (e.target as Element))?.closest?.("td.clipped");
     if (!td || (e instanceof MouseEvent && window.getSelection()?.toString())) return;
     td.classList.toggle("open");
     td.setAttribute("aria-expanded", String(td.classList.contains("open")));
