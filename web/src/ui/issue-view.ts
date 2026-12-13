@@ -142,6 +142,26 @@ export interface FindMatch {
   end: number;
 }
 
+/**
+ * 內容自己處理尋找（例如 Excel 的表格：要找所有工作表、選到那一格）：用 `registerContentFind` 掛在內容裡的元素上，
+ * 找字列開著時改由它找，找字列只顯示「第幾個／共幾個」。
+ */
+export interface ContentFind {
+  /** 找 `query`（空字串是清掉），回傳符合幾個。 */
+  search(query: string): number;
+  /** 顯示第 `index` 個（從 0 開始）。 */
+  show(index: number): void;
+  /** 找字列關上：清掉標示。 */
+  clear(): void;
+}
+
+const contentFinds = new WeakMap<Element, ContentFind>();
+
+export function registerContentFind(el: HTMLElement, find: ContentFind): void {
+  el.dataset.contentFind = "";
+  contentFinds.set(el, find);
+}
+
 /** 在文字節點裡找出所有符合（不分大小寫）。 */
 export function findMatches(nodes: Text[], query: string): FindMatch[] {
   const q = query.toLowerCase();
@@ -252,6 +272,9 @@ export class IssueView {
   #items: ItemAction[] = [];
   #matches: FindMatch[] = [];
   #current = 0;
+  /** 內容自己處理尋找時（見 `ContentFind`）：用的是哪一個、符合幾個。 */
+  #custom: ContentFind | null = null;
+  #customCount = 0;
 
   constructor(workspace: HTMLElement, hooks: IssueViewHooks) {
     this.#workspace = workspace;
@@ -1007,6 +1030,9 @@ export class IssueView {
   #closeFind(): void {
     this.#find.hidden = true;
     this.#matches = [];
+    this.#custom?.clear();
+    this.#custom = null;
+    this.#customCount = 0;
     highlights?.delete("issue-find");
     highlights?.delete("issue-find-current");
   }
@@ -1042,14 +1068,35 @@ export class IssueView {
     return out;
   }
 
+  /** 內容裡看得到的、自己處理尋找的元素（見 `ContentFind`）。 */
+  #contentFind(): ContentFind | null {
+    for (const el of this.#body.querySelectorAll<HTMLElement>("[data-content-find]")) {
+      const find = contentFinds.get(el);
+      if (find && el.isConnected && !el.closest("[hidden]")) return find;
+    }
+    return null;
+  }
+
   #search(): void {
+    const custom = this.#contentFind();
+    if (this.#custom && this.#custom !== custom) this.#custom.clear();
+    this.#custom = custom;
+    if (custom) {
+      this.#matches = [];
+      highlights?.delete("issue-find");
+      highlights?.delete("issue-find-current");
+      this.#customCount = custom.search(this.#findInput.value.trim());
+      this.#current = 0;
+      this.#paint();
+      return;
+    }
     this.#matches = findMatches(this.#textNodes(), this.#findInput.value.trim());
     this.#current = 0;
     this.#paint();
   }
 
   #step(delta: number): void {
-    const n = this.#matches.length;
+    const n = this.#custom ? this.#customCount : this.#matches.length;
     if (!n) return;
     this.#current = (this.#current + delta + n) % n;
     this.#paint();
@@ -1063,10 +1110,14 @@ export class IssueView {
   }
 
   #paint(): void {
-    const n = this.#matches.length;
+    const n = this.#custom ? this.#customCount : this.#matches.length;
     const q = this.#findInput.value.trim();
     this.#findCount.textContent = !q ? "" : n ? t("{current}／{total}", { current: this.#current + 1, total: n }) : t("沒有結果");
     this.#findCount.classList.toggle("issue-find-none", !!q && !n);
+    if (this.#custom) {
+      if (n) this.#custom.show(this.#current);
+      return;
+    }
     if (!highlights) return;
     if (!n) {
       highlights.delete("issue-find");

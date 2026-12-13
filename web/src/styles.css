@@ -5567,6 +5567,15 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-view-content .sheet-grid .sheet-comment { position: absolute; top: 0; right: 0; width: 14px; height: 14px; padding: 0; border: 0; background: linear-gradient(to bottom left, #d13438 50%, transparent 50%); cursor: pointer; }
 .office-view-content .sheet-grid .sheet-comment:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .office-view-content .sheet-grid td.sheet-target { outline: 2px solid #217346; outline-offset: -2px; }
+/* 篩選（app/sheet-filter.ts）：標題列每一欄右邊的 ▾；篩選中的欄是漏斗圖示。 */
+.office-view-content .sheet-grid td.sheet-filter-head { position: relative; }
+.office-view-content .sheet-filter-btn { position: absolute; top: 50%; right: 2px; z-index: 3; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-top: -9px; padding: 0; border: 1px solid #b7b7b7; border-radius: 3px; background: #fff; color: #555; cursor: pointer; }
+.office-view-content .sheet-filter-btn:hover { color: #000; background: #f1f3f4; }
+.office-view-content .sheet-filter-btn.active { color: #217346; border-color: #217346; }
+.office-view-content .sheet-filter-btn .icon { width: 12px; height: 12px; }
+/* 尋找（app/sheet-find.ts）：目前工作表裡符合的格子、目前選到的那一個。 */
+.office-view-content .sheet-grid td.sheet-found { background-color: #fff2b3; }
+.office-view-content .sheet-grid td.sheet-found-current { background-color: #ffd257; }
 /* 調整欄寬、列高：欄的字母右邊、列號下面的邊界可以拖曳；拖曳時畫一條虛線、顯示大小。 */
 .office-view-content .sheet-grid .sheet-resize-col { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; cursor: col-resize; }
 .office-view-content .sheet-grid .sheet-resize-row { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: row-resize; }
