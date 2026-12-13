@@ -210,7 +210,7 @@ export function showWorkItem(item: AdoWorkItem): void {
       // 標籤與檔案方塊先做：附件段落還是原本的連結清單，找得到同名附件。
       decorateMarks(body);
       decorateAttachments(body, {
-        open: (href) => void openAttachment(href),
+        open: (href) => void openAttachment(href, item),
         save: (href) => saveAttachment(href),
         thumb: (href) => desktop!.adoImage(href),
         items: detail?.attachments,
@@ -261,7 +261,7 @@ export function showWorkItem(item: AdoWorkItem): void {
     },
     link: (href) => {
       // 附件：文字檔、圖片在 oMarker 裡看，其他用預設的程式開啟。
-      if (openAttachment(href)) return true;
+      if (openAttachment(href, item)) return true;
       const id = workItemIdOf(href);
       const target = id === null ? undefined : related.get(id);
       if (!target) return false;

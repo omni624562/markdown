@@ -98,6 +98,10 @@ pub static EN: &[(&str, &str)] = &[
     ("不能把工作項目連到自己", "A work item can't be linked to itself"),
     ("附件的網址不正確", "The attachment URL is invalid"),
     (
+        "原本的附件已經不在這個工作項目上了（可能被別人換掉或刪除）",
+        "The original attachment is no longer on this work item (someone may have replaced or deleted it)",
+    ),
+    (
         "「{name}」超過 60 MB，Azure DevOps 不接受這麼大的附件",
         "“{name}” is larger than 60 MB, which Azure DevOps doesn't accept as an attachment",
     ),

@@ -20,7 +20,7 @@ import { setupMenu } from "../ui/menu.ts";
 import { announce, copied } from "../ui/toast.ts";
 import { app } from "./context.ts";
 import { SHEET_ZOOM_EVENT, nextZoom } from "./sheet-zoom.ts";
-import { type SheetEditState, newEditState, setupSheetEdit } from "./sheet-edit.ts";
+import { type SheetEditState, type SheetSaver, fileSaver, newEditState, setupSheetEdit } from "./sheet-edit.ts";
 import { SHEET_ZOOMS } from "../settings.ts";
 import { reportError } from "./git-actions.ts";
 import { insertAtCursor } from "./image-paste.ts";
@@ -47,6 +47,8 @@ export interface OfficeOptions {
   contained?: { saveAs?(): Promise<void> };
   /** 可以在內建檢視裡修改並存回（目前開啟的資料夾裡的 Excel 檔，見 app/sheet-edit.ts）。 */
   editable?: boolean;
+  /** 改好的 Excel 存到別的地方（例如工作項目的附件：上傳後換掉原本的附件）；有給時一樣可以修改。 */
+  saveSheet?: SheetSaver;
 }
 
 const NAMES: Record<OfficeKind, string> = { word: "Word", excel: "Excel", powerpoint: "PowerPoint", mail: "Outlook" };
@@ -171,7 +173,7 @@ function plainText(content: Content): string {
 /**
  * 畫出讀好的內容。`preview`：Excel 檔的實際路徑，可以用 Office 預覽時表格換成預覽（見 office-preview.ts）。
  */
-function show(content: Content, box: HTMLElement, name: string, contained = false, key = name, preview?: string, saveTo?: string): void {
+function show(content: Content, box: HTMLElement, name: string, contained = false, key = name, preview?: string, saveTo?: SheetSaver): void {
   if (content.kind === "mail") {
     box.replaceChildren(cleanOfficeHtml(content.html));
     if (content.attachments.length) {
@@ -514,7 +516,7 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   // 可以修改並存回（目前開啟的資料夾裡的檔案）。
   if (saveTo) {
     content.edit ??= newEditState(content.data);
-    setupSheetEdit({ view, tools, sheets, index, picked: () => picked, pick, onPick: (fn) => (afterPick = fn), state: content.edit, path: saveTo, key, name });
+    setupSheetEdit({ view, tools, sheets, index, picked: () => picked, pick, onPick: (fn) => (afterPick = fn), state: content.edit, saver: saveTo, key, name });
   }
   // 點被截掉的格子展開、再點收回；鍵盤用 Enter、空白鍵。
   const toggle = (e: Event) => {
@@ -841,7 +843,7 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
         (data) => {
           // Office 預覽：Excel、Word、PowerPoint（郵件不用）；壓縮檔裡的只用內建的檢視。
           const preview = kind !== "mail" && !opts.contained ? (opts.local ?? path) : undefined;
-          show(data, content, name, !!opts.contained, key, preview, opts.editable && kind === "excel" && !opts.contained ? path : undefined);
+          show(data, content, name, !!opts.contained, key, preview, kind === "excel" && !opts.contained ? (opts.saveSheet ?? (opts.editable ? fileSaver(path, name) : undefined)) : undefined);
           // 郵件：連上 Azure DevOps 時可以用主旨和內文建立工作項目。
           if (data.kind === "mail" && app.ado?.account && !bar.querySelector(".office-view-workitem")) {
             bar.hidden = false;
