@@ -5,6 +5,7 @@
  * 分頁內容裡的連結（不管連到 Wiki 頁面還是工作項目）都在同一個分頁往下走，可以按「上一頁」回來。
  * 一次顯示一個（蓋住編輯區，或並排在文件右邊）；切換分頁時換上那個分頁的內容、上一頁與捲動位置。
  */
+import { desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import {
   SAVED_ITEM_TABS_LIMIT,
@@ -272,7 +273,31 @@ const closeGuards = new Map<string, { dirty(): boolean; confirm(): Promise<boole
 export function guardItemClose(key: string, guard: { dirty(): boolean; confirm(): Promise<boolean> } | null): void {
   if (guard) closeGuards.set(key, guard);
   else closeGuards.delete(key);
+  unsavedChanged();
 }
+
+let reportedUnsaved = false;
+
+/** 還沒存的修改多了或少了（例如改了儲存格、存好了）：告訴原生端，結束 oMarker 前才知道要不要先問。 */
+export function unsavedChanged(): void {
+  const unsaved = [...closeGuards.values()].some((g) => g.dirty());
+  if (unsaved === reportedUnsaved || !desktop) return;
+  reportedUnsaved = unsaved;
+  void desktop.setUnsavedEdits(unsaved).catch(() => {});
+}
+
+/** 要結束 oMarker，但有還沒存的修改：一個一個切過去問（儲存、不儲存或取消），都決定好了才結束；取消就不結束。 */
+async function confirmQuit(): Promise<void> {
+  for (const [key, guard] of closeGuards) {
+    if (!guard.dirty()) continue;
+    const tab = itemTabs.find((x) => x.key === key);
+    if (tab && tab !== shownItem) await showTab(tab);
+    if (!(await guard.confirm())) return;
+  }
+  await desktop!.quitApp();
+}
+
+void desktop?.onQuitRequested(() => void confirmQuit()).catch(() => {});
 
 /** 關掉項目分頁；關掉的是顯示中的分頁時，切到旁邊的分頁（並排時換上另一個項目，沒有就只留文件）。 */
 export function closeItem(id: string, force = false): void {
@@ -284,6 +309,7 @@ export function closeItem(id: string, force = false): void {
     return;
   }
   closeGuards.delete(tab.key);
+  unsavedChanged();
   const order = sideShown() ? tabOrder().filter((x) => findItemTab(x)) : tabOrder();
   const next = neighborAfterClose(order, id);
   rememberClosed(tab);
@@ -313,6 +339,7 @@ export function closeItems(tabs: ItemTab[], remember = true): void {
   for (const tab of asking) closeItem(tab.id);
   tabs = tabs.filter((tab) => !asking.includes(tab));
   for (const tab of tabs) closeGuards.delete(tab.key);
+  unsavedChanged();
   if (!tabs.length) return;
   if (remember) tabs.forEach(rememberClosed);
   if (shownItem && tabs.includes(shownItem)) hideItem();

@@ -17,7 +17,7 @@ import { icon } from "../ui/icons.ts";
 import { type MenuEntry, setupMenu } from "../ui/menu.ts";
 import { announce, toast } from "../ui/toast.ts";
 import { reportError } from "./git-actions.ts";
-import { guardItemClose } from "./item-tabs.ts";
+import { guardItemClose, unsavedChanged } from "./item-tabs.ts";
 import { SHEET_SAVE_EVENT } from "./sheet-zoom.ts";
 
 /** 編輯的狀態（放在讀好的內容上：切到別的分頁再回來還在）。 */
@@ -115,6 +115,8 @@ export function setupSheetEdit(host: SheetEditHost): void {
     // 有還沒存的格子時按鈕上寫幾格（橘色），存好後變灰。
     save.classList.toggle("sheet-dirty", dirty());
     save.replaceChildren(icon("save"), document.createTextNode(n ? t("儲存（{n} 格）", { n }) : t("儲存")));
+    // 結束 oMarker 前要不要先問（見 app/item-tabs.ts）。
+    unsavedChanged();
   };
   save.addEventListener("click", () => void saveNow().catch(reportError));
   // 插入、刪除列（和 Excel 的「插入 → 插入工作表列」一樣）：選到的格子所在的列。

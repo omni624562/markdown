@@ -1027,6 +1027,43 @@ test("Excel 檔可以貼上從 Excel 複製的範圍：從選到的格子開始�
   await context.close();
 });
 
+test("有還沒存的儲存格時結束 oMarker：告訴原生端；要結束時先問，取消就不結束，不儲存才結束", async () => {
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("庫存.xlsx")] } },
+      read_office: { $base64: (await editableExcelFile()).toString("base64") },
+      save_sheet: { kind: "saved", hash: "h2" },
+    },
+  });
+  await row(page, "庫存.xlsx").click();
+  const sheet = page.locator(".office-view .office-sheet");
+  await sheet.locator("table").waitFor();
+  const unsaved = () => page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "set_unsaved_edits").map((c) => c.args.unsaved));
+  const quits = () => page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "quit_app").length);
+  assert.deepEqual(await unsaved(), [], "沒有改過：不用說");
+  await sheet.locator("tbody tr").nth(1).locator('td[data-c="0"]').click();
+  await page.keyboard.insertText("產品 B");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "set_unsaved_edits"));
+  assert.deepEqual(await unsaved(), [true]);
+
+  // 要結束：問；取消就不結束。
+  const dialog = page.locator("dialog.choice[open]");
+  await page.evaluate(() => window.__fake.emit("quit-requested"));
+  await dialog.getByText("儲存「庫存.xlsx」的變更？").waitFor();
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  assert.equal(await quits(), 0);
+  // 儲存：存好了再結束。
+  await page.evaluate(() => window.__fake.emit("quit-requested"));
+  await dialog.getByRole("button", { name: "儲存", exact: true }).click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "quit_app"));
+  assert.equal((await page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "save_sheet").length)), 1);
+  assert.deepEqual(await unsaved(), [true, false], "存好了：沒有還沒存的修改");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Excel 檔的樣式：字型、底色、框線、數字格式、對齊、換行和 Excel 一樣", async () => {
   const { page, context, errors } = await open({
     desktop: {

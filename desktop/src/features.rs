@@ -158,6 +158,9 @@ mod tests {
         "notify_app_update",
         // 沒看過的通知數（工作列與系統匣）：Azure DevOps 關掉之後還要能清成 0。
         "set_notice_badge",
+        // 結束前問有沒有還沒存的修改。
+        "set_unsaved_edits",
+        "quit_app",
         "set_launch_at_login",
         "probe_path",
         "open_external",

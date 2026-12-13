@@ -1348,6 +1348,12 @@ function bridge(core: TauriCore, event: TauriEvent) {
      * Excel 內建檢視改好的活頁簿存回原本的檔案（只限目前開啟的資料夾裡的 .xlsx）。`expected` 是開啟時內容的 SHA-256；
      * 磁碟上的檔案在那之後被改過時不寫入，回傳 `conflict`（`force` 時照樣覆蓋）。
      */
+    /** 告訴原生端現在有沒有還沒存的修改（有的話關視窗、從系統匣結束前先問，見 `onQuitRequested`）。 */
+    setUnsavedEdits: (unsaved: boolean) => core.invoke<void>("set_unsaved_edits", { unsaved }),
+    /** 要結束了，但有還沒存的修改：問過使用者之後呼叫 `quitApp` 結束（取消就不呼叫）。 */
+    onQuitRequested: (fn: () => void) => event.listen("quit-requested", () => fn()),
+    /** 結束 oMarker（問過還沒存的修改之後）。 */
+    quitApp: () => core.invoke<void>("quit_app"),
     saveSheet: (path: string, dataBase64: string, expected: string, force = false) =>
       core.invoke<{ kind: "saved"; hash: string } | { kind: "conflict" }>("save_sheet", { path, dataBase64, expected, force }),
     /** Windows 有安裝 Office、這種檔案有預覽元件（和檔案總管的預覽窗格一樣）時是 true。 */
