@@ -278,7 +278,7 @@ export function setupSheetEdit(host: SheetEditHost): void {
     const current = state.pending.get(sheetIndex)?.get(`${row},${col}`) ?? sheets[sheetIndex].rows[row]?.[col] ?? "";
     const done = keep && text !== current ? apply(sheetIndex, row, col, text) : Promise.resolve();
     void done.catch(reportError);
-    if (move) void done.then(() => moveTo(Math.max(0, row + move[0]), Math.max(0, col + move[1])));
+    if (move) void done.then(() => moveTo(Math.max(0, row + move[0]), Math.max(0, col + move[1]), move[0]));
   }
 
   /** 一次最多貼上幾格（太多時畫面會卡住很久）。 */
@@ -320,7 +320,11 @@ export function setupSheetEdit(host: SheetEditHost): void {
     if (cells > 1) announce(t("已貼上 {rows} 列 {cols} 欄", { rows: table.length, cols: Math.max(...table.map((r) => r.length)) }));
   }
 
-  function moveTo(row: number, col: number): void {
+  function moveTo(row: number, col: number, step = 0): void {
+    // 篩選掉的列（藏起來的）跳過。
+    const rows = view.querySelectorAll<HTMLTableRowElement>("table.sheet-grid tbody tr");
+    while (step && rows[row]?.hidden && row + step >= 0 && row + step < rows.length) row += step;
+    if (rows[row]?.hidden) return;
     host.pick(row, col);
     cellAt(row, col)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
@@ -474,7 +478,7 @@ export function setupSheetEdit(host: SheetEditHost): void {
       void navigator.clipboard.writeText(sheets[host.index()].rows[at.row]?.[at.col] ?? "").catch(reportError);
     } else if (moves[e.key] && !mod && !e.altKey) {
       e.preventDefault();
-      moveTo(Math.max(0, at.row + moves[e.key][0]), Math.max(0, at.col + moves[e.key][1]));
+      moveTo(Math.max(0, at.row + moves[e.key][0]), Math.max(0, at.col + moves[e.key][1]), moves[e.key][0]);
     } else if (e.key === "F2") {
       e.preventDefault();
       startEdit();

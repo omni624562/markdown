@@ -23,6 +23,8 @@ import { SHEET_ZOOM_EVENT, nextZoom } from "./sheet-zoom.ts";
 import type { DocEditState } from "./doc-edit.ts";
 import { type SheetEditState, type SheetSaver, cellAtPoint, fileSaver, newEditState, setupSheetEdit } from "./sheet-edit.ts";
 import { SHEET_ZOOMS } from "../settings.ts";
+import { setupSheetFilter } from "./sheet-filter.ts";
+import { setupSheetFind } from "./sheet-find.ts";
 import { reportError } from "./git-actions.ts";
 import { insertAtCursor } from "./image-paste.ts";
 import { viewedFile } from "../item-tabs.ts";
@@ -269,6 +271,8 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   const sizesBy = new Map<number, { cols: (number | undefined)[]; rows: (number | undefined)[] }>();
   /** 點選的儲存格（「凍結窗格」從這一格的上方與左邊凍結）。 */
   let picked: { row: number; col: number } | null = null;
+  /** 每次畫好工作表之後要做的（篩選、尋找的標示）。 */
+  const drawn: (() => void)[] = [];
   const select = (i: number) => {
     for (const [j, b] of [...tabs.children].entries()) b.setAttribute("aria-selected", String(i === j));
     // 選到的頁籤捲到看得到的地方（工作表很多、名稱很長時）。
@@ -289,6 +293,8 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     addResizeHandles(view);
     resetSizes.hidden = !sizes;
     applyZoom();
+    // 篩選、尋找的標示（畫好表格後再套上）。
+    for (const fn of drawn) fn();
     view.scrollTo(0, 0);
     requestAnimationFrame(() => {
       markClipped(view);
@@ -530,6 +536,10 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     },
     { passive: false },
   );
+  // 篩選（和 Excel 一樣在標題列每一欄選要顯示的值）與尋找（Ctrl+F 找所有工作表）。
+  const filter = setupSheetFilter({ view, tools, sheets, index, frozen: frozenNow, redraw });
+  const find = setupSheetFind({ view, sheets, index, select, pick, hidden: filter.hidden });
+  drawn.push(filter.apply, find.repaint);
   // 頁籤在表格下面（和 Excel 一樣）。
   box.replaceChildren(tools, view, bar);
   select(0);

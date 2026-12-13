@@ -1,4 +1,6 @@
 import {
+  Funnel,
+  FunnelX,
   AlignCenter,
   AlignLeft,
   AlignRight,
@@ -262,6 +264,8 @@ const ICONS: Record<string, IconNode> = {
   "pen-line": PenLine,
   "sliders-horizontal": SlidersHorizontal,
   "list-filter": ListFilter,
+  funnel: Funnel,
+  "funnel-x": FunnelX,
   "rotate-ccw": RotateCcw,
   pin: Pin,
   // 在 Codex、Claude Code 開啟專案：兩個要分得出來（不用各家的商標）。
