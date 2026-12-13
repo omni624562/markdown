@@ -76,9 +76,9 @@ export function openAttachment(href: string, owner?: { id: number; project: stri
       action: { label: t("另存新檔"), run: () => saveAttachment(href) },
     });
   } else if (officeKind(link.name)) {
-    // Word、Excel、PowerPoint：下載後在分頁裡檢視。工作項目的 Excel 附件（.xlsx）可以修改，存檔時換掉原本的附件。
+    // Word、Excel、PowerPoint：下載後在分頁裡檢視。工作項目的 Excel、Word 附件（.xlsx、.docx）可以修改，存檔時換掉原本的附件。
     toast(t("正在下載「{name}」…", { name: link.name }));
-    void Promise.all([desktop!.adoAttachmentView(link.url, link.name), owner && /\.xlsx$/i.test(link.name) ? import("./attachment-sheet.ts") : null])
+    void Promise.all([desktop!.adoAttachmentView(link.url, link.name), owner && /\.(xlsx|docx)$/i.test(link.name) ? import("./attachment-sheet.ts") : null])
       .then(([path, edit]) =>
         showOffice(path, {
           label: t("附件"),

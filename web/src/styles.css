@@ -5742,3 +5742,19 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .join-lines .pdf-field { margin-top: 4px; }
 .join-lines-hint { display: block; margin-top: 4px; color: var(--subtle); font-size: 12px; }
 .join-lines-preview { max-height: 120px; margin: 12px 0 0; padding: 8px 10px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); font: 13px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Word 文件的修改（app/doc-edit.ts）：照段落、標題、清單、表格排，可以直接打字。 */
+.office-view .doc-editor { min-height: 200px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 6px; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--accent); }
+.office-view .doc-editor:focus-visible { border-color: var(--accent); }
+.office-view .doc-editor p { min-height: 1.5em; margin: 0 0 0.6em; }
+.office-view .doc-editor .doc-h1 { font-size: 1.6em; font-weight: 700; }
+.office-view .doc-editor .doc-h2 { font-size: 1.35em; font-weight: 700; }
+.office-view .doc-editor .doc-h3 { font-size: 1.15em; font-weight: 700; }
+.office-view .doc-editor :is(.doc-h4, .doc-h5, .doc-h6) { font-weight: 700; }
+.office-view .doc-editor .doc-li { padding-left: 1.4em; position: relative; }
+.office-view .doc-editor .doc-li::before { content: "•"; position: absolute; left: 0.4em; color: var(--muted); }
+.office-view .doc-editor table { border-collapse: collapse; margin: 0 0 0.8em; }
+.office-view .doc-editor td { min-width: 3em; padding: 4px 8px; border: 1px solid var(--border); vertical-align: top; }
+.office-view .doc-editor td > p:last-child { margin-bottom: 0; }
+.office-view .doc-editor .doc-edit-image { display: inline-flex; align-items: center; margin: 0 2px; padding: 1px 4px; border: 1px dashed var(--border-strong); border-radius: 4px; color: var(--muted); user-select: none; }
+.office-view .doc-editor .doc-edit-image .icon { width: 14px; height: 14px; }

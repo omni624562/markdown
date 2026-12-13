@@ -67,7 +67,7 @@ export interface SheetEditHost {
 /** 改好的活頁簿存到哪裡：本機檔案（`fileSaver`）或工作項目的附件（app/attachment-sheet.ts）。 */
 export interface SheetSaver {
   /** 存好時回傳 true；使用者取消（例如不覆蓋別人的修改）時回傳 false。`state.base` 是開啟或上次存好時的內容。 */
-  save(bytes: Uint8Array, state: SheetEditState): Promise<boolean>;
+  save(bytes: Uint8Array, state: { base: ArrayBuffer; hash?: string }): Promise<boolean>;
 }
 
 /** 存回目前開啟的資料夾裡的檔案：開啟之後在別的地方被改過（例如在 Excel 裡存過）時先問要不要覆蓋。 */
