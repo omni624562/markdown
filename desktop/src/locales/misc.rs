@@ -13,6 +13,12 @@ pub static EN: &[(&str, &str)] = &[
         "這個檔案是從網路下載的，Windows 不允許預覽",
         "This file was downloaded from the internet, so Windows won't preview it",
     ),
+    ("資料格式不正確", "The data isn't in the expected format"),
+    ("只能存回 Excel 活頁簿（.xlsx）", "Only Excel workbooks (.xlsx) can be saved back"),
+    (
+        "只能存回目前開啟的資料夾裡的檔案",
+        "Only files in the open folder can be saved back"
+    ),
     ("oMarker {version} 可以更新了", "oMarker {version} is available"),
     ("點一下看這一版改了什麼", "Click to see what's new"),
     ("Azure DevOps 的權杖已過期 {n} 天", "Your Azure DevOps token expired {n} day(s) ago"),

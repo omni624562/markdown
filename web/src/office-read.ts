@@ -112,6 +112,12 @@ export interface Sheet {
   links: Map<string, CellLink>;
   /** 註解（鍵是 `列,欄`）：新版的對話式註解含回覆，一則一段。 */
   comments: Map<string, CellComment[]>;
+  /** 工作表在活頁簿（壓縮檔）裡的位置，例如 `xl/worksheets/sheet1.xml`（存回時用）。 */
+  path: string;
+  /** 有公式的格子（鍵是 `列,欄`，值是公式，共用公式的其他格子是空字串）：內建檢視不能改。 */
+  formulas: Map<string, string>;
+  /** 每一個儲存格格式（`styles` 的值）是不是日期、數字格式的代碼（存回時把輸入的文字換成數字、日期用）。 */
+  kinds: { date: boolean; code?: string }[];
   /** 在檢視裡調整過的欄寬（像素；只影響畫面，不改檔案）。 */
   colPixels?: (number | undefined)[];
   /** 在檢視裡調整過的列高（像素；0 是自動調整，不照檔案記的列高）。 */
@@ -285,7 +291,7 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
     const id = s.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ?? s.getAttribute("r:id") ?? "";
     const path = bookRels.get(id);
     const doc = path ? await xml(zip, path) : null;
-    const sheet: Sheet = { name: s.getAttribute("name") ?? "", rows: [], merges: [], truncated: false, widths: [], defaultWidth: columnPixels(8.43), styles: [], numbers: [], colors: [], formats, heights: [], grid: true, frozen: { rows: 0, cols: 0 }, links: new Map(), comments: new Map() };
+    const sheet: Sheet = { name: s.getAttribute("name") ?? "", rows: [], merges: [], truncated: false, widths: [], defaultWidth: columnPixels(8.43), styles: [], numbers: [], colors: [], formats, heights: [], grid: true, frozen: { rows: 0, cols: 0 }, links: new Map(), comments: new Map(), path: path ?? "", formulas: new Map(), kinds };
     if (doc) {
       const view = first(doc, "sheetView");
       if (view && /^(0|false)$/.test(view.getAttribute("showGridLines") ?? "")) sheet.grid = false;
@@ -321,6 +327,8 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
           const type = c.getAttribute("t");
           const v = kids(c, "v")[0]?.textContent ?? "";
           const xf = Number(c.getAttribute("s") ?? 0);
+          const formula = kids(c, "f")[0];
+          if (formula) sheet.formulas.set(`${at.row},${at.col}`, formula.textContent ?? "");
           let text: string;
           let number = false;
           let color: string | undefined;

@@ -1340,6 +1340,12 @@ function bridge(core: TauriCore, event: TauriEvent) {
     adoAttachmentOpen: (url: string, name: string) => core.invoke<void>("ado_attachment_open", { url, name }),
     /** 讀取 Office 文件（.docx、.xlsx、.pptx）的內容給分頁檢視（只限工作區、開過的檔案與下載的附件）。 */
     readOffice: (path: string) => core.invoke<ArrayBuffer>("read_office", { path }),
+    /**
+     * Excel 內建檢視改好的活頁簿存回原本的檔案（只限目前開啟的資料夾裡的 .xlsx）。`expected` 是開啟時內容的 SHA-256；
+     * 磁碟上的檔案在那之後被改過時不寫入，回傳 `conflict`（`force` 時照樣覆蓋）。
+     */
+    saveSheet: (path: string, dataBase64: string, expected: string, force = false) =>
+      core.invoke<{ kind: "saved"; hash: string } | { kind: "conflict" }>("save_sheet", { path, dataBase64, expected, force }),
     /** Windows 有安裝 Office、這種檔案有預覽元件（和檔案總管的預覽窗格一樣）時是 true。 */
     officePreviewAvailable: (path: string) => core.invoke<boolean>("office_preview_available", { path }),
     /**

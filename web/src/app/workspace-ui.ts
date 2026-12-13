@@ -680,7 +680,7 @@ export async function openPath(path: string, line?: number, column?: number): Pr
   if ((isPdfName(path) || officeKind(path)) && desktop) {
     const d = desktop;
     let shown = path;
-    const opts: { label?: string; linkable?: boolean; openExternally?: () => Promise<void>; local?: string } = {};
+    const opts: { label?: string; linkable?: boolean; openExternally?: () => Promise<void>; local?: string; editable?: boolean } = {};
     if (isRemote(path)) {
       // 同一份遠端檔案這次開過就用下載好的那一份（切換分頁、再點一次不重新下載）。
       let got = remoteViewed.get(path);
@@ -698,6 +698,8 @@ export async function openPath(path: string, line?: number, column?: number): Pr
       const local = await localForViewing(path);
       if (local === null) return;
       if (local !== path) opts.local = local;
+      // 目前開啟的資料夾（專案）裡的 Excel 檔可以在內建檢視裡修改並存回。
+      if (app.workspaceRoot && isInside(path, app.workspaceRoot.path)) opts.editable = true;
     }
     return isPdfName(path) ? showPdf(shown, opts) : showOffice(shown, opts);
   }

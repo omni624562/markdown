@@ -1,0 +1,356 @@
+/**
+ * Excel 內建檢視的編輯（目前開啟的資料夾裡的 .xlsx）：按兩下儲存格或按 F2 修改，直接打字取代內容，
+ * Delete 清空；Enter、Tab 確定並移到下一格，Esc 取消；Ctrl+Z 復原；Ctrl+S 或「儲存」存回原本的檔案。
+ *
+ * 只改文字與數字：有公式的格子不能改（顯示公式）；格式、插入刪除列欄都不做。存檔只改有編輯的格子，
+ * 其他內容原樣保留（見 `sheet-write.ts`）。還沒存就關分頁時先問。
+ */
+import { desktop } from "../desktop.ts";
+import { bytesToBase64 } from "../files.ts";
+import { sha256 } from "../sha256.ts";
+import { t } from "../i18n.ts";
+import type { Sheet } from "../office-read.ts";
+import { choose } from "../ui/choice.ts";
+import { icon } from "../ui/icons.ts";
+import { announce, toast } from "../ui/toast.ts";
+import { reportError } from "./git-actions.ts";
+import { guardItemClose } from "./item-tabs.ts";
+import { SHEET_SAVE_EVENT } from "./sheet-zoom.ts";
+
+/** 編輯的狀態（放在讀好的內容上：切到別的分頁再回來還在）。 */
+export interface SheetEditState {
+  /** 改過、還沒存的格子：工作表的索引 → `列,欄` → 輸入的文字。 */
+  pending: Map<number, Map<string, string>>;
+  /** 可以復原的編輯（最新的在最後）。 */
+  undo: { sheet: number; row: number; col: number; before: string; after: string; number: boolean }[];
+  /** 最後一次讀到或存好的檔案內容與它的 SHA-256（存檔時比對磁碟上的檔案有沒有被改過）。 */
+  base: ArrayBuffer;
+  hash?: string;
+}
+
+export function newEditState(data: ArrayBuffer): SheetEditState {
+  return { pending: new Map(), undo: [], base: data };
+}
+
+export interface SheetEditHost {
+  /** 表格的捲動區（`.office-sheet`）與工具列。 */
+  view: HTMLElement;
+  tools: HTMLElement;
+  sheets: Sheet[];
+  /** 目前的工作表。 */
+  index(): number;
+  picked(): { row: number; col: number } | null;
+  pick(row: number, col: number): void;
+  /** 選到的格子換了（點一下、方向鍵）時呼叫 `fn`。 */
+  onPick(fn: () => void): void;
+  state: SheetEditState;
+  /** 存回的檔案與分頁的 key、顯示的名稱。 */
+  path: string;
+  key: string;
+  name: string;
+}
+
+const writer = () => import("../sheet-write.ts");
+
+
+export function setupSheetEdit(host: SheetEditHost): void {
+  const { view, tools, sheets, state } = host;
+  // 用到才載入寫入的程式（含 JSZip），先開始載入，按下去的時候就好了。
+  const loading = writer();
+  loading.catch(reportError);
+  view.dataset.editable = "true";
+  view.tabIndex = 0;
+
+  const dirty = () => [...state.pending.values()].some((m) => m.size > 0);
+  const save = document.createElement("button");
+  save.type = "button";
+  save.className = "btn btn-small sheet-save";
+  save.title = t("把改過的儲存格存回檔案（Ctrl+S）");
+  const update = () => {
+    const n = [...state.pending.values()].reduce((sum, m) => sum + m.size, 0);
+    save.disabled = !n;
+    // 有還沒存的格子時按鈕上寫幾格（橘色），存好後變灰。
+    save.classList.toggle("sheet-dirty", n > 0);
+    save.replaceChildren(icon("save"), document.createTextNode(n ? t("儲存（{n} 格）", { n }) : t("儲存")));
+  };
+  save.addEventListener("click", () => void saveNow().catch(reportError));
+  tools.append(save);
+  update();
+
+  guardItemClose(host.key, {
+    dirty,
+    confirm: async () => {
+      const choice = await choose(t("儲存「{name}」的變更？", { name: host.name }), t("有還沒存的儲存格，不存的話這些變更會不見。"), [
+        { id: "save", label: t("儲存"), primary: true },
+        { id: "discard", label: t("不儲存"), danger: true },
+        { id: "cancel", label: t("取消") },
+      ]);
+      if (choice === "save") return saveNow();
+      return choice === "discard";
+    },
+  });
+
+  const cellAt = (row: number, col: number) =>
+    view.querySelectorAll<HTMLTableRowElement>("table.sheet-grid tbody tr")[row]?.querySelector<HTMLElement>(`td[data-c="${col}"]`) ?? null;
+
+  /** 一格改成新的文字：更新資料與畫面，記下還沒存。 */
+  async function apply(sheetIndex: number, row: number, col: number, text: string, record = true): Promise<void> {
+    const sheet = sheets[sheetIndex];
+    const { displayText } = await loading;
+    const before = sheet.rows[row]?.[col] ?? "";
+    const pendingBefore = state.pending.get(sheetIndex)?.get(`${row},${col}`);
+    const shown = displayText(text, sheet.kinds[sheet.styles[row]?.[col] ?? 0]);
+    if (record) state.undo.push({ sheet: sheetIndex, row, col, before: pendingBefore ?? before, after: text, number: !!sheet.numbers[row]?.[col] });
+    while (sheet.rows.length <= row) sheet.rows.push([]);
+    sheet.rows[row][col] = shown.text;
+    if (shown.number) (sheet.numbers[row] ??= [])[col] = true;
+    else if (sheet.numbers[row]) sheet.numbers[row][col] = false;
+    if (sheet.colors[row]) sheet.colors[row][col] = undefined;
+    const pending = state.pending.get(sheetIndex) ?? new Map<string, string>();
+    pending.set(`${row},${col}`, text);
+    state.pending.set(sheetIndex, pending);
+    if (sheetIndex === host.index()) {
+      const td = cellAt(row, col);
+      const box = td?.querySelector<HTMLElement>(".sheet-cell");
+      if (td && box) {
+        box.replaceChildren(document.createTextNode(shown.text));
+        td.classList.toggle("num", shown.number);
+        td.style.color = "";
+      }
+    }
+    update();
+  }
+
+  // ---------- 編輯框 ----------
+  // 選到的格子上一直放著一個看不見的輸入框，焦點在它上面：直接打字（包括用輸入法打中文）就打進去、開始編輯，
+  // 和 Excel 一樣取代格子的內容。按兩下、F2 則是帶著原本的內容編輯。
+  const sink = document.createElement("textarea");
+  sink.className = "sheet-editor idle";
+  sink.setAttribute("aria-label", t("編輯儲存格"));
+  sink.spellcheck = false;
+  sink.rows = 1;
+  /** 輸入框在哪一格、那一格原本的 position；`editing` 是正在編輯（看得到）。 */
+  let at: { row: number; col: number; td: HTMLElement; restore: string } | null = null;
+  let editing = false;
+
+  function detach(): void {
+    if (!at) return;
+    at.td.classList.remove("sheet-editing");
+    at.td.style.position = at.restore;
+    at = null;
+  }
+
+  /** 輸入框移到選到的格子（還沒開始編輯）。 */
+  function attach(): void {
+    const p = host.picked();
+    const td = p ? cellAt(p.row, p.col) : null;
+    if (!p || !td) return;
+    if (editing) finish(true);
+    if (at?.td !== td) {
+      detach();
+      const restore = td.style.position;
+      if (getComputedStyle(td).position === "static") td.style.position = "relative";
+      at = { row: p.row, col: p.col, td, restore };
+      td.append(sink);
+    }
+    sink.value = "";
+    sink.classList.add("idle");
+    // 正在用滑鼠選取格子裡的文字時不搶焦點（不然選取會不見、不能複製）。
+    if (!window.getSelection()?.toString()) sink.focus({ preventScroll: true });
+  }
+  host.onPick(attach);
+
+  /** 編輯框跟著內容長大（和 Excel 一樣往右、往下；最寬 600px，超過時換行）。 */
+  function fit(): void {
+    sink.style.width = "";
+    sink.style.height = "";
+    sink.style.overflowY = "";
+    if (!editing) return;
+    // 量的時候不要有捲軸（會吃掉寬度、多換一行）；內容超過最高的高度時才捲動。
+    sink.style.overflowY = "hidden";
+    const base = sink.offsetWidth;
+    sink.style.whiteSpace = "pre";
+    // 加上左右的框線與一點餘裕（scrollWidth 不含框線）。
+    const wide = Math.min(600, Math.max(base, sink.scrollWidth + 24));
+    sink.style.whiteSpace = "";
+    sink.style.width = `${wide}px`;
+    const high = Math.max(sink.offsetHeight, sink.scrollHeight + 4);
+    sink.style.height = `${Math.min(300, high)}px`;
+    if (high > 300) sink.style.overflowY = "auto";
+  }
+
+  /** 這一格是公式：說明，不能編輯。 */
+  function formulaOnly(row: number, col: number): boolean {
+    const formula = sheets[host.index()].formulas.get(`${row},${col}`);
+    if (formula === undefined) return false;
+    toast(formula ? t("這一格是公式（={formula}），內建檢視不能改公式", { formula }) : t("這一格是公式，內建檢視不能改公式"));
+    return true;
+  }
+
+  /** 開始編輯：`keep` 時帶著原本的內容（按兩下、F2），不然是剛打進去的字（直接打字）。 */
+  function begin(keep: boolean): boolean {
+    if (!at || editing) return editing;
+    if (formulaOnly(at.row, at.col)) {
+      sink.value = "";
+      return false;
+    }
+    editing = true;
+    at.td.classList.add("sheet-editing");
+    sink.classList.remove("idle");
+    if (keep) {
+      sink.value = state.pending.get(host.index())?.get(`${at.row},${at.col}`) ?? sheets[host.index()].rows[at.row]?.[at.col] ?? "";
+      sink.focus({ preventScroll: true });
+      sink.setSelectionRange(sink.value.length, sink.value.length);
+    }
+    fit();
+    return true;
+  }
+
+  function startEdit(): void {
+    attach();
+    begin(true);
+  }
+
+  /** 結束編輯：`keep` 時寫進去；`move` 是確定後移到哪一格（列、欄的位移）。 */
+  function finish(keep: boolean, move?: [number, number]): void {
+    if (!at || !editing) return;
+    editing = false;
+    const { row, col } = at;
+    const text = sink.value;
+    sink.classList.add("idle");
+    sink.value = "";
+    fit();
+    at.td.classList.remove("sheet-editing");
+    const sheetIndex = host.index();
+    const current = state.pending.get(sheetIndex)?.get(`${row},${col}`) ?? sheets[sheetIndex].rows[row]?.[col] ?? "";
+    const done = keep && text !== current ? apply(sheetIndex, row, col, text) : Promise.resolve();
+    void done.catch(reportError);
+    if (move) void done.then(() => moveTo(Math.max(0, row + move[0]), Math.max(0, col + move[1])));
+  }
+
+  function moveTo(row: number, col: number): void {
+    host.pick(row, col);
+    cellAt(row, col)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  async function undo(): Promise<void> {
+    const last = state.undo.pop();
+    if (!last) return;
+    await apply(last.sheet, last.row, last.col, last.before, false);
+    // 回到原本的內容：不算還沒存。
+    const sheet = sheets[last.sheet];
+    if (!state.undo.some((u) => u.sheet === last.sheet && u.row === last.row && u.col === last.col)) {
+      state.pending.get(last.sheet)?.delete(`${last.row},${last.col}`);
+      if (sheet.numbers[last.row]) sheet.numbers[last.row][last.col] = last.number;
+      update();
+    }
+    if (last.sheet === host.index()) moveTo(last.row, last.col);
+  }
+
+  // 直接打字、用輸入法打字：開始編輯（打進去的字就是新的內容）。
+  sink.addEventListener("compositionstart", () => {
+    if (!editing && !begin(false)) sink.blur();
+  });
+  sink.addEventListener("input", () => {
+    if (!editing) begin(false);
+    else fit();
+  });
+  sink.addEventListener("blur", () => finish(true));
+  sink.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (editing) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        finish(false);
+      } else if (e.key === "Enter" && e.altKey) {
+        // Alt+Enter：格子裡換行（和 Excel 一樣）。
+        e.preventDefault();
+        sink.setRangeText("\n", sink.selectionStart, sink.selectionEnd, "end");
+      } else if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        e.stopPropagation();
+        finish(true, e.key === "Enter" ? (e.shiftKey ? [-1, 0] : [1, 0]) : e.shiftKey ? [0, -1] : [0, 1]);
+      }
+      return;
+    }
+    if (!at) return;
+    const moves: Record<string, [number, number]> = {
+      ArrowUp: [-1, 0],
+      ArrowDown: [1, 0],
+      ArrowLeft: [0, -1],
+      ArrowRight: [0, 1],
+      Enter: e.shiftKey ? [-1, 0] : [1, 0],
+      Tab: e.shiftKey ? [0, -1] : [0, 1],
+    };
+    if (mod && !e.altKey && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      void undo().catch(reportError);
+    } else if (mod && !e.altKey && e.key.toLowerCase() === "c") {
+      // 複製選到的格子的內容。
+      e.preventDefault();
+      void navigator.clipboard.writeText(sheets[host.index()].rows[at.row]?.[at.col] ?? "").catch(reportError);
+    } else if (moves[e.key] && !mod && !e.altKey) {
+      e.preventDefault();
+      moveTo(Math.max(0, at.row + moves[e.key][0]), Math.max(0, at.col + moves[e.key][1]));
+    } else if (e.key === "F2") {
+      e.preventDefault();
+      startEdit();
+    } else if ((e.key === "Delete" || e.key === "Backspace") && !mod) {
+      e.preventDefault();
+      if (formulaOnly(at.row, at.col)) return;
+      if (sheets[host.index()].rows[at.row]?.[at.col]) void apply(host.index(), at.row, at.col, "").catch(reportError);
+    }
+  });
+
+  view.addEventListener("dblclick", (e) => {
+    const td = (e.target as Element).closest?.<HTMLElement>("tbody td[data-c]");
+    if (!td || (e.target as Element).closest(".sheet-comment, .sheet-resize-col, .sheet-resize-row") || editing) return;
+    e.preventDefault();
+    const tr = td.parentElement as HTMLTableRowElement;
+    host.pick([...tr.parentElement!.children].indexOf(tr), Number(td.dataset.c));
+    startEdit();
+  });
+  view.addEventListener(SHEET_SAVE_EVENT, () => void saveNow().catch(reportError));
+
+  /** 存回檔案；存好（或沒有要存的）時回傳 true。 */
+  async function saveNow(): Promise<boolean> {
+    finish(true);
+    const d = desktop;
+    if (!d || !dirty()) return true;
+    const { writeSheetEdits } = await loading;
+    const edits = [...state.pending].map(([i, cells]) => ({
+      path: sheets[i].path,
+      kinds: sheets[i].kinds,
+      cells: [...cells].map(([key, text]) => {
+        const [row, col] = key.split(",").map(Number);
+        return { row, col, text, style: sheets[i].styles[row]?.[col] ?? 0 };
+      }),
+    }));
+    const bytes = await writeSheetEdits(state.base, edits);
+    const data = bytes.slice().buffer;
+    // 寫出來的檔案先讀讀看，讀不到就不存（不要弄壞使用者的檔案）。
+    const { readXlsx } = await import("../office-read.ts");
+    await readXlsx(data);
+    state.hash ??= await sha256(state.base);
+    const encoded = bytesToBase64(bytes);
+    let result = await d.saveSheet(host.path, encoded, state.hash);
+    if (result.kind === "conflict") {
+      const choice = await choose(t("「{name}」在其他地方改過了", { name: host.name }), t("開啟之後，這個檔案在 oMarker 以外的地方被修改過（例如在 Excel 裡存過）。覆蓋的話那些修改會不見。"), [
+        { id: "overwrite", label: t("仍然覆蓋"), danger: true },
+        { id: "cancel", label: t("取消"), primary: true },
+      ]);
+      if (choice !== "overwrite") return false;
+      result = await d.saveSheet(host.path, encoded, state.hash, true);
+    }
+    if (result.kind !== "saved") return false;
+    state.base = data;
+    state.hash = result.hash;
+    state.pending.clear();
+    state.undo = [];
+    update();
+    announce(t("已存檔：{name}", { name: host.name }));
+    return true;
+  }
+}

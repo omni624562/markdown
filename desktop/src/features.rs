@@ -169,6 +169,7 @@ mod tests {
         "office_preview_close",
         "office_preview_blocked",
         "office_preview_unblock",
+        "save_sheet",
         "view_prepare",
         "view_copy",
         "view_cancel",

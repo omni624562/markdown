@@ -262,10 +262,28 @@ function rememberClosed(tab: ItemTab): void {
   app.rememberClosedItem({ name: tab.name, origin: tab.origin, icon: tab.icon, key: tab.key, state, ref: tab.ref });
 }
 
+/**
+ * 關分頁前要先問的項目分頁（鍵是分頁的 key）：例如 Excel 內建檢視有還沒存的儲存格。
+ * `dirty` 是 true 時，關掉前呼叫 `confirm`（回傳 true 才關）。
+ */
+const closeGuards = new Map<string, { dirty(): boolean; confirm(): Promise<boolean> }>();
+
+/** 登記（`guard` 是 null 時取消）關分頁前要先問的項目分頁。 */
+export function guardItemClose(key: string, guard: { dirty(): boolean; confirm(): Promise<boolean> } | null): void {
+  if (guard) closeGuards.set(key, guard);
+  else closeGuards.delete(key);
+}
+
 /** 關掉項目分頁；關掉的是顯示中的分頁時，切到旁邊的分頁（並排時換上另一個項目，沒有就只留文件）。 */
-export function closeItem(id: string): void {
+export function closeItem(id: string, force = false): void {
   const tab = findItemTab(id);
   if (!tab) return;
+  const guard = closeGuards.get(tab.key);
+  if (!force && guard?.dirty()) {
+    void guard.confirm().then((ok) => ok && closeItem(id, true));
+    return;
+  }
+  closeGuards.delete(tab.key);
   const order = sideShown() ? tabOrder().filter((x) => findItemTab(x)) : tabOrder();
   const next = neighborAfterClose(order, id);
   rememberClosed(tab);
@@ -290,6 +308,11 @@ export function closeItem(id: string): void {
  * `remember`：記下來給「重新開啟關閉的分頁」用（刪掉的 Wiki 頁面不記）。
  */
 export function closeItems(tabs: ItemTab[], remember = true): void {
+  // 有還沒存的變更的分頁一個一個問（closeItem 會問）。
+  const asking = tabs.filter((tab) => closeGuards.get(tab.key)?.dirty());
+  for (const tab of asking) closeItem(tab.id);
+  tabs = tabs.filter((tab) => !asking.includes(tab));
+  for (const tab of tabs) closeGuards.delete(tab.key);
   if (!tabs.length) return;
   if (remember) tabs.forEach(rememberClosed);
   if (shownItem && tabs.includes(shownItem)) hideItem();

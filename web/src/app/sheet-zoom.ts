@@ -22,3 +22,14 @@ export function nextZoom(current: number, step: -1 | 0 | 1): number {
   if (step > 0) return list.find((z) => z > current) ?? list[list.length - 1];
   return [...list].reverse().find((z) => z < current) ?? list[0];
 }
+
+/** 存檔事件：看著可以編輯的工作表時，Ctrl+S 存回活頁簿（office-view 的 sheet-edit 處理）。 */
+export const SHEET_SAVE_EVENT = "sheet-save";
+
+/** 有看得到、可以編輯的工作表時存它並回傳 true；沒有時回傳 false（Ctrl+S 照常存目前的文件）。 */
+export function saveVisibleSheet(): boolean {
+  const sheet = [...document.querySelectorAll<HTMLElement>(".office-view .office-sheet[data-editable]")].find((e) => !e.hidden && e.getClientRects().length > 0);
+  if (!sheet) return false;
+  sheet.dispatchEvent(new CustomEvent(SHEET_SAVE_EVENT));
+  return true;
+}

@@ -656,6 +656,149 @@ test("工作表很多、名稱很長時：頁籤列可以用 ◀ ▶、滾輪捲
   await context.close();
 });
 
+/** 可以編輯的活頁簿：共用字串、數字格式（#,##0.00）、日期格式、公式，還有一個 oMarker 不讀的檔案（存回時要原樣保留）。 */
+async function editableExcelFile() {
+  const zip = new JSZip();
+  zip.file("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
+  zip.file("xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<workbook ${NS}><sheets><sheet name="庫存" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="合計">庫存!$B$3</definedName></definedNames></workbook>`);
+  zip.file("xl/_rels/workbook.xml.rels", rels(rel("rId1", "worksheet", "worksheets/sheet1.xml"), rel("rId2", "sharedStrings", "sharedStrings.xml"), rel("rId3", "styles", "styles.xml")));
+  zip.file("xl/sharedStrings.xml", `<sst ${NS}><si><t>名稱</t></si><si><t>數量</t></si><si><t>日期</t></si><si><t>產品 A</t></si><si><t>合計</t></si></sst>`);
+  zip.file("xl/styles.xml", `<styleSheet ${NS}><numFmts><numFmt numFmtId="164" formatCode="yyyy/m/d"/></numFmts><fonts><font/></fonts><fills><fill/></fills><borders><border/></borders><cellXfs><xf numFmtId="0"/><xf numFmtId="4" applyNumberFormat="1"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>`);
+  zip.file("xl/worksheets/sheet1.xml", `<worksheet ${NS}><cols><col min="1" max="4" width="16" customWidth="1"/></cols><sheetData>
+    <row r="1" spans="1:3"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>
+    <row r="2" spans="1:3"><c r="A2" t="s"><v>3</v></c><c r="B2" s="1"><v>1234.5</v></c><c r="C2" s="2"><v>46000</v></c></row>
+    <row r="3" spans="1:2"><c r="A3" t="s"><v>4</v></c><c r="B3" s="1"><f>SUM(B2:B2)</f><v>1234.5</v></c></row>
+  </sheetData></worksheet>`);
+  zip.file("xl/drawings/drawing1.xml", "<keep>圖表</keep>");
+  return zip.generateAsync({ type: "nodebuffer" });
+}
+
+test("專案裡的 Excel 檔可以在內建檢視裡修改並存回：打字、按兩下、Delete、復原、Ctrl+S；公式不能改；改過的檔案衝突時問；關分頁前問", async () => {
+  const original = await editableExcelFile();
+  const { createHash } = await import("node:crypto");
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("庫存.xlsx")] } },
+      read_office: { $base64: original.toString("base64") },
+      save_sheet: { kind: "saved", hash: "h2" },
+    },
+  });
+  await row(page, "庫存.xlsx").click();
+  const view = page.locator(".office-view .office-view-content");
+  const sheet = view.locator(".office-sheet");
+  await sheet.locator("table").waitFor();
+  assert.equal(await sheet.getAttribute("data-editable"), "true");
+  const save = view.locator(".sheet-save");
+  const dirty = view.locator(".sheet-save.sheet-dirty");
+  assert.equal(await save.isDisabled(), true);
+  assert.equal(await dirty.isVisible(), false);
+  const cell = (r, c) => sheet.locator("tbody tr").nth(r).locator(`td[data-c="${c}"]`);
+  const editor = sheet.locator("textarea.sheet-editor:not(.idle)");
+
+  // 按兩下 A2：編輯框顯示原本的內容；改掉後按 Enter，移到 A3。
+  await cell(1, 0).dblclick();
+  await editor.waitFor();
+  assert.equal(await editor.inputValue(), "產品 A");
+  await editor.fill("產品 B");
+  await page.keyboard.press("Enter");
+  assert.equal(await editor.count(), 0);
+  assert.equal(await cell(1, 0).textContent(), "產品 B");
+  assert.equal(await cell(2, 0).evaluate((td) => td.classList.contains("sheet-selected")), true);
+  assert.match(await dirty.textContent(), /儲存（1 格）/);
+  assert.equal(await save.isDisabled(), false);
+
+  // 點 B2 直接打字：取代內容；Tab 確定、往右。數字照格子的格式顯示。
+  await cell(1, 1).click();
+  await page.keyboard.type("2000");
+  await page.keyboard.press("Tab");
+  assert.equal(await cell(1, 1).textContent(), "2,000.00");
+  assert.equal(await cell(1, 2).evaluate((td) => td.classList.contains("sheet-selected")), true);
+  // C2 是日期格式：F2 改日期。
+  await page.keyboard.press("F2");
+  await editor.fill("2026/12/13");
+  await page.keyboard.press("Enter");
+  assert.equal(await cell(1, 2).textContent(), "2026/12/13");
+  // 空白的 D5（那一列原本沒有資料）。
+  await cell(4, 3).click();
+  await page.keyboard.insertText("新的");
+  await page.keyboard.press("Enter");
+  assert.equal(await cell(4, 3).textContent(), "新的");
+  // B3 是公式：不能改，說明公式。
+  await cell(2, 1).click();
+  await page.keyboard.press("F2");
+  assert.equal(await editor.count(), 0);
+  await page.locator(".toast", { hasText: "=SUM(B2:B2)" }).waitFor();
+  // Delete 清空 A3，Ctrl+Z 復原。
+  await cell(2, 0).click();
+  await page.keyboard.press("Delete");
+  assert.equal(await cell(2, 0).textContent(), "");
+  assert.match(await dirty.textContent(), /儲存（5 格）/);
+  await page.keyboard.press("Control+z");
+  assert.equal(await cell(2, 0).textContent(), "合計");
+  assert.match(await dirty.textContent(), /儲存（4 格）/);
+  // Esc 取消編輯。
+  await cell(1, 0).dblclick();
+  await editor.fill("不要的");
+  await page.keyboard.press("Escape");
+  assert.equal(await cell(1, 0).textContent(), "產品 B");
+
+  // Ctrl+S 存回：只改有編輯的格子，其他（共用字串、公式、圖表、名稱定義）原樣保留；開啟時重新計算公式。
+  await page.keyboard.press("Control+s");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "save_sheet"));
+  const saved = (await page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "save_sheet").map((c) => c.args)))[0];
+  assert.equal(saved.path, at("庫存.xlsx"));
+  assert.equal(saved.expected, createHash("sha256").update(original).digest("hex"));
+  assert.equal(saved.force, false);
+  const out = await JSZip.loadAsync(Buffer.from(saved.dataBase64, "base64"));
+  const xml = await out.file("xl/worksheets/sheet1.xml").async("string");
+  assert.match(xml, /<c r="A2" t="inlineStr"><is><t>產品 B<\/t><\/is><\/c>/);
+  assert.match(xml, /<c r="B2" s="1"><v>2000<\/v><\/c>/);
+  assert.match(xml, /<c r="C2" s="2"><v>46369<\/v><\/c>/);
+  assert.match(xml, /<row r="5"><c r="D5" t="inlineStr"><is><t>新的<\/t><\/is><\/c><\/row>/);
+  assert.match(xml, /<c r="A3" t="s"><v>4<\/v><\/c><c r="B3" s="1"><f>SUM\(B2:B2\)<\/f><v>1234.5<\/v><\/c>/);
+  const book = await out.file("xl/workbook.xml").async("string");
+  assert.match(book, /^<\?xml version="1.0" encoding="UTF-8" standalone="yes"\?>/);
+  assert.match(book, /<\/definedNames><calcPr fullCalcOnLoad="1"\/><\/workbook>/);
+  assert.equal(await out.file("xl/drawings/drawing1.xml").async("string"), "<keep>圖表</keep>");
+  assert.equal(await out.file("xl/sharedStrings.xml").async("string"), await (await JSZip.loadAsync(original)).file("xl/sharedStrings.xml").async("string"));
+  await dirty.waitFor({ state: "hidden" });
+  assert.equal(await save.isDisabled(), true);
+  assert.equal(await dirty.isVisible(), false);
+
+  // 檔案在別的地方改過：問要不要覆蓋；覆蓋時用上次存好的雜湊、force。
+  await page.evaluate(() => window.__fake.respond("save_sheet", { kind: "conflict" }, { kind: "saved", hash: "h3" }));
+  await cell(1, 0).click();
+  await page.keyboard.type("產品 C");
+  await page.keyboard.press("Enter");
+  await save.click();
+  const dialog = page.locator("dialog.choice[open]");
+  await dialog.getByText("在其他地方改過了").waitFor();
+  await dialog.getByRole("button", { name: "仍然覆蓋", exact: true }).click();
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "save_sheet").length === 3);
+  const again = (await page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "save_sheet").map((c) => c.args))).slice(1);
+  assert.deepEqual(again.map((a) => [a.expected, a.force]), [["h2", false], ["h2", true]]);
+  await dirty.waitFor({ state: "hidden" });
+
+  // 還沒存就關分頁：先問；取消時分頁還在，不儲存時關掉。
+  await cell(1, 0).click();
+  await page.keyboard.type("產品 D");
+  await page.keyboard.press("Enter");
+  const tab = page.locator("#tab-bar .tab", { hasText: "庫存.xlsx" });
+  await tab.hover();
+  await tab.locator(".tab-close").click();
+  await dialog.getByText("儲存「庫存.xlsx」的變更？").waitFor();
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  assert.equal(await tab.count(), 1);
+  await tab.hover();
+  await tab.locator(".tab-close").click();
+  await dialog.getByRole("button", { name: "不儲存", exact: true }).click();
+  await tab.waitFor({ state: "detached" });
+  assert.equal(await page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "save_sheet").length), 3);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Excel 檔的樣式：字型、底色、框線、數字格式、對齊、換行和 Excel 一樣", async () => {
   const { page, context, errors } = await open({
     desktop: {
