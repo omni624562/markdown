@@ -217,14 +217,8 @@ function addSaveButtons(body: HTMLElement, source: ZipSource, listing: ZipListin
     const entry = a ? zipEntryOf(a.getAttribute("href") ?? "", listing) : null;
     if (!a || !entry || entry === "up" || entry.isDir) continue;
     const kind = zipEntryKind(entry);
-    a.title =
-      kind === "other"
-        ? t("不能在 oMarker 裡直接看，只能另存到電腦")
-        : kind === "zip"
-          ? t("按一下看裡面的檔案")
-          : kind === "image"
-            ? t("按一下放大")
-            : t("按一下開啟");
+    // 點一下就開啟，不用另外提示；只有不能在 oMarker 裡看的說明原因。
+    if (kind === "other") a.title = t("不能在 oMarker 裡直接看，只能另存到電腦");
     if (kind === "other") a.classList.add("zip-unviewable");
     const save = document.createElement("button");
     save.type = "button";
