@@ -222,6 +222,8 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   let picked: { row: number; col: number } | null = null;
   const select = (i: number) => {
     for (const [j, b] of [...tabs.children].entries()) b.setAttribute("aria-selected", String(i === j));
+    // 選到的頁籤捲到看得到的地方（工作表很多、名稱很長時）。
+    (tabs.children[i] as HTMLElement | undefined)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     const sheet = sheets[i];
     const cut = contained ? t("只顯示前 {rows} 列、{cols} 欄；完整內容請另存到電腦再開啟。", content.limit) : t("只顯示前 {rows} 列、{cols} 欄；完整內容請用預設的程式開啟。", content.limit);
     const note = sheet.truncated ? [Object.assign(document.createElement("p"), { className: "office-sheet-note", textContent: cut })] : [];
@@ -249,9 +251,46 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     b.type = "button";
     b.setAttribute("role", "tab");
     b.textContent = sheet.name;
+    b.title = sheet.name;
     b.addEventListener("click", () => select(i));
     tabs.append(b);
   });
+  // 頁籤列（和 Excel 一樣）：左邊是捲動頁籤的 ◀ ▶、列出所有工作表的按鈕；頁籤太多時用按鈕或滾輪捲動，不顯示捲軸。
+  const bar = document.createElement("div");
+  bar.className = "office-sheet-bar";
+  const nav = document.createElement("div");
+  nav.className = "office-sheet-nav";
+  const scrollTabs = (direction: -1 | 1) => tabs.scrollBy({ left: direction * Math.max(120, tabs.clientWidth * 0.6), behavior: "smooth" });
+  const prev = barButton("chevron-left", "", "office-sheet-prev", async () => scrollTabs(-1));
+  const next = barButton("chevron-right", "", "office-sheet-next", async () => scrollTabs(1));
+  prev.setAttribute("aria-label", t("上一個工作表頁籤"));
+  next.setAttribute("aria-label", t("下一個工作表頁籤"));
+  prev.title = t("上一個工作表頁籤");
+  next.title = t("下一個工作表頁籤");
+  const list = barButton("list-ordered", "", "office-sheet-list", async () => {});
+  list.id = `sheet-list-${Math.random().toString(36).slice(2)}`;
+  list.setAttribute("aria-label", t("所有工作表…"));
+  list.title = t("所有工作表…");
+  setupMenu(list, null, () => sheets.map((sheet, i) => ({ label: sheet.name, checked: () => sheet === current(), run: () => select(i) })));
+  nav.append(prev, next, list);
+  bar.append(nav, tabs);
+  const updateNav = () => {
+    const overflow = tabs.scrollWidth > tabs.clientWidth + 1;
+    bar.classList.toggle("overflow", overflow);
+    prev.disabled = tabs.scrollLeft <= 0;
+    next.disabled = tabs.scrollLeft + tabs.clientWidth >= tabs.scrollWidth - 1;
+  };
+  tabs.addEventListener("scroll", updateNav, { passive: true });
+  new ResizeObserver(updateNav).observe(tabs);
+  tabs.addEventListener(
+    "wheel",
+    (e) => {
+      if (tabs.scrollWidth <= tabs.clientWidth || e.ctrlKey) return;
+      e.preventDefault();
+      tabs.scrollLeft += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    },
+    { passive: false },
+  );
   const current = () => sheets[Math.max(0, [...tabs.children].findIndex((b) => b.getAttribute("aria-selected") === "true"))];
   const tools = document.createElement("div");
   tools.className = "office-sheet-tools";
@@ -440,9 +479,9 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     { passive: false },
   );
   // 頁籤在表格下面（和 Excel 一樣）。
-  box.replaceChildren(tools, view, tabs);
+  box.replaceChildren(tools, view, bar);
   select(0);
-  if (preview) void offerPreview(preview, tools, [view, tabs], view).catch(reportError);
+  if (preview) void offerPreview(preview, tools, [view, bar], view).catch(reportError);
   // 超連結：網址照一般連結的規則開（連到 Azure DevOps 的在 oMarker 裡開）；活頁簿裡的位置切到那個工作表、捲到那一格。
   view.addEventListener("click", (e) => {
     const a = (e.target as Element).closest?.<HTMLAnchorElement>("a.sheet-link");

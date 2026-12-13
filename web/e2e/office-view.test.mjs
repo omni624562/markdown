@@ -602,6 +602,60 @@ test("Excel 檔可以調整欄寬、列高：拖曳邊界、按兩下自動調�
   await context.close();
 });
 
+test("工作表很多、名稱很長時：頁籤列可以用 ◀ ▶、滾輪捲動，所有工作表的清單可以切換；長名稱截短", async () => {
+  const zip = new JSZip();
+  const names = ["專案總覽", "測試情境與驗收標準", "環境配置", ...Array.from({ length: 9 }, (_, i) => `測試結果與監控結果（Contoso-API-${String(i + 1).padStart(2, "0")}-產品服務查詢）`)];
+  zip.file("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
+  zip.file("xl/workbook.xml", `<workbook ${NS}><sheets>${names.map((n, i) => `<sheet name="${n}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`);
+  zip.file("xl/_rels/workbook.xml.rels", rels(...names.map((_, i) => rel(`rId${i + 1}`, "worksheet", `worksheets/sheet${i + 1}.xml`))));
+  names.forEach((n, i) => zip.file(`xl/worksheets/sheet${i + 1}.xml`, `<worksheet ${NS}><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>${n}</t></is></c></row></sheetData></worksheet>`));
+  const { page, context, errors } = await open({
+    viewport: { width: 1280, height: 800 },
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("清單.xlsx")] } },
+      read_office: { $base64: (await zip.generateAsync({ type: "nodebuffer" })).toString("base64") },
+    },
+  });
+  await row(page, "清單.xlsx").click();
+  const view = page.locator(".office-view .office-view-content");
+  const bar = view.locator(".office-sheet-bar");
+  const tabs = bar.locator(".office-sheet-tabs");
+  await view.locator(".office-sheet table").waitFor();
+  assert.equal(await tabs.locator("button").count(), names.length);
+  // 太多放不下：有 ◀ ▶；一開始在最左邊，◀ 不能按。頁籤列沒有捲軸。
+  assert.equal(await bar.locator(".office-sheet-prev").isVisible(), true);
+  assert.equal(await bar.locator(".office-sheet-prev").isDisabled(), true);
+  assert.equal(await tabs.evaluate((el) => el.offsetHeight - el.clientHeight), 0);
+  // 長名稱截短，滑過看得到全名。
+  const long = tabs.locator("button").nth(3);
+  assert.ok((await long.boundingBox()).width <= 321);
+  assert.equal(await long.getAttribute("title"), names[3]);
+  // ▶ 捲動頁籤。
+  await bar.locator(".office-sheet-next").click();
+  await page.waitForFunction(() => document.querySelector(".office-sheet-tabs").scrollLeft > 0);
+  await bar.locator(".office-sheet-prev:not(:disabled)").waitFor();
+  // 滾輪也可以捲動。
+  const before = await tabs.evaluate((el) => el.scrollLeft);
+  await tabs.hover();
+  await page.mouse.wheel(0, 300);
+  await page.waitForFunction((x) => document.querySelector(".office-sheet-tabs").scrollLeft > x, before);
+  // 所有工作表的清單：選最後一個，切過去並捲到看得到。
+  await bar.locator(".office-sheet-list").click();
+  const menu = page.locator(".menu:popover-open");
+  assert.equal(await menu.locator('[role="menuitemradio"]').count(), names.length);
+  await menu.getByText(names[names.length - 1]).click();
+  const last = tabs.locator("button").last();
+  assert.equal(await last.getAttribute("aria-selected"), "true");
+  assert.equal(await view.locator(".office-sheet td").first().textContent(), names[names.length - 1]);
+  await page.waitForTimeout(400);
+  const [tb, lb] = [await tabs.boundingBox(), await last.boundingBox()];
+  assert.ok(lb.x >= tb.x - 1 && lb.x + lb.width <= tb.x + tb.width + 1, JSON.stringify({ tb, lb }));
+  await bar.locator(".office-sheet-next:disabled").waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Excel 檔的樣式：字型、底色、框線、數字格式、對齊、換行和 Excel 一樣", async () => {
   const { page, context, errors } = await open({
     desktop: {
