@@ -1708,6 +1708,37 @@ fn replaces_an_attachment_by_removing_the_old_one() {
 }
 
 #[test]
+fn keeps_the_comment_of_a_replaced_attachment() {
+    let relations = vec![
+        json!({"rel": "AttachedFile", "url": "https://tfs/DC/_apis/wit/attachments/AAA", "attributes": {"name": "報表.xlsx", "comment": "第二版測試結果"}}),
+        json!({"rel": "AttachedFile", "url": "https://tfs/DC/_apis/wit/attachments/bbb", "attributes": {"name": "其他.xlsx"}}),
+    ];
+    let change = WorkItemChange {
+        attachments: Some(vec![
+            "https://tfs/DC/_apis/wit/attachments/new1".into(),
+            "https://tfs/DC/_apis/wit/attachments/new2".into(),
+        ]),
+        attachments_remove: vec![
+            "https://tfs/DC/_apis/wit/attachments/aaa?fileName=x".into(),
+            "https://tfs/DC/_apis/wit/attachments/bbb".into(),
+        ],
+        ..Default::default()
+    };
+    let mut ops = change_ops(&change, "me");
+    carry_attachment_comments(&mut ops, &change, &relations);
+    assert_eq!(
+        ops[0]["value"]["url"],
+        "https://tfs/DC/_apis/wit/attachments/new1"
+    );
+    assert_eq!(
+        ops[0]["value"]["attributes"],
+        json!({"comment": "第二版測試結果"})
+    );
+    // 原本沒有註解：不加。
+    assert!(ops[1]["value"].get("attributes").is_none());
+}
+
+#[test]
 fn reads_work_item_history() {
     let res = json!({"value": [
         // 建立：系統欄位以外的都列出來。

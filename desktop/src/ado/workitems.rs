@@ -2171,6 +2171,37 @@ pub(super) fn link_ops(
     Ok(ops)
 }
 
+/// 換掉附件時（`attachments_remove` 的第 n 個換成 `attachments` 的第 n 個）：原本附件的註解帶到新的附件上。
+pub(super) fn carry_attachment_comments(
+    ops: &mut [Value],
+    change: &WorkItemChange,
+    relations: &[Value],
+) {
+    let added = change.attachments.as_deref().unwrap_or_default();
+    for (old, new) in change.attachments_remove.iter().zip(added) {
+        let key = attachment_key(old);
+        let Some(comment) = relations
+            .iter()
+            .find(|r| {
+                str_of(r, "rel") == Some("AttachedFile")
+                    && str_of(r, "url").is_some_and(|u| attachment_key(u) == key)
+            })
+            .and_then(|r| r.get("attributes"))
+            .and_then(|a| str_of(a, "comment"))
+            .filter(|c| !c.trim().is_empty())
+        else {
+            continue;
+        };
+        if let Some(op) = ops.iter_mut().find(|op| {
+            op["op"] == "add"
+                && op["value"]["rel"] == "AttachedFile"
+                && op["value"]["url"].as_str() == Some(new.as_str())
+        }) {
+            op["value"]["attributes"] = serde_json::json!({ "comment": comment });
+        }
+    }
+}
+
 /// 附件一次最多多大（Azure DevOps 預設的上限是 60 MB）。
 pub(super) const MAX_ATTACHMENT: usize = 60 * 1024 * 1024;
 
@@ -2364,6 +2395,7 @@ pub async fn ado_work_item_update(
                 .and_then(Value::as_array)
                 .map_or(&[][..], Vec::as_slice);
             ops.extend(link_ops(&change, relations, &a.url, id)?);
+            carry_attachment_comments(&mut ops, &change, relations);
         }
         if ops.iter().all(|op| op["op"] == "test") {
             return Ok(());
