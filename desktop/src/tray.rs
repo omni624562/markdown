@@ -129,7 +129,8 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             "tray-check" => {
                 let _ = app.emit("tray-check", ());
             }
-            "tray-quit" => app.exit(0),
+            // 有還沒存的修改時先問（見 quit_guard.rs）。
+            "tray-quit" if !crate::quit_guard::ask_first(app) => app.exit(0),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -158,13 +159,18 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// 主視窗按關閉時：設定要常駐就只藏起視窗（第一次藏起來時說明程式還在背景執行）。
+/// 主視窗按關閉時：設定要常駐就只藏起視窗（第一次藏起來時說明程式還在背景執行）；
+/// 不常駐、有還沒存的修改時先問（見 quit_guard.rs）。
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
     let WindowEvent::CloseRequested { api, .. } = event else {
         return;
     };
     let app = window.app_handle();
     if !close_to_tray(crate::settings::read_value(app).as_ref()) {
+        // 真的要結束：有還沒存的修改時先問。
+        if crate::quit_guard::ask_first(app) {
+            api.prevent_close();
+        }
         return;
     }
     api.prevent_close();
