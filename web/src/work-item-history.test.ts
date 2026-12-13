@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AdoFieldChange, AdoWorkItem, AdoWorkItemRevision } from "./desktop.ts";
 import { useLang } from "./i18n.ts";
-import { dayLabel, fieldName, historyMarkdown, mergeRevisions, numberText, workItemUrl } from "./work-item-history.ts";
+import { compareLinkOf, dayLabel, fieldName, historyMarkdown, mergeRevisions, numberText, pairAttachments, workItemUrl } from "./work-item-history.ts";
 
 const item: AdoWorkItem = {
   id: 123,
@@ -240,4 +240,30 @@ test("修改紀錄：沒有紀錄、欄位名稱與工作項目網址", () => {
   assert.equal(fieldName("Microsoft.VSTS.Scheduling.RemainingWork"), "剩餘工時");
   assert.equal(fieldName("Custom.Foo"), "Foo");
   assert.equal(workItemUrl(item, 9), "https://tfs/DC/產品/_workitems/edit/9");
+});
+
+test("修改紀錄：同名的附件一個移除、一個加入寫成「更新附件」，Excel 活頁簿可以比較新舊版本", () => {
+  const A = "https://tfs/DC/_apis/wit/attachments/a1";
+  const B = "https://tfs/DC/_apis/wit/attachments/b2";
+  const C = "https://tfs/DC/_apis/wit/attachments/c3";
+  const att = (name: string, url: string) => ({ kind: "attachment" as const, id: null, name, url });
+  // 10 分鐘內存了兩次（A → B → C）：中間的 B 不算，配成 A → C。
+  const md = historyMarkdown(item, [
+    rev({ rev: 3, date: at("2026-10-02T11:05"), added: [att("測試案例.xlsx", C)], removed: [att("測試案例.xlsx", B)] }),
+    rev({ rev: 2, added: [att("測試案例.xlsx", B), att("截圖.png", "https://tfs/DC/_apis/wit/attachments/p")], removed: [att("測試案例.xlsx", A)] }),
+  ]);
+  const link = /\n {2}- 更新附件 測試案例\.xlsx（\[比較新舊版本\]\(<([^>]+)>\)）\n/.exec(md);
+  assert.ok(link, md);
+  assert.deepEqual(compareLinkOf(link[1]), { before: A, after: C, name: "測試案例.xlsx" });
+  assert.match(md, /\n {2}- 加入附件 截圖\.png\n/);
+  assert.doesNotMatch(md, /移除附件/);
+  // 不是 Excel：只寫更新，沒有比較。
+  const doc = historyMarkdown(item, [rev({ added: [att("規格.docx", B)], removed: [att("規格.docx", A)] })]);
+  assert.match(doc, /\n {2}- 更新附件 規格\.docx\n/);
+  // 名稱不同、沒有網址：照原本的加入與移除。
+  const other = pairAttachments([att("新.xlsx", B)], [att("舊.xlsx", A), { kind: "attachment", id: null, name: "log.txt" }]);
+  assert.deepEqual(other.replaced, []);
+  assert.equal(other.added.length, 1);
+  assert.equal(other.removed.length, 2);
+  assert.equal(compareLinkOf("https://tfs/DC/_apis/wit/attachments/x"), null);
 });

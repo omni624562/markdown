@@ -1239,4 +1239,17 @@ export const main: Record<string, Translation> = {
   "加入成新的附件": "Add as new attachment",
   "正在上傳「{name}」…": "Uploading “{name}”…",
   "已更新工作項目 {id} 的附件「{name}」": "Updated attachment “{name}” on work item {id}",
+  // app/attachment-compare.ts、work-item-history.ts
+  "兩個版本的內容一樣。": "Both versions have the same content.",
+  "共 {n} 格不同。": "{n} cells differ.",
+  "新增的工作表": "Added sheet",
+  "刪除的工作表": "Removed sheet",
+  "還有 {n} 格沒有列出。": "{n} more cells not listed.",
+  "比較附件": "Compare attachment",
+  "比較附件：{name}": "Compare attachment: {name}",
+  "比較 {name}": "Compare {name}",
+  "儲存格": "Cell",
+  "更新附件 {name}（{compare}）": "Updated attachment {name} ({compare})",
+  "更新附件 {name}": "Updated attachment {name}",
+  "比較新舊版本": "compare versions",
 };
