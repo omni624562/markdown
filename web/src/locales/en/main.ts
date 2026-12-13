@@ -1213,6 +1213,8 @@ export const main: Record<string, Translation> = {
   "把修改存回檔案（Ctrl+S）": "Save the changes back to the file (Ctrl+S)",
   "回到一般的檢視": "Back to the normal view",
   "修改文件的文字": "Edit the document's text",
+  "在這裡直接修改投影片的文字（格式、圖片原樣保留）": "Edit the slides' text right here (formatting and images are kept)",
+  "修改投影片的文字": "Edit the slides' text",
   "圖片（存檔時原樣保留）": "Image (kept as is when saving)",
   "有還沒存的修改，不存的話這些修改會不見。": "There are unsaved changes. They will be lost if you don't save.",
   "儲存（{n} 格）": "Save ({n} cells)",

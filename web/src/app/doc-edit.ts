@@ -4,6 +4,7 @@
  * Ctrl+Z 復原，Ctrl+S 或「儲存」存回（附件是換掉原本的附件），「完成」回到一般的檢視。還沒存就關分頁、結束 oMarker 時先問。
  *
  * 只改文字：字型、顏色、圖片、版面不能在這裡改（存檔時原樣保留，見 `docx-edit.ts`）；貼上的內容一律當成純文字。
+ * PowerPoint 簡報（.pptx）也一樣，只是可以打字的內容是一張張投影片（見 `slide-edit.ts`、`pptx-edit.ts`）。
  */
 import { t } from "../i18n.ts";
 import { choose } from "../ui/choice.ts";
@@ -37,6 +38,8 @@ export interface DocEditHost {
   saver: SheetSaver;
   key: string;
   name: string;
+  /** Word 文件或 PowerPoint 簡報（預設是 Word）。 */
+  format?: "word" | "powerpoint";
   /** 存好之後重畫一般的檢視（`data` 是新的檔案內容）。 */
   rerender(data: ArrayBuffer): Promise<void>;
 }
@@ -212,9 +215,14 @@ export function editorBlocks(editor: HTMLElement): DocBlock[] {
         continue;
       }
       if (!(child instanceof HTMLElement)) continue;
+      if (child.contentEditable === "false") continue;
       if (child.tagName === "TABLE") {
         flush();
         for (const td of child.querySelectorAll<HTMLElement>("td")) walk(td, td.dataset.cell !== undefined ? Number(td.dataset.cell) : cell);
+      } else if (child.dataset.cell !== undefined || child.tagName === "SECTION") {
+        // 簡報：每張投影片、每個文字方塊。
+        flush();
+        walk(child, child.dataset.cell !== undefined ? Number(child.dataset.cell) : cell);
       } else if (child.tagName === "P" || child.tagName === "DIV") {
         flush();
         push(child, cell);
@@ -226,17 +234,32 @@ export function editorBlocks(editor: HTMLElement): DocBlock[] {
   return out;
 }
 
-const writer = () => import("../docx-edit.ts");
+/** 寫回檔案、讀讀看寫出來的檔案（讀不到就丟出錯誤）。 */
+interface Writer {
+  write(data: ArrayBuffer, blocks: DocBlock[]): Promise<Uint8Array>;
+  check(data: Uint8Array): Promise<unknown>;
+}
+
+const writer = async (format: DocEditHost["format"]): Promise<Writer> => {
+  if (format === "powerpoint") {
+    const m = await import("../pptx-edit.ts");
+    return { write: m.writeSlideBlocks, check: m.readSlides };
+  }
+  const m = await import("../docx-edit.ts");
+  return { write: m.writeDocBlocks, check: m.readDocBody };
+};
 
 export function setupDocEdit(host: DocEditHost): void {
   const { view, tools, state } = host;
-  const loading = writer();
+  const slides = host.format === "powerpoint";
+  const loading = writer(host.format);
+  const build = async (data: ArrayBuffer) => (slides ? (await import("./slide-edit.ts")).buildSlideEditor(data) : buildEditor(data));
   loading.catch(reportError);
   const editButton = document.createElement("button");
   editButton.type = "button";
   editButton.className = "btn btn-small doc-edit-start";
   editButton.append(icon("pencil"), document.createTextNode(t("修改文字")));
-  editButton.title = t("在這裡直接修改文件的文字（格式、圖片原樣保留）");
+  editButton.title = slides ? t("在這裡直接修改投影片的文字（格式、圖片原樣保留）") : t("在這裡直接修改文件的文字（格式、圖片原樣保留）");
   const save = document.createElement("button");
   save.type = "button";
   save.className = "btn btn-small sheet-save doc-save";
@@ -270,12 +293,13 @@ export function setupDocEdit(host: DocEditHost): void {
     void (async () => {
       const article = view.closest(".office-view");
       if (article?.classList.contains("office-previewing")) tools.querySelector<HTMLButtonElement>(".office-preview-toggle")?.click();
-      const editor = await buildEditor(state.base);
+      const editor = await build(state.base);
       wire(editor);
       state.editor = editor;
       state.dirty = false;
       attach(editor);
-      editor.focus();
+      // 簡報是一個個文字方塊各自打字：游標放在第一個方塊。
+      (editor.isContentEditable ? editor : editor.querySelector<HTMLElement>('[contenteditable="true"]:not([hidden])'))?.focus();
     })().catch(reportError),
   );
 
@@ -342,16 +366,16 @@ export function setupDocEdit(host: DocEditHost): void {
   async function saveNow(): Promise<boolean> {
     const editor = state.editor;
     if (!editor || !state.dirty) return true;
-    const { writeDocBlocks, readDocBody } = await loading;
-    const bytes = await writeDocBlocks(state.base, editorBlocks(editor));
+    const { write, check } = await loading;
+    const bytes = await write(state.base, editorBlocks(editor));
     // 寫出來的檔案先讀讀看，讀不到就不存（不要弄壞使用者的檔案）。
-    await readDocBody(bytes);
+    await check(bytes);
     if (!(await host.saver.save(bytes, state))) return false;
     state.base = bytes.slice().buffer;
     state.saved = true;
     // 段落的編號跟著新的檔案：重畫可以打字的內容（捲動位置不變）。
     const scroll = editor.parentElement?.scrollTop ?? 0;
-    const next = await buildEditor(state.base);
+    const next = await build(state.base);
     wire(next);
     editor.replaceWith(next);
     state.editor = next;
