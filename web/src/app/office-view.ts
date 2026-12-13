@@ -517,7 +517,7 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   // 可以修改並存回（目前開啟的資料夾裡的檔案）。
   if (saveTo) {
     content.edit ??= newEditState(content.data);
-    setupSheetEdit({ view, tools, sheets, index, picked: () => picked, pick, onPick: (fn) => (afterPick = fn), state: content.edit, saver: saveTo, key, name });
+    setupSheetEdit({ view, tools, sheets, index, picked: () => picked, pick, onPick: (fn) => (afterPick = fn), redraw, state: content.edit, saver: saveTo, key, name });
   }
   // 點被截掉的格子展開、再點收回；鍵盤用 Enter、空白鍵。
   const toggle = (e: Event) => {

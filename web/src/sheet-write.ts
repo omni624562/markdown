@@ -169,3 +169,51 @@ export function displayText(text: string, kind?: { date: boolean; code?: string 
   const shown = kind?.code ? formatNumber(n, kind.code) : null;
   return { text: shown?.text ?? plainNumber(value.v), number: true };
 }
+
+/**
+ * 剪貼簿裡的表格：Excel 複製的是以 Tab 分隔欄、換行分隔列的文字，格子裡有換行、Tab 或引號時整格用引號括起來
+ * （引號寫成兩個）。回傳列 → 欄的文字；最後一個換行不算一列。
+ */
+export function parseClipboardTable(text: string): string[][] {
+  const s = text.replace(/\r\n?/g, "\n").replace(/\n$/, "");
+  if (!s) return [];
+  const nextSep = (from: number) => {
+    const m = /[\t\n]/.exec(s.slice(from));
+    return m ? from + m.index : s.length;
+  };
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let i = 0;
+  for (;;) {
+    let field = "";
+    let end = -1;
+    if (s[i] === '"') {
+      // 引號括起來的格子：到「引號後面接著 Tab、換行或結尾」為止。
+      for (let j = i + 1; j < s.length; j++) {
+        if (s[j] === '"' && s[j + 1] === '"') {
+          field += '"';
+          j++;
+        } else if (s[j] === '"' && (j + 1 === s.length || s[j + 1] === "\t" || s[j + 1] === "\n")) {
+          end = j + 1;
+          break;
+        } else field += s[j];
+      }
+    }
+    if (end < 0) {
+      // 沒有引號（或引號沒有成對）：照原樣。
+      end = nextSep(i);
+      field = s.slice(i, end);
+    }
+    row.push(field);
+    i = end;
+    if (i >= s.length) {
+      rows.push(row);
+      return rows;
+    }
+    if (s[i] === "\n") {
+      rows.push(row);
+      row = [];
+    }
+    i++;
+  }
+}

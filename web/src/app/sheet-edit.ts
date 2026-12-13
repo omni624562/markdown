@@ -22,7 +22,7 @@ export interface SheetEditState {
   /** 改過、還沒存的格子：工作表的索引 → `列,欄` → 輸入的文字。 */
   pending: Map<number, Map<string, string>>;
   /** 可以復原的編輯（最新的在最後）。 */
-  undo: { sheet: number; row: number; col: number; before: string; after: string; number: boolean }[];
+  undo: { sheet: number; row: number; col: number; before: string; after: string; number: boolean; group?: number }[];
   /** 最後一次讀到或存好的檔案內容與它的 SHA-256（存檔時比對磁碟上的檔案有沒有被改過）。 */
   base: ArrayBuffer;
   hash?: string;
@@ -43,6 +43,8 @@ export interface SheetEditHost {
   pick(row: number, col: number): void;
   /** 選到的格子換了（點一下、方向鍵）時呼叫 `fn`。 */
   onPick(fn: () => void): void;
+  /** 重畫目前的工作表（貼上的範圍超出畫好的表格時），捲動位置與選到的格子不變。 */
+  redraw(): void;
   state: SheetEditState;
   /** 存到哪裡（本機檔案或工作項目的附件）與分頁的 key、顯示的名稱。 */
   saver: SheetSaver;
@@ -123,13 +125,13 @@ export function setupSheetEdit(host: SheetEditHost): void {
     view.querySelectorAll<HTMLTableRowElement>("table.sheet-grid tbody tr")[row]?.querySelector<HTMLElement>(`td[data-c="${col}"]`) ?? null;
 
   /** 一格改成新的文字：更新資料與畫面，記下還沒存。 */
-  async function apply(sheetIndex: number, row: number, col: number, text: string, record = true): Promise<void> {
+  async function apply(sheetIndex: number, row: number, col: number, text: string, record = true, group?: number): Promise<void> {
     const sheet = sheets[sheetIndex];
     const { displayText } = await loading;
     const before = sheet.rows[row]?.[col] ?? "";
     const pendingBefore = state.pending.get(sheetIndex)?.get(`${row},${col}`);
     const shown = displayText(text, sheet.kinds[sheet.styles[row]?.[col] ?? 0]);
-    if (record) state.undo.push({ sheet: sheetIndex, row, col, before: pendingBefore ?? before, after: text, number: !!sheet.numbers[row]?.[col] });
+    if (record) state.undo.push({ sheet: sheetIndex, row, col, before: pendingBefore ?? before, after: text, number: !!sheet.numbers[row]?.[col], group });
     while (sheet.rows.length <= row) sheet.rows.push([]);
     sheet.rows[row][col] = shown.text;
     if (shown.number) (sheet.numbers[row] ??= [])[col] = true;
@@ -257,12 +259,58 @@ export function setupSheetEdit(host: SheetEditHost): void {
     if (move) void done.then(() => moveTo(Math.max(0, row + move[0]), Math.max(0, col + move[1])));
   }
 
+  /** 一次最多貼上幾格（太多時畫面會卡住很久）。 */
+  const MAX_PASTE = 20_000;
+
+  /** 從選到的格子開始貼上剪貼簿裡的表格：公式的格子跳過；一次復原。 */
+  async function paste(text: string): Promise<void> {
+    if (!at) return;
+    const { parseClipboardTable } = await loading;
+    const table = parseClipboardTable(text);
+    const cells = table.reduce((n, r) => n + r.length, 0);
+    if (!cells) return;
+    if (cells > MAX_PASTE) {
+      toast(t("一次最多貼上 {max} 格（剪貼簿裡有 {n} 格）", { max: MAX_PASTE, n: cells }), { tone: "error" });
+      return;
+    }
+    const sheetIndex = host.index();
+    const sheet = sheets[sheetIndex];
+    const { row, col } = at;
+    const group = (state.undo.at(-1)?.group ?? 0) + 1;
+    let formulas = 0;
+    let outside = false;
+    for (const [r, values] of table.entries()) {
+      for (const [c, value] of values.entries()) {
+        const [y, x] = [row + r, col + c];
+        if (sheet.formulas.has(`${y},${x}`)) {
+          formulas++;
+          continue;
+        }
+        const current = state.pending.get(sheetIndex)?.get(`${y},${x}`) ?? sheet.rows[y]?.[x] ?? "";
+        if (value === current) continue;
+        if (!cellAt(y, x)) outside = true;
+        await apply(sheetIndex, y, x, value, true, group);
+      }
+    }
+    // 貼到畫好的表格外面：重畫才看得到。
+    if (outside) host.redraw();
+    if (formulas) toast(t("有 {n} 格是公式，沒有貼上", { n: formulas }));
+    if (cells > 1) announce(t("已貼上 {rows} 列 {cols} 欄", { rows: table.length, cols: Math.max(...table.map((r) => r.length)) }));
+  }
+
   function moveTo(row: number, col: number): void {
     host.pick(row, col);
     cellAt(row, col)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
+  /** 復原上一次的修改（貼上的一整塊一次復原）。 */
   async function undo(): Promise<void> {
+    const group = state.undo.at(-1)?.group;
+    do await undoOne();
+    while (group !== undefined && state.undo.at(-1)?.group === group);
+  }
+
+  async function undoOne(): Promise<void> {
     const last = state.undo.pop();
     if (!last) return;
     await apply(last.sheet, last.row, last.col, last.before, false);
@@ -285,6 +333,12 @@ export function setupSheetEdit(host: SheetEditHost): void {
     else fit();
   });
   sink.addEventListener("blur", () => finish(true));
+  // 貼上（Ctrl+V）：沒在編輯時，從選到的格子開始填（Excel 複製的範圍是一整塊）；編輯中照一般的文字貼上。
+  sink.addEventListener("paste", (e) => {
+    if (editing || !at) return;
+    e.preventDefault();
+    void paste(e.clipboardData?.getData("text/plain") ?? "").catch(reportError);
+  });
   sink.addEventListener("keydown", (e) => {
     if (e.isComposing || e.keyCode === 229) return;
     const mod = e.ctrlKey || e.metaKey;

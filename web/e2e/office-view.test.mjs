@@ -818,6 +818,70 @@ test("專案裡的 Excel 檔可以在內建檢視裡修改並存回：打字、�
   await context.close();
 });
 
+test("Excel 檔可以貼上從 Excel 複製的範圍：從選到的格子開始填，公式的格子跳過，超出表格的也畫出來；Ctrl+Z 一次復原", async () => {
+  const original = await editableExcelFile();
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("庫存.xlsx")] } },
+      read_office: { $base64: original.toString("base64") },
+      save_sheet: { kind: "saved", hash: "h2" },
+    },
+  });
+  await row(page, "庫存.xlsx").click();
+  const view = page.locator(".office-view .office-view-content");
+  const sheet = view.locator(".office-sheet");
+  await sheet.locator("table").waitFor();
+  const cell = (r, c) => sheet.locator("tbody tr").nth(r).locator(`td[data-c="${c}"]`);
+  const paste = (text) =>
+    page.evaluate((text) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", text);
+      document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    }, text);
+  const dirty = view.locator(".sheet-save.sheet-dirty");
+
+  // 從 A2 開始貼上 3 列 2 欄（Excel 複製的格式）：B3 是公式，跳過並說明。
+  await cell(1, 0).click();
+  await paste("王小明\t5\r\n李大同\t7\r\n\"有換行\n的格子\"\t9\r\n");
+  await page.locator(".toast", { hasText: "有 1 格是公式，沒有貼上" }).waitFor();
+  assert.deepEqual(await Promise.all([cell(1, 0), cell(1, 1), cell(2, 0), cell(2, 1), cell(3, 0), cell(3, 1)].map((c) => c.textContent())), [
+    "王小明", "5.00", "李大同", "1,234.50", "有換行\n的格子", "9",
+  ]);
+  assert.match(await dirty.textContent(), /儲存（5 格）/);
+
+  // 貼到畫好的表格外面：重畫，看得到最後一列。
+  const rows = await sheet.locator("tbody tr").count();
+  await cell(4, 3).click();
+  await paste(Array.from({ length: rows + 5 }, (_, i) => `項目 ${i + 1}`).join("\n"));
+  await cell(4 + rows + 4, 3).waitFor();
+  assert.equal(await cell(4 + rows + 4, 3).textContent(), `項目 ${rows + 5}`);
+  assert.equal(await cell(4, 3).evaluate((td) => td.classList.contains("sheet-selected")), true, "選到的格子不變");
+
+  // Ctrl+Z：整塊一次復原；再按一次復原上一次貼上。
+  await page.keyboard.press("Control+z");
+  assert.equal(await cell(4, 3).textContent(), "");
+  assert.match(await dirty.textContent(), /儲存（5 格）/);
+  await page.keyboard.press("Control+z");
+  assert.equal(await cell(1, 0).textContent(), "產品 A");
+  assert.equal(await cell(2, 0).textContent(), "合計");
+  await dirty.waitFor({ state: "hidden" });
+
+  // 編輯中貼上：交給編輯框照一般的文字貼上（不攔下來、不填到別的格子）。
+  await cell(1, 0).dblclick();
+  await sheet.locator("textarea.sheet-editor:not(.idle)").waitFor();
+  const passed = await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "a\tb");
+    return document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  assert.equal(passed, true);
+  await page.keyboard.press("Escape");
+  assert.equal(await cell(1, 1).textContent(), "1,234.50");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Excel 檔的樣式：字型、底色、框線、數字格式、對齊、換行和 Excel 一樣", async () => {
   const { page, context, errors } = await open({
     desktop: {
