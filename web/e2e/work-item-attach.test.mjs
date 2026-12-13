@@ -161,3 +161,40 @@ test("附件：PDF 直接開啟；.rdp 這類不在允許清單裡的類型（�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("附件：卡片與清單上都有「刪除附件…」，先確認；取消不刪，確定後從工作項目上拿掉（不會開啟附件）", async () => {
+  const pdf = "https://ado.test/c/_apis/wit/attachments/p1";
+  const log = "https://ado.test/c/_apis/wit/attachments/l1";
+  const created = "2026-10-29T03:00:00Z";
+  const detail = {
+    ...DETAIL,
+    attachments: [
+      { name: "規格書.pdf", url: pdf, size: 2048, created, comment: null },
+      { name: "log.txt", url: log, size: 512, created, comment: null },
+    ],
+  };
+  const { page, context, errors } = await open({ desktop: { ...desktop, ado_work_item: detail } });
+  await openItem(page);
+  const tile = page.locator(".ado-att", { hasText: "規格書.pdf" });
+  const del = tile.locator(".ado-att-delete");
+  assert.equal(await del.getAttribute("title"), "刪除附件…");
+  assert.equal(await tile.getAttribute("title"), null, "點一下就開啟，不另外提示");
+  // 取消：不刪除、也不開啟附件。
+  await del.click();
+  const dialog = page.locator("dialog[open]", { hasText: "刪除附件「規格書.pdf」？" });
+  await dialog.waitFor();
+  await dialog.locator("button", { hasText: "取消" }).click();
+  await page.waitForTimeout(200);
+  assert.deepEqual(await updates(page), []);
+  assert.equal((await calls(page)).filter((c) => /^ado_attachment_(open|view)$/.test(c.cmd)).length, 0);
+  // 清單檢視的刪除按鈕：確定後送出。
+  await page.locator(".ado-att-views button", { hasText: "清單" }).click();
+  await page.locator(".ado-att-row", { hasText: "規格書.pdf" }).locator(".ado-att-delete").click();
+  await dialog.locator("button", { hasText: "刪除" }).click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_update"));
+  const [change] = await updates(page);
+  assert.deepEqual(change.attachmentsRemove, [pdf]);
+  assert.equal(change.rev, 3, "帶修訂版本");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
