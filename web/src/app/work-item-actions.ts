@@ -6,6 +6,7 @@ import { t } from "../i18n.ts";
 import { timeAgo } from "../history-label.ts";
 import { issueFileName, stateTone, workItemMarkdown, workItemIdOf } from "../issue-doc.ts";
 import type { IssueFact } from "../ui/issue-view.ts";
+import { choose } from "../ui/choice.ts";
 import { announce } from "../ui/toast.ts";
 import { decorateAttachments, placeAttachmentTools } from "../ui/work-item-attachments.ts";
 import { decorateHistory } from "../ui/work-item-history-look.ts";
@@ -47,6 +48,7 @@ const projectIterations = new Map<string, Loaded<Iteration[]>>();
 /** 工作項目的修改：送出變更、讀到最新內容時記下來（狀態、指派、修訂版本），內容畫好之後加上修改的方式。 */
 function workItemEditing(item: AdoWorkItem): {
   attach(files: File[]): Promise<boolean>;
+  removeAttachment(url: string, name: string): Promise<boolean>;
   update(d: AdoWorkItemDetail): void;
   enhance(body: HTMLElement): void;
 } {
@@ -116,8 +118,19 @@ function workItemEditing(item: AdoWorkItem): {
       return false;
     }
   };
+  /** 刪除附件：先確認，再從工作項目上拿掉（修改紀錄裡還找得到，可以比較、另存）。 */
+  const removeAttachment = async (url: string, name: string): Promise<boolean> => {
+    if (!detail) return false;
+    const choice = await choose(t("刪除附件「{name}」？", { name }), t("會從這個工作項目上拿掉這個附件。工作項目的修改紀錄裡還找得到它。"), [
+      { id: "delete", label: t("刪除"), danger: true },
+      { id: "cancel", label: t("取消"), primary: true },
+    ]);
+    if (choice !== "delete") return false;
+    return apply({ attachmentsRemove: [url] }, t("已刪除附件「{name}」", { name }));
+  };
   return {
     attach,
+    removeAttachment,
     update(d) {
       detail = d;
     },
@@ -212,6 +225,7 @@ export function showWorkItem(item: AdoWorkItem): void {
       decorateAttachments(body, {
         open: (href) => void openAttachment(href, item),
         save: (href) => saveAttachment(href),
+        remove: (href, name) => void editing.removeAttachment(href, name),
         thumb: (href) => desktop!.adoImage(href),
         items: detail?.attachments,
         prefs: () => app.settings.value,

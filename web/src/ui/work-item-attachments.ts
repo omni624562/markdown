@@ -1,6 +1,6 @@
 /**
  * 工作項目的「附件」段落：清單換成檔案小方塊（副檔名或縮圖、檔名、大小與時間）或一列一個檔案的清單，
- * 點一下就開啟（ZIP 是列出裡面的檔案；不在允許清單裡的類型改成另存），右邊是「另存新檔」。內容還是同一份 Markdown（複製成文件時是附件連結清單）。
+ * 點一下就開啟（ZIP 是列出裡面的檔案；不在允許清單裡的類型改成另存），右邊是「另存新檔」與「刪除附件…」（先確認）。內容還是同一份 Markdown（複製成文件時是附件連結清單）。
  *
  * 標題列有排序、卡片／清單切換，附件超過 8 個時有篩選框；附件很多時先收合（卡片 2 列、清單 8 個，下一列露出一半），
  * 「顯示其他 N 個附件」展開。排序、檢視方式、有沒有展開記在設定裡（所有工作項目共用）。
@@ -23,6 +23,8 @@ export interface AttachmentPrefs {
 export interface AttachmentHandlers {
   open(href: string): void;
   save(href: string): void;
+  /** 刪除附件（先確認）；沒給時不顯示刪除按鈕。 */
+  remove?(href: string, name: string): void;
   /** 圖片的縮圖（data: 網址）。 */
   thumb(href: string): Promise<string>;
   /** 附件的資料（和清單同樣的順序；排序用大小、上傳時間）。 */
@@ -140,6 +142,19 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
       save.addEventListener("click", () => h.save(href));
       return save;
     };
+    /** 另存、刪除的按鈕（卡片、清單的一列各一組）。 */
+    const buttons = () => {
+      if (!h.remove) return [saveButton()];
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "ado-att-btn icon-only ado-att-delete";
+      del.title = t("刪除附件…");
+      del.setAttribute("aria-label", t("刪除附件「{name}」…", { name }));
+      del.append(icon("trash"));
+      // 送原本的附件網址（清單裡的連結多了 `?fileName=`）。
+      del.addEventListener("click", () => h.remove!(item?.url ?? href, name));
+      return [saveButton(), del];
+    };
     const link = () => {
       const l = document.createElement("a");
       l.className = "ado-att-name";
@@ -158,7 +173,7 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
     const small = document.createElement("small");
     small.textContent = meta;
     text.append(link(), small);
-    tile.append(tileBadge, text, saveButton());
+    tile.append(tileBadge, text, ...buttons());
     tile.addEventListener("click", activate);
     // 清單的一列：名稱、類型、大小、日期、另存。
     const row = document.createElement("tr");
@@ -180,7 +195,7 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
       cell(extLabel(name), "ado-att-cell-type"),
       cell(item?.size != null ? fileSize(item.size) : "", "ado-att-cell-size"),
       cell(item?.created ? dateTime(item.created) : "", "ado-att-cell-date"),
-      cell([saveButton()], "ado-att-cell-save"),
+      cell(buttons(), "ado-att-cell-save"),
     );
     row.addEventListener("click", activate);
     if (kind === "image") {

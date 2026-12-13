@@ -97,7 +97,7 @@ test("工作項目的 ZIP 附件：點一下列出裡面的檔案；資料夾點
   await openItem(page);
   const tile = page.locator(".ado-att", { hasText: "測試報告.zip" });
   assert.equal(await tile.getAttribute("title"), "按一下看裡面的檔案");
-  assert.equal(await tile.locator(".ado-att-btn").count(), 1, "原本的下載按鈕還在");
+  assert.equal(await tile.locator(".ado-att-btn:not(.ado-att-delete)").count(), 1, "原本的下載按鈕還在");
   assert.match(await page.locator(".ado-att", { hasText: "原始碼.7z" }).getAttribute("title"), /另存新檔/, "只做 zip");
   await tile.click();
   await page.locator(".issue-body table.folder-list").waitFor();
