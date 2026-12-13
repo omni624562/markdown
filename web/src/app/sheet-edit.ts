@@ -388,7 +388,7 @@ export function setupSheetEdit(host: SheetEditHost): void {
   });
 
   view.addEventListener("dblclick", (e) => {
-    const td = (e.target as Element).closest?.<HTMLElement>("tbody td[data-c]");
+    const td = cellAtPoint(e);
     if (!td || (e.target as Element).closest(".sheet-comment, .sheet-resize-col, .sheet-resize-row") || editing) return;
     e.preventDefault();
     const tr = td.parentElement as HTMLTableRowElement;
@@ -423,4 +423,17 @@ export function setupSheetEdit(host: SheetEditHost): void {
     announce(t("已存檔：{name}", { name: host.name }));
     return true;
   }
+}
+
+/**
+ * 滑鼠點到的儲存格。沒設定換行的長文字會延伸到右邊的空格子上（`td.spill`，蓋在那些格子上面），
+ * 點延伸出去的部分時其實是點那些空格子（和 Excel 一樣），不是有文字的那一格。
+ */
+export function cellAtPoint(e: MouseEvent): HTMLElement | null {
+  const hit = (e.target as Element).closest?.<HTMLElement>("tbody td[data-c]") ?? null;
+  if (!hit?.classList.contains("spill") || e.clientX <= hit.getBoundingClientRect().right) return hit;
+  for (const under of document.elementsFromPoint(e.clientX, e.clientY)) {
+    if (under !== hit && under.matches("td[data-c]") && under.parentElement === hit.parentElement) return under as HTMLElement;
+  }
+  return hit;
 }

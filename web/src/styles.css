@@ -5511,7 +5511,9 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 /* 還沒開始編輯：看不見、點不到（點擊交給格子），只接收鍵盤與輸入法。 */
 .office-view-content .sheet-grid .sheet-editor.idle { opacity: 0; pointer-events: none; box-shadow: none; caret-color: transparent; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; }
 .office-view-content .sheet-grid .sheet-editor { position: absolute; left: -1px; top: -1px; z-index: 9; box-sizing: border-box; min-width: calc(100% + 2px); min-height: calc(100% + 2px); max-width: 600px; max-height: 300px; margin: 0; padding: 3px 7px; border: 2px solid #217346; border-radius: 0; background: #fff; color: #000; font: inherit; line-height: inherit; resize: none; outline: none; white-space: pre-wrap; overflow: auto; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
-.office-view-content .sheet-grid td.sheet-selected { outline: 2px solid #217346; outline-offset: -2px; }
+/* 選到的格子的框畫在上面一層：右邊延伸過來的長文字蓋住的空格子也看得到框。 */
+.office-view-content .sheet-grid td.sheet-selected { position: relative; }
+.office-view-content .sheet-grid td.sheet-selected::after { content: ""; position: absolute; inset: 0; z-index: 2; border: 2px solid #217346; pointer-events: none; }
 /* 工作表：像 Excel 的格子（欄的字母、列號、格線），框起來自己捲動，捲動時欄的字母與列號固定。 */
 .office-sheet { overflow: auto; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); }
 /* Excel：只捲表格本身。外面的頁面不捲，表格的框撐到視窗底下，不會有兩層捲軸（表格的欄名、列號固定在框裡）。 */

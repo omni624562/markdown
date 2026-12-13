@@ -676,7 +676,7 @@ test("工作表很多、名稱很長時：頁籤列可以用 ◀ ▶、滾輪捲
 });
 
 /** 可以編輯的活頁簿：共用字串、數字格式（#,##0.00）、日期格式、公式，還有一個 oMarker 不讀的檔案（存回時要原樣保留）。 */
-async function editableExcelFile() {
+async function editableExcelFile(extraRows = "") {
   const zip = new JSZip();
   zip.file("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
   zip.file("xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<workbook ${NS}><sheets><sheet name="庫存" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="合計">庫存!$B$3</definedName></definedNames></workbook>`);
@@ -686,7 +686,7 @@ async function editableExcelFile() {
   zip.file("xl/worksheets/sheet1.xml", `<worksheet ${NS}><cols><col min="1" max="4" width="16" customWidth="1"/></cols><sheetData>
     <row r="1" spans="1:3"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>
     <row r="2" spans="1:3"><c r="A2" t="s"><v>3</v></c><c r="B2" s="1"><v>1234.5</v></c><c r="C2" s="2"><v>46000</v></c></row>
-    <row r="3" spans="1:2"><c r="A3" t="s"><v>4</v></c><c r="B3" s="1"><f>SUM(B2:B2)</f><v>1234.5</v></c></row>
+    <row r="3" spans="1:2"><c r="A3" t="s"><v>4</v></c><c r="B3" s="1"><f>SUM(B2:B2)</f><v>1234.5</v></c></row>${extraRows}
   </sheetData></worksheet>`);
   zip.file("xl/drawings/drawing1.xml", "<keep>圖表</keep>");
   return zip.generateAsync({ type: "nodebuffer" });
@@ -814,6 +814,50 @@ test("專案裡的 Excel 檔可以在內建檢視裡修改並存回：打字、�
   await dialog.getByRole("button", { name: "不儲存", exact: true }).click();
   await tab.waitFor({ state: "detached" });
   assert.equal(await page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "save_sheet").length), 3);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("長文字延伸到右邊的空格子上時，點那些空格子選的是空格子：可以打字、按兩下編輯；點文字本身選有文字的那一格", async () => {
+  const long = "這是一段很長很長的說明文字，會延伸到右邊好幾個空白的格子上面";
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("庫存.xlsx")] } },
+      read_office: { $base64: (await editableExcelFile(`<row r="4"><c r="A4" t="inlineStr"><is><t>${long}</t></is></c></row>`)).toString("base64") },
+      save_sheet: { kind: "saved", hash: "h2" },
+    },
+  });
+  await row(page, "庫存.xlsx").click();
+  const sheet = page.locator(".office-view .office-sheet");
+  await sheet.locator("table").waitFor();
+  const cell = (r, c) => sheet.locator("tbody tr").nth(r).locator(`td[data-c="${c}"]`);
+  const selected = (r, c) => cell(r, c).evaluate((td) => td.classList.contains("sheet-selected"));
+  assert.equal(await cell(3, 0).evaluate((td) => td.classList.contains("spill")), true);
+  // 點 C4 的中間（被 A4 的文字蓋住）：選到 C4，框看得到（畫在文字上面）。
+  const box = await cell(3, 2).boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  assert.equal(await selected(3, 2), true);
+  assert.equal(await selected(3, 0), false);
+  const onTop = await page.evaluate(([x, y]) => getComputedStyle(document.querySelector("td.sheet-selected"), "::after").borderTopWidth, [box.x, box.y]);
+  assert.equal(onTop, "2px");
+  await page.keyboard.insertText("新的");
+  await page.keyboard.press("Enter");
+  assert.equal(await cell(3, 2).textContent(), "新的");
+  // 按兩下 B4（也被蓋住）：編輯 B4。
+  const b = await cell(3, 1).boundingBox();
+  await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
+  const editor = sheet.locator("textarea.sheet-editor:not(.idle)");
+  await editor.waitFor();
+  assert.equal(await editor.inputValue(), "");
+  await editor.fill("備註");
+  await page.keyboard.press("Enter");
+  assert.equal(await cell(3, 1).textContent(), "備註");
+  assert.equal(await cell(3, 0).textContent(), long);
+  // 點 A4 本身：選 A4。
+  const a = await cell(3, 0).boundingBox();
+  await page.mouse.click(a.x + 10, a.y + a.height / 2);
+  assert.equal(await selected(3, 0), true);
   assert.deepEqual(errors, []);
   await context.close();
 });
