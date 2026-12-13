@@ -21,6 +21,8 @@ export interface IssueOrigin {
   kind: "ado" | "wiki" | "repo" | "image" | "pdf" | "office";
   icon: string;
   text: string;
+  /** 可以在這裡修改並存回（Excel、Word、PowerPoint 的內建檢視）：狀態列不標「唯讀」。 */
+  editable?: boolean;
 }
 
 /** 標頭上的來源標籤（例如「Azure DevOps Wiki」「唯讀」）。 */
@@ -700,6 +702,8 @@ export class IssueView {
       this.#externalBtn.replaceChildren(icon(external.icon));
     }
     this.#pane.dataset.sourceName = source.origin.text;
+    if (source.origin.editable) this.#pane.dataset.editable = "true";
+    else delete this.#pane.dataset.editable;
     // 換內容時標頭的標題直接藏起來，不要淡出：淡出的那一下已經換成新分頁的標題，看起來像閃了一下。
     this.#pane.classList.add("issue-switching");
     this.#pane.classList.remove("issue-hero", "issue-page-hero", "issue-scrolled", "issue-title-away");

@@ -75,6 +75,7 @@ test("PowerPoint 簡報可以修改文字：標題、文字方塊、表格，Ent
   const { page, context, errors } = await open({ desktop: desktopFor(original) });
   const { content, editor } = await startEditing(page);
   assert.equal(await content.locator(".office-doc").isHidden(), true);
+  assert.equal(await page.locator("#status-view .status-view-label").textContent(), "PowerPoint・可以修改", "可以修改的檔案狀態列不標唯讀");
   assert.deepEqual(await editor.locator(".office-slide > small").allTextContents(), ["第 1 張", "第 2 張", "第 3 張"]);
   const slide1 = editor.locator(".office-slide").nth(0);
   assert.deepEqual(await slide1.locator(".doc-shape").evaluateAll((list) => list.map((b) => [...b.querySelectorAll("p")].map((p) => p.textContent))), [["產品介紹"], ["重點：速度快", "補充說明"], [""]]);
@@ -200,6 +201,7 @@ test("工作項目的 PowerPoint 附件也可以修改：存檔時上傳成同�
   await page.locator(".ado-att", { hasText: "產品介紹.pptx" }).click();
   const content = page.locator(".office-view .office-view-content").last();
   await content.locator(".doc-edit-start").click();
+  assert.equal(await page.locator("#status-view .status-view-label").textContent(), "PowerPoint・可以修改");
   await content.locator(".slide-editor td", { hasText: "上線" }).click();
   await page.keyboard.press("End");
   await page.keyboard.type("日");

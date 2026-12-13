@@ -852,6 +852,8 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
   const key = `office:${path}`;
   rendered.delete(key);
   const openExternally = opts.openExternally ?? (() => d.openWithDefault(path));
+  // 可以修改並存回：目前開啟的資料夾裡的檔案、工作項目的附件（郵件、壓縮檔裡的不行）。
+  const saver = kind !== "mail" && !opts.contained ? (opts.saveSheet ?? (opts.editable ? fileSaver(path, name) : undefined)) : undefined;
   const load = () => {
     let hit = rendered.get(key);
     if (!hit) {
@@ -863,7 +865,7 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
   };
   return openItem({
     key,
-    origin: { kind: "office", icon: ICONS[kind], text: NAMES[kind] },
+    origin: { kind: "office", icon: ICONS[kind], text: NAMES[kind], editable: !!saver },
     label: opts.label ?? whereLabel(path),
     title: name,
     webUrl: "",
@@ -903,7 +905,7 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
         (data) => {
           // Office 預覽：Excel、Word、PowerPoint（郵件不用）；壓縮檔裡的只用內建的檢視。
           const preview = kind !== "mail" && !opts.contained ? (opts.local ?? path) : undefined;
-          show(data, content, name, !!opts.contained, key, preview, kind !== "mail" && !opts.contained ? (opts.saveSheet ?? (opts.editable ? fileSaver(path, name) : undefined)) : undefined);
+          show(data, content, name, !!opts.contained, key, preview, saver);
           // 郵件：連上 Azure DevOps 時可以用主旨和內文建立工作項目。
           if (data.kind === "mail" && app.ado?.account && !bar.querySelector(".office-view-workitem")) {
             bar.hidden = false;

@@ -699,6 +699,7 @@ export const main: Record<string, Translation> = {
   "已插入「{name}」的連結": "Inserted a link to \"{name}\".",
   "Azure DevOps 工作項目": "Azure DevOps work item",
   "{name}・唯讀": "{name} · Read-only",
+  "{name}・可以修改": "{name} · Editable",
   "回到文件": "Back to Document",
   "回到編輯中的文件（Esc）；工作項目等的分頁留著，點分頁就切換回來": "Return to the document you're editing (Esc); the work item tab stays open, click it to switch back",
   "最近開啟的檔案": "Recent Files",
