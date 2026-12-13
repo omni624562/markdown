@@ -1168,6 +1168,7 @@ test("Outlook 郵件（.msg）：主旨、寄件人、收件人、副本、HTML 
   const view = page.locator(".office-view .office-view-content");
   await view.locator(".office-mail-head h2").waitFor();
   assert.equal(await view.locator(".office-mail-head h2").textContent(), "上線時程確認");
+  assert.equal(await page.locator("#status-view .status-view-label").textContent(), "Outlook・唯讀", "郵件不能修改");
   const fields = await view.locator(".office-mail-head dt, .office-mail-head dd").allTextContents();
   assert.deepEqual(fields, ["寄件人", "王小明 <ming@ado.test>", "收件人", "李大同 <datong@ado.test>", "副本", "陳小華 <hua@ado.test>"]);
   assert.equal(await view.locator(".office-mail-body b").textContent(), "上線時程");

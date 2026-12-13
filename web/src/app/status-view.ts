@@ -35,10 +35,10 @@ function renderStatusView(): void {
   };
   const label = document.createElement("span");
   label.className = "status-view-label";
-  label.append(
-    icon(source === "git" ? "git-branch" : "lock"),
-    source === "git" ? names.git : t("{name}・唯讀", { name: names[source] ?? issuePane.dataset.sourceName ?? "" }),
-  );
+  // 可以修改並存回的 Excel、Word、PowerPoint 不標「唯讀」。
+  const editable = source !== "git" && issuePane.dataset.editable === "true";
+  const name = names[source] ?? issuePane.dataset.sourceName ?? "";
+  label.append(icon(source === "git" ? "git-branch" : editable ? "pencil" : "lock"), source === "git" ? names.git : editable ? t("{name}・可以修改", { name }) : t("{name}・唯讀", { name }));
   const back = document.createElement("button");
   back.type = "button";
   back.className = "status-btn";
@@ -70,5 +70,5 @@ function renderStatusView(): void {
 /** 開始跟著版面（打開或關上工作項目、Git 歷史）與正在看的內容更新狀態列。 */
 export function initStatusView(): void {
   new MutationObserver(renderStatusView).observe(app.workspace, { attributes: true, attributeFilter: ["class"] });
-  new MutationObserver(renderStatusView).observe(app.$(".issue-pane:not(.history-pane)"), { attributes: true, attributeFilter: ["data-source", "data-source-name"] });
+  new MutationObserver(renderStatusView).observe(app.$(".issue-pane:not(.history-pane)"), { attributes: true, attributeFilter: ["data-source", "data-source-name", "data-editable"] });
 }
