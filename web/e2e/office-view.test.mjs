@@ -578,7 +578,17 @@ test("Excel 檔可以調整欄寬、列高：拖曳邊界、按兩下自動調�
   await view.locator(".office-sheet-tabs button", { hasText: "清單" }).click();
   assert.ok(Math.abs((await colB.boundingBox()).width - b2) <= 1);
   // 按兩下自動調整：欄寬配合內容（比拉寬的 100px 窄、比 0 寬）。
-  await colB.locator(".sheet-resize-col").dblclick();
+  // 真的滑鼠按兩下時常會移動一兩個像素：照樣算按兩下（不當成拖曳）。
+  const edge = await colB.locator(".sheet-resize-col").boundingBox();
+  const ex = edge.x + edge.width / 2;
+  const ey = edge.y + edge.height / 2;
+  await page.mouse.move(ex, ey);
+  await page.mouse.down();
+  await page.mouse.move(ex + 1, ey);
+  await page.mouse.up();
+  await page.mouse.move(ex + 2, ey + 1);
+  await page.mouse.down();
+  await page.mouse.up();
   const fit = (await colB.boundingBox()).width;
   assert.ok(fit > 20 && fit < b2, JSON.stringify({ fit, b2 }));
   const text = await sheet.locator('tbody td[data-c="1"] .sheet-cell').evaluateAll((cells) => cells.filter((c) => c.textContent.trim()).map((c) => ({ text: c.textContent, sw: c.scrollWidth, cw: c.clientWidth, fits: c.scrollWidth <= c.clientWidth + 1, td: c.parentElement.className })));

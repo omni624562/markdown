@@ -319,6 +319,8 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   });
   resetSizes.hidden = true;
   tools.append(resetSizes);
+  /** 上一次按下邊界（判斷按兩下：真的滑鼠兩下之間常會移動一點，不能靠 dblclick 事件）。 */
+  let lastPress = { key: "", at: 0, x: 0, y: 0 };
   view.addEventListener("pointerdown", (e) => {
     const handle = (e.target as Element).closest?.<HTMLElement>(".sheet-resize-col, .sheet-resize-row");
     if (!handle || e.button !== 0) return;
@@ -329,6 +331,15 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     const col = handle.classList.contains("sheet-resize-col");
     const cell = handle.parentElement!;
     const n = col ? [...cell.parentElement!.children].indexOf(cell) - 1 : [...cell.parentElement!.parentElement!.children].indexOf(cell.parentElement!);
+    // 按兩下：自動調整（欄寬配合最寬的內容；列高照內容，不照檔案記的列高）。
+    const key = `${col ? "c" : "r"}${n}`;
+    const again = lastPress.key === key && e.timeStamp - lastPress.at < 500 && Math.abs(e.clientX - lastPress.x) <= 6 && Math.abs(e.clientY - lastPress.y) <= 6;
+    lastPress = again ? { key: "", at: 0, x: 0, y: 0 } : { key, at: e.timeStamp, x: e.clientX, y: e.clientY };
+    if (again) {
+      if (col) resize("cols", n, fitWidth(view, n) ?? current().defaultWidth);
+      else resize("rows", n, 0);
+      return;
+    }
     const rect = cell.getBoundingClientRect();
     const area = view.getBoundingClientRect();
     const edge = col ? rect.left : rect.top;
@@ -359,24 +370,12 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
       handle.removeEventListener("pointercancel", end);
       guide.remove();
       tip.remove();
-      if (u.type === "pointerup" && size !== start) resize(col ? "cols" : "rows", n, size);
+      // 移動不到 3 像素不算拖曳（按一下、按兩下時手會動一點）。
+      if (u.type === "pointerup" && size !== start && Math.abs((col ? u.clientX : u.clientY) - from) >= 3) resize(col ? "cols" : "rows", n, size);
     };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", end);
     handle.addEventListener("pointercancel", end);
-  });
-  view.addEventListener("dblclick", (e) => {
-    const handle = (e.target as Element).closest?.<HTMLElement>(".sheet-resize-col, .sheet-resize-row");
-    if (!handle) return;
-    e.preventDefault();
-    const cell = handle.parentElement!;
-    if (handle.classList.contains("sheet-resize-row")) {
-      // 列高自動調整：照內容（不照檔案記的列高）。
-      resize("rows", [...cell.parentElement!.parentElement!.children].indexOf(cell.parentElement!), 0);
-      return;
-    }
-    const c = [...cell.parentElement!.children].indexOf(cell) - 1;
-    resize("cols", c, fitWidth(view, c) ?? current().defaultWidth);
   });
   // 點一下儲存格：標出來（凍結窗格的位置）。
   function pick(row: number, col: number): void {

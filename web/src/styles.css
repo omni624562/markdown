@@ -5512,8 +5512,8 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-view-content .sheet-grid .sheet-comment:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .office-view-content .sheet-grid td.sheet-target { outline: 2px solid #217346; outline-offset: -2px; }
 /* 調整欄寬、列高：欄的字母右邊、列號下面的邊界可以拖曳；拖曳時畫一條虛線、顯示大小。 */
-.office-view-content .sheet-grid .sheet-resize-col { position: absolute; top: 0; right: 0; bottom: 0; width: 5px; cursor: col-resize; }
-.office-view-content .sheet-grid .sheet-resize-row { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; cursor: row-resize; }
+.office-view-content .sheet-grid .sheet-resize-col { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; cursor: col-resize; }
+.office-view-content .sheet-grid .sheet-resize-row { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: row-resize; }
 .office-view-content .sheet-grid :is(.sheet-resize-col, .sheet-resize-row):hover { background: #217346; }
 .office-view-content .sheet-grid tr.sized-row > :is(td, th) { padding-top: 2px; padding-bottom: 2px; }
 .office-view-content .sheet-grid tr.sized-row > td > .sheet-cell { max-height: max(0px, calc(var(--row-h) - 5px)); }
