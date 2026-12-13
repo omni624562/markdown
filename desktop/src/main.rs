@@ -51,6 +51,7 @@ mod offline;
 mod pdf;
 mod pointer;
 mod projects;
+mod quit_guard;
 mod secrets;
 mod settings;
 mod teams_chat;
@@ -355,6 +356,7 @@ fn main() {
         .manage(KnownFiles::default())
         .manage(ado::Browsed::default())
         .manage(Workspace::default())
+        .manage(quit_guard::Unsaved::default())
         .manage(new_project::ProjectParents::default())
         .manage(comet::CometRun::default())
         .manage(Watcher::default())
@@ -532,6 +534,8 @@ fn main() {
             office_preview::office_preview_blocked,
             office_preview::office_preview_unblock,
             workspace::save_sheet,
+            quit_guard::set_unsaved_edits,
+            quit_guard::quit_app,
             view_copy::view_prepare,
             view_copy::view_copy,
             view_copy::view_cancel,
