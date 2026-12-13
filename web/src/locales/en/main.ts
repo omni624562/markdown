@@ -964,7 +964,6 @@ export const main: Record<string, Translation> = {
   "把壓縮檔另存到電腦…": "Save the Archive to Computer…",
   "另存到電腦…": "Save to Computer…",
   "另存": "Save",
-  "按一下看裡面的檔案": "Click to see the files inside",
   "不能在 oMarker 裡直接看，只能另存到電腦": "Can't be viewed in oMarker; it can only be saved to your computer",
   "「{name}」不能在 oMarker 裡直接看，只能另存到電腦。": "\"{name}\" can't be viewed in oMarker; it can only be saved to your computer.",
   "「{name}」超過 2 MB，不直接顯示；可以另存到電腦再開啟。": "\"{name}\" is larger than 2 MB, so it isn't shown here. Save it to your computer to open it.",
