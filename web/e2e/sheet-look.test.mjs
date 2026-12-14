@@ -78,6 +78,12 @@ test("Excel 外觀：頁籤的顏色、字型與大小、設定格式化（底�
   assert.deepEqual(await tabs.allTextContents(), ["進度", "備註"]);
   assert.equal(await tabs.first().getAttribute("class"), "tab-colored");
   assert.equal(await tabs.first().evaluate((b) => b.style.getPropertyValue("--tab-color")), "#FF0000");
+  // 目前的工作表要一眼看得出來：沒選到的頁籤不塗滿顏色（顏色只在下緣），選到的是粗體。
+  await tabs.nth(1).click();
+  assert.equal(await style(tabs.first(), "backgroundColor"), "rgba(0, 0, 0, 0)");
+  assert.equal(await style(tabs.nth(1), "fontWeight"), "700");
+  await tabs.first().click();
+  assert.equal(await style(tabs.first(), "fontWeight"), "700");
   assert.equal(await tabs.nth(1).getAttribute("class"), null, "沒設定顏色的頁籤照原本的樣子");
 
   // 字型與大小：20 點的標題是 24px，字型照檔案。
