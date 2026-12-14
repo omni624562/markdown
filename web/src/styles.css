@@ -5528,14 +5528,14 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-sheet-tabs::-webkit-scrollbar { display: none; }
 .office-sheet-tabs button { flex: none; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; border-right: 1px solid var(--border); border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 6px 14px 4px; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .office-sheet-tabs button:hover { background: var(--bg); color: var(--fg); }
-.office-sheet-tabs button[aria-selected="true"] { border-bottom-color: #217346; background: var(--bg); color: #217346; font-weight: 600; }
-:root[data-theme="dark"] .office-sheet-tabs button[aria-selected="true"] { color: #5fbf8a; border-bottom-color: #5fbf8a; }
+/* 目前的工作表一眼看得出來：白底、粗體、上緣一條綠線，像從表格延伸下來的一頁；其他頁籤是灰的。 */
+.office-sheet-tabs button[aria-selected="true"] { border-bottom-color: #217346; background: var(--bg); color: var(--fg); font-weight: 700; box-shadow: inset 0 3px 0 #217346, 1px 0 0 var(--border-strong), -1px 0 0 var(--border-strong); }
+:root[data-theme="dark"] .office-sheet-tabs button[aria-selected="true"] { border-bottom-color: #5fbf8a; box-shadow: inset 0 3px 0 #5fbf8a, 1px 0 0 var(--border-strong), -1px 0 0 var(--border-strong); }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .office-sheet-tabs button[aria-selected="true"] { color: #5fbf8a; border-bottom-color: #5fbf8a; }
+  :root:not([data-theme="light"]) .office-sheet-tabs button[aria-selected="true"] { border-bottom-color: #5fbf8a; box-shadow: inset 0 3px 0 #5fbf8a, 1px 0 0 var(--border-strong), -1px 0 0 var(--border-strong); }
 }
-/* 有顏色的頁籤：下緣是頁籤的顏色；沒選到的頁籤加上淡淡的底色（和 Excel 一樣）。 */
+/* 有顏色的頁籤：顏色只畫在下緣，不塗滿整個頁籤，免得沒選到的頁籤看起來比目前的還顯眼。 */
 .office-sheet-tabs button.tab-colored { border-bottom-color: var(--tab-color) !important; }
-.office-sheet-tabs button.tab-colored:not([aria-selected="true"]) { background: color-mix(in srgb, var(--tab-color) 22%, transparent); }
 .office-sheet-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .office-sheet-tools button { display: inline-flex; align-items: center; gap: 6px; }
 /* 縮放放在工具列最右邊；用 Office 預覽時沒有作用，藏起來。 */
