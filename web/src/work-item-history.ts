@@ -279,9 +279,9 @@ function changeLines(item: AdoWorkItem, e: HistoryEntry): { lines: string[]; onl
   const links = pairAttachments(e.added, e.removed);
   for (const r of links.replaced) {
     const name = inlineText(r.name);
-    // Excel 活頁簿可以比較改了哪些儲存格。
+    // Excel 活頁簿可以比較改了哪些儲存格，Word 文件可以比較改了哪幾段。
     lines.push(
-      /\.xlsx$/i.test(r.name)
+      /\.(xlsx|docx)$/i.test(r.name)
         ? t("更新附件 {name}（{compare}）", { name, compare: "[" + t("比較新舊版本") + "](<" + compareLink(r) + ">)" })
         : t("更新附件 {name}", { name }),
     );

@@ -242,7 +242,7 @@ test("修改紀錄：沒有紀錄、欄位名稱與工作項目網址", () => {
   assert.equal(workItemUrl(item, 9), "https://tfs/DC/產品/_workitems/edit/9");
 });
 
-test("修改紀錄：同名的附件一個移除、一個加入寫成「更新附件」，Excel 活頁簿可以比較新舊版本", () => {
+test("修改紀錄：同名的附件一個移除、一個加入寫成「更新附件」，Excel 活頁簿、Word 文件可以比較新舊版本", () => {
   const A = "https://tfs/DC/_apis/wit/attachments/a1";
   const B = "https://tfs/DC/_apis/wit/attachments/b2";
   const C = "https://tfs/DC/_apis/wit/attachments/c3";
@@ -257,9 +257,11 @@ test("修改紀錄：同名的附件一個移除、一個加入寫成「更新�
   assert.deepEqual(compareLinkOf(link[1]), { before: A, after: C, name: "測試案例.xlsx" });
   assert.match(md, /\n {2}- 加入附件 截圖\.png\n/);
   assert.doesNotMatch(md, /移除附件/);
-  // 不是 Excel：只寫更新，沒有比較。
+  // Word 也可以比較；其他的（例如 PowerPoint）只寫更新，沒有比較。
   const doc = historyMarkdown(item, [rev({ added: [att("規格.docx", B)], removed: [att("規格.docx", A)] })]);
-  assert.match(doc, /\n {2}- 更新附件 規格\.docx\n/);
+  assert.match(doc, /\n {2}- 更新附件 規格\.docx（\[比較新舊版本\]/);
+  const slides = historyMarkdown(item, [rev({ added: [att("簡報.pptx", B)], removed: [att("簡報.pptx", A)] })]);
+  assert.match(slides, /\n {2}- 更新附件 簡報\.pptx\n/);
   // 名稱不同、沒有網址：照原本的加入與移除。
   const other = pairAttachments([att("新.xlsx", B)], [att("舊.xlsx", A), { kind: "attachment", id: null, name: "log.txt" }]);
   assert.deepEqual(other.replaced, []);

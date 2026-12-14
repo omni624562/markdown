@@ -1270,6 +1270,13 @@ export const main: Record<string, Translation> = {
   // app/attachment-compare.ts、work-item-history.ts
   "兩個版本的內容一樣。": "Both versions have the same content.",
   "共 {n} 格不同。": "{n} cells differ.",
+  "共 {n} 處不同。": "{n} differences.",
+  "第 {n} 段：修改": "Paragraph {n}: changed",
+  "原本：{text}": "Before: {text}",
+  "改成：{text}": "After: {text}",
+  "第 {n} 段：新增": "Paragraph {n}: added",
+  "原本的第 {n} 段：刪除": "Former paragraph {n}: deleted",
+  "還有 {n} 處沒有列出。": "{n} more differences not listed.",
   "新增的工作表": "Added sheet",
   "刪除的工作表": "Removed sheet",
   "還有 {n} 格沒有列出。": "{n} more cells not listed.",
