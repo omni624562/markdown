@@ -18,7 +18,7 @@ const BODY_CLASS = "markdown-body issue-body";
 const NO_ONE_TO_NOTIFY = (): string => t("沒有其他人可以通知：建立者和被指派的人只有你自己");
 
 export interface IssueOrigin {
-  kind: "ado" | "wiki" | "repo" | "image" | "pdf" | "office";
+  kind: "ado" | "wiki" | "repo" | "image" | "pdf" | "office" | "today";
   icon: string;
   text: string;
   /** 可以在這裡修改並存回（Excel、Word、PowerPoint 的內建檢視）：狀態列不標「唯讀」。 */
@@ -53,7 +53,8 @@ export interface IssueSource {
   load(): Promise<string>;
   /** 標頭上的位置（例如 Wiki 頁面的上層頁面），點一下切換過去；`open` 沒給的只顯示文字。 */
   crumbs?: { label: string; open?(): void }[];
-  insertLink(): void;
+  /** 「插入連結到目前的文件」（沒有可以連結的，例如「今天」總覽，不給）。 */
+  insertLink?(): void;
   /** 「編輯」：在分頁裡編輯、存回伺服器（不能編輯的不給）。 */
   edit?(): void;
   /** 「修改記錄」（Wiki 頁面）。 */
@@ -342,7 +343,8 @@ export class IssueView {
         id: "item-insert-link",
         label: t("插入連結到目前的文件"),
         icon: "link",
-        run: () => this.#source?.insertLink(),
+        when: () => !!this.#source?.insertLink,
+        run: () => this.#source?.insertLink?.(),
       },
       {
         id: "item-add-child",

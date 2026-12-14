@@ -183,6 +183,8 @@ export interface StartWork {
   open(id: number): void;
   /** 「全部工作項目…」：打開工作項目面板。 */
   all(): void;
+  /** 「今天」總覽：到期、有更新、提到我、Wiki 最近的修改一起看。 */
+  today?(): void;
 }
 
 /** 起始頁最多列幾個工作項目（其餘按「全部工作項目…」看）。 */
@@ -199,6 +201,11 @@ export function fillStartWork(page: HTMLElement, w: StartWork): void {
     side.prepend(box);
   }
   const rows: Node[] = [heading(t("指派給我的工作項目"))];
+  if (w.today) {
+    const today = button("start-action start-work-today", icon("sun"), t("今天：到期、有更新、提到我"));
+    today.addEventListener("click", () => w.today!());
+    rows.push(today);
+  }
   const note = (text: string) => Object.assign(document.createElement("p"), { className: "start-work-note", textContent: text });
   if (w.items === null) rows.push(note(t("讀取中…")));
   else if (w.error) rows.push(note(t("讀不到指派給你的工作項目：{error}", { error: w.error })));

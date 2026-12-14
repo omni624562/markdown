@@ -1,4 +1,6 @@
 import {
+  CalendarClock,
+  AtSign,
   Funnel,
   FunnelX,
   AlignCenter,
@@ -247,6 +249,8 @@ const ICONS: Record<string, IconNode> = {
   "folder-output": FolderOutput,
   calendar: Calendar,
   bell: Bell,
+  "calendar-clock": CalendarClock,
+  "at-sign": AtSign,
   "bell-off": BellOff,
   "calendar-check": CalendarCheck,
   "user-check": UserCheck,

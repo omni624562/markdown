@@ -584,6 +584,43 @@ pub async fn ado_work_items_due(app: AppHandle, before: String) -> Result<Vec<Wo
     .await
 }
 
+/// 最近 30 天在討論裡 @提到我的工作項目（`@RecentMentions`，Azure DevOps Server 2019 起才有），最近改的在前面。
+pub(super) const MENTIONED_WIQL: &str = "SELECT [System.Id] FROM WorkItems WHERE [System.Id] IN (@RecentMentions) ORDER BY [System.ChangedDate] DESC";
+
+/// 「今天」總覽的「提到我」：最多 50 個。舊版伺服器不認得 `@RecentMentions` 時回傳錯誤，由前端說明。
+#[tauri::command]
+pub async fn ado_work_items_mentioned(app: AppHandle) -> Result<Vec<WorkItem>, String> {
+    let (a, pat) = require(&app)?;
+    crate::io::blocking_for(TIMEOUT, move || {
+        let res = post(
+            &a.url,
+            &pat,
+            "/_apis/wit/wiql?$top=50",
+            &serde_json::json!({ "query": MENTIONED_WIQL }),
+            &tr!("查詢工作項目"),
+        )?;
+        let ids = wiql_ids(&res, 50);
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        fetch_work_items(&a.url, &pat, &ids)
+    })
+    .await
+}
+
+/// WIQL 查詢結果裡的工作項目編號（照查詢的排序，最多 `limit` 個）。
+pub(super) fn wiql_ids(res: &Value, limit: usize) -> Vec<u64> {
+    res.get("workItems")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|w| w.get("id").and_then(Value::as_u64))
+                .take(limit)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// 讀取工作項目的摘要，保持 `ids` 的順序（查詢的排序）；讀不到的略過。
 pub(super) fn fetch_work_items(
     base: &str,

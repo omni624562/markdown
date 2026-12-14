@@ -555,6 +555,7 @@ fn main() {
             notify::notify_pat_expiry,
             badge::set_notice_badge,
             ado::ado_work_items_due,
+            ado::ado_work_items_mentioned,
             ado::ado_work_item_create,
             ado::ado_work_item_delete,
             ado::ado_wiki_save,
