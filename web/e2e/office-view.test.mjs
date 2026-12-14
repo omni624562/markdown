@@ -148,6 +148,36 @@ async function powerPointFile() {
   return (await zip.generateAsync({ type: "nodebuffer" })).toString("base64");
 }
 
+test("Excel 檔：切到文件分頁再切回來不重畫表格（大表格才不會卡）；從檔案面板重新開啟才重新讀檔", async () => {
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("預算.xlsx")] } },
+      read_office: { $base64: await excelFile() },
+    },
+  });
+  await row(page, "預算.xlsx").click();
+  const view = page.locator(".office-view .office-view-content");
+  await view.locator(".office-sheet table").waitFor();
+  await view.locator(".office-sheet table").evaluate((table) => (window.__sheetTable = table));
+  const reads = () => page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "read_office").length);
+  assert.equal(await reads(), 1);
+  // 開一份新文件，再切回 Excel 的分頁。
+  await page.keyboard.press("Control+n");
+  await page.waitForFunction(() => !document.querySelector(".office-view .office-sheet table"));
+  await page.locator("#tab-bar .tab", { hasText: "預算.xlsx" }).click();
+  await view.locator(".office-sheet table").waitFor();
+  assert.equal(await view.locator(".office-sheet table").evaluate((table) => table === window.__sheetTable), true, "換回原本畫好的表格");
+  assert.equal(await reads(), 1, "不用重新讀檔");
+  // 從檔案面板重新開啟：重新讀檔。
+  await row(page, "預算.xlsx").click();
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "read_office").length === 2);
+  await view.locator(".office-sheet table").waitFor();
+  assert.equal(await view.locator(".office-sheet table").evaluate((table) => table === window.__sheetTable), false);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Excel 檔：每個工作表一個頁籤（隱藏的不顯示），數字、日期、百分比、合併儲存格；可以複製、轉成 Markdown 表格", async () => {
   const { page, context, errors } = await open({
     desktop: {

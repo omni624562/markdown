@@ -883,7 +883,8 @@ export class IssueView {
   /** 顯示內容；`keepScroll`：背景更新時留在原本的位置，否則回到記住的位置（或最上面）。 */
   #keepDom(): void {
     const key = this.#source?.key;
-    if (!key || !this.#markdown || !this.#body.firstChild) return;
+    // 內容是空字串的（Office、PDF、圖片等自己畫的檢視）也留著，切回來不用重畫；還在「讀取中…」的不留。
+    if (!key || !this.#body.firstChild || (!this.#markdown && this.#body.querySelector(":scope > .issue-status"))) return;
     this.#dom.delete(key);
     this.#dom.set(key, { md: this.#markdown, nodes: [...this.#body.childNodes], meta: [...this.#meta.childNodes], data: this.#rendered, cls: this.#body.className });
     if (this.#dom.size > DOM_LIMIT) this.#dom.delete(this.#dom.keys().next().value!);
@@ -1004,6 +1005,8 @@ export class IssueView {
     if (!this.isOpen) return;
     this.#seq++;
     this.#closeFind();
+    // 切到文件分頁：畫好的畫面留著，切回來直接換上（Excel 的大表格重畫要好幾秒）。
+    this.#keepDom();
     this.#pane.hidden = true;
     this.#workspace.classList.remove("issue-open");
     this.#source = null;
@@ -1013,6 +1016,12 @@ export class IssueView {
     this.#body.replaceChildren();
     this.#h.facts?.([]);
     this.#h.closed();
+  }
+
+  /** 不要再用留著的畫面與讀過的內容（例如從檔案面板重新開啟 Office 檔：要重新讀檔）。 */
+  forget(key: string): void {
+    this.#dom.delete(key);
+    this.#cache.delete(key);
   }
 
   /** 開啟找字列（Ctrl+F）。 */
