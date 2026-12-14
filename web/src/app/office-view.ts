@@ -24,6 +24,7 @@ import type { DocEditState } from "./doc-edit.ts";
 import { type SheetEditState, type SheetSaver, cellAtPoint, fileSaver, newEditState, setupSheetEdit } from "./sheet-edit.ts";
 import { SHEET_ZOOMS } from "../settings.ts";
 import { setupSheetFilter } from "./sheet-filter.ts";
+import { setupSheetHScroll } from "./sheet-hscroll.ts";
 import { setupSheetFind } from "./sheet-find.ts";
 import { reportError } from "./git-actions.ts";
 import { insertAtCursor } from "./image-paste.ts";
@@ -334,6 +335,7 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   setupMenu(list, null, () => sheets.map((sheet, i) => ({ label: sheet.name, checked: () => sheet === current(), run: () => select(i) })));
   nav.append(prev, next, list);
   bar.append(nav, tabs);
+  setupSheetHScroll(view, bar);
   const updateNav = () => {
     const overflow = tabs.scrollWidth > tabs.clientWidth + 1;
     bar.classList.toggle("overflow", overflow);
@@ -755,7 +757,13 @@ const freezeObservers = new WeakMap<HTMLElement, ResizeObserver>();
 function freezePanes(view: HTMLElement): void {
   freezeObservers.get(view)?.disconnect();
   const table = view.querySelector<HTMLTableElement>("table.sheet-grid");
-  if (!table?.querySelector(".frozen-row, .frozen-col")) return;
+  const rows = !!table?.querySelector(".frozen-row");
+  const cols = !!table?.querySelector(".frozen-col");
+  // 凍結時和 Excel 一樣一次捲一整欄、一整列：不會有半欄、半列藏在凍結的格子後面（見 styles.css 的 freeze-snap）。
+  view.classList.toggle("freeze-snap-x", cols);
+  view.classList.toggle("freeze-snap-y", rows);
+  view.style.scrollPadding = "";
+  if (!table || (!rows && !cols)) return;
   // 位置用前面的格子實際的寬、高加起來（sticky 的格子量到的位置會跟著捲動變，不能直接用）。
   const place = () => {
     // 量到的大小是縮放後的，sticky 的位置要用縮放前的。
@@ -772,6 +780,9 @@ function freezePanes(view: HTMLElement): void {
       for (const cell of tr.cells) cell.style.top = `${y}px`;
       y += tr.getBoundingClientRect().height / z;
     }
+    // 捲動對齊的位置從凍結線開始算（縮放後的像素）。
+    const frozenCols = table.querySelectorAll("thead th.frozen-col").length;
+    view.style.scrollPadding = `${Math.floor(y * z)}px 0 0 ${Math.floor((lefts[frozenCols + 1] ?? 0) * z)}px`;
   };
   place();
   const observer = new ResizeObserver(place);
