@@ -5486,6 +5486,18 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-view-error { color: var(--danger); }
 /* 工作表的頁籤在表格下面（和 Excel 一樣）：排成一列，放不下時左右捲動，不換行。 */
 .office-sheet-bar { display: flex; align-items: stretch; margin-top: 6px; border-top: 1px solid var(--border-strong); background: var(--surface); }
+/* 左右捲軸在頁籤的右邊（和 Excel 一樣，app/sheet-hscroll.ts）：頁籤最多佔一半多一點，剩下的給捲軸。 */
+.office-sheet-bar .office-sheet-tabs { flex: 0 1 auto; max-width: 62%; }
+.office-sheet-hscroll { flex: 1 1 120px; min-width: 120px; align-self: center; margin: 0 6px; overflow-x: auto; overflow-y: hidden; }
+.office-sheet-hscroll > div { height: 1px; }
+.office-sheet-hscroll.idle { visibility: hidden; }
+.office-view-content .office-sheet.hscroll-outside { overflow-x: hidden; }
+/* 凍結窗格時一次捲一整欄、一整列（和 Excel 一樣），不會有半欄、半列藏在凍結的格子後面。 */
+.office-view-content .office-sheet.freeze-snap-x { scroll-snap-type: x mandatory; }
+.office-view-content .office-sheet.freeze-snap-y { scroll-snap-type: y mandatory; }
+.office-view-content .office-sheet.freeze-snap-x.freeze-snap-y { scroll-snap-type: both mandatory; }
+.office-view-content .office-sheet.freeze-snap-x .sheet-grid thead th { scroll-snap-align: none start; }
+.office-view-content .office-sheet.freeze-snap-y .sheet-grid tbody tr { scroll-snap-align: start none; }
 .office-sheet-nav { display: flex; align-items: center; gap: 0; padding: 0 4px; border-right: 1px solid var(--border); }
 .office-sheet-nav .btn { padding: 3px 5px; }
 /* 頁籤放得下時不需要 ◀ ▶。 */

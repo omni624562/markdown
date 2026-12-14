@@ -799,7 +799,9 @@ export function sheetTable(sheet: Sheet, fill?: { width: number; height: number 
         // 沒設定「自動換行」的文字只排一行（和 Excel 一樣）；靠左的字右邊是空格子時延伸過去，直到下一個有內容的格子。
         classes.push("line");
         let reach = 0;
-        if (!f?.align || f.align === "left") for (let n = c + span.cols; n < width && empty(r, n); n++) reach += px(n);
+        // 凍結的欄的字只延伸到凍結線（和 Excel 一樣）：不然捲動時會蓋住右邊的格子，也點不到那些格子。
+        const stop = c < sheet.frozen.cols ? sheet.frozen.cols : width;
+        if (!f?.align || f.align === "left") for (let n = c + span.cols; n < stop && empty(r, n); n++) reach += px(n);
         if (reach) {
           classes.push("spill");
           let own = 0;
