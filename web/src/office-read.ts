@@ -2,12 +2,14 @@
  * Excel（.xlsx）與 PowerPoint（.pptx）讀成 HTML，給分頁唯讀檢視（app/office-view.ts）。
  * 兩種都是 ZIP 裡放 XML：用 JSZip 解開、用瀏覽器的 DOMParser 讀 XML。只取看得到的內容：
  * - Excel：每個工作表的儲存格值（照數字格式顯示的數字、日期、百分比、TRUE/FALSE、文字），合併儲存格、欄寬列高，
- *   以及儲存格的樣式（字型、底色、框線、對齊、換行，見 sheet-style.ts）；不含公式結果以外的公式、圖表、條件式格式。
+ *   以及儲存格的樣式（字型、底色、框線、對齊、換行，見 sheet-style.ts）、設定格式化與下拉清單（見 sheet-cond.ts）；
+ *   不含公式結果以外的公式、圖表、圖示集。
  * - PowerPoint：每張投影片的標題、文字（照段落與縮排）、表格與圖片（PNG、JPEG、GIF）；不是原本的版面。
  * 輸出的 HTML 顯示前還要經過 office-html.ts 的白名單。
  */
 import JSZip from "jszip";
 import { t } from "./i18n.ts";
+import { type CondBlock, type CondFormat, type CondRule, type CondStyle, type ListRule, conditionalStyles, parseArea, parseSqref } from "./sheet-cond.ts";
 import { BUILTIN_FORMATS, DEFAULT_THEME, borderCss, colorOf, formatDate, formatNumber, sheetFontPixels, themeOrder } from "./sheet-style.ts";
 
 /** 列高最多多高（像素）：格子最多顯示六行，再高只是空白。 */
@@ -118,6 +120,14 @@ export interface Sheet {
   formulas: Map<string, string>;
   /** 每一個儲存格格式（`styles` 的值）是不是日期、數字格式的代碼（存回時把輸入的文字換成數字、日期用）。 */
   kinds: { date: boolean; code?: string }[];
+  /** 工作表頁籤的顏色。 */
+  tabColor?: string;
+  /** 設定格式化的條件（畫表格時照目前的值算，見 sheet-cond.ts）。 */
+  cond?: CondBlock[];
+  /** 數字格子的值（鍵是 `列,欄`；設定格式化的條件用，顯示的文字可能有千分位、百分比）。 */
+  raw?: Map<string, number>;
+  /** 資料驗證的下拉清單。 */
+  lists?: ListRule[];
   /** 在檢視裡調整過的欄寬（像素；只影響畫面，不改檔案）。 */
   colPixels?: (number | undefined)[];
   /** 在檢視裡調整過的列高（像素；0 是自動調整，不照檔案記的列高）。 */
@@ -145,6 +155,8 @@ export interface CellFormat {
   strike?: boolean;
   /** 字的大小（點，檔案裡記的）；畫面上換算見 `sheetFontPixels`。 */
   size?: number;
+  /** 字型的名稱（例如 `Calibri`、`新細明體`）。 */
+  font?: string;
   color?: string;
   fill?: string;
   border: { top?: string; right?: string; bottom?: string; left?: string };
@@ -226,15 +238,17 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
   const kinds: { date: boolean; code?: string }[] = [];
   const formats: CellFormat[] = [];
   const styles = await xml(zip, "xl/styles.xml");
+  const theme = await themeColors(zip);
+  const color = (node: Element | null | undefined) =>
+    node ? colorOf({ rgb: node.getAttribute("rgb"), theme: node.getAttribute("theme"), indexed: node.getAttribute("indexed"), tint: node.getAttribute("tint"), auto: node.getAttribute("auto") }, theme) : undefined;
+  /** 設定格式化用的樣式（`<dxfs><dxf>`）。 */
+  const dxfs: CondFormat[] = [];
   if (styles) {
-    const theme = await themeColors(zip);
     const custom = new Map(all(styles, "numFmt").map((f) => [Number(f.getAttribute("numFmtId")), f.getAttribute("formatCode") ?? ""]));
     const list = (name: string, item: string) => {
       const box = first(styles, name);
       return box ? kids(box, item) : [];
     };
-    const color = (node: Element | null | undefined) =>
-      node ? colorOf({ rgb: node.getAttribute("rgb"), theme: node.getAttribute("theme"), indexed: node.getAttribute("indexed"), tint: node.getAttribute("tint"), auto: node.getAttribute("auto") }, theme) : undefined;
     const on = (node: Element, name: string) => {
       const e = kids(node, name)[0];
       return !!e && !/^(0|false)$/.test(e.getAttribute("val") ?? "1");
@@ -245,8 +259,23 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
       underline: !!kids(f, "u")[0] && kids(f, "u")[0].getAttribute("val") !== "none",
       strike: on(f, "strike"),
       size: Number(kids(f, "sz")[0]?.getAttribute("val")) || 0,
+      name: kids(f, "name")[0]?.getAttribute("val") || undefined,
       color: color(kids(f, "color")[0]),
     }));
+    for (const d of list("dxfs", "dxf")) {
+      const f = kids(d, "font")[0];
+      const p = kids(kids(d, "fill")[0] ?? d, "patternFill")[0];
+      const u = f && kids(f, "u")[0];
+      dxfs.push({
+        bold: (f && on(f, "b")) || undefined,
+        italic: (f && on(f, "i")) || undefined,
+        underline: (!!u && u.getAttribute("val") !== "none") || undefined,
+        strike: (f && on(f, "strike")) || undefined,
+        color: f ? color(kids(f, "color")[0]) : undefined,
+        // 設定格式化的實心底色記在 bgColor（和儲存格格式相反）。
+        fill: p && p.getAttribute("patternType") !== "none" ? (color(kids(p, "bgColor")[0]) ?? color(kids(p, "fgColor")[0])) : undefined,
+      });
+    }
     const fills = list("fills", "fill").map((f) => {
       const p = kids(f, "patternFill")[0];
       const type = p?.getAttribute("patternType") ?? "none";
@@ -275,6 +304,7 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
         underline: font?.underline || undefined,
         strike: font?.strike || undefined,
         size: font?.size || undefined,
+        font: font?.name,
         color: font?.color,
         fill: fills[Number(xf.getAttribute("fillId") ?? 0)],
         border: borders[Number(xf.getAttribute("borderId") ?? 0)] ?? {},
@@ -285,14 +315,16 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
       });
     }
   }
-  const sheets: Sheet[] = [];
-  for (const s of all(book, "sheet")) {
-    if (s.getAttribute("state") === "hidden" || s.getAttribute("state") === "veryHidden") continue;
+  /** 資料驗證的清單還沒換成值的（清單的來源可能在後面的工作表）。 */
+  const pendingLists = new Map<Sheet, { areas: ListRule["areas"]; source: string; strict: boolean }[]>();
+  const readSheet = async (s: Element): Promise<Sheet> => {
     const id = s.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") ?? s.getAttribute("r:id") ?? "";
     const path = bookRels.get(id);
     const doc = path ? await xml(zip, path) : null;
-    const sheet: Sheet = { name: s.getAttribute("name") ?? "", rows: [], merges: [], truncated: false, widths: [], defaultWidth: columnPixels(8.43), styles: [], numbers: [], colors: [], formats, heights: [], grid: true, frozen: { rows: 0, cols: 0 }, links: new Map(), comments: new Map(), path: path ?? "", formulas: new Map(), kinds };
+    const sheet: Sheet = { name: s.getAttribute("name") ?? "", rows: [], merges: [], truncated: false, widths: [], defaultWidth: columnPixels(8.43), styles: [], numbers: [], colors: [], formats, heights: [], grid: true, frozen: { rows: 0, cols: 0 }, links: new Map(), comments: new Map(), path: path ?? "", formulas: new Map(), kinds, raw: new Map() };
     if (doc) {
+      const pr = first(doc, "sheetPr");
+      sheet.tabColor = color(pr ? kids(pr, "tabColor")[0] : undefined);
       const view = first(doc, "sheetView");
       if (view && /^(0|false)$/.test(view.getAttribute("showGridLines") ?? "")) sheet.grid = false;
       // 凍結窗格：<pane xSplit ySplit state="frozen">（只是分割視窗、沒凍結的不算）。
@@ -341,6 +373,7 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
             const kind = kinds[xf];
             const n = Number(v);
             number = true;
+            sheet.raw!.set(`${at.row},${at.col}`, n);
             if (kind?.date) text = kind.code ? formatDate(n, kind.code) : excelDate(n);
             else {
               const shown = kind?.code ? formatNumber(n, kind.code) : null;
@@ -362,10 +395,113 @@ export async function readXlsx(data: ArrayBuffer): Promise<Sheet[]> {
       const sheetRels = path ? await relList(zip, path) : [];
       readLinks(doc, sheetRels, sheet);
       await readComments(zip, sheetRels, people, sheet);
+      sheet.cond = readConditions(doc, dxfs, color);
+      const lists = readValidations(doc);
+      if (lists.length) pendingLists.set(sheet, lists);
     }
-    sheets.push(sheet);
+    return sheet;
+  };
+  const entries = all(book, "sheet");
+  const hidden = (s: Element) => /^(hidden|veryHidden)$/.test(s.getAttribute("state") ?? "");
+  const sheets: Sheet[] = [];
+  for (const s of entries) if (!hidden(s)) sheets.push(await readSheet(s));
+  if (pendingLists.size) {
+    // 清單的來源：直接寫的值（"甲,乙"）、範圍（可以在別的工作表，包括藏起來的）、名稱（`<definedName>`）。
+    const names = new Map(all(book, "definedName").filter((d) => !d.hasAttribute("localSheetId")).map((d) => [(d.getAttribute("name") ?? "").toLowerCase(), d.textContent ?? ""]));
+    const byName = new Map(sheets.map((sh) => [sh.name, sh]));
+    const sheetNamed = async (name: string) => {
+      if (!byName.has(name)) {
+        const entry = entries.find((e) => e.getAttribute("name") === name);
+        if (entry) byName.set(name, await readSheet(entry));
+      }
+      return byName.get(name);
+    };
+    for (const [sheet, pending] of pendingLists) {
+      for (const p of pending) {
+        const values = await listValues(p.source, sheet, names, sheetNamed);
+        if (values?.length) (sheet.lists ??= []).push({ areas: p.areas, values, strict: p.strict });
+      }
+    }
   }
   return sheets;
+}
+
+/** 設定格式化（`<conditionalFormatting sqref><cfRule>`）。 */
+function readConditions(doc: Document, dxfs: CondFormat[], color: (node: Element | undefined) => string | undefined): CondBlock[] {
+  const blocks: CondBlock[] = [];
+  for (const cf of all(doc, "conditionalFormatting")) {
+    // 新版的格式（extLst 裡的 x14:conditionalFormatting）範圍記在 <xm:sqref>。
+    const areas = parseSqref(cf.getAttribute("sqref") ?? kids(cf, "sqref")[0]?.textContent ?? "", MAX_ROWS, MAX_COLS);
+    if (!areas.length) continue;
+    const rules: CondRule[] = [];
+    for (const r of kids(cf, "cfRule")) {
+      const num = (a: string) => (r.hasAttribute(a) ? Number(r.getAttribute(a)) : undefined);
+      const flag = (a: string) => (r.hasAttribute(a) ? /^(1|true)$/.test(r.getAttribute(a) ?? "") : undefined);
+      const points = (box: Element | undefined) => (box ? kids(box, "cfvo").map((v) => ({ type: v.getAttribute("type") ?? "", val: v.getAttribute("val") ?? kids(v, "f")[0]?.textContent ?? undefined })) : []);
+      const scale = kids(r, "colorScale")[0];
+      const bar = kids(r, "dataBar")[0];
+      const dxf = num("dxfId");
+      const colors = scale ? kids(scale, "color").map((c) => color(c)) : [];
+      const barColor = bar ? color(kids(bar, "color")[0]) : undefined;
+      rules.push({
+        type: r.getAttribute("type") ?? "",
+        priority: num("priority") ?? 0,
+        stopIfTrue: flag("stopIfTrue"),
+        operator: r.getAttribute("operator") ?? undefined,
+        formulas: kids(r, "formula").map((f) => f.textContent ?? ""),
+        text: r.getAttribute("text") ?? undefined,
+        format: dxf !== undefined ? dxfs[dxf] : undefined,
+        rank: num("rank"),
+        percent: flag("percent"),
+        bottom: flag("bottom"),
+        aboveAverage: flag("aboveAverage"),
+        equalAverage: flag("equalAverage"),
+        stdDev: num("stdDev"),
+        scale: scale && colors.every(Boolean) ? { points: points(scale), colors: colors as string[] } : undefined,
+        bar: bar && barColor ? { points: points(bar), color: barColor } : undefined,
+      });
+    }
+    if (rules.length) blocks.push({ areas, rules });
+  }
+  return blocks;
+}
+
+/** 資料驗證的下拉清單（`<dataValidation type="list" sqref><formula1>`），清單的來源之後再換成值。 */
+function readValidations(doc: Document): { areas: ListRule["areas"]; source: string; strict: boolean }[] {
+  const out: { areas: ListRule["areas"]; source: string; strict: boolean }[] = [];
+  for (const v of all(doc, "dataValidation")) {
+    if (v.getAttribute("type") !== "list" || /^(1|true)$/.test(v.getAttribute("showDropDown") ?? "")) continue;
+    // 新版的格式（x14:dataValidation）範圍記在 <xm:sqref>、來源記在 <formula1><xm:f>。
+    const areas = parseSqref(v.getAttribute("sqref") ?? kids(v, "sqref")[0]?.textContent ?? "", MAX_ROWS, MAX_COLS);
+    const source = kids(v, "formula1")[0]?.textContent?.trim() ?? "";
+    // 輸入清單以外的值時：Excel 預設擋下來（errorStyle="stop"），警告、資訊只是提醒。
+    const strict = /^(1|true)$/.test(v.getAttribute("showErrorMessage") ?? "") && (v.getAttribute("errorStyle") ?? "stop") === "stop";
+    if (areas.length && source) out.push({ areas, source, strict });
+  }
+  return out;
+}
+
+/** 清單的來源換成值：`"甲,乙,丙"`、`$A$1:$A$5`、`工作表!$A$1:$A$5`、名稱。認不出來是 null。 */
+async function listValues(source: string, here: Sheet, names: Map<string, string>, sheetNamed: (name: string) => Promise<Sheet | undefined>, depth = 0): Promise<string[] | null> {
+  const f = source.trim().replace(/^=/, "");
+  const quoted = /^"((?:[^"]|"")*)"$/.exec(f);
+  if (quoted) return quoted[1].replace(/""/g, '"').split(",").map((x) => x.trim());
+  const bang = f.lastIndexOf("!");
+  const where = bang >= 0 ? f.slice(0, bang).replace(/^'(.*)'$/, "$1").replace(/''/g, "'") : "";
+  const area = parseArea(f.slice(bang + 1), MAX_ROWS, MAX_COLS);
+  if (area && /[\d:]/.test(f.slice(bang + 1))) {
+    const sheet = where ? await sheetNamed(where) : here;
+    if (!sheet) return null;
+    const values: string[] = [];
+    for (let r = area.top; r <= Math.min(area.bottom, sheet.rows.length - 1); r++)
+      for (let c = area.left; c <= area.right && c < MAX_COLS; c++) {
+        const v = sheet.rows[r]?.[c] ?? "";
+        if (v !== "" && !values.includes(v)) values.push(v);
+      }
+    return values;
+  }
+  const named = names.get(f.toLowerCase());
+  return named && depth < 3 ? listValues(named, here, names, sheetNamed, depth + 1) : null;
 }
 
 /** `A1`、`$B$2`、`A1:C3`（範圍取左上角到右下角）。 */
@@ -465,11 +601,67 @@ function applyFormat(td: HTMLElement, f: CellFormat | undefined, color: string |
   const lines = [f?.underline && "underline", f?.strike && "line-through"].filter(Boolean).join(" ");
   if (lines) td.style.textDecoration = lines;
   if (f?.size) td.style.fontSize = `${sheetFontPixels(f.size)}px`;
+  // 字型：電腦上有這個字型時照用，沒有時用介面的字型。名稱只留一般的字（不讓引號、反斜線改到 CSS）。
+  const font = f?.font?.replace(/["\\;{}<>]/g, "").trim();
+  if (font) td.style.fontFamily = `"${font}", var(--font-ui)`;
   if (color ?? f?.color) td.style.color = (color ?? f?.color)!;
   if (f?.fill) td.style.backgroundColor = f.fill;
   if (f?.align) td.style.textAlign = f.align;
   if (f?.valign) td.style.verticalAlign = f.valign;
   if (f?.indent) td.style[f.align === "right" ? "paddingRight" : "paddingLeft"] = `${8 + f.indent * 9}px`;
+}
+
+/** 設定格式化：照目前的值算（修改過的格子用顯示的文字）；沒有規則時是 null。 */
+function sheetConditions(sheet: Sheet): Map<string, CondStyle> | null {
+  if (!sheet.cond?.length) return null;
+  const value = (r: number, c: number) => {
+    const text = sheet.rows[r]?.[c] ?? "";
+    const raw = sheet.raw?.get(`${r},${c}`);
+    if (raw !== undefined) return { text, number: raw };
+    const plain = text.trim().replace(/,/g, "");
+    if (!plain || !isNumberLike(text.trim()) || plain.includes("/") || plain.includes(":")) return { text };
+    const n = Number(plain.replace(/%$/, "")) / (plain.endsWith("%") ? 100 : 1);
+    return Number.isFinite(n) ? { text, number: n } : { text };
+  };
+  return conditionalStyles(sheet.cond, value, sheet.rows.length, Math.max(0, ...sheet.rows.map((r) => r.length)));
+}
+
+/** 每個畫好的表格目前套用的設定格式化（修改儲存格後只重畫變了的格子）。 */
+const condMaps = new WeakMap<HTMLTableElement, Map<string, CondStyle>>();
+
+/** 修改儲存格之後重算設定格式化，樣式變了的格子重新套用（不用重畫整個表格）。 */
+export function repaintConditions(table: HTMLTableElement, sheet: Sheet): void {
+  const before = condMaps.get(table) ?? new Map<string, CondStyle>();
+  const after = sheetConditions(sheet) ?? new Map<string, CondStyle>();
+  condMaps.set(table, after);
+  const rows = table.tBodies[0]?.rows;
+  for (const key of new Set([...before.keys(), ...after.keys()])) {
+    if (JSON.stringify(before.get(key)) === JSON.stringify(after.get(key))) continue;
+    const [r, c] = key.split(",").map(Number);
+    const td = rows?.[r]?.querySelector<HTMLElement>(`td[data-c="${c}"]`);
+    if (!td) continue;
+    for (const prop of ["fontWeight", "fontStyle", "textDecoration", "color", "backgroundColor", "backgroundImage", "backgroundSize", "backgroundPosition", "backgroundRepeat"] as const) td.style[prop] = "";
+    applyFormat(td, sheet.formats[sheet.styles[r]?.[c] ?? 0], sheet.colors[r]?.[c]);
+    const cond = after.get(key);
+    if (cond) applyCondition(td, cond);
+  }
+}
+
+/** 設定格式化算出來的樣式蓋過格子原本的（顏色只有 #RRGGBB）。 */
+function applyCondition(td: HTMLElement, s: CondStyle): void {
+  if (s.bold) td.style.fontWeight = "700";
+  if (s.italic) td.style.fontStyle = "italic";
+  const lines = [s.underline && "underline", s.strike && "line-through"].filter(Boolean).join(" ");
+  if (lines) td.style.textDecoration = lines;
+  if (s.color) td.style.color = s.color;
+  if (s.fill) td.style.backgroundColor = s.fill;
+  if (s.bar) {
+    // 資料橫條：和 Excel 一樣由左往右漸淡。
+    td.style.backgroundImage = `linear-gradient(to right, ${s.bar.color}, ${s.bar.color}33)`;
+    td.style.backgroundSize = `${s.bar.width}% 70%`;
+    td.style.backgroundPosition = "1px center";
+    td.style.backgroundRepeat = "no-repeat";
+  }
 }
 
 /** 空白的列大約的高度（像素），用來估計補滿畫面要幾列。 */
@@ -539,6 +731,8 @@ export function sheetTable(sheet: Sheet, fill?: { width: number; height: number 
   });
   head.append(letters);
   const body = el("tbody");
+  const conds = sheetConditions(sheet);
+  if (conds) condMaps.set(table, conds);
   const empty = (r: number, c: number) => !sheet.rows[r]?.[c] && !covered.has(`${r},${c}`) && !spans.has(`${r},${c}`);
   for (let r = 0; r < rowCount; r++) {
     const row = sheet.rows[r] ?? [];
@@ -615,6 +809,8 @@ export function sheetTable(sheet: Sheet, fill?: { width: number; height: number 
       }
       if (classes.length) td.classList.add(...classes);
       applyFormat(td, f, sheet.colors[r]?.[c]);
+      const cond = conds?.get(`${r},${c}`);
+      if (cond) applyCondition(td, cond);
       // 框線：每一格畫自己的右邊、下面（左邊、上面的由前一格畫），所以右邊的格子設定的左框線、下面的格子設定的上框線也畫在這裡。
       const right = format(r, c + span.cols - 1)?.border.right ?? format(r, c + span.cols)?.border.left;
       const bottom = format(r + span.rows - 1, c)?.border.bottom ?? format(r + span.rows, c)?.border.top;

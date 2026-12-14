@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applyTint, borderCss, colorOf, formatDate, formatNumber, sheetFontPixels, themeOrder } from "./sheet-style.ts";
 
-test("sheetFontPixels：11 點是 13px，太小、太大的字限制在 12～22px", () => {
+test("sheetFontPixels：11 點是 13px，太小、太大的字限制在 12～32px", () => {
   assert.equal(sheetFontPixels(11), 13);
   assert.equal(sheetFontPixels(14), 17);
   assert.equal(sheetFontPixels(8), 12);
-  assert.equal(sheetFontPixels(36), 22);
+  assert.equal(sheetFontPixels(20), 24);
+  assert.equal(sheetFontPixels(36), 32);
 });
 
 test("colorOf：RGB、佈景主題色、索引色、自動", () => {

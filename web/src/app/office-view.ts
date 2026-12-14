@@ -306,6 +306,11 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     b.setAttribute("role", "tab");
     b.textContent = sheet.name;
     b.title = sheet.name;
+    // 頁籤的顏色（和 Excel 一樣：下緣一條顏色，沒選到的頁籤整個淡淡的底色）。
+    if (sheet.tabColor) {
+      b.classList.add("tab-colored");
+      b.style.setProperty("--tab-color", sheet.tabColor);
+    }
     b.addEventListener("click", () => select(i));
     tabs.append(b);
   });
@@ -484,7 +489,7 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   let afterPick: (() => void) | null = null;
   view.addEventListener("click", (e) => {
     const td = cellAtPoint(e);
-    if (!td || (td.contains(e.target as Node) && (e.target as Element).closest("a.sheet-link, .sheet-comment, .sheet-editor"))) return;
+    if (!td || (td.contains(e.target as Node) && (e.target as Element).closest("a.sheet-link, .sheet-comment, .sheet-editor, .sheet-list-btn"))) return;
     const tr = td.parentElement as HTMLTableRowElement;
     pick([...tr.parentElement!.children].indexOf(tr), Number(td.dataset.c));
   });
@@ -567,7 +572,7 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   }
   // 點被截掉的格子展開、再點收回；鍵盤用 Enter、空白鍵。
   const toggle = (e: Event) => {
-    if ((e.target as Element).closest?.("a.sheet-link, .sheet-comment, .sheet-editor")) return;
+    if ((e.target as Element).closest?.("a.sheet-link, .sheet-comment, .sheet-editor, .sheet-list-btn")) return;
     const td = (e instanceof MouseEvent ? cellAtPoint(e) : (e.target as Element))?.closest?.("td.clipped");
     if (!td || (e instanceof MouseEvent && window.getSelection()?.toString())) return;
     td.classList.toggle("open");
