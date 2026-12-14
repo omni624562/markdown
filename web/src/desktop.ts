@@ -1502,6 +1502,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
     notifyWorkItems: (items: { id: number; title: string; kind: string; updated?: boolean }[]) => core.invoke<void>("notify_work_items", { items }),
     /** 指派給我、還沒結束、目標日期在 `before`（`YYYY-MM-DD`）以前的工作項目（到期提醒用，一次查出來）。 */
     adoWorkItemsDue: (before: string) => core.invoke<AdoWorkItem[]>("ado_work_items_due", { before }),
+    /** 最近 30 天在討論裡 @提到我的工作項目（舊版伺服器不支援時是錯誤）。 */
+    adoWorkItemsMentioned: () => core.invoke<AdoWorkItem[]>("ado_work_items_mentioned"),
     /** 目標日期到了的系統通知（每天一次，好幾個合成一則）。點一下送出 `notification-due`。 */
     notifyDueItems: (items: { id: number; title: string; kind: string; days: number; time: string | null }[]) => core.invoke<void>("notify_due_items", { items }),
     /**

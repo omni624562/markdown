@@ -2069,3 +2069,13 @@ fn trim_temp_keeps_newest_and_the_one_just_written() {
     assert_eq!(left(&dirs), [false, false, true, false, true]);
     std::fs::remove_dir_all(&base).unwrap();
 }
+
+#[test]
+fn mentioned_query_and_ids() {
+    assert!(MENTIONED_WIQL.contains("@RecentMentions"));
+    assert!(MENTIONED_WIQL.contains("ORDER BY [System.ChangedDate] DESC"));
+    let res =
+        serde_json::json!({ "workItems": [{ "id": 7 }, { "id": 3 }, { "x": 1 }, { "id": 9 }] });
+    assert_eq!(wiql_ids(&res, 2), vec![7, 3]);
+    assert_eq!(wiql_ids(&serde_json::json!({}), 5), Vec::<u64>::new());
+}

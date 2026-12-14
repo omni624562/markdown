@@ -413,10 +413,20 @@ function noticeMark(n: NoticeEntry): string {
   return count > 1 ? t("有更新（{n} 次）", { n: count }) : t("有更新");
 }
 
-function noticeRow(n: NoticeEntry): HTMLElement {
+/** 一則通知的小字：「Bug 123・有更新（2 次）・3 小時前」。 */
+function noticeMeta(n: NoticeEntry): string {
   const ago = timeAgo(new Date(n.at).getTime() || Date.now());
   const what = t("{kind} {id}", { kind: n.kind ?? "", id: n.id ?? "" });
-  const item = row(n.title, [what, n.note ?? noticeMark(n), ago].join("・"), noticeUnread(n, read), () => openNotice(n));
+  return [what, n.note ?? noticeMark(n), ago].join("・");
+}
+
+/** 「今天」總覽用（app/today.ts）：鈴鐺裡「新指派或有更新」的那幾則，點了和在鈴鐺裡點一樣（算已讀、打開）。 */
+export function todayNotices(): { title: string; meta: string; unread: boolean; open(): void }[] {
+  return current().map((n) => ({ title: n.title, meta: noticeMeta(n), unread: noticeUnread(n, read), open: () => openNotice(n) }));
+}
+
+function noticeRow(n: NoticeEntry): HTMLElement {
+  const item = row(n.title, noticeMeta(n), noticeUnread(n, read), () => openNotice(n));
   if (n.id) item.dataset.id = String(n.id);
   return item;
 }
@@ -533,7 +543,16 @@ function fill(): void {
     };
     requestAnimationFrame(scroll);
   });
-  foot.append(settings);
+  // 「今天」總覽：這些通知加上提到我、進行中的工作、Wiki 最近的修改，開在分頁裡。
+  const today = el("button", "notif-settings notif-today");
+  today.type = "button";
+  today.id = "notif-today";
+  today.append(icon("sun"), el("span", "", t("今天總覽")));
+  today.addEventListener("click", () => {
+    box.hidePopover();
+    void import("./today.ts").then(({ openToday }) => openToday());
+  });
+  foot.append(today, settings);
   box.replaceChildren(head, ...status, body, foot);
   box.scrollTop = keep;
   if (focused) (box.querySelector<HTMLElement>(`#${focused}:not(:disabled)`) ?? box.querySelector<HTMLElement>(".notif-open, #notif-settings"))?.focus();

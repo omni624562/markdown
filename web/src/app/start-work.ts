@@ -10,6 +10,7 @@ import { fillStartWork } from "../ui/start-page.ts";
 import { app } from "./context.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { showPanel } from "./workspace-ui.ts";
+import { openToday } from "./today.ts";
 
 /** 背景檢查的結果：還沒讀過（null）、讀到了（""）、讀不到的原因。 */
 let state: string | null = null;
@@ -21,6 +22,7 @@ function fill(page: HTMLElement): void {
     error: state && !app.pollItems.length ? state : undefined,
     open: (id) => void openWorkItemById(id),
     all: () => showPanel("workitems"),
+    today: () => void openToday(),
   });
 }
 
