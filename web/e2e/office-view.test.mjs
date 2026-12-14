@@ -1149,6 +1149,9 @@ test("PowerPoint 檔：逐張投影片列出標題、文字（照縮排）、表
   assert.match(await slides.first().locator("img").getAttribute("src"), /^data:image\/png;base64,/);
   assert.equal(await slides.first().locator("img").getAttribute("alt"), "架構圖");
   assert.deepEqual(await slides.nth(1).locator("td").allTextContents(), ["階段", "日期", "上線", "12 月"]);
+  // PowerPoint 只能看，不能修改。
+  assert.equal(await page.locator(".office-view .doc-edit-start").count(), 0);
+  assert.equal(await page.locator("#status-view .status-view-label").textContent(), "PowerPoint・唯讀");
   assert.deepEqual(errors, []);
   await context.close();
 });
