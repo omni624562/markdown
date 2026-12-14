@@ -5499,6 +5499,9 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .office-sheet-tabs button[aria-selected="true"] { color: #5fbf8a; border-bottom-color: #5fbf8a; }
 }
+/* 有顏色的頁籤：下緣是頁籤的顏色；沒選到的頁籤加上淡淡的底色（和 Excel 一樣）。 */
+.office-sheet-tabs button.tab-colored { border-bottom-color: var(--tab-color) !important; }
+.office-sheet-tabs button.tab-colored:not([aria-selected="true"]) { background: color-mix(in srgb, var(--tab-color) 22%, transparent); }
 .office-sheet-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .office-sheet-tools button { display: inline-flex; align-items: center; gap: 6px; }
 /* 縮放放在工具列最右邊；用 Office 預覽時沒有作用，藏起來。 */
@@ -5516,6 +5519,10 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 /* 選到的格子的框畫在上面一層：右邊延伸過來的長文字蓋住的空格子也看得到框。 */
 .office-view-content .sheet-grid td.sheet-selected { position: relative; }
 .office-view-content .sheet-grid td.sheet-selected::after { content: ""; position: absolute; inset: 0; z-index: 2; border: 2px solid #217346; pointer-events: none; }
+/* 資料驗證的下拉清單：選到的格子右邊的 ▾（和 Excel 一樣）。 */
+.office-view-content .sheet-grid .sheet-list-btn { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; display: flex; align-items: center; justify-content: center; width: 18px; padding: 0; border: 0; border-left: 1px solid #c8c8c8; border-radius: 0; background: #f3f3f3; color: #333; cursor: pointer; }
+.office-view-content .sheet-grid .sheet-list-btn:hover { background: #e1e1e1; }
+.office-view-content .sheet-grid .sheet-list-btn svg { width: 12px; height: 12px; }
 /* 工作表：像 Excel 的格子（欄的字母、列號、格線），框起來自己捲動，捲動時欄的字母與列號固定。 */
 .office-sheet { overflow: auto; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); }
 /* Excel：只捲表格本身。外面的頁面不捲，表格的框撐到視窗底下，不會有兩層捲軸（表格的欄名、列號固定在框裡）。 */

@@ -12,6 +12,7 @@ import { bytesToBase64 } from "../files.ts";
 import { sha256 } from "../sha256.ts";
 import { t } from "../i18n.ts";
 import type { Sheet } from "../office-read.ts";
+import { listAt } from "../sheet-cond.ts";
 import { choose } from "../ui/choice.ts";
 import { icon } from "../ui/icons.ts";
 import { type MenuEntry, setupMenu } from "../ui/menu.ts";
@@ -156,6 +157,8 @@ export function setupSheetEdit(host: SheetEditHost): void {
     if (record) state.undo.push({ sheet: sheetIndex, row, col, before: pendingBefore ?? before, after: text, number: !!sheet.numbers[row]?.[col], group });
     while (sheet.rows.length <= row) sheet.rows.push([]);
     sheet.rows[row][col] = shown.text;
+    // 設定格式化改用顯示的文字算。
+    sheet.raw?.delete(`${row},${col}`);
     if (shown.number) (sheet.numbers[row] ??= [])[col] = true;
     else if (sheet.numbers[row]) sheet.numbers[row][col] = false;
     if (sheet.colors[row]) sheet.colors[row][col] = undefined;
@@ -172,6 +175,12 @@ export function setupSheetEdit(host: SheetEditHost): void {
       }
     }
     update();
+    // 設定格式化跟著新的值變（例如大於 100 變紅色）。
+    const table = sheetIndex === host.index() ? view.querySelector<HTMLTableElement>("table.sheet-grid") : null;
+    if (sheet.cond?.length && table) {
+      const { repaintConditions } = await import("../office-read.ts");
+      repaintConditions(table, sheet);
+    }
   }
 
   // ---------- 編輯框 ----------
@@ -186,7 +195,37 @@ export function setupSheetEdit(host: SheetEditHost): void {
   let at: { row: number; col: number; td: HTMLElement; restore: string } | null = null;
   let editing = false;
 
+  // ---------- 下拉清單（資料驗證）----------
+  // 選到有清單的格子時右邊出現 ▾（和 Excel 一樣），點一下或按 Alt+↓ 列出可以選的值。
+  const listButton = document.createElement("button");
+  listButton.type = "button";
+  listButton.className = "sheet-list-btn";
+  listButton.id = `sheet-list-btn-${Math.random().toString(36).slice(2)}`;
+  listButton.append(icon("chevron-down"));
+  listButton.setAttribute("aria-label", t("從清單選擇"));
+  listButton.title = t("從清單選擇（Alt+↓）");
+  listButton.tabIndex = -1;
+  const listRule = () => (at ? listAt(sheets[host.index()].lists, at.row, at.col) : undefined);
+  const cellText = (row: number, col: number) => state.pending.get(host.index())?.get(`${row},${col}`) ?? sheets[host.index()].rows[row]?.[col] ?? "";
+  setupMenu(listButton, null, () => {
+    const rule = listRule();
+    if (!at || !rule) return [];
+    const { row, col } = at;
+    const sheetIndex = host.index();
+    const current = cellText(row, col);
+    return rule.values.map((value) => ({
+      label: value,
+      checked: () => value === current,
+      run: () => {
+        sink.focus({ preventScroll: true });
+        if (value === current || formulaOnly(row, col)) return;
+        void apply(sheetIndex, row, col, value).catch(reportError);
+      },
+    }));
+  });
+
   function detach(): void {
+    listButton.remove();
     if (!at) return;
     at.td.classList.remove("sheet-editing");
     at.td.style.position = at.restore;
@@ -205,6 +244,7 @@ export function setupSheetEdit(host: SheetEditHost): void {
       if (getComputedStyle(td).position === "static") td.style.position = "relative";
       at = { row: p.row, col: p.col, td, restore };
       td.append(sink);
+      if (listRule()) td.append(listButton);
     }
     sink.value = "";
     sink.classList.add("idle");
@@ -276,6 +316,12 @@ export function setupSheetEdit(host: SheetEditHost): void {
     at.td.classList.remove("sheet-editing");
     const sheetIndex = host.index();
     const current = state.pending.get(sheetIndex)?.get(`${row},${col}`) ?? sheets[sheetIndex].rows[row]?.[col] ?? "";
+    // 有清單、檔案設定成只能選清單裡的值：輸入別的值時不寫進去（和 Excel 一樣擋下來）。
+    const rule = listAt(sheets[sheetIndex].lists, row, col);
+    if (keep && text !== current && text !== "" && rule?.strict && !rule.values.includes(text)) {
+      toast(t("這一格只能選清單裡的值：{values}", { values: rule.values.slice(0, 8).join(t("、")) + (rule.values.length > 8 ? "…" : "") }), { tone: "error" });
+      return;
+    }
     const done = keep && text !== current ? apply(sheetIndex, row, col, text) : Promise.resolve();
     void done.catch(reportError);
     if (move) void done.then(() => moveTo(Math.max(0, row + move[0]), Math.max(0, col + move[1]), move[0]));
@@ -482,6 +528,9 @@ export function setupSheetEdit(host: SheetEditHost): void {
     } else if (e.key === "F2") {
       e.preventDefault();
       startEdit();
+    } else if (e.key === "ArrowDown" && e.altKey && listButton.isConnected) {
+      e.preventDefault();
+      listButton.click();
     } else if ((e.key === "Delete" || e.key === "Backspace") && !mod) {
       e.preventDefault();
       if (formulaOnly(at.row, at.col)) return;
@@ -491,7 +540,7 @@ export function setupSheetEdit(host: SheetEditHost): void {
 
   view.addEventListener("dblclick", (e) => {
     const td = cellAtPoint(e);
-    if (!td || (e.target as Element).closest(".sheet-comment, .sheet-resize-col, .sheet-resize-row") || editing) return;
+    if (!td || (e.target as Element).closest(".sheet-comment, .sheet-resize-col, .sheet-resize-row, .sheet-list-btn") || editing) return;
     e.preventDefault();
     const tr = td.parentElement as HTMLTableRowElement;
     host.pick([...tr.parentElement!.children].indexOf(tr), Number(td.dataset.c));
