@@ -30,6 +30,7 @@ import { insertAtCursor } from "./image-paste.ts";
 import { viewedFile } from "../item-tabs.ts";
 import { isZipName } from "../zip-list.ts";
 import { openItem } from "./item-tabs.ts";
+import { issueView } from "./wiki-edit.ts";
 
 export interface OfficeOptions {
   /** 標頭上的位置（預設是檔案在專案裡的資料夾）。 */
@@ -686,8 +687,9 @@ async function offerPreview(path: string, tools: HTMLElement, hide: HTMLElement[
 
 /** 內容超過六行、或只排一行卻放不下（被截掉）的格子：標成可以展開，滑鼠提示說明怎麼看全文。 */
 function markClipped(view: HTMLElement): void {
-  for (const cell of view.querySelectorAll<HTMLElement>(".sheet-cell")) {
-    if (cell.scrollHeight <= cell.clientHeight + 1 && cell.scrollWidth <= cell.clientWidth + 1) continue;
+  // 先全部量完再標記：邊量邊改會讓瀏覽器每量一格就重新排版一次（格子多時切工作表要好幾秒）。
+  const clipped = [...view.querySelectorAll<HTMLElement>(".sheet-cell")].filter((cell) => cell.scrollHeight > cell.clientHeight + 1 || cell.scrollWidth > cell.clientWidth + 1);
+  for (const cell of clipped) {
     const td = cell.parentElement!;
     td.classList.add("clipped");
     td.tabIndex = 0;
@@ -859,7 +861,9 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
   if (!d || !kind) return Promise.resolve();
   const name = basename(path);
   const key = `office:${path}`;
+  // 從檔案面板重新開啟：重新讀檔、重畫（切換分頁回來才用留著的畫面）。
   rendered.delete(key);
+  issueView.forget(key);
   const openExternally = opts.openExternally ?? (() => d.openWithDefault(path));
   // 可以修改並存回：Excel、Word（目前開啟的資料夾裡的檔案、工作項目的附件；壓縮檔裡的不行）。
   const saver = (kind === "excel" || kind === "word") && !opts.contained ? (opts.saveSheet ?? (opts.editable ? fileSaver(path, name) : undefined)) : undefined;

@@ -50,7 +50,8 @@ function keepTogether(content: ParentNode): void {
  */
 export function tablesPlugin(): PreviewPlugin {
   const mark = (scope: Queryable) => {
-    const tables = [...scope.querySelectorAll<HTMLTableElement>("table")];
+    // Excel 內建檢視的表格（.sheet-grid）自己處理捲動與凍結：不要量（格子多時量一次要很久）。
+    const tables = [...scope.querySelectorAll<HTMLTableElement>("table:not(.sheet-grid)")];
     if (!tables.length) return;
     // 先全部拿掉 .fits（恢復可捲動）、再一起量、最後一起標記：量寬度會讓瀏覽器排版，
     // 寫一個量一個的話，有幾個表格就要重新排版幾次。
