@@ -5767,12 +5767,3 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-view .doc-editor td > p:last-child { margin-bottom: 0; }
 .office-view .doc-editor .doc-edit-image { display: inline-flex; align-items: center; margin: 0 2px; padding: 1px 4px; border: 1px dashed var(--border-strong); border-radius: 4px; color: var(--muted); user-select: none; }
 .office-view .doc-editor .doc-edit-image .icon { width: 14px; height: 14px; }
-.office-view .slide-editor { padding: 0; border: 0; }
-.office-view .slide-editor .office-slide > small { display: block; margin-bottom: 6px; user-select: none; }
-.office-view .slide-editor .doc-shape { margin: 0 0 8px; padding: 4px 8px; border: 1px dashed var(--border); border-radius: 4px; outline: none; }
-.office-view .slide-editor :is(.doc-shape, td):focus { border-color: var(--accent); outline: none; }
-.office-view .slide-editor .doc-shape > p:last-child { margin-bottom: 0; }
-.office-view .slide-editor p.office-level-1 { margin-left: 1.5em; }
-.office-view .slide-editor p.office-level-2 { margin-left: 3em; }
-.office-view .slide-editor :is(p.office-level-3, p.office-level-4) { margin-left: 4.5em; }
-.office-view .slide-editor > .office-slide > .doc-edit-image { display: flex; width: fit-content; margin: 0 0 8px; }
