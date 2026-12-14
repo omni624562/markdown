@@ -200,3 +200,54 @@ test("修改紀錄：Excel 附件換成新版本時寫「更新附件」，按�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("修改紀錄：Word 附件換成新版本時按「比較新舊版本」，列出改了、新增、刪除哪幾段，改掉的字標出來", async () => {
+  const { Document, Packer, Paragraph } = await import("docx");
+  const word = async (...texts) => (await Packer.toBuffer(new Document({ sections: [{ children: texts.map((s) => new Paragraph(s)) }] }))).toString("base64");
+  const OLD = "https://ado.test/c/_apis/wit/attachments/old1";
+  const NEW = "https://ado.test/c/_apis/wit/attachments/new1";
+  const dir = (id) => `C:\\Users\\me\\AppData\\Local\\Temp\\omarker-attachments\\${id}\\系統設計書.docx`;
+  const history = [
+    {
+      rev: 5,
+      author: "王小明",
+      date: "2026-10-30T03:00:00Z",
+      fields: [],
+      comment: null,
+      added: [{ kind: "attachment", id: null, name: "系統設計書.docx", url: NEW }],
+      removed: [{ kind: "attachment", id: null, name: "系統設計書.docx", url: OLD }],
+    },
+  ];
+  const { page, context, errors } = await open({
+    desktop: {
+      ado_account: { url: "https://ado.test/c", name: "王小明" },
+      ado_work_item: DETAIL,
+      ado_work_item_history: [history],
+      ado_attachment_view: { $by: "url", values: { [OLD]: dir("a1"), [NEW]: dir("b2") } },
+      read_office: {
+        $by: "path",
+        values: {
+          [dir("a1")]: { $base64: await word("系統設計書", "交易成功時回傳 0000。", "舊的備註", "結尾") },
+          [dir("b2")]: { $base64: await word("系統設計書", "新的一段", "交易完成時回傳 0000。", "結尾") },
+        },
+      },
+    },
+  });
+  await page.keyboard.press("Control+P");
+  await page.locator("dialog[open] input").first().fill("#42");
+  await page.locator("dialog[open] [role=option]").first().waitFor();
+  await page.keyboard.press("Enter");
+  await page.locator(".issue-pane .issue-body", { hasText: "說明" }).waitFor();
+  await page.locator(".issue-pane button[aria-label^='修改紀錄']").click();
+  const body = page.locator(".issue-pane .issue-body");
+  await body.getByRole("link", { name: "比較新舊版本" }).click();
+  await body.locator("h1", { hasText: "比較附件：系統設計書.docx" }).waitFor();
+  assert.match(await body.textContent(), /共 3 處不同。/);
+  assert.deepEqual(await body.locator("h2").allTextContents(), ["第 2 段：新增", "第 3 段：修改", "原本的第 3 段：刪除"]);
+  assert.deepEqual(await body.locator("li").allTextContents(), ["原本：交易成功時回傳 0000。", "改成：交易完成時回傳 0000。"]);
+  assert.equal(await body.locator("li del").textContent(), "成功", "改掉的字畫刪除線");
+  assert.equal(await body.locator("li strong").textContent(), "完成", "改成的字用粗體");
+  assert.equal(await body.locator("blockquote del").textContent(), "舊的備註");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
