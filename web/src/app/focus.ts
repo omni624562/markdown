@@ -1,10 +1,11 @@
 /**
  * 專注在一個工作項目：選定現在在做的工作項目，狀態列顯示它和經過的時間；專注的時候 Windows 通知先收起來
- * （鈴鐺照樣記下來），結束時說有幾則，並在今天的每日筆記寫一行（什麼時候、做哪個工作項目、多久）。
+ * （鈴鐺照樣記下來），結束時說有幾則，並把今天專注過的整理成每日筆記裡的「專注紀錄」段落
+ * （樣式在設定 → 編輯 → 每日筆記選，狀態列的選單也能換）。
  * 入口：工作項目標頭的「專注」、指令面板的「Azure DevOps：專注在這個工作項目」；狀態列按一下可以結束。
  */
 import { desktop } from "../desktop.ts";
-import { type Focus, appendLine, focusDuration, focusLogLine, parseFocus } from "../focus-text.ts";
+import { FOCUS_LOG_STYLES, type Focus, type FocusSession, focusDuration, focusLogStyleName, focusSection, parseFocus, placeSection } from "../focus-text.ts";
 import { t } from "../i18n.ts";
 import * as storage from "../storage.ts";
 import { icon } from "../ui/icons.ts";
@@ -16,6 +17,8 @@ import { reportError } from "./git-actions.ts";
 import { viewedWorkItem } from "./viewed-work-item.ts";
 
 const KEY = "focus";
+/** 今天專注過的（每次結束時依樣式重排「專注紀錄」整段）。 */
+const LOG_KEY = "focus-log";
 /** 不到一分鐘就結束的不寫進筆記（多半是按錯）。 */
 const MIN_LOG = 60_000;
 
@@ -87,15 +90,36 @@ export async function stopFocus(): Promise<void> {
   );
 }
 
-/** 在今天的每日筆記最後面加一行；沒有開資料夾時不寫，回傳 false。 */
+/** 本機日期（`2026-12-15`）：專注紀錄只留同一天的。 */
+const dayKey = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** 加上這一段，回傳今天全部專注過的。 */
+function addSession(session: FocusSession): FocusSession[] {
+  const day = dayKey(session.end);
+  let saved: { day?: string; sessions?: FocusSession[] } = {};
+  try {
+    saved = JSON.parse(storage.load(LOG_KEY) ?? "{}");
+  } catch {
+    saved = {};
+  }
+  const sessions = [...(saved.day === day && Array.isArray(saved.sessions) ? saved.sessions : []), session];
+  storage.save(LOG_KEY, JSON.stringify({ day, sessions }));
+  return sessions;
+}
+
+/** 把今天的「專注紀錄」依樣式重排，放進今天的每日筆記；沒有開資料夾時不寫，回傳 false。 */
 async function logToDailyNote(f: Focus, end: number): Promise<boolean> {
   if (!desktop || !app.workspaceRoot) return false;
   try {
+    const sessions = addSession({ ...f, end });
     const { openDailyNote } = await import("./daily-notes.ts");
     await openDailyNote(new Date(end));
     if (!app.cur.fileHandle) return false;
-    const { at, insert } = appendLine(app.editor.text, focusLogLine(f, end));
-    app.editor.view.dispatch({ changes: { from: at, insert }, selection: { anchor: at + insert.length }, userEvent: "input.focus", scrollIntoView: true });
+    const { from, to, insert } = placeSection(app.editor.text, focusSection(sessions, app.settings.value.focusLogStyle));
+    app.editor.view.dispatch({ changes: { from, to, insert }, selection: { anchor: from }, userEvent: "input.focus", scrollIntoView: true });
     await app.save(false);
     return true;
   } catch (e) {
@@ -134,6 +158,16 @@ export function initFocus(): void {
     { heading: current ? `${current.kind} ${current.id} ${current.title}` : "" },
     { label: t("打開工作項目"), icon: "square-kanban", run: () => current && void import("./quick-open.ts").then((m) => m.openWorkItemById(current!.id), reportError) },
     { label: t("結束專注"), icon: "circle-stop", run: () => void stopFocus().catch(reportError) },
+    "-",
+    {
+      label: t("專注紀錄的樣式"),
+      icon: "list",
+      items: FOCUS_LOG_STYLES.map((style) => ({
+        label: focusLogStyleName(style),
+        checked: () => app.settings.value.focusLogStyle === style,
+        run: () => app.settings.update({ focusLogStyle: style }),
+      })),
+    },
   ]);
   app.$("#status-save").before(button);
   render();

@@ -3,6 +3,7 @@
  * 網頁版存在 localStorage；桌面版存在 app 設定資料夾的 settings.json，
  * 不會因為清除 WebView 快取而遺失。
  */
+import { FOCUS_LOG_STYLES, type FocusLogStyle } from "./focus-text.ts";
 import { validKeys } from "./commands.ts";
 import { desktop, native } from "./desktop.ts";
 import { cleanFontName } from "./fonts.ts";
@@ -189,6 +190,8 @@ export interface Settings {
   dailyFolder: string;
   /** 每日筆記用哪個自訂範本（名稱）；空字串是內建的範本。 */
   dailyTemplate: string;
+  /** 專注結束時，每日筆記裡「專注紀錄」的樣子（見 focus-text.ts）。 */
+  focusLogStyle: FocusLogStyle;
   /** 桌面版：每天檢查一次有沒有新版（下載前會先詢問）。 */
   autoUpdate: boolean;
   /** 更新管道（桌面版）。預設穩定版；還沒有穩定版時先跟搶先版。 */
@@ -292,6 +295,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   templates: [],
   dailyFolder: t("每日筆記"),
   dailyTemplate: "",
+  focusLogStyle: "table",
   autoUpdate: true,
   updateChannel: "stable",
   gitAutoSync: false,
@@ -498,6 +502,11 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   if ("gitSyncMinutes" in input) {
     const m = input.gitSyncMinutes;
     if (m === 5 || m === 10 || m === 30 || m === 60) out.gitSyncMinutes = m;
+    else problems++;
+  }
+  if ("focusLogStyle" in input) {
+    const v = input.focusLogStyle;
+    if (typeof v === "string" && (FOCUS_LOG_STYLES as readonly string[]).includes(v)) out.focusLogStyle = v as FocusLogStyle;
     else problems++;
   }
   if ("updateChannel" in input) {

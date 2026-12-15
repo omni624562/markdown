@@ -1,6 +1,6 @@
 /**
  * 專注在一個工作項目（app/focus.ts）：工作項目標頭的「專注」開始，狀態列顯示編號與經過的時間；
- * 從狀態列結束時，在今天的每日筆記最後面寫一行（時間、工作項目連結、多久），標頭的按鈕換回「專注」。
+ * 從狀態列結束時，把今天專注過的整理成每日筆記的「專注紀錄」段落（樣式可以在狀態列的選單換），標頭的按鈕換回「專注」。
  * 先執行 `npm run build`，再 `npm run test:e2e`。
  */
 import assert from "node:assert/strict";
@@ -61,12 +61,49 @@ test("專注：標頭開始、狀態列計時；結束時寫進今天的每日�
   await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "save_file").length === 2);
   const saved = (await calls(page)).filter((c) => c.cmd === "save_file").at(-1).args;
   assert.equal(saved.path, NOTE);
+  // 預設是「表格加總計」：放在「## 專注紀錄」段落裡，最後一列是合計。
   assert.ok(
-    saved.text.endsWith("- 09:05–10:20 專注 [User Story 4218 產品首頁效能調整](https://ado.test/c/產品/_workitems/edit/4218)（1 小時 15 分）\n"),
+    saved.text.endsWith(
+      [
+        "## 專注紀錄",
+        "",
+        "| 時間 | 工作項目 | 時長 |",
+        "|---|---|---|",
+        "| 09:05–10:20 | [User Story 4218 產品首頁效能調整](https://ado.test/c/產品/_workitems/edit/4218) | 1 小時 15 分 |",
+        "| **合計** | | **1 小時 15 分** |",
+        "",
+      ].join("\n"),
+    ),
     saved.text,
   );
   assert.equal(await status.isHidden(), true);
   await page.locator(".toast", { hasText: "已結束專注（1 小時 15 分），寫進今天的筆記了。" }).waitFor();
+
+  // 再專注一次，從狀態列的選單換成「精簡加總」：整段依新的樣式重排，兩次都在。
+  await page.locator(".tab", { hasText: "4218" }).click();
+  await focusBtn.click();
+  await status.waitFor();
+  await setNow(page, "2026-12-15T10:50:00+08:00");
+  await status.click();
+  await page.locator("[role^=menuitem]", { hasText: "專注紀錄的樣式" }).hover();
+  await page.locator("[role^=menuitem]", { hasText: "精簡加總" }).click();
+  await status.click();
+  await page.locator("[role^=menuitem]", { hasText: "結束專注" }).click();
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "save_file").length === 3);
+  const again = (await calls(page)).filter((c) => c.cmd === "save_file").at(-1).args.text;
+  assert.ok(
+    again.endsWith(
+      [
+        "## 專注紀錄 · 1 小時 45 分",
+        "",
+        "- `09:05` **1h15m** [#4218 產品首頁效能調整](https://ado.test/c/產品/_workitems/edit/4218)",
+        "- `10:20` **30m** [#4218 產品首頁效能調整](https://ado.test/c/產品/_workitems/edit/4218)",
+        "",
+      ].join("\n"),
+    ),
+    again,
+  );
+  assert.equal((again.match(/## 專注紀錄/g) ?? []).length, 1);
   assert.deepEqual(errors, []);
   await context.close();
 });
