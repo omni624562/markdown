@@ -7,6 +7,7 @@
  * - 我進行中的工作：指派給我、還沒結束的（先顯示背景檢查記住的，再換上剛讀到的）。
  * - Wiki 最近的修改：常用的 Wiki（沒設定時是 Wiki 面板正在看的那一個）最近 7 天的修改。
  *
+ * 版面：日期、一排各區的數量（按了捲到那一區），下面一區接一區往下排；沒有內容的區塊縮成一行、排到最後面。
  * 每一區各自讀取（一起送出，不一個等一個），讀到之前先顯示「讀取中…」，讀不到時寫出原因；
  * 切到別的分頁再回來、按標頭的 ⟳ 都會重新讀一次。入口：起始頁、通知鈴鐺下面、指令面板「Azure DevOps：今天」。
  */
@@ -14,7 +15,7 @@ import { type AdoWiki, type AdoWikiChange, type AdoWorkItem, desktop } from "../
 import { classifyDue, dueLabel, queryBefore } from "../due-reminders.ts";
 import { errorMessage } from "../error-log.ts";
 import { timeAgo } from "../history-label.ts";
-import { t } from "../i18n.ts";
+import { currentLang, t } from "../i18n.ts";
 import * as storage from "../storage.ts";
 import { icon } from "../ui/icons.ts";
 import { DEFAULT_WORK_ITEM_FILTER } from "../work-item-filter.ts";
@@ -56,22 +57,58 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
   return e;
 }
 
-/** 一區：標題、數量與內容（讀取中、讀不到、沒有、清單）。`more` 是最下面「全部…」的按鈕。 */
-function section(id: string, title: string, iconName: string, more?: { label: string; run(): void }): { box: HTMLElement; fill(rows: Row[] | null, error?: string, empty?: string): void } {
+/**
+ * 一區：標題、數量與內容（讀取中、讀不到、沒有、清單），以及上面摘要列的那一顆（數量，按了捲到這一區）。
+ * 沒有內容的區塊縮成一行、排到最後面。`more` 是標題右邊「全部…」的按鈕。
+ */
+function section(
+  id: string,
+  title: string,
+  iconName: string,
+  more?: { label: string; run(): void },
+): { box: HTMLElement; chip: HTMLButtonElement; fill(rows: Row[] | null, error?: string, empty?: string): void } {
   const box = el("section", "today-section");
   box.dataset.section = id;
   const head = el("h2", "today-head");
   const count = el("span", "today-count");
-  head.append(icon(iconName), el("span", "", title), count);
+  const note = el("span", "today-empty-note");
+  head.append(icon(iconName), el("span", "today-head-title", title), count, note);
+  if (more) {
+    const b = el("button", "today-more");
+    b.type = "button";
+    b.append(more.label, icon("arrow-right"));
+    b.addEventListener("click", () => more.run());
+    head.append(b);
+  }
   const list = el("div", "today-list");
   box.append(head, list);
+
+  const chip = el("button", "today-chip");
+  chip.type = "button";
+  chip.dataset.section = id;
+  const chipCount = el("b", "today-chip-count", "…");
+  chip.append(icon(iconName), el("span", "", title), chipCount);
+  chip.addEventListener("click", () => {
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    box.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+  });
+
   const fill = (rows: Row[] | null, error?: string, empty?: string) => {
     const out: HTMLElement[] = [];
-    count.textContent = rows?.length ? String(rows.length) : "";
+    const n = rows?.length ?? 0;
+    count.textContent = n ? String(n) : "";
+    chipCount.textContent = rows === null ? "…" : error && !n ? "!" : String(n);
+    const unread = rows?.filter((r) => r.unread).length ?? 0;
+    chip.classList.toggle("zero", rows !== null && !n && !error);
+    chip.classList.toggle("hot", unread > 0);
+    chip.title = rows === null ? t("讀取中…") : unread ? t("{n} 項沒看過", { n: unread }) : "";
+    // 沒有內容（也沒有錯誤）：縮成一行，說明寫在標題旁邊，排到最後面。
+    const isEmpty = rows !== null && !n && !error;
+    box.classList.toggle("is-empty", isEmpty);
+    note.textContent = isEmpty ? (empty ?? t("目前沒有")) : "";
     if (rows === null) out.push(el("p", "today-note", t("讀取中…")));
-    else if (error && !rows.length) out.push(el("p", "today-note today-error", error));
-    else if (!rows.length) out.push(el("p", "today-note", empty ?? t("目前沒有")));
-    else {
+    else if (error && !n) out.push(el("p", "today-note today-error", error));
+    else if (n) {
       if (error) out.push(el("p", "today-note today-error", error));
       for (const r of rows.slice(0, LIMIT)) {
         const b = el("button", "today-row");
@@ -84,18 +121,11 @@ function section(id: string, title: string, iconName: string, more?: { label: st
         b.addEventListener("click", () => r.open());
         out.push(b);
       }
-      if (rows.length > LIMIT) out.push(el("p", "today-note", t("還有 {n} 項沒有列出", { n: rows.length - LIMIT })));
-    }
-    if (more) {
-      const b = el("button", "btn btn-small today-more");
-      b.type = "button";
-      b.textContent = more.label;
-      b.addEventListener("click", () => more.run());
-      out.push(b);
+      if (n > LIMIT) out.push(el("p", "today-note", t("還有 {n} 項沒有列出", { n: n - LIMIT })));
     }
     list.replaceChildren(...out);
   };
-  return { box, fill };
+  return { box, chip, fill };
 }
 
 const itemMeta = (w: AdoWorkItem, extra: string) => [t("{kind} {id}", { kind: w.kind, id: w.id }), w.state, extra].filter(Boolean).join("・");
@@ -116,19 +146,25 @@ function draw(body: HTMLElement): void {
   if (!d) return;
   const page = el("div", "today-page");
   const now = new Date();
-  const head = el("div", "today-top");
-  const date = now.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric", weekday: "long" });
+  // 日期照介面的語言寫（不跟系統的地區設定，免得中文介面出現英文日期）。
+  const date = now.toLocaleDateString(currentLang(), { year: "numeric", month: "long", day: "numeric", weekday: "long" });
   // 重新讀取用標頭上的 ⟳（不另外放一個意思一樣的按鈕）。
-  head.append(el("p", "today-date", date));
+  const top = el("p", "today-date", date);
 
   const due = section("due", t("需要注意"), "calendar-clock");
   const notices = section("notices", t("新指派或有更新"), "bell");
   const mentioned = section("mentioned", t("提到我"), "at-sign");
-  const mine = section("mine", t("我進行中的工作"), "square-kanban", { label: t("全部工作項目…"), run: () => showPanel("workitems") });
+  const mine = section("mine", t("我進行中的工作"), "square-kanban", { label: t("全部工作項目"), run: () => showPanel("workitems") });
   const wiki = section("wiki", t("Wiki 最近的修改"), "book-open-text", { label: t("打開 Wiki 面板"), run: () => showPanel("wiki") });
-  const grid = el("div", "today-grid");
-  grid.append(due.box, notices.box, mentioned.box, mine.box, wiki.box);
-  page.append(head, grid);
+  const all = [due, notices, mentioned, mine, wiki];
+  // 上面一排：每一區的數量，按了捲到那一區。
+  const summary = el("nav", "today-summary");
+  summary.setAttribute("aria-label", t("今天總覽"));
+  summary.append(...all.map((x) => x.chip));
+  // 下面一區接一區往下排（單欄）。
+  const column = el("div", "today-column");
+  column.append(...all.map((x) => x.box));
+  page.append(top, summary, column);
   body.replaceChildren(page);
 
   // 新指派或有更新：手上就有（通知鈴鐺的清單）。

@@ -75,6 +75,15 @@ test("今天總覽：從鈴鐺打開；到期、提到我、進行中、Wiki 最
   await page.waitForFunction(() => document.querySelectorAll('[data-section="wiki"] .today-row').length === 1);
   assert.deepEqual(await titles(view, "wiki"), ["安裝說明"]);
   assert.match(await view.locator('[data-section="wiki"] .today-meta').textContent(), /李大同/);
+  // 上面一排是各區的數量（日期照介面的語言寫）；沒有內容的區塊縮成一行，說明寫在標題旁邊，排到最後面。
+  assert.match(await view.locator(".today-date").textContent(), /^2026年12月\d+日 ?星期/);
+  const chips = await view.locator(".today-chip").evaluateAll((list) => list.map((b) => `${b.dataset.section}=${b.querySelector(".today-chip-count").textContent}`));
+  assert.deepEqual(chips, ["due=3", "notices=0", "mentioned=1", "mine=2", "wiki=1"]);
+  const empty = view.locator('.today-section[data-section="notices"]');
+  assert.equal(await empty.getAttribute("class"), "today-section is-empty");
+  assert.equal(await empty.locator(".today-empty-note").textContent(), "最近沒有新指派或有更新的工作項目");
+  const tops = await view.locator(".today-section").evaluateAll((list) => list.map((b) => [b.dataset.section, b.getBoundingClientRect().top]));
+  assert.equal(tops.sort((a, b) => a[1] - b[1]).at(-1)[0], "notices");
   // 狀態列寫「今天總覽」，不標「唯讀」（沒有可以改的內容）。
   assert.equal((await page.locator("#status-view .status-view-label").textContent()).trim(), "今天總覽");
   // 各區一起讀（不是一個等一個）：四個查詢都送出了。
@@ -92,7 +101,7 @@ test("今天總覽：舊版伺服器不支援「提到我」時寫出原因；�
   await page.waitForFunction(() => document.querySelector('[data-section="mentioned"] .today-error'));
   assert.deepEqual(await notes(view, "mentioned"), ["這個伺服器版本不支援「提到我」的查詢（Azure DevOps Server 2019 起才有）"]);
   await page.waitForFunction(() => document.querySelectorAll('[data-section="mine"] .today-row').length === 2);
-  await page.waitForFunction(() => /最近 7 天沒有修改/.test(document.querySelector('[data-section="wiki"]')?.textContent ?? ""));
+  await page.waitForFunction(() => /最近 7 天沒有修改/.test(document.querySelector('.today-section[data-section="wiki"]')?.textContent ?? ""));
   assert.deepEqual(errors, []);
   await context.close();
 });
