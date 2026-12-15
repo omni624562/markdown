@@ -18,6 +18,7 @@
  * - Azure DevOps 的權杖快到期（設定裡填了到期日，前 7 天起）列在最上面，規則與 Windows 通知在 app/pat-reminder.ts。
  * - 這些工作項目只留在這台電腦（清單與通知），不會送給助理。
  */
+import { holdNotice } from "./focus.ts";
 import {
   addDailySent,
   badgeText,
@@ -204,6 +205,8 @@ function render(): void {
 
 /** 發 Windows 通知（好幾個合成一則）。 */
 function send(list: Due[]): void {
+  // 專注的時候先收起來（鈴鐺照樣列出），結束專注時告訴你有幾則。
+  if (holdNotice(list.length)) return;
   const items = list.map((e) => ({ id: e.item.id, title: e.item.title, kind: e.item.kind, days: e.days, time: e.time }));
   void desktop?.notifyDueItems(items).catch(() => {});
 }

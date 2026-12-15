@@ -1,6 +1,7 @@
 /**
  * 工作項目：標出上次看過之後有更新的，定時在背景檢查（圖示上顯示數量）。
  */
+import { holdNotice } from "./focus.ts";
 import { startWorkUpdated } from "./start-work.ts";
 import { commitDraftTools } from "./assistant-commit.ts";
 import { authProblem } from "../auth-errors.ts";
@@ -179,6 +180,8 @@ function notifyNewWorkItems(): void {
   recordWorkItemNotices(fresh);
   // 正在用 oMarker 時，鈴鐺上的數字就夠了。
   if (!document.hidden && document.hasFocus()) return;
+  // 專注的時候先收起來（鈴鐺照樣列出），結束專注時告訴你有幾則。
+  if (holdNotice(fresh.length)) return;
   const items = fresh.map(({ w, mark }) => ({ id: w.id, title: w.title, kind: w.kind, updated: mark === "updated" }));
   void desktop.notifyWorkItems(items).catch(() => {});
 }

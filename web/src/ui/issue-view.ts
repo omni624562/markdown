@@ -78,6 +78,8 @@ export interface IssueSource {
   move?(): void;
   /** 「放到左側圖示列」：有沒有放、放上去或拿掉（不能放的不給）。 */
   shortcut?: { has(): boolean; toggle(): void };
+  /** 標頭的「專注」：是不是正在專注在這一項、開始或結束（工作項目才有）。 */
+  focus?: { has(): boolean; toggle(): void };
   /** 內容裡的連結（`href` 是原始寫法）：自己處理了就回傳 true，否則用瀏覽器開。 */
   link?(href: string): boolean;
   /** 內容畫好之後調整樣子（例如工作項目比照 TFS 網頁）；每次重畫都會呼叫。 */
@@ -269,6 +271,7 @@ export class IssueView {
   #externalBtn = Object.assign(iconButton("", "external-link", () => this.#source?.external?.run()), { id: "issue-external" });
   #historyBtn: HTMLButtonElement;
   #teamsBtn: HTMLButtonElement;
+  #focusBtn: HTMLButtonElement;
   #actions: MenuEntry[] = [];
   #items: ItemAction[] = [];
   #matches: FindMatch[] = [];
@@ -329,6 +332,13 @@ export class IssueView {
     this.#teamsBtn.title = t("在 Teams 跟對方開對話，訊息已經寫好");
     this.#teamsBtn.append(icon("message-square"), "Teams");
     this.#teamsBtn.hidden = true;
+    // 「專注」：選定現在在做的工作項目（狀態列計時，結束時寫進每日筆記，見 app/focus.ts）。
+    this.#focusBtn = document.createElement("button");
+    this.#focusBtn.type = "button";
+    this.#focusBtn.id = "issue-focus";
+    this.#focusBtn.className = "btn btn-small issue-focus";
+    this.#focusBtn.hidden = true;
+    this.#focusBtn.addEventListener("click", () => this.#source?.focus?.toggle());
     const teamsList: MenuEntry[] = [];
     setupMenu(this.#teamsBtn, null, teamsList);
     this.#teamsBtn.addEventListener("click", () => {
@@ -429,6 +439,7 @@ export class IssueView {
     sep.setAttribute("aria-hidden", "true");
     actions.append(
       this.#editBtn,
+      this.#focusBtn,
       this.#teamsBtn,
       this.#historyBtn,
       this.#browseBtn,
@@ -746,6 +757,7 @@ export class IssueView {
     this.#editBtn.hidden = !source.edit;
     this.#historyBtn.hidden = !source.history;
     this.#teamsBtn.hidden = true;
+    this.updateFocus();
     this.#pane.hidden = false;
     this.#workspace.classList.add("issue-open");
     this.#closeFind();
@@ -767,6 +779,20 @@ export class IssueView {
     const none = !!people && !people.length;
     this.#teamsBtn.classList.toggle("is-empty", none);
     this.#teamsBtn.title = none ? NO_ONE_TO_NOTIFY() : t("在 Teams 跟對方開對話，訊息已經寫好");
+  }
+
+  /** 「專注」按鈕跟著專注狀態換：專注中的那一項顯示「專注中」（按了結束）。 */
+  updateFocus(): void {
+    const focus = this.#source?.focus;
+    this.#focusBtn.hidden = !focus;
+    if (!focus) return;
+    const on = focus.has();
+    this.#focusBtn.classList.toggle("is-on", on);
+    this.#focusBtn.setAttribute("aria-pressed", String(on));
+    this.#focusBtn.replaceChildren(icon("target"), on ? t("專注中") : t("專注"));
+    this.#focusBtn.title = on
+      ? t("正在專注在這個工作項目；按一下結束，寫進今天的每日筆記")
+      : t("專注在這個工作項目：狀態列計時，通知先收起來，結束時寫進今天的每日筆記");
   }
 
   async refresh(quiet = false, reuse = false): Promise<void> {

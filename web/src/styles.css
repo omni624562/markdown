@@ -5808,3 +5808,8 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-view .doc-editor td > p:last-child { margin-bottom: 0; }
 .office-view .doc-editor .doc-edit-image { display: inline-flex; align-items: center; margin: 0 2px; padding: 1px 4px; border: 1px dashed var(--border-strong); border-radius: 4px; color: var(--muted); user-select: none; }
 .office-view .doc-editor .doc-edit-image .icon { width: 14px; height: 14px; }
+/* 專注在一個工作項目（app/focus.ts）：標頭的「專注」按鈕，專注中時填滿；狀態列的計時。 */
+.issue-actions .issue-focus { font-weight: 600; }
+.issue-actions .issue-focus.is-on { color: #fff; background: var(--accent); border-color: var(--accent); }
+.status-focus { color: var(--accent); font-weight: 600; }
+.status-focus span { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
