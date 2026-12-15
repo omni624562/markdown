@@ -296,27 +296,40 @@ kbd {
 .notif-popover .notif-more .icon { width: 14px; height: 14px; color: inherit; }
 .notif-foot { position: sticky; bottom: 0; display: flex; gap: 2px; padding: 4px; border-top: 1px solid var(--border); background: var(--surface-raised); }
 .notif-foot > button { flex: 1 1 0; min-width: 0; }
-/* 「今天」總覽（app/today.ts）：上面是日期與「重新整理」，下面每一區一張卡片，寬的視窗排成兩欄。 */
-.today-page { max-width: 1100px; margin: 0 auto; padding: 4px 0 24px; font-family: var(--font-ui); }
-.today-top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-.today-date { flex: 1; margin: 0; color: var(--muted); font-size: 14px; }
-.today-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 14px; align-items: start; }
-.today-section { min-width: 0; padding: 10px 12px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+/* 「今天」總覽（app/today.ts）：日期、一排各區的數量（按了捲過去），下面一區接一區往下排；沒有內容的區塊縮成一行、排到最後。 */
+.today-page { max-width: 920px; margin: 0 auto; padding: 4px 0 32px; font-family: var(--font-ui); }
+.today-date { margin: 0 0 12px; color: var(--muted); font-size: 15px; }
+.today-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+.today-chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--fg); font: inherit; font-size: 14px; cursor: pointer; }
+.today-chip .icon { width: 16px; height: 16px; color: var(--muted); }
+.today-chip-count { font-size: 15px; font-variant-numeric: tabular-nums; }
+.today-chip:hover, .today-chip:focus-visible { background: var(--menu-hover); outline: none; }
+.today-chip.hot { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.today-chip.hot .icon { color: var(--accent); }
+.today-chip.zero { color: var(--muted); }
+.today-column { display: flex; flex-direction: column; gap: 14px; }
+.today-section { min-width: 0; padding: 12px 14px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); scroll-margin-top: 12px; }
+.today-section.is-empty { order: 1; padding: 8px 14px; }
 .markdown-body .today-head, .today-head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 0; border: 0; font-size: 15px; font-weight: 600; }
-.today-head .icon { width: 17px; height: 17px; color: var(--accent); }
+.today-section.is-empty .today-head { margin: 0; }
+.today-head .icon { flex: none; width: 17px; height: 17px; color: var(--accent); }
 .today-count { min-width: 18px; padding: 0 6px; border-radius: 9px; background: var(--border); color: var(--fg); font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; }
-.today-count:empty { display: none; }
+.today-count:empty, .today-empty-note:empty { display: none; }
+.today-empty-note { overflow: hidden; color: var(--muted); font-size: 13px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.today-more { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 400; cursor: pointer; }
+.today-more .icon { width: 14px; height: 14px; color: inherit; }
+.today-more:hover, .today-more:focus-visible { background: var(--menu-hover); outline: none; }
 .today-list { display: flex; flex-direction: column; gap: 1px; }
-.today-row { display: grid; grid-template-columns: 12px minmax(0, 1fr); column-gap: 6px; align-items: center; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.today-row { display: grid; grid-template-columns: 12px minmax(0, 1fr); column-gap: 8px; align-items: center; width: 100%; padding: 7px 8px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
 .today-row:hover, .today-row:focus-visible { background: var(--menu-hover); outline: none; }
-.today-row .today-dot { grid-row: 1 / span 2; align-self: start; width: 8px; height: 8px; margin: 6px 0 0; border-radius: 50%; }
+.today-row .today-dot { grid-row: 1 / span 2; align-self: start; width: 8px; height: 8px; margin: 7px 0 0; border-radius: 50%; }
 .today-row.unread .today-dot:not(.ado-state-dot) { background: var(--accent); }
 .today-row.unread .today-title { font-weight: 600; }
-.today-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.today-meta { grid-column: 2; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+/* 標題最多兩行（長的工作項目標題看得完整一點），超過才截斷。 */
+.today-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 14px; line-height: 1.45; }
+.today-meta { grid-column: 2; overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
 .today-note { margin: 4px 8px; color: var(--muted); font-size: 13px; }
 .today-error { color: var(--danger, #c42b1c); }
-.today-more { margin: 8px 0 0 8px; }
 /* 右上角那一塊的開關永遠在最右邊（緊鄰視窗按鈕）。 */
 .top-actions > [data-command="toggle-outline-right"] { margin-left: auto; }
 /* 右側欄的分頁列（app/right-tabs.ts）：右側欄自己的第一列（寬視窗、抽屜都一樣）。 */

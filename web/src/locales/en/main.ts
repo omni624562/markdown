@@ -1336,6 +1336,8 @@ export const main: Record<string, Translation> = {
   "時間": "Time",
   "時長": "Duration",
   "合計": "Total",
+  "{n} 項沒看過": "{n} unread",
+  "全部工作項目": "All work items",
   "（{text}）": " ({text})",
   "{heading}（共 {time}）": "{heading} ({time} in total)",
   "專注紀錄的樣式": "Focus log style",
