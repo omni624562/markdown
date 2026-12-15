@@ -12,6 +12,7 @@ import { t } from "../i18n.ts";
 import { paletteItems, recentCommandIds, rememberCommand } from "../ui/palette.ts";
 import { askAssistant, assistantEnabled } from "./assistant.ts";
 import { commands } from "./commands.ts";
+import { providerChanged } from "./assistant-provider.ts";
 import { app } from "./context.ts";
 import { reportError } from "./git-actions.ts";
 import { type QuickItem, addQuickMode, quickOpen } from "./quick-open.ts";
@@ -103,6 +104,6 @@ export function initTitleSearch(): void {
 
   renderTitleSearch();
   app.settings.subscribe((_s, changed) => {
-    if (changed.includes("claudeApiEnabled")) renderTitleSearch();
+    if (providerChanged(changed)) renderTitleSearch();
   });
 }

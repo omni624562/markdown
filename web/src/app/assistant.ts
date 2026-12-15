@@ -6,6 +6,7 @@
  * 每個專案第一次送出前先確認要送什麼、大約多少錢；修改文件一律變成建議卡片，由使用者按「套用」。
  * API 金鑰只存在原生端，這裡只知道有沒有設定。
  */
+import { claudeOn, currentProvider, localModelLabel, localOn, providerChanged } from "./assistant-provider.ts";
 import { loadChat, saveChat } from "../assistant-chat-store.ts";
 import { initAssistantBatch, initBatchButton } from "./assistant-batch.ts";
 import { initUsagePanel } from "./assistant-usage.ts";
@@ -48,7 +49,7 @@ import { currentLang, t } from "../i18n.ts";
 import { ASSISTANT_FONT_RANGE, CLAUDE_MODELS, type ClaudeModel, DEFAULTS as DEFAULT_SETTINGS } from "../settings.ts";
 import { choose } from "../ui/choice.ts";
 import { icon } from "../ui/icons.ts";
-import { setupMenu } from "../ui/menu.ts";
+import { type MenuEntry, setupMenu } from "../ui/menu.ts";
 import { announce, copied, toast } from "../ui/toast.ts";
 import { openUrl } from "./activity-bar.ts";
 import { wikiTarget } from "../plugins/doc-links.ts";
@@ -164,9 +165,9 @@ const MOBILE_SCOPE = "android";
 /** 有沒有 API 金鑰；還沒問過原生端時是 null（不要先顯示「還沒有輸入金鑰」）。 */
 let hasKey: boolean | null = null;
 
-/** 設定裡開了 Claude API 助理（桌面版與 Android 版才有；送出走原生端，見 `native`）。 */
+/** 設定裡開了 Claude API 助理或地端模型（桌面版與 Android 版才有；送出走原生端，見 `native`）。 */
 export function assistantEnabled(): boolean {
-  return !!native && app.settings.value.claudeApiEnabled;
+  return currentProvider() !== null;
 }
 
 /** 助理現在看得到：是右側欄選的那一頁，而且右側欄開著（app/right-tabs.ts 管顯示）。 */
@@ -179,7 +180,8 @@ function blocked(): { message: string; action?: { label: string; run: () => void
   if (!assistantEnabled()) {
     return { message: t("Claude API 助理還沒開啟。"), action: { label: t("打開設定"), run: () => settingsDialog.open(t("Claude API 助理")) } };
   }
-  if (hasKey === false) {
+  // 地端模型的 API 金鑰是選填的（多半不用）。
+  if (currentProvider() === "claude" && hasKey === false) {
     return { message: t("還沒有輸入 Claude API 金鑰。"), action: { label: t("打開設定"), run: () => settingsDialog.open(t("Claude API 助理")) } };
   }
   // 正在看專案裡的 Office 文件、郵件：可以問（內容當成目前的文件送出）。其他檢視分頁的內容不送。
@@ -273,9 +275,11 @@ function renderChips(): void {
   };
   // 沒打開的選項不佔位置：在「＋」選單裡打開（app/assistant-composer.ts）。
   if (includeDoc) chip(docName(), "file-text", () => ((includeDoc = false), renderChips()));
-  if (webSearch && app.settings.value.claudeWebSearch) chip(t("上網查"), "globe", () => ((webSearch = false), renderChips()));
+  // 上網查、讀網頁是 Claude 才有的：用地端模型時不顯示。
+  const claude = currentProvider() !== "local";
+  if (claude && webSearch && app.settings.value.claudeWebSearch) chip(t("上網查"), "globe", () => ((webSearch = false), renderChips()));
   // 問題裡有網址：Claude 會去讀那一頁（只讀問題裡那幾個網域）。設定沒開時提示可以去開。
-  const typedHosts = input ? urlHosts(input.value) : [];
+  const typedHosts = input && claude ? urlHosts(input.value) : [];
   if (typedHosts.length && app.settings.value.claudeWebSearch && !skipFetch) {
     const label = typedHosts.length === 1 ? t("讀網頁：{host}", { host: typedHosts[0] }) : t("讀 {n} 個網站的網頁", { n: typedHosts.length });
     chip(label, "link", () => ((skipFetch = true), renderChips()));
@@ -358,7 +362,8 @@ function refreshUsageIfNewMonth(): void {
 }
 
 function renderUsage(): void {
-  if (!usage) {
+  // 地端模型不計費：不顯示 Claude 的費用。
+  if (!usage || currentProvider() === "local") {
     usageEl.hidden = true;
     return;
   }
@@ -736,6 +741,12 @@ async function send(question: string, action: AssistantAction | null = null, cou
   const content = compare ? compareContent(compare.old, compare.next, question) : userContent(question, { ...ctx, doc: citeDoc ? null : ctx.doc, notes: undefined });
   const system = systemPrompt(mode, project);
   const model = app.settings.value.claudeModel;
+  // 地端模型：不計費、不上網，內容留在公司裡（不用問要不要送到 Anthropic）。
+  const local = currentProvider() === "local";
+  if (local && countOnly) {
+    toast(t("地端模型不計費，不用估算。"));
+    return;
+  }
   // 工作項目草稿、比較兩份文件不帶附件：附上的圖片、PDF 留著，下一題再送。
   const sendImages = solo ? [] : attached;
   const sendPdfs = solo ? [] : pdfs;
@@ -744,7 +755,7 @@ async function send(question: string, action: AssistantAction | null = null, cou
   const pdfChars = sendPdfs.reduce((n, p) => n + p.pages * PDF_PAGE_CHARS, 0);
   const noteChars = notes?.reduce((n, x) => n + x.text.length, 0) ?? 0;
   const sent = compare ? t("「{old}」和「{new}」兩份文件", { old: compare.old.name, new: compare.next.name }) : undefined;
-  if (!(await confirmFirst(content.length + (citeDoc?.text.length ?? 0) + noteChars + system.length + images.length * IMAGE_CHARS + pdfChars, model, draft ? draftDoc : includeDoc, sent))) return;
+  if (!local && !(await confirmFirst(content.length + (citeDoc?.text.length ?? 0) + noteChars + system.length + images.length * IMAGE_CHARS + pdfChars, model, draft ? draftDoc : includeDoc, sent))) return;
   // 會改文件的動作、工作項目草稿、比較兩份文件不接續之前的對話（只看這一次的內容）。
   const messages = conversation(mode === "answer" && !solo ? history : [], content);
   if (images.length) messages[messages.length - 1] = { ...messages[messages.length - 1], images };
@@ -756,9 +767,9 @@ async function send(question: string, action: AssistantAction | null = null, cou
   // PDF 附在這次對話的第一則訊息：之後接著問時前面的內容一樣，可以從快取讀取（比較便宜）。
   if (documents.length) messages[0] = { ...messages[0], images: [...documents, ...(messages[0].images ?? [])] };
   // 上網查只用在一般問答，而且設定裡要允許。
-  const web = webSearch && mode === "answer" && !solo && app.settings.value.claudeWebSearch;
+  const web = !local && webSearch && mode === "answer" && !solo && app.settings.value.claudeWebSearch;
   // 讀問題裡的網址：只看使用者打的問題（不是文件內容），也只用在一般問答。
-  const webFetch = mode === "answer" && !solo && !skipFetch && app.settings.value.claudeWebSearch ? urlHosts(question) : [];
+  const webFetch = !local && mode === "answer" && !solo && !skipFetch && app.settings.value.claudeWebSearch ? urlHosts(question) : [];
   const request = { model, system, messages, webSearch: web, webFetch, deep: deepThinking };
   if (countOnly) {
     await showCount(request);
@@ -808,7 +819,8 @@ async function send(question: string, action: AssistantAction | null = null, cou
   setRunning(true);
   try {
     skipFetch = false;
-    await native.assistantSend(id, request);
+    if (local) await native.localModelSend(id, { system, messages, deep: deepThinking });
+    else await native.assistantSend(id, request);
   } catch (e) {
     fail(e instanceof Error ? e.message : String(e));
   }
@@ -891,7 +903,7 @@ function onRun(e: AssistantRunEvent): void {
     }
   }
   persistChat();
-  if (usage) usage = { ...usage, usd: e.monthUsd };
+  if (usage && !e.local) usage = { ...usage, usd: e.monthUsd };
   renderUsage();
   setRunning(false);
 }
@@ -1068,11 +1080,36 @@ function shortModel(m: ClaudeModel): string {
 
 function renderModel(): void {
   const m = app.settings.value.claudeModel;
+  const local = currentProvider() === "local";
   const name = document.createElement("span");
-  name.textContent = shortModel(m);
+  name.textContent = local ? localModelLabel() : shortModel(m);
   modelBtn.replaceChildren(name, icon("chevron-down"));
-  modelBtn.title = t("模型：{name}（按一下換）", { name: MODEL_LABELS[m]() });
+  modelBtn.title = t("模型：{name}（按一下換）", { name: local ? localModelLabel() : MODEL_LABELS[m]() });
   modelBtn.setAttribute("aria-label", modelBtn.title);
+}
+
+/** 模型選單：開著的 Claude 模型和地端模型（只開一個時就只列那一個）。 */
+function modelMenu(): MenuEntry[] {
+  const both = claudeOn() && localOn();
+  const entries: MenuEntry[] = [];
+  if (claudeOn()) {
+    if (both) entries.push({ heading: "Claude API" });
+    for (const m of CLAUDE_MODELS)
+      entries.push({
+        label: MODEL_LABELS[m](),
+        checked: () => currentProvider() === "claude" && app.settings.value.claudeModel === m,
+        run: () => app.settings.update({ claudeModel: m, assistantProvider: "claude" }),
+      });
+  }
+  if (localOn()) {
+    if (both) entries.push({ heading: t("地端模型") });
+    entries.push({
+      label: localModelLabel(),
+      checked: () => currentProvider() === "local",
+      run: () => app.settings.update({ assistantProvider: "local" }),
+    });
+  }
+  return entries;
 }
 
 function headButton(label: string, iconName: string, run: () => void, extra = ""): HTMLButtonElement {
@@ -1122,7 +1159,8 @@ function composerToggles(): ComposerToggle[] {
         action: { label: t("打開設定"), run: () => settingsDialog.open(t("Claude API 助理")) },
       });
   }
-  list.push(web);
+  // 上網查是 Claude 才有的：用地端模型時不列出（內容不出公司）。
+  if (currentProvider() !== "local") list.push(web);
   if (app.workspaceRoot) list.push(toggle(t("問整個專案"), t("從專案裡找相關的筆記一起送出，回答會標出處"), "folder-open", askProject, (v) => (askProject = v)));
   list.push(toggle(t("深入思考"), t("想得比較仔細，回答比較慢，費用也比較高"), "brain", deepThinking, (v) => (deepThinking = v)));
   return list;
@@ -1147,15 +1185,7 @@ function build(): HTMLElement {
   modelBtn.type = "button";
   modelBtn.id = "assistant-model";
   modelBtn.className = "assistant-model";
-  setupMenu(
-    modelBtn,
-    null,
-    CLAUDE_MODELS.map((m) => ({
-      label: MODEL_LABELS[m](),
-      checked: () => app.settings.value.claudeModel === m,
-      run: () => app.settings.update({ claudeModel: m }),
-    })),
-  );
+  setupMenu(modelBtn, null, modelMenu);
   renderModel();
   const spacer = document.createElement("span");
   spacer.className = "assistant-spacer";
@@ -1279,6 +1309,7 @@ function build(): HTMLElement {
     toggles: composerToggles,
     attach: () => fileInput.click(),
     count,
+    canCount: () => currentProvider() !== "local",
     // 比較兩份文件要有專案資料夾（Android 版沒有）。
     compare: isMobileApp ? undefined : () => openCompare(),
     manageActions: () => settingsDialog.open(t("Claude API 助理")),
@@ -1504,11 +1535,11 @@ export function initAssistant(): void {
   });
   app.settings.subscribe((_s, changed) => {
     if (!panel) return;
-    if (changed.includes("claudeModel")) renderModel();
+    if (changed.includes("claudeModel") || changed.includes("localModelName") || providerChanged(changed)) renderModel();
     if (changed.includes("assistantFontSize")) applyFont();
-    if (changed.some((k) => k === "claudeApiEnabled" || k === "assistantProjects" || k === "claudeMonthlyLimit")) void refreshStatus();
+    if (providerChanged(changed) || changed.some((k) => k === "assistantProjects" || k === "claudeMonthlyLimit")) void refreshStatus();
     // 開關改了：右側欄的分頁跟著出現或消失（關掉時正在看助理的話，右側欄會換到別頁或收起）。
-    if (changed.includes("claudeApiEnabled")) app.applyLayout();
+    if (changed.includes("claudeApiEnabled") || changed.includes("localModelEnabled")) app.applyLayout();
   });
 }
 

@@ -5826,3 +5826,22 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .issue-actions .issue-focus.is-on { color: #fff; background: var(--accent); border-color: var(--accent); }
 .status-focus { color: var(--accent); font-weight: 600; }
 .status-focus span { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 設定 →「地端模型」（app/local-model-settings.ts）。 */
+.settings-row .local-model-text { width: 260px; }
+.local-model-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.local-model-picks:empty { display: none; }
+.settings-row.local-model-wide { flex-direction: column; align-items: stretch; gap: 8px; }
+.local-model-instructions {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 84px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13.5px/1.5 var(--font-ui);
+  resize: vertical;
+}
+.local-model-instructions:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

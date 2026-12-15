@@ -756,7 +756,8 @@ export type AssistantRunEvent =
   | { kind: "source"; id: number; url: string; title: string }
   /** 剛剛那一段回答根據的原文（文件裡的位置或 PDF 的頁碼）。 */
   | { kind: "cite"; id: number; cites: { text: string; title: string | null; start: number | null; page: number | null }[] }
-  | { kind: "done"; id: number; usd: number; monthUsd: number; stop: "max_tokens" | "refusal" | "pause_turn" | null }
+  /** `local`：地端模型的回答（沒有費用，帶 token 數；見 desktop/src/local_model.rs）。 */
+  | { kind: "done"; id: number; usd: number; monthUsd: number; stop: "max_tokens" | "refusal" | "pause_turn" | null; local?: boolean; inputTokens?: number; outputTokens?: number }
   | { kind: "error"; id: number; message: string };
 
 export type AiRunEvent =
@@ -1140,6 +1141,13 @@ function bridge(core: TauriCore, event: TauriEvent) {
     assistantCount: (request: { model: string; system: string; messages: AssistantMessage[]; webSearch?: boolean; webFetch?: string[]; deep?: boolean }) =>
       afterSettings(() => core.invoke<{ tokens: number; usd: number }>("assistant_count", { request })),
     assistantCancel: (id: number) => core.invoke<void>("assistant_cancel", { id }),
+    /** 地端模型（只有桌面版）：送出、測試連線（回傳伺服器上的模型名稱）、選填的 API 金鑰。回覆和 Claude 一樣以 `assistant-run` 事件回傳，停止也用 `assistantCancel`。 */
+    localModelSend: (id: number, request: { system: string; messages: AssistantMessage[]; deep?: boolean }) =>
+      afterSettings(() => core.invoke<void>("local_model_send", { id, request })),
+    localModelTest: (url: string, noProxy: boolean) => core.invoke<string[]>("local_model_test", { url, noProxy }),
+    localModelKeyStatus: () => core.invoke<boolean>("local_model_key_status"),
+    localModelKeySet: (key: string) => core.invoke<void>("local_model_key_set", { key }),
+    localModelKeyForget: () => core.invoke<void>("local_model_key_forget"),
     /** 把資料夾裡的文件送成一個批次（Message Batches；費用是平常的一半，結果之後才有）。 */
     assistantBatchCreate: (request: { model: string; system: string; folder: string; action: string; suffix: string; items: { path: string; content: string }[] }) =>
       afterSettings(() => core.invoke<AssistantBatch>("assistant_batch_create", { request })),

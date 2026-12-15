@@ -16,6 +16,7 @@ import { t } from "../i18n.ts";
 import { choose } from "../ui/choice.ts";
 import { icon } from "../ui/icons.ts";
 import { assistantEnabled, assistantKeyChanged } from "./assistant.ts";
+import { currentProvider, providerChanged } from "./assistant-provider.ts";
 import { app } from "./context.ts";
 import { settingsDialog } from "./settings-ui.ts";
 import { showPanel } from "./workspace-ui.ts";
@@ -156,7 +157,7 @@ function setup(): void {
   ready = true;
   void desktop.onAssistantRun(onRun);
   app.settings.subscribe((_s, changed) => {
-    if (changed.includes("claudeApiEnabled")) ctx?.redraw();
+    if (providerChanged(changed)) ctx?.redraw();
     else if (changed.includes("assistantProjects")) render();
   });
   // 在設定輸入或刪掉金鑰之後回到視窗：重新問一次。
@@ -292,7 +293,9 @@ async function draft(): Promise<void> {
     const recent = log?.commits.map((x) => x.summary) ?? [];
     const system = draftSystem();
     const content = draftContent(diff, recent);
-    if (!(await confirmFirst(root, files.length, Math.min(recent.length, DRAFT_LOG), system.length + content.length))) {
+    // 地端模型不計費：不用問費用。
+    const local = currentProvider() === "local";
+    if (!local && !(await confirmFirst(root, files.length, Math.min(recent.length, DRAFT_LOG), system.length + content.length))) {
       if (current()) {
         run = null;
         render();
@@ -303,7 +306,8 @@ async function draft(): Promise<void> {
     const id = ID_BASE + nextId++;
     run = { stage: "asking", token, id, text: "", how, root, info: { files: diff.files, partial: diff.partial, nameOnly: diff.nameOnly } };
     render();
-    await d.assistantSend(id, { model: app.settings.value.claudeModel, system, messages: [{ role: "user", content }] });
+    if (local) await d.localModelSend(id, { system, messages: [{ role: "user", content }], deep: false });
+    else await d.assistantSend(id, { model: app.settings.value.claudeModel, system, messages: [{ role: "user", content }] });
   } catch (e) {
     if (current()) fail(e instanceof Error ? e.message : String(e));
   }

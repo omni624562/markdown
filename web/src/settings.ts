@@ -48,6 +48,10 @@ export type ClaudeModel = (typeof CLAUDE_MODELS)[number];
 export type ChatgptSend = "off" | "desktop" | "web";
 /** 自動更新跟哪個版本：穩定版（維護者選定的版本）或搶先版（每次修改後的最新建置）。 */
 export type UpdateChannel = "stable" | "early";
+/** 助理用 Claude API 還是地端模型。 */
+export type AssistantProvider = "claude" | "local";
+/** 地端模型的自訂指示最多幾個字（原生端只取前 8000 字）。 */
+export const LOCAL_INSTRUCTIONS_MAX = 8000;
 
 /** 介面大小可以選的百分比。 */
 export const UI_SCALES = ["90", "100", "110", "125", "150"] as const;
@@ -173,7 +177,21 @@ export interface Settings {
   claudeModel: ClaudeModel;
   /** 每個月的費用上限（美元）；到了就停止送出（原生端檢查）。 */
   claudeMonthlyLimit: number;
-  /** 允許使用 Claude API 助理的專案（資料夾路徑）。 */
+  /**
+   * 地端模型（桌面版）：公司內部和 OpenAI 相容的模型伺服器，和 Claude API 分開設定、分開開關（見 desktop/src/local_model.rs）。
+   * 網址到 `/v1` 為止；上下文長度、回覆上限是 token 數；不經過 Proxy 時直接連線；自訂指示加在每一題的系統提示後面。
+   */
+  localModelEnabled: boolean;
+  localModelUrl: string;
+  localModelName: string;
+  localModelContext: number;
+  localModelMaxTokens: number;
+  localModelNoProxy: boolean;
+  localModelVision: boolean;
+  localModelInstructions: string;
+  /** Claude 和地端模型都開著時，助理用哪一個（助理的模型選單換）。 */
+  assistantProvider: AssistantProvider;
+  /** 允許使用 AI 助理的專案（資料夾路徑；Claude 與地端模型共用）。 */
   assistantProjects: string[];
   /** 第一次送出時勾了「以後不用再問」的專案。 */
   assistantConfirmed: string[];
@@ -283,6 +301,15 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   claudeApiEnabled: false,
   claudeModel: "claude-sonnet-5-5",
   claudeMonthlyLimit: 10,
+  localModelEnabled: false,
+  localModelUrl: "",
+  localModelName: "",
+  localModelContext: 32768,
+  localModelMaxTokens: 3072,
+  localModelNoProxy: true,
+  localModelVision: false,
+  localModelInstructions: "",
+  assistantProvider: "claude",
   assistantProjects: [],
   assistantConfirmed: [],
   assistantActions: [],
@@ -454,6 +481,33 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   bool("chatgptAcknowledged");
   bool("claudeApiEnabled");
   bool("claudeWebSearch");
+  bool("localModelEnabled");
+  bool("localModelNoProxy");
+  bool("localModelVision");
+  for (const key of ["localModelUrl", "localModelName"] as const) {
+    if (!(key in input)) continue;
+    const v = input[key];
+    if (typeof v === "string" && v.length <= 500) out[key] = v.trim();
+    else problems++;
+  }
+  if ("localModelInstructions" in input) {
+    const v = input.localModelInstructions;
+    if (typeof v === "string" && v.length <= LOCAL_INSTRUCTIONS_MAX) out.localModelInstructions = v;
+    else problems++;
+  }
+  for (const [key, [min, max]] of [
+    ["localModelContext", [1024, 2_000_000]],
+    ["localModelMaxTokens", [64, 200_000]],
+  ] as const) {
+    if (!(key in input)) continue;
+    const n = input[key];
+    if (typeof n === "number" && Number.isInteger(n) && n >= min && n <= max) out[key] = n;
+    else problems++;
+  }
+  if ("assistantProvider" in input) {
+    if (input.assistantProvider === "claude" || input.assistantProvider === "local") out.assistantProvider = input.assistantProvider;
+    else problems++;
+  }
   if ("claudeModel" in input) {
     const m = input.claudeModel;
     if (CLAUDE_MODELS.includes(m as ClaudeModel)) out.claudeModel = m as ClaudeModel;
