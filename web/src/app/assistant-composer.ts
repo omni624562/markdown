@@ -32,6 +32,8 @@ export interface ComposerParts {
   toggles(): ComposerToggle[];
   attach(): void;
   count(): void;
+  /** 估算費用只有 Claude 有（地端模型不計費）。 */
+  canCount(): boolean;
   /** 比較兩份文件（開對話框選）；沒有專案資料夾的平台（Android 版）沒有。 */
   compare?(): void;
   manageActions(): void;
@@ -64,7 +66,7 @@ export function initComposer(p: ComposerParts): { plus: HTMLButtonElement; more:
   plus.append(icon("plus"));
   setupMenu(plus, null, () => [
     { label: t("附加圖片或 PDF…"), icon: "paperclip", run: p.attach },
-    { label: t("估算這一題的費用"), icon: "calculator", run: p.count },
+    { label: t("估算這一題的費用"), icon: "calculator", run: p.count, when: p.canCount },
     ...(p.compare ? [{ label: t("比較兩份文件…"), icon: "git-compare", run: p.compare }] : []),
     "-",
     ...p.toggles().map((tg): MenuEntry => {

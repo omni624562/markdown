@@ -5,6 +5,7 @@
 import { t } from "../i18n.ts";
 import { icon } from "../ui/icons.ts";
 import { assistantEnabled, assistantOpen, toggleAssistant } from "./assistant.ts";
+import { providerChanged } from "./assistant-provider.ts";
 import { app } from "./context.ts";
 
 export function initAssistantButton(): void {
@@ -33,7 +34,7 @@ export function initAssistantButton(): void {
   const watch = new MutationObserver(sync);
   watch.observe(app.$("aside#outline-right"), { attributes: true, attributeFilter: ["hidden", "class"], subtree: true });
   app.settings.subscribe((_s, changed) => {
-    if (changed.includes("claudeApiEnabled")) sync();
+    if (providerChanged(changed)) sync();
   });
   sync();
 }

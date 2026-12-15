@@ -14,7 +14,7 @@ import { assistantKeyChanged } from "./assistant.ts";
 import { commitDraftKeyChanged } from "./assistant-commit.ts";
 import { app } from "./context.ts";
 
-function row(id: string, label: string, hint: string | undefined, control: HTMLElement, status?: HTMLElement): HTMLElement {
+export function row(id: string, label: string, hint: string | undefined, control: HTMLElement, status?: HTMLElement): HTMLElement {
   const el = document.createElement("div");
   el.className = "settings-row";
   const text = document.createElement("div");
@@ -34,7 +34,7 @@ function row(id: string, label: string, hint: string | undefined, control: HTMLE
   return el;
 }
 
-function button(label: string, run: () => void): HTMLButtonElement {
+export function button(label: string, run: () => void): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button";
   b.className = "btn btn-small";
@@ -43,7 +43,7 @@ function button(label: string, run: () => void): HTMLButtonElement {
   return b;
 }
 
-function switchInput(checked: boolean, onChange: (on: boolean) => void): HTMLInputElement {
+export function switchInput(checked: boolean, onChange: (on: boolean) => void): HTMLInputElement {
   const input = document.createElement("input");
   input.type = "checkbox";
   input.role = "switch";
@@ -137,6 +137,53 @@ function customActionsEditor(): { box: HTMLElement; render: () => void } {
   return { box, render };
 }
 
+/**
+ * 「哪些專案可以使用 AI」：Claude API 助理與地端模型共用同一份清單（`assistantProjects`），兩頁都列出來。
+ * Android 版沒有專案資料夾，不列出。
+ */
+export function projectsEditor(prefix = "assistant"): { elements: HTMLElement[]; refresh: () => Promise<void> } {
+  const desktopProjects = () => native?.projects() ?? Promise.resolve([]);
+  const projectsTitle = document.createElement("h5");
+  projectsTitle.className = "assistant-projects-title";
+  projectsTitle.textContent = t("哪些專案可以使用 AI");
+  const projects = document.createElement("div");
+  projects.className = "assistant-projects";
+  const projectsHint = document.createElement("small");
+  projectsHint.className = "assistant-projects-hint";
+  projectsHint.textContent = t("新專案預設不允許。Azure DevOps 下載的儲存庫就算打開也不會送出。");
+  const s = () => app.settings.value;
+  const renderProjects = (list: Project[]) => {
+    const paths = new Map(list.map((p) => [p.path, p.label]));
+    const root = app.workspaceRoot;
+    if (root && ![...paths.keys()].some((p) => listed([p], root.path))) paths.set(root.path, root.name);
+    // 允許過、但已經不在專案清單裡的資料夾也列出來，才能取消。
+    for (const p of s().assistantProjects) if (![...paths.keys()].some((k) => listed([k], p))) paths.set(p, p);
+    if (!paths.size) {
+      const empty = document.createElement("small");
+      empty.textContent = t("還沒有專案。開啟資料夾後會出現在這裡。");
+      projects.replaceChildren(empty);
+      return;
+    }
+    projects.replaceChildren(
+      ...[...paths].map(([path, label], i) => {
+        const input = switchInput(listed(s().assistantProjects, path), (on) =>
+          app.settings.update({ assistantProjects: toggled(s().assistantProjects, path, on) }),
+        );
+        input.setAttribute("aria-label", t("「{name}」可以使用 AI", { name: label }));
+        const r = row(`${prefix}-project-${i}`, label, path === label ? undefined : path, input);
+        r.title = path;
+        return r;
+      }),
+    );
+  };
+  // Android 版沒有專案資料夾：不分專案（不列出專案清單）。
+  const refreshProjects = async () => {
+    if (!isMobileApp) renderProjects(await desktopProjects().catch(() => []));
+  };
+
+  return { elements: isMobileApp ? [] : [projectsTitle, projects, projectsHint], refresh: refreshProjects };
+}
+
 /** 設定裡「Claude API 助理」那一頁的說明與選項。 */
 export function assistantSettings(): { desc: string; content: HTMLElement[] } | null {
   // 桌面版與 Android 版（原生端有助理）才有這一頁。
@@ -218,42 +265,7 @@ export function assistantSettings(): { desc: string; content: HTMLElement[] } | 
     used.textContent = u ? t("本月已用 {usd}", { usd: formatUsd(u.usd) }) : "";
   };
 
-  const projectsTitle = document.createElement("h5");
-  projectsTitle.className = "assistant-projects-title";
-  projectsTitle.textContent = t("哪些專案可以使用 AI");
-  const projects = document.createElement("div");
-  projects.className = "assistant-projects";
-  const projectsHint = document.createElement("small");
-  projectsHint.className = "assistant-projects-hint";
-  projectsHint.textContent = t("新專案預設不允許。Azure DevOps 下載的儲存庫就算打開也不會送出。");
-  const renderProjects = (list: Project[]) => {
-    const paths = new Map(list.map((p) => [p.path, p.label]));
-    const root = app.workspaceRoot;
-    if (root && ![...paths.keys()].some((p) => listed([p], root.path))) paths.set(root.path, root.name);
-    // 允許過、但已經不在專案清單裡的資料夾也列出來，才能取消。
-    for (const p of s().assistantProjects) if (![...paths.keys()].some((k) => listed([k], p))) paths.set(p, p);
-    if (!paths.size) {
-      const empty = document.createElement("small");
-      empty.textContent = t("還沒有專案。開啟資料夾後會出現在這裡。");
-      projects.replaceChildren(empty);
-      return;
-    }
-    projects.replaceChildren(
-      ...[...paths].map(([path, label], i) => {
-        const input = switchInput(listed(s().assistantProjects, path), (on) =>
-          app.settings.update({ assistantProjects: toggled(s().assistantProjects, path, on) }),
-        );
-        input.setAttribute("aria-label", t("「{name}」可以使用 AI", { name: label }));
-        const r = row(`assistant-project-${i}`, label, path === label ? undefined : path, input);
-        r.title = path;
-        return r;
-      }),
-    );
-  };
-  // Android 版沒有專案資料夾：不分專案（不列出專案清單）。
-  const refreshProjects = async () => {
-    if (!isMobileApp) renderProjects(await d.projects().catch(() => []));
-  };
+  const projects = projectsEditor("assistant");
 
   const web = switchInput(s().claudeWebSearch, (on) => app.settings.update({ claudeWebSearch: on }));
   web.dataset.key = "claudeWebSearch";
@@ -266,7 +278,7 @@ export function assistantSettings(): { desc: string; content: HTMLElement[] } | 
     row("assistantFontSize", t("字級"), t("助理側欄的字；在助理裡也可以按 Ctrl+=、Ctrl+-"), font),
     row("claudeMonthlyLimit", t("每月上限"), t("這個月估計的費用到了上限就停止送出"), limitBox, used),
     row("claudeWebSearch", t("允許上網查資料"), t("按「上網查」的那一題才搜尋（每次約 US$0.01）；也會讀問題裡的網址"), web),
-    ...(isMobileApp ? [] : [projectsTitle, projects, projectsHint]),
+    ...projects.elements,
     custom.box,
   );
   card.append(
@@ -284,7 +296,7 @@ export function assistantSettings(): { desc: string; content: HTMLElement[] } | 
   };
   app.settings.subscribe((_, changed) => {
     sync();
-    if (changed.includes("assistantProjects")) void refreshProjects();
+    if (changed.includes("assistantProjects")) void projects.refresh();
     // 自己在這頁改的不用重畫（輸入中的游標不會跳掉）。
     if (changed.includes("assistantActions") && !custom.box.contains(document.activeElement)) custom.render();
   });
@@ -292,11 +304,11 @@ export function assistantSettings(): { desc: string; content: HTMLElement[] } | 
   custom.render();
   void refreshKey();
   void refreshUsage();
-  void refreshProjects();
+  void projects.refresh();
   // 每次打開設定時更新用量與專案清單。
   card.addEventListener("assistant-refresh", () => {
     void refreshUsage();
-    void refreshProjects();
+    void projects.refresh();
   });
   return { desc, content: [card] };
 }

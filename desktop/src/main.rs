@@ -40,6 +40,7 @@ mod images;
 mod io;
 mod jump_list;
 mod lexical;
+mod local_model;
 mod locales;
 mod login;
 mod navigation;
@@ -672,6 +673,11 @@ fn main() {
             assistant::assistant_send,
             assistant::assistant_count,
             assistant::assistant_cancel,
+            local_model::local_model_send,
+            local_model::local_model_test,
+            local_model::local_model_key_status,
+            local_model::local_model_key_set,
+            local_model::local_model_key_forget,
             assistant::batch::assistant_batch_create,
             assistant::batch::assistant_batch_list,
             assistant::batch::assistant_batch_check,

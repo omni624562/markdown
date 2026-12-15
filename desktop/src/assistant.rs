@@ -346,6 +346,15 @@ pub(crate) fn check(
     if settings["claudeApiEnabled"] != true {
         return Err(tr!("請先在設定開啟「Claude API 助理」"));
     }
+    check_project(settings, root, origin)
+}
+
+/// 目前的資料夾允許送給 AI 嗎（Claude API 與地端模型共用，見 local_model.rs）？不允許時回傳原因。
+pub(crate) fn check_project(
+    settings: &serde_json::Value,
+    root: Option<&Path>,
+    origin: Option<&str>,
+) -> Result<(), String> {
     // Android 版沒有專案資料夾：不分專案，開了助理就能用（見 android/src/lib.rs）。
     if cfg!(omarker_mobile) {
         return Ok(());
@@ -771,6 +780,19 @@ enum RunEvent {
 #[derive(Default)]
 pub struct AssistantRuns(Mutex<HashMap<u64, Arc<AtomicBool>>>);
 
+impl AssistantRuns {
+    /// 記下一個進行中的回答（「停止」時設成 true）；地端模型（local_model.rs）也用同一份。
+    pub(crate) fn start(&self, id: u64) -> Arc<AtomicBool> {
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.0.lock().insert(id, cancel.clone());
+        cancel
+    }
+
+    pub(crate) fn finish(&self, id: u64) {
+        self.0.lock().remove(&id);
+    }
+}
+
 /// 送出（或估算）之前的檢查：功能開著、專案允許、內容與附件在範圍內、有金鑰、沒超過每月上限。
 /// 回傳模型、金鑰和要送給 Claude API 的要求。
 fn prepare(
@@ -846,12 +868,11 @@ pub fn assistant_send(
 ) -> Result<(), String> {
     let (m, key, body) = prepare(&app, &request)?;
     let body = body.to_string();
-    let cancel = Arc::new(AtomicBool::new(false));
-    runs.0.lock().insert(id, cancel.clone());
+    let cancel = runs.start(id);
     std::thread::spawn(move || {
         let event = run(&app, id, m, &key, &body, &cancel);
         let _ = app.emit("assistant-run", event);
-        app.state::<AssistantRuns>().0.lock().remove(&id);
+        app.state::<AssistantRuns>().finish(id);
     });
     Ok(())
 }

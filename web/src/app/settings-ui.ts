@@ -3,6 +3,7 @@
  */
 import { loadPatExpiry, savePatExpiry } from "../pat-expiry.ts";
 import { assistantSettings } from "./assistant-settings.ts";
+import { localModelSettings } from "./local-model-settings.ts";
 import { desktop, native } from "../desktop.ts";
 import { fontStack } from "../fonts.ts";
 import { t, currentLang } from "../i18n.ts";
@@ -244,6 +245,7 @@ function createSettingsDialog(SettingsDialog: typeof import("../ui/settings-dial
           copyRegistration: (tool) => app.ai!.copyRegistration(tool),
           chatgptDesktop: chatgptDesktopFound,
           assistant: assistantSettings,
+          localModel: localModelSettings,
         }
       : native
         ? // Android 版：原生端只有 Claude API 助理。

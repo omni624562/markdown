@@ -283,6 +283,12 @@ mod tests {
         "assistant_batch_check",
         "assistant_batch_cancel",
         "assistant_batch_remove",
+        // 地端模型也有自己的開關（`localModelEnabled`，送出前在 local_model.rs 檢查）。
+        "local_model_key_status",
+        "local_model_key_set",
+        "local_model_key_forget",
+        "local_model_test",
+        "local_model_send",
         "app_version",
         "update_check",
         "update_install",

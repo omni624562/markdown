@@ -41,6 +41,8 @@ export interface AiHooks {
   chatgptDesktop?(): boolean;
   /** 「Claude API 助理」那一頁的說明與內容（見 app/assistant-settings.ts）。 */
   assistant?(): { desc: string; content: HTMLElement[] } | null;
+  /** 「地端模型」那一頁（只有桌面版，見 app/local-model-settings.ts）。 */
+  localModel?(): { desc: string; content: HTMLElement[] } | null;
   /** 只有 Claude API 助理（Android 版）：沒有 AI 協作（Claude Code、Codex）。 */
   assistantOnly?: boolean;
 }
@@ -500,6 +502,13 @@ export class SettingsDialog {
       page.append(...assistant.content);
       body.append(page);
     }
+    // 地端模型也自成一頁：公司內部的模型伺服器，和 Claude API 助理分開開關。
+    const local = this.#ai?.localModel?.();
+    if (local) {
+      const page = this.#section(t("地端模型"), "server", local.desc);
+      page.append(...local.content);
+      body.append(page);
+    }
     // 下載、上傳儲存庫與顯示工作項目是一次性的動作，在 ⋯ 選單、指令面板與 Git 面板：設定裡只放帳號與選項。
     const gitPage = github ? this.#gitPage(github) : null;
     const adoPage = ado ? this.#adoPage(ado) : null;
@@ -532,7 +541,7 @@ export class SettingsDialog {
   /** 開啟設定；`page` 是分類名稱（例如「AI 協作」）。 */
   open(page?: string): void {
     this.#sync();
-    this.#dialog.querySelector("#assistant-settings")?.dispatchEvent(new Event("assistant-refresh"));
+    for (const id of ["#assistant-settings", "#local-model-settings"]) this.#dialog.querySelector(id)?.dispatchEvent(new Event("assistant-refresh"));
     this.#dialog.showModal();
     // 焦點放在目前的分類上（不要一打開就把框框畫在「完成」按鈕上）。
     this.#dialog.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus();
