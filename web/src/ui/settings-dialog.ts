@@ -1,4 +1,5 @@
 import { PHONE_HIDDEN_ROWS, PhoneSettings, isPhone } from "./settings-phone.ts";
+import { FOCUS_LOG_STYLES, focusLogStyleName } from "../focus-text.ts";
 import {
   DEFAULTS,
   FONT_SIZE_RANGE,
@@ -45,6 +46,7 @@ export interface AiHooks {
 }
 
 const SELECT_OPTIONS: Partial<Record<keyof Settings, [string, string][]>> = {
+  focusLogStyle: FOCUS_LOG_STYLES.map((s) => [s, s === "table" ? t("{name}（預設）", { name: focusLogStyleName(s) }) : focusLogStyleName(s)]),
   updateChannel: [
     ["stable", t("穩定版（建議）")],
     ["early", t("搶先版")],
@@ -326,6 +328,11 @@ const EDIT_GROUPS: Group[] = [
                   name: WORK_ITEMS_VAR,
                 });
               },
+            },
+            {
+              key: "focusLogStyle" as const,
+              label: t("專注紀錄的樣式"),
+              hint: t("專注在一個工作項目、結束時寫進今天筆記的「專注紀錄」段落要怎麼排：表格、時間軸、勾選清單、依工作項目彙總、提示框或精簡；每次結束會依這個樣式重排整段"),
             },
           ],
         },
