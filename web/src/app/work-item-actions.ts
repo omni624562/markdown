@@ -36,7 +36,10 @@ import { teamsEntries } from "./teams-notify.ts";
 import { issueView } from "./wiki-edit.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { reportError } from "./git-actions.ts";
+import { focused, focusOn, onFocusChange, stopFocus } from "./focus.ts";
 
+// 開始或結束專注：工作項目標頭的「專注」按鈕跟著換。
+onFocusChange(() => issueView.updateFocus());
 
 /** 每種工作項目可以設定的狀態（同一個專案、類型只讀一次）。 */
 const workItemStates = new Map<string, Loaded<string[]>>();
@@ -269,6 +272,10 @@ export function showWorkItem(item: AdoWorkItem): void {
     history: () => showWorkItemHistory(item),
     teams: () => teamsEntries(detail, app.ado?.account?.name ?? ""),
     deleteItem: () => void deleteWorkItem(item, detail).catch(reportError),
+    focus: {
+      has: () => focused()?.id === item.id,
+      toggle: () => void (focused()?.id === item.id ? stopFocus() : focusOn(detail ?? item)).catch(reportError),
+    },
     shortcut: {
       has: () => barShortcuts.some((s) => isWorkItemShortcut(s) && s.workItem === item.id),
       toggle: () => toggleWorkItemShortcut(item),
