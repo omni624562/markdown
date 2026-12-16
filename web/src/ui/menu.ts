@@ -57,6 +57,7 @@ function actionBox(actions: MenuItemAction[]): HTMLElement {
     // 開著的開關（例如已經釘了）一直看得到。
     b.className = `menu-action${a.on ? " on" : ""}${a.hoverOnly && !(a.toggle && a.on) ? " hover-only" : ""}`;
     b.setAttribute("role", "button");
+    b.dataset.icon = a.icon;
     b.setAttribute("aria-label", a.label);
     if (a.toggle) b.setAttribute("aria-pressed", String(!!a.on));
     b.title = a.label;
