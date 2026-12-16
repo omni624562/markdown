@@ -215,6 +215,8 @@ export interface Settings {
   claudeWebSearch: boolean;
   /** 助理「更多」選單裡的自訂動作。 */
   assistantActions: AssistantCustomAction[];
+  /** 釘在助理輸入框上方的動作（內建動作的代號，自訂動作是 `custom:<名稱>`），照釘的順序。 */
+  assistantPinned: string[];
   /** 助理側欄的字級（px）；和編輯區的字級分開。 */
   assistantFontSize: number;
   quickActions: QuickAction[];
@@ -333,6 +335,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   assistantProjects: [],
   assistantConfirmed: [],
   assistantActions: [],
+  assistantPinned: ["summary", "rewrite", "translate", "review"],
   claudeWebSearch: false,
   assistantFontSize: 13,
   mcpServer: true,
@@ -423,6 +426,7 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
     assistantProjects: [],
     assistantConfirmed: [],
     assistantActions: [],
+    assistantPinned: [...DEFAULTS.assistantPinned],
     spellIgnore: [],
     activityOrder: [],
     activityHidden: [...DEFAULTS.activityHidden],
@@ -555,7 +559,7 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
     if (typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1000) out.claudeMonthlyLimit = Math.round(n * 100) / 100;
     else problems++;
   }
-  for (const key of ["assistantProjects", "assistantConfirmed"] as const) {
+  for (const key of ["assistantProjects", "assistantConfirmed", "assistantPinned"] as const) {
     if (!(key in input)) continue;
     const list = input[key];
     if (Array.isArray(list)) {

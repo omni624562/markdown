@@ -1,8 +1,9 @@
 /**
- * 助理輸入框的「＋」與還沒開始對話時的常用動作。
+ * 助理輸入框的「＋」與輸入框上方的動作列。
  *
  * 輸入框只留打開的選項（輸入框上方的標籤）、輸入的地方、「＋」與送出：
- * - 摘要、改寫、翻譯、審稿：對話區還是空的時候，排在輸入框上方（`.assistant-suggest`，見 styles.css），其他的在「更多…」。
+ * - 動作列（`.assistant-row`）：一直在輸入框上方（對話中也在），一行排釘選的動作，最後是「更多…」。
+ *   預設釘摘要、改寫、翻譯、審稿；選單裡每個動作右邊的 📌 決定要不要排在這一列（設定的 `assistantPinned`）。
  * - 「＋」選單分兩區：「附加」（圖片或 PDF、比較兩份文件）與「這一題要送」（目前的文件／整個專案／上網查／深入思考的切換鈕），
  *   下面是全部的寫作動作與估算費用。
  * - 寫作動作的選單分成改文字、整理、產出三區（每項有圖示），自訂動作另成一區。
@@ -11,7 +12,7 @@
 import type { ActionSection, AssistantAction } from "../assistant-text.ts";
 import { t } from "../i18n.ts";
 import { icon } from "../ui/icons.ts";
-import { type MenuEntry, setupMenu } from "../ui/menu.ts";
+import { type MenuEntry, type MenuItemAction, setupMenu } from "../ui/menu.ts";
 
 /** 「＋」選單裡的開關（和輸入框上方的標籤是同一組狀態）。 */
 export interface ComposerToggle {
@@ -43,7 +44,13 @@ export interface ComposerParts {
   /** 比較兩份文件（開對話框選）；沒有專案資料夾的平台（Android 版）沒有。 */
   compare?(): void;
   manageActions(): void;
+  /** 釘在動作列的動作（`pinKey`）。 */
+  pinned(): string[];
+  setPinned(keys: string[]): void;
 }
+
+/** 釘選用的代號：自訂動作用名稱（順序會變），內建動作用代號。 */
+export const pinKey = (a: AssistantAction): string => (a.group === "custom" ? `custom:${a.label()}` : a.id);
 
 export const actionLabel = (a: AssistantAction): string => a.label();
 
@@ -53,8 +60,8 @@ const SECTIONS: { id: ActionSection; label: () => string }[] = [
   { id: "produce", label: () => t("產出") },
 ];
 
-/** 寫作動作的選單項目（`withMain`：連摘要、改寫等主要動作一起列）：分區加小標題，最後是自訂動作與管理自訂動作。 */
-function writeEntries(p: ComposerParts, withMain: boolean): MenuEntry[] {
+/** 寫作動作的選單項目（「＋」的寫作動作與「更多…」一樣）：分區加小標題，最後是自訂動作與管理自訂動作。 */
+function writeEntries(p: ComposerParts): MenuEntry[] {
   const { main, more } = p.actions();
   // 要先選取文字的動作：名稱不加說明，還沒選取時字變淡（滑鼠移上去說明），選了就正常顯示。
   const item = (a: AssistantAction): MenuEntry => ({
@@ -64,8 +71,9 @@ function writeEntries(p: ComposerParts, withMain: boolean): MenuEntry[] {
     muted: () => a.needsSelection && !p.hasSelection(),
     hint: a.needsSelection ? t("先選取要「{name}」的文字", { name: a.label() }) : undefined,
     run: () => p.run(a),
+    actions: [pinAction(p, a)],
   });
-  const builtIn = [...(withMain ? main : []), ...more].filter((a) => a.group !== "custom");
+  const builtIn = [...main, ...more].filter((a) => a.group !== "custom");
   const custom = more.filter((a) => a.group === "custom");
   const out: MenuEntry[] = [];
   for (const section of SECTIONS) {
@@ -79,7 +87,30 @@ function writeEntries(p: ComposerParts, withMain: boolean): MenuEntry[] {
   return out;
 }
 
-export function initComposer(p: ComposerParts): { plus: HTMLButtonElement; more: HTMLButtonElement } {
+/** 選單項目右邊的 📌：釘了就排在輸入框上方的動作列（沒釘的滑鼠移上去才出現）。 */
+function pinAction(p: ComposerParts, a: AssistantAction): MenuItemAction {
+  const key = pinKey(a);
+  return {
+    icon: "pin",
+    label: t("釘在輸入框上方"),
+    on: p.pinned().includes(key),
+    hoverOnly: true,
+    toggle: true,
+    run: () => {
+      const now = p.pinned();
+      p.setPinned(now.includes(key) ? now.filter((k) => k !== key) : [...now, key]);
+    },
+  };
+}
+
+/** 釘選的動作（照釘的順序；設定裡有、但已經刪掉的自訂動作略過）。 */
+export function pinnedActions(p: ComposerParts): AssistantAction[] {
+  const { main, more } = p.actions();
+  const all = [...main, ...more];
+  return p.pinned().flatMap((k) => all.filter((a) => pinKey(a) === k).slice(0, 1));
+}
+
+export function initComposer(p: ComposerParts): { plus: HTMLButtonElement; more: HTMLButtonElement; renderRow: () => void } {
   const plus = document.createElement("button");
   plus.type = "button";
   plus.id = "assistant-plus";
@@ -100,32 +131,57 @@ export function initComposer(p: ComposerParts): { plus: HTMLButtonElement; more:
       return { label: tg.label, icon: tg.icon, checked: () => on, switch: true, keepOpen: true, run: () => tg.set((on = !on)) };
     }),
     "-",
-    { label: t("寫作動作"), icon: "pen-line", items: writeEntries(p, true) },
+    { label: t("寫作動作"), icon: "pen-line", items: writeEntries(p) },
     { label: t("估算這一題的費用"), icon: "calculator", run: p.count, when: p.canCount },
   ]);
   p.bar.prepend(plus);
 
-  // 還沒開始對話：常用動作排在輸入框上方（對話區是空的才顯示，見 styles.css）。
-  const suggest = document.createElement("div");
-  suggest.className = "assistant-suggest";
-  const hint = Object.assign(document.createElement("p"), { textContent: t("問這份文件，或選一個：") });
+  // 對話區還是空的時候的提示（見 styles.css）。
+  const hint = Object.assign(document.createElement("p"), { className: "assistant-suggest", textContent: t("問這份文件，或選一個：") });
+
+  // 動作列：釘選的動作一行排開（太多時左右捲動），「更多…」固定在右邊。
+  const row = document.createElement("div");
+  row.className = "assistant-row";
   const list = document.createElement("div");
-  for (const a of p.actions().main) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = a.label();
-    b.title = a.needsSelection ? t("先選取文字") : a.prompt();
-    b.addEventListener("click", () => p.run(a));
-    list.append(b);
-  }
+  list.className = "assistant-row-list";
   const more = document.createElement("button");
   more.type = "button";
   more.id = "assistant-write";
+  more.className = "assistant-row-more";
+  more.title = t("全部的寫作動作（按 📌 排到這一列）");
   more.textContent = t("更多…");
-  more.title = t("更多寫作動作");
-  setupMenu(more, null, () => writeEntries(p, false));
-  list.append(more);
-  suggest.append(hint, list);
-  p.log.after(suggest);
-  return { plus, more };
+  setupMenu(more, null, () => writeEntries(p));
+  // 內容沒變不重畫（切換分頁時常常呼叫；重畫會讓剛好按下去的按鈕失效）。
+  let shown: string | null = null;
+  const renderRow = () => {
+    const actions = pinnedActions(p).filter((a) => p.available?.(a) ?? true);
+    const key = actions.map((a) => `${pinKey(a)}\n${actionLabel(a)}`).join("\n");
+    if (key === shown) return;
+    shown = key;
+    list.replaceChildren(
+      ...actions.map((a) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.append(icon(a.icon ?? "wand-sparkles"), Object.assign(document.createElement("span"), { textContent: actionLabel(a) }));
+        b.title = a.needsSelection ? t("先選取要「{name}」的文字", { name: a.label() }) : a.prompt();
+        b.addEventListener("click", () => p.run(a));
+        return b;
+      }),
+    );
+    fade();
+  };
+  // 放不下時右邊漸漸淡掉，看得出還能往右捲。
+  const fade = () => list.classList.toggle("more-right", list.scrollLeft + list.clientWidth < list.scrollWidth - 1);
+  list.addEventListener("scroll", fade, { passive: true });
+  // 滑鼠滾輪（只有上下）也能左右捲。
+  list.addEventListener("wheel", (e) => {
+    if (list.scrollWidth <= list.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    list.scrollLeft += e.deltaY;
+  });
+  new ResizeObserver(fade).observe(list);
+  renderRow();
+  row.append(list, more);
+  p.log.after(hint, row);
+  return { plus, more, renderRow };
 }

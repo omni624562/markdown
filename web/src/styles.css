@@ -5147,14 +5147,21 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .assistant-plus:hover:not(:disabled), .assistant-plus[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
 .assistant-plus:disabled { opacity: 0.5; cursor: default; }
 .assistant-plus .icon { width: 16px; height: 16px; }
-/* 還沒開始對話：常用動作排在輸入框上方。 */
+/* 對話區還是空的時候的提示。 */
 .assistant-suggest { display: none; }
-.assistant-log:empty + .assistant-suggest { display: flex; flex-direction: column; gap: 10px; align-items: center; padding: 0 14px 14px; }
-.assistant-suggest p { margin: 0; color: var(--muted); font-size: calc(var(--assistant-font, 13px) - 0.5px); }
-.assistant-suggest div { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-.assistant-suggest button { min-height: 32px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 16px; background: var(--surface-raised); color: var(--fg); font: var(--assistant-font, 13px) var(--font-ui); cursor: pointer; }
-.assistant-suggest button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-.assistant-suggest button:disabled { opacity: 0.5; cursor: default; }
+.assistant-log:empty + .assistant-suggest { display: block; margin: 0; padding: 0 14px 10px; color: var(--muted); font-size: calc(var(--assistant-font, 13px) - 0.5px); text-align: center; }
+/* 動作列（app/assistant-composer.ts）：一直在輸入框上方，一行排釘選的動作，太多時左右捲動；「更多…」固定在右邊。 */
+.assistant-row { display: flex; flex: none; gap: 6px; align-items: center; margin: 0 10px 6px; }
+.assistant-row-list { display: flex; flex: 0 1 auto; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.assistant-row-list.more-right { mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
+.assistant-row-list::-webkit-scrollbar { display: none; }
+.assistant-row-list:empty { display: none; }
+.assistant-row button { display: inline-flex; flex: none; gap: 5px; align-items: center; height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: 13px; background: var(--bg); color: var(--fg); font: calc(var(--assistant-font, 13px) - 0.5px) var(--font-ui); white-space: nowrap; cursor: pointer; }
+.assistant-row button .icon { width: 14px; height: 14px; color: var(--muted); }
+.assistant-row button:hover:not(:disabled), .assistant-row button[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.assistant-row button:hover:not(:disabled) .icon { color: var(--accent); }
+.assistant-row button:disabled { opacity: 0.5; cursor: default; }
+.assistant-row .assistant-row-more { border-style: dashed; color: var(--muted); }
 /* 估算的結果：輸入框上方一行小字。 */
 .assistant-count { margin: 0; padding: 2px 10px 0; color: var(--muted); font-size: 12px; }
 .assistant-count[hidden] { display: none; }
@@ -5445,11 +5452,11 @@ body.phone .assistant-plus .icon { width: 22px; height: 22px; }
 body.phone .assistant-quick .assistant-send { width: 42px; height: 42px; margin-left: auto; border-radius: 50%; }
 body.phone .assistant-send .icon { width: 20px; height: 20px; }
 /* 還沒開始對話：常用動作排成大按鈕，貼在輸入框上方。 */
-body.phone .assistant-log:empty + .assistant-suggest { gap: 12px; padding: 0 16px 16px; }
-body.phone .assistant-suggest p { font-size: 14px; }
-body.phone .assistant-suggest div { gap: 10px; }
-body.phone .assistant-suggest button { min-height: 44px; padding: 0 18px; border-radius: 22px; font-size: 16px; }
-body.phone .assistant-suggest button:active { background: var(--active-line); }
+body.phone .assistant-log:empty + .assistant-suggest { padding: 0 16px 12px; font-size: 14px; }
+body.phone .assistant-row { gap: 8px; margin-bottom: 8px; }
+body.phone .assistant-row-list { gap: 8px; }
+body.phone .assistant-row button { height: 36px; padding: 0 14px; border-radius: 18px; font-size: 15px; }
+body.phone .assistant-row button:active { background: var(--active-line); }
 /* 「＋」選單：每一列一個圖示、名稱與一行說明；開關在右邊。 */
 .assistant-sheet { max-height: 85dvh; overflow: auto; }
 .assistant-sheet .phone-row { height: auto; min-height: 56px; padding-block: 8px; }
@@ -5458,6 +5465,10 @@ body.phone .assistant-suggest button:active { background: var(--active-line); }
 .assistant-sheet .phone-row .switch { flex: none; pointer-events: none; }
 .assistant-sheet .phone-row.is-off { opacity: 0.6; }
 .assistant-sheet .assistant-sheet-back { font-weight: 600; border-bottom: 1px solid var(--border); }
+.assistant-sheet .phone-pin { display: inline-grid; flex: none; place-items: center; width: 40px; height: 40px; margin-right: -8px; border-radius: 20px; color: var(--muted); font-style: normal; }
+.assistant-sheet .phone-pin:active { background: var(--active-line); }
+.assistant-sheet .phone-pin .icon { width: 18px; height: 18px; opacity: 0.55; }
+.assistant-sheet .phone-pin.on .icon { color: var(--accent); fill: currentColor; opacity: 1; }
 .assistant-sheet-usage { margin: 6px 24px 0; color: var(--muted); font-size: 13px; }
 .assistant-sheet-usage:empty { display: none; }
 
