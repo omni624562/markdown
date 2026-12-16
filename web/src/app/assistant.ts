@@ -641,16 +641,9 @@ function dropLast(): Pending | null {
   return p;
 }
 
-/**
- * 接續追問（再短一點、更正式、改成條列、翻成英文）：照著改上一個回答（對話紀錄裡有它）。
- * 上一題是會取代選取文字的動作（改寫、翻譯…）時，改好的一樣是建議卡片，按「套用」取代同一段選取的文字；
- * 其他的就是一般的回答。
- */
-function followUp(p: Pending, f: FollowUp): void {
-  const replace = p.action?.mode === "replace" && !viewedDoc();
-  const action: AssistantAction = replace
-    ? { ...p.action!, label: f.label, prompt: f.prompt }
-    : { id: `follow-${f.id}`, label: f.label, prompt: f.prompt, needsSelection: false, mode: "answer", group: "write" };
+/** 接續追問（再短一點、更正式、改成條列、翻成英文）：照著改上一個回答（對話紀錄裡有它）。 */
+function followUp(f: FollowUp): void {
+  const action: AssistantAction = { id: `follow-${f.id}`, label: f.label, prompt: f.prompt, needsSelection: false, mode: "answer", group: "write" };
   void send(action.prompt(), action);
 }
 
@@ -676,7 +669,7 @@ function offerRedo(p: Pending): void {
       b.type = "button";
       b.textContent = f.label();
       b.title = f.prompt();
-      b.addEventListener("click", () => followUp(p, f));
+      b.addEventListener("click", () => followUp(f));
       chips.append(b);
     }
     p.answer.append(chips);
