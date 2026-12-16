@@ -433,7 +433,7 @@ test("問整個專案：相關的筆記一篇一個可以標出處的區塊；�
   const panel = page.locator("#assistant-panel");
   await panel.waitFor();
   await panel.locator("#assistant-plus").click();
-  await page.locator("#assistant-plus-popover").getByRole("menuitemradio", { name: "問整個專案" }).click();
+  await page.locator("#assistant-plus-popover").getByRole("menuitemcheckbox", { name: "問整個專案" }).click();
   await panel.locator(".assistant-chip", { hasText: "整個專案" }).waitFor();
   await panel.locator("textarea").fill("NAS 備份怎麼做？");
   await panel.locator("textarea").press("Enter");
@@ -498,7 +498,7 @@ test("上網查資料：設定沒開時「＋」選單的「上網查」註明�
   await panel.locator(".assistant-tools").waitFor();
 
   await panel.locator("#assistant-plus").click();
-  await page.locator("#assistant-plus-popover").getByRole("menuitemradio", { name: "上網查" }).click();
+  await page.locator("#assistant-plus-popover").getByRole("menuitemcheckbox", { name: "上網查" }).click();
   await panel.locator(".assistant-chip", { hasText: "上網查" }).waitFor();
   await panel.locator("textarea").fill("NAS 硬碟要選哪一種？");
   await panel.locator("textarea").press("Enter");

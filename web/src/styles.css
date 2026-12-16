@@ -1166,6 +1166,11 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 /* 和上一項同一個圖示時留空白（見 menu.ts 的 hideRepeatedIcons），文字照樣對齊。 */
 .menu button .menu-icon-blank { display: inline-block; flex: none; width: 18px; height: 18px; }
 .menu button[aria-checked="true"] > .icon:last-child { color: var(--accent); }
+/* 開關畫成切換鈕（見 menu.ts 的 switch）：關著是灰的，打開是主色，圓點跟著移到右邊。 */
+.menu button .menu-switch { position: relative; flex: none; width: 30px; height: 17px; border-radius: 9px; background: var(--border-strong); transition: background 0.15s; }
+.menu button .menu-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); transition: left 0.15s; }
+.menu button[aria-checked="true"] .menu-switch { background: var(--accent); }
+.menu button[aria-checked="true"] .menu-switch::after { left: 15px; }
 /* 下拉選單（<select>）的清單：至少和下拉選單一樣寬，名稱很長時可以更寬（見 select-menu.ts）；目前選的打勾。 */
 .select-menu { max-width: calc(100vw - 16px); }
 .select-menu button[aria-selected="true"] > .icon:last-child { color: var(--accent); }

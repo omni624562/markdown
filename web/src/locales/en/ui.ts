@@ -1274,7 +1274,6 @@ export const ui: Record<string, Translation> = {
   // app/assistant-composer.ts
   "請看附上的檔案。": "Please look at the attached files.",
   "附加檔案、上網查、深入思考、寫作動作…": "Attach files, web search, deep thinking, writing actions…",
-  "附加圖片或 PDF…": "Attach Images or PDFs…",
   "估算這一題的費用": "Estimate the Cost",
   "{name}（要先在設定開啟）": "{name} (turn on in Settings first)",
   "寫作動作": "Writing Actions",
@@ -1359,7 +1358,6 @@ export const ui: Record<string, Translation> = {
   "兩份共約 {n} 字，超過一次能比較的上限（{max} 字），不會送出。請先把要比的章節各自存成比較短的檔案再比。": "About {n} characters in total, over the limit for one comparison ({max} characters), so nothing is sent. Save the sections you want to compare as shorter files first.",
   "這兩份文件的內容一模一樣，沒有差異可以比。": "These two documents are identical; there is nothing to compare.",
   "「{name}」是空的，沒有內容可以比。": "\"{name}\" is empty; there is nothing to compare.",
-  "選兩份文件（例如兩個版本的規格、合約），請助理列出實質的差異": "Choose two documents (for example, two versions of a spec or contract) and ask the assistant to list the substantive differences",
   "「{old}」和「{new}」兩份文件": "the two documents \"{old}\" and \"{new}\"",
   "兩份文件加起來約 {n} 字，超過一次能比較的上限（{max} 字），沒有送出。": "The two documents total about {n} characters, over the limit for one comparison ({max} characters). Nothing was sent.",
   "助理還在回答上一題，等它答完（或按停止）再比較。": "The assistant is still answering the previous question. Wait for it to finish (or press Stop) before comparing.",

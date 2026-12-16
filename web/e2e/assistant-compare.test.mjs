@@ -93,7 +93,8 @@ test("助理面板的「比較兩份文件…」：目前的文件是新的版�
   await panel.waitFor();
   // 輸入框裡打到一半的問題：比較送出之後還在。
   await panel.locator(".assistant-input textarea").fill("打到一半的問題");
-  await panel.locator("#assistant-compare").click();
+  await panel.locator("#assistant-plus").click();
+  await page.locator("#assistant-plus-popover").getByRole("menuitem", { name: "比較兩份文件…" }).click();
   const dialog = dialogOf(page);
   await dialog.waitFor();
   assert.equal(await dialog.locator("h2").textContent(), "比較兩份文件");
@@ -436,7 +437,8 @@ test("地端模型：對話框寫送到地端模型、不估費用，比較送�
   await page.keyboard.press("Control+Shift+L");
   const panel = page.locator("#assistant-panel");
   await panel.waitFor();
-  await panel.locator("#assistant-compare").click();
+  await panel.locator("#assistant-plus").click();
+  await page.locator("#assistant-plus-popover").getByRole("menuitem", { name: "比較兩份文件…" }).click();
   const dialog = dialogOf(page);
   await dialog.waitFor();
   await side(page, "old").click();
