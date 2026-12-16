@@ -442,7 +442,7 @@ test("地端模型：對話框寫送到地端模型、不估費用，比較送�
   await side(page, "old").click();
   await pick(page, "規格 v1");
   await dialog.locator(".compare-status", { hasText: "地端模型不計費" }).waitFor();
-  assert.match(await dialog.textContent(), /會送到地端模型，不會送到 Anthropic/);
+  assert.match(await dialog.textContent(), /會送到地端模型。/);
   assert.doesNotMatch(await dialog.textContent(), /估計費用/);
   await dialog.getByRole("button", { name: "比較", exact: true }).click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "local_model_send"));

@@ -1403,6 +1403,6 @@ export const main: Record<string, Translation> = {
   "地端模型還沒允許讀 Azure DevOps 的內容。": "The local model isn't allowed to read Azure DevOps content yet.",
   "送到地端模型・修改要按「套用」": "Sent to the local model · changes need Apply",
   "內容送到設定裡的地端模型伺服器，不會送到 Anthropic。修改都要你按「套用」。": "Content is sent to the local model server in Settings, not to Anthropic. Changes are only made when you click Apply.",
-  "兩份文件的內容會送到地端模型，不會送到 Anthropic。回答顯示在助理面板，可以複製、插入文件。": "Both documents are sent to the local model, not to Anthropic. The answer appears in the assistant panel, where you can copy it or insert it into a document.",
+  "兩份文件的內容會送到地端模型。回答顯示在助理面板，可以複製、插入文件。": "Both documents are sent to the local model. The answer appears in the assistant panel, where you can copy it or insert it into a document.",
   "兩份共約 {n} 字（地端模型不計費）。": "About {n} characters in total (the local model is free).",
 };

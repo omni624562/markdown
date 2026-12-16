@@ -239,7 +239,7 @@ export async function openCompare(preset?: { path?: string; tab?: Doc }): Promis
   const note = el(
     "p",
     "pdf-hint",
-    local ? t("兩份文件的內容會送到地端模型，不會送到 Anthropic。回答顯示在助理面板，可以複製、插入文件。") : t("兩份文件的內容會送到 Anthropic（Claude API）。回答顯示在助理面板，可以複製、插入文件。"),
+    local ? t("兩份文件的內容會送到地端模型。回答顯示在助理面板，可以複製、插入文件。") : t("兩份文件的內容會送到 Anthropic（Claude API）。回答顯示在助理面板，可以複製、插入文件。"),
   );
   const actions = el("div", "choice-actions");
   const cancel = el("button", "btn", t("取消"));
