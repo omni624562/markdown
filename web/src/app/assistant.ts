@@ -1211,7 +1211,8 @@ function build(): HTMLElement {
   const titleText = document.createElement("span");
   titleText.className = "assistant-title-text";
   titleText.textContent = t("助理");
-  title.append(icon("sparkles"), titleText);
+  // 不另外放圖示：右邊的模型按鈕已經有模型的圖示（右側欄裡「助理」兩個字也收起來，只剩圖示會重複）。
+  title.append(titleText);
   modelBtn = document.createElement("button");
   modelBtn.type = "button";
   modelBtn.id = "assistant-model";
