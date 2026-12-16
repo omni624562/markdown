@@ -162,6 +162,14 @@ fn with_key<B>(req: ureq::RequestBuilder<B>) -> ureq::RequestBuilder<B> {
 }
 
 /// 伺服器回應錯誤時給使用者看的訊息。
+/// 伺服器說這個模型不能收圖片。
+fn no_images(detail: &str) -> bool {
+    let d = detail.to_ascii_lowercase();
+    d.contains("image input is not supported")
+        || d.contains("mmproj")
+        || d.contains("does not support image")
+}
+
 fn status_message(status: u16, body: &str) -> String {
     let detail = serde_json::from_str::<serde_json::Value>(body)
         .ok()
@@ -179,6 +187,10 @@ fn status_message(status: u16, body: &str) -> String {
             status = status
         ),
         404 => tr!("找不到地端模型的服務（404）：請確認網址（通常以 /v1 結尾）和模型名稱"),
+        // llama.cpp 等沒有載入影像模型（mmproj）時不能看圖片：說清楚怎麼辦，不要只丟英文的錯誤。
+        _ if no_images(&detail) => {
+            tr!("這個地端模型不能看圖片（伺服器沒有載入看圖片的模型）：拿掉附上的圖片再問")
+        }
         _ if detail.is_empty() => tr!("地端模型回應錯誤（{status}）", status = status),
         _ => tr!(
             "地端模型回應錯誤（{status}）：{detail}",
@@ -656,6 +668,13 @@ mod tests {
             body["messages"][1]["content"][0]["image_url"]["url"],
             "data:image/png;base64,AAAA"
         );
+    }
+
+    #[test]
+    fn explains_that_the_model_cannot_see_images() {
+        let body = r#"{"error":{"code":500,"message":"image input is not supported - hint: if this is unexpected, you may need to provide the mmproj"}}"#;
+        assert!(status_message(500, body).contains("不能看圖片"));
+        assert!(!status_message(500, r#"{"error":"busy"}"#).contains("不能看圖片"));
     }
 
     #[test]
