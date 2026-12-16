@@ -47,6 +47,8 @@ import {
   userContent,
   urlHosts,
   translateTo,
+  FOLLOW_UPS,
+  type FollowUp,
 } from "../assistant-text.ts";
 import { type AssistantImage, type AssistantMessage, type AssistantRunEvent, type AssistantUsage, desktop, native } from "../desktop.ts";
 import { isMobileApp } from "../platform.ts";
@@ -121,6 +123,8 @@ let noteEl!: HTMLElement;
 /** 正在估算 token 數（估算完才能再按）。 */
 let counting = false;
 let countEl!: HTMLElement;
+/** 送出鈕旁邊的「約 US$0.02」：估計的費用，按一下算準確的 token 數（地端模型不計費，不顯示）。 */
+let costEl!: HTMLButtonElement;
 let modelBtn!: HTMLButtonElement;
 let notice!: HTMLElement;
 let history: AssistantMessage[] = [];
@@ -153,6 +157,8 @@ const MAX_IMAGES = 4;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 /** 估計費用時一張圖片算多少字（大約 1,600 token）。 */
 const IMAGE_CHARS = 1600;
+/** 估計費用時系統提示大約的字數。 */
+const SYSTEM_CHARS = 1500;
 /** 這次對話的一問一答（存成筆記用）。 */
 let transcript: TranscriptItem[] = [];
 let saveBtn!: HTMLButtonElement;
@@ -334,6 +340,7 @@ function chipsKey(): string {
 
 function renderChips(): void {
   shownChips = chipsKey();
+  renderCost();
   const items: HTMLElement[] = [];
   const chip = (text: string, iconName: string, remove?: () => void) => {
     const el = document.createElement("span");
@@ -466,8 +473,25 @@ function renderNote(): void {
   noteEl.title = local ? t("內容送到設定裡的地端模型伺服器，不會送到 Anthropic。修改都要你按「套用」。") : t("內容會送到 Anthropic（Claude API）。修改都要你按「套用」。");
 }
 
+/** 送出鈕旁邊的估計費用：有打問題、用 Claude 時才顯示。估計和第一次送出時的確認一樣（中文一個字約一個 token）。 */
+function renderCost(): void {
+  if (!costEl) return;
+  const question = input.value.trim();
+  if (!question || currentProvider() === "local") {
+    costEl.hidden = true;
+    return;
+  }
+  const doc = docIncluded() ? (viewedDoc()?.text ?? app.editor.text).length : 0;
+  const before = history.reduce((n, m) => n + m.content.length, 0);
+  const files = attached.length * IMAGE_CHARS + pdfs.reduce((n, p) => n + p.pages * PDF_PAGE_CHARS, 0);
+  const usd = estimateUsd(question.length + doc + selection().text.length + before + files + SYSTEM_CHARS, app.settings.value.claudeModel);
+  costEl.hidden = false;
+  costEl.textContent = usd < 0.01 ? formatUsd(usd) : t("約 {usd}", { usd: formatUsd(usd) });
+}
+
 function renderUsage(): void {
   renderNote();
+  renderCost();
   // 地端模型不計費：不顯示 Claude 的費用。
   if (!usage || currentProvider() === "local") {
     usageEl.hidden = true;
@@ -491,7 +515,7 @@ function renderNotice(): void {
   notice.hidden = !b;
   sendBtn.disabled = !!b || !!pending;
   input.disabled = !!b;
-  for (const q of panel!.querySelectorAll<HTMLButtonElement>(".assistant-quick button, .assistant-row button")) q.disabled = !!b || !!pending;
+  for (const q of panel!.querySelectorAll<HTMLButtonElement>(".assistant-quick button, .assistant-row button, .assistant-followups button")) q.disabled = !!b || !!pending;
   if (!b) return notice.replaceChildren();
   const p = document.createElement("p");
   p.textContent = b.message;
@@ -617,9 +641,15 @@ function dropLast(): Pending | null {
   return p;
 }
 
-/** 最新的回答下面加「重新產生」，問題旁邊加「編輯」（只有最新的那一組有）。 */
+/** 接續追問（再短一點、更正式、改成條列、翻成英文）：照著改上一個回答（對話紀錄裡有它）。 */
+function followUp(f: FollowUp): void {
+  const action: AssistantAction = { id: `follow-${f.id}`, label: f.label, prompt: f.prompt, needsSelection: false, mode: "answer", group: "write" };
+  void send(action.prompt(), action);
+}
+
+/** 最新的回答下面加「重新產生」與接續追問，問題旁邊加「編輯」（只有最新的那一組有）。 */
 function offerRedo(p: Pending): void {
-  for (const old of log.querySelectorAll(".assistant-redo, .assistant-edit")) old.remove();
+  for (const old of log.querySelectorAll(".assistant-redo, .assistant-edit, .assistant-followups")) old.remove();
   last = p;
   const redo = toolButton(t("重新產生這個回答（會再送出一次、再計費一次）"), "refresh-cw", () => {
     const q = dropLast();
@@ -630,6 +660,20 @@ function offerRedo(p: Pending): void {
   }, t("重新產生"));
   redo.classList.add("assistant-redo");
   p.answer.querySelector(".assistant-tools")?.append(redo);
+  // 接續追問：工作項目草稿、比較兩份文件的回答格式固定，不放。
+  if (!p.action?.workItem && !p.compare && p.text.trim()) {
+    const chips = document.createElement("div");
+    chips.className = "assistant-followups";
+    for (const f of FOLLOW_UPS) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = f.label();
+      b.title = f.prompt();
+      b.addEventListener("click", () => followUp(f));
+      chips.append(b);
+    }
+    p.answer.append(chips);
+  }
   // 動作（摘要、審稿…）的問題是固定的提示，沒有東西可以改。
   if (p.action) return;
   const edit = toolButton(t("編輯這個問題再送出"), "pencil", () => {
@@ -1355,7 +1399,7 @@ function build(): HTMLElement {
     }
   });
   acceptTextDrops(box);
-  // 下緣只有「＋」（附加、估算、開關、寫作動作）與送出；常用動作在對話區還是空的時候排在上方（app/assistant-composer.ts）。
+  // 下緣只有「＋」（附加、開關、寫作動作）、估計的費用與送出；常用動作在對話區還是空的時候排在上方（app/assistant-composer.ts）。
   const bar = document.createElement("div");
   bar.className = "assistant-quick";
   sendBtn = document.createElement("button");
@@ -1389,8 +1433,17 @@ function build(): HTMLElement {
   countEl.setAttribute("role", "status");
   countEl.hidden = true;
   // 問題改了：剛才算的數字不準了，收起來。
-  input.addEventListener("input", () => (countEl.hidden = true));
-  bar.append(fileInput, sendBtn);
+  input.addEventListener("input", () => {
+    countEl.hidden = true;
+    renderCost();
+  });
+  costEl = document.createElement("button");
+  costEl.type = "button";
+  costEl.className = "assistant-cost";
+  costEl.hidden = true;
+  costEl.title = t("估計的費用（按一下算準確的 token 數）");
+  costEl.addEventListener("click", count);
+  bar.append(fileInput, costEl, sendBtn);
   box.append(chips, countEl, input, bar);
   box.addEventListener("click", (e) => {
     if (e.target === box) input.focus();
@@ -1430,8 +1483,6 @@ function build(): HTMLElement {
     hasSelection: () => !!selection().text.trim(),
     toggles: composerToggles,
     attach: () => fileInput.click(),
-    count,
-    canCount: () => currentProvider() !== "local",
     // 比較兩份文件要有專案資料夾（Android 版沒有）。
     compare: isMobileApp ? undefined : () => openCompare(),
     manageActions: () => settingsDialog.open(t("Claude API 助理")),
@@ -1687,6 +1738,7 @@ export function initAssistant(): void {
   app.settings.subscribe((_s, changed) => {
     if (!panel) return;
     if (changed.includes("claudeModel") || providerIconChanged(changed)) renderModel();
+    if (changed.includes("claudeModel") || providerChanged(changed)) renderCost();
     if (changed.includes("assistantFontSize")) applyFont();
     if (providerChanged(changed) || changed.some((k) => k === "assistantProjects" || k === "claudeMonthlyLimit")) void refreshStatus();
     // 開關改了：右側欄的分頁跟著出現或消失（關掉時正在看助理的話，右側欄會換到別頁或收起）。

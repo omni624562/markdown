@@ -1433,4 +1433,12 @@ export const main: Record<string, Translation> = {
   "英文": "English",
   "台灣用語的繁體中文": "Traditional Chinese as used in Taiwan",
   "請把選取的文字翻成{lang}。保留原本的 Markdown 格式。": "Translate the selected text into {lang}. Keep the original Markdown formatting.",
+  "約 {usd}": "About {usd}",
+  "估計的費用（按一下算準確的 token 數）": "Estimated cost (click for the exact token count)",
+  "再短一點": "Shorter",
+  "請把你上一個回答改得再精簡一點，意思不變。": "Make your previous answer shorter without changing its meaning.",
+  "更正式": "More Formal",
+  "請把你上一個回答改成更正式的語氣。": "Rewrite your previous answer in a more formal tone.",
+  "請把你上一個回答改成 Markdown 條列（- 開頭），一點一個重點。": "Turn your previous answer into a Markdown bulleted list (lines starting with -), one point per item.",
+  "請把你上一個回答翻成{lang}。": "Translate your previous answer into {lang}.",
 };

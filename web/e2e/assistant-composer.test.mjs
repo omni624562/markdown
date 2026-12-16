@@ -40,7 +40,7 @@ test("助理輸入框：下緣只有「＋」與送出；動作列一直在、�
   assert.ok(items.some((s) => s.includes("比較兩份文件")), items.join("|"));
   // 後面是寫作動作子選單裡的分區（改文字、整理、產出）。
   assert.deepEqual((await menu.locator(".menu-head").allTextContents()).slice(0, 5), ["附加", "這一題要送", "改文字", "整理", "產出"]);
-  assert.ok(items.some((s) => s.includes("估算這一題的費用")), items.join("|"));
+  assert.ok(!items.some((s) => s.includes("估算")), "估計的費用在送出鈕旁邊，不在選單裡");
   assert.ok(items.some((s) => s.includes("寫作動作")), items.join("|"));
   const toggles = menu.getByRole("menuitemcheckbox");
   assert.deepEqual(await toggles.allTextContents(), ["目前的文件", "上網查", "問整個專案", "深入思考"]);

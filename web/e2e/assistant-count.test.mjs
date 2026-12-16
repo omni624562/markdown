@@ -1,19 +1,14 @@
 /**
- * 助理送出前估算（app/assistant.ts）：輸入區的計算機按鈕問 Claude API 這一題準確的輸入 token 數，
- * 在輸入框上方顯示 token 數與輸入費用；不產生回答、問題留在輸入框；問題改了就收起來；沒輸入時提示；
+ * 助理送出前估算（app/assistant.ts）：送出鈕旁邊的估計費用，按一下問 Claude API 這一題準確的輸入 token 數，
+ * 在輸入框上方顯示 token 數與輸入費用；不產生回答、問題留在輸入框；問題改了就收起來；
  * 估算失敗時顯示原因。用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { calls, open } from "./helpers.mjs";
 
-/** 「＋」選單的「估算這一題的費用」。 */
-const plusMenu = (page, name) => ({
-  click: async () => {
-    await page.locator("#assistant-plus").click();
-    await page.locator("#assistant-plus-popover").getByRole("menuitem", { name }).click();
-  },
-});
+/** 送出鈕旁邊的估計費用（有打問題才出現），按一下算準確的 token 數。 */
+const costButton = (page) => page.locator("#assistant-panel .assistant-cost");
 
 const ROOT = "C:\\Users\\me\\Documents\\旅遊";
 const desktop = (extra) => ({
@@ -35,16 +30,18 @@ async function setup(extra) {
 }
 const count = (page) => page.locator("#assistant-panel .assistant-count:not([hidden])");
 
-test("按計算機估算：顯示準確的 token 數與輸入費用，不送出問題；問題改了就收起來；沒輸入時提示", async () => {
+test("送出鈕旁邊的估計費用：有打問題才出現；按一下顯示準確的 token 數與輸入費用，不送出問題；問題改了就收起來", async () => {
   const { page, context, errors } = await setup({ assistant_count: { tokens: 12345, usd: 0.0247 } });
   const input = page.locator("#assistant-panel textarea");
-  const button = plusMenu(page, "估算這一題的費用");
-  // 沒輸入：提示，不問原生端。
-  await button.click();
-  await page.locator(".toast", { hasText: "先輸入問題" }).waitFor();
-  assert.equal((await calls(page)).filter((c) => c.cmd === "assistant_count").length, 0);
+  const button = costButton(page);
+  // 沒輸入：不顯示。
+  assert.equal(await button.isVisible(), false);
 
   await input.fill("這個行程順嗎？");
+  // 估計（中文一個字約一個 token，回答抓 1,000 token）：小於 US$0.01 時直接寫「< US$0.01」，否則「約 US$…」。
+  await button.waitFor();
+  assert.match(await button.textContent(), /^(約 US\$\d+\.\d\d|< US\$0\.01)$/);
+  assert.equal((await calls(page)).filter((c) => c.cmd === "assistant_count").length, 0, "估計不問原生端");
   await button.click();
   await count(page).waitFor();
   await page.waitForFunction(() => /12,345/.test(document.querySelector("#assistant-panel .assistant-count").textContent));
@@ -75,7 +72,7 @@ test("按計算機估算：顯示準確的 token 數與輸入費用，不送出�
 test("估算失敗：在同一個位置顯示原因，按鈕可以再按", async () => {
   const { page, context } = await setup({ assistant_count: { $error: "這個月已經用了 US$10.00，到達上限 US$10.00；可以在設定調高上限" } });
   await page.locator("#assistant-panel textarea").fill("這個行程順嗎？");
-  const button = plusMenu(page, "估算這一題的費用");
+  const button = costButton(page);
   await button.click();
   await page.waitForFunction(() => /到達上限/.test(document.querySelector("#assistant-panel .assistant-count").textContent));
   assert.equal(await count(page).evaluate((el) => el.classList.contains("error")), true);

@@ -1,7 +1,7 @@
 /**
  * 手機版面（`body.phone`）的助理：「＋」與「更多…」的選單改成從下面拉起來（電腦版是一般的選單，見 app/assistant-composer.ts）。
  *
- * - 「＋」：附加檔案、目前的文件／上網查／問整個專案／深入思考的開關（名稱下面一行說明）、寫作動作、估算費用與本月用量。
+ * - 「＋」：附加檔案、目前的文件／上網查／問整個專案／深入思考的開關（名稱下面一行說明）、寫作動作與本月用量（估計的費用在送出鈕旁邊）。
  * - 「寫作動作」「更多…」：全部的動作一列一列，最上面「←」回到「＋」選單；右邊的 📌 決定要不要排在輸入框上方的動作列。
  *   翻譯下面一列「翻譯的語言」換語言。
  *
@@ -61,10 +61,7 @@ export function initPhoneSheet(p: ComposerParts & { usage(): string }, plus: HTM
       r.append(sw);
       rows.push(r);
     }
-    rows.push(
-      row("pen-line", t("寫作動作"), t("摘要、改寫、翻譯、轉成表格…"), () => renderMore(true)),
-      row("calculator", t("估算這次的費用"), t("送出前算 token 數，不產生回答、不收費"), close(p.count)),
-    );
+    rows.push(row("pen-line", t("寫作動作"), t("摘要、改寫、翻譯、轉成表格…"), () => renderMore(true)));
     const usage = document.createElement("p");
     usage.className = "assistant-sheet-usage";
     usage.textContent = p.usage();
