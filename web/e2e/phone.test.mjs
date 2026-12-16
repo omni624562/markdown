@@ -155,7 +155,7 @@ test("手機：助理的輸入框只有標籤、「＋」與送出；常用動�
   assert.equal(await visible(".assistant-chip-add"), 0, "沒打開的選項不佔位置");
   assert.equal(await visible(".assistant-quick button"), 2, "下緣只有「＋」與送出");
   assert.equal(await visible(".assistant-foot"), 0);
-  assert.deepEqual(await panel.locator(".assistant-suggest button").allTextContents(), ["摘要", "改寫", "翻譯", "審稿", "更多…"]);
+  assert.deepEqual(await panel.locator(".assistant-row button").allTextContents(), ["摘要", "改寫", "翻譯", "審稿", "更多…"]);
   const font = await panel.locator("textarea").evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
   assert.ok(font >= 17, `輸入的字：${font}px`);
 
@@ -169,7 +169,7 @@ test("手機：助理的輸入框只有標籤、「＋」與送出；常用動�
   await sheet.waitFor({ state: "detached" });
   assert.equal(await visible(".assistant-chip:has-text('上網查')"), 1);
   // 「更多…」：全部的寫作動作。
-  await panel.locator(".assistant-suggest button:has-text('更多…')").click();
+  await panel.locator(".assistant-row button:has-text('更多…')").click();
   assert.ok(await sheet.locator(".phone-row:has-text('轉成流程圖')").isVisible());
   assert.deepEqual(errors, []);
   await context.close();

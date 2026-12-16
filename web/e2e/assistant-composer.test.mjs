@@ -1,6 +1,6 @@
 /**
  * 助理的輸入框（app/assistant-composer.ts）：下緣只有「＋」與送出；沒打開的選項不佔位置；
- * 還沒開始對話時常用動作排在輸入框上方，開始對話後收起來。
+ * 釘選的動作一直排在輸入框上方（動作列），還沒開始對話時多一行提示。
  * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
  */
 import assert from "node:assert/strict";
@@ -16,7 +16,7 @@ const desktop = {
   assistant_usage: { month: "2026-11", usd: 0, limit: 10 },
 };
 
-test("助理輸入框：下緣只有「＋」與送出；常用動作在對話還是空的時候顯示；「＋」選單有附加、估算、開關與寫作動作", async () => {
+test("助理輸入框：下緣只有「＋」與送出；動作列一直在、提示在對話還是空的時候顯示；「＋」選單有附加、估算、開關與寫作動作", async () => {
   const { page, context, errors } = await open({ desktop });
   await page.locator(".cm-content").focus();
   await page.keyboard.insertText("# 行程\n");
@@ -29,8 +29,7 @@ test("助理輸入框：下緣只有「＋」與送出；常用動作在對話�
   ]);
   // 目前的文件是預設打開的；上網查、深入思考沒打開，不佔位置。
   assert.deepEqual(await panel.locator(".assistant-chip").allTextContents(), ["行程"]);
-  const suggest = panel.locator(".assistant-suggest");
-  assert.deepEqual(await suggest.locator("button").allTextContents(), ["摘要", "改寫", "翻譯", "審稿", "更多…"]);
+  assert.deepEqual(await panel.locator(".assistant-row button").allTextContents(), ["摘要", "改寫", "翻譯", "審稿", "更多…"]);
 
   await panel.locator("#assistant-plus").click();
   const menu = page.locator("#assistant-plus-popover");
@@ -59,14 +58,58 @@ test("助理輸入框：下緣只有「＋」與送出；常用動作在對話�
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
 
-  // 送出後對話開始：常用動作收起來。
+  // 送出後對話開始：提示收起來，動作列還在。
+  const hint = panel.locator(".assistant-suggest");
+  assert.ok(await hint.isVisible());
   await panel.locator("textarea").fill("這個行程順嗎？");
   await panel.locator("textarea").press("Enter");
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "assistant_send"));
-  assert.equal(await suggest.isVisible(), false);
-  // 新對話：又出現。
+  assert.equal(await hint.isVisible(), false);
+  assert.ok(await panel.locator(".assistant-row").isVisible());
+  // 新對話：提示又出現。
   await panel.getByRole("button", { name: "新對話" }).click();
-  await suggest.waitFor();
+  await hint.waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("動作列：選單裡按 📌 就排到輸入框上方（照釘的順序），再按一次拿掉；記在設定裡", async () => {
+  const { page, context, errors } = await open({ desktop });
+  await page.locator(".cm-content").focus();
+  await page.keyboard.insertText("# 行程\n");
+  await page.keyboard.press("Control+Shift+L");
+  const panel = page.locator("#assistant-panel");
+  await panel.locator("textarea").waitFor();
+  const row = () => panel.locator(".assistant-row-list button").allTextContents();
+
+  await panel.locator("#assistant-write").click();
+  const menu = page.locator("#assistant-write-popover");
+  const pin = (name) => menu.locator(":scope > button", { hasText: name }).locator(".menu-action");
+  await pin("轉成流程圖").waitFor({ state: "attached" });
+  // 沒釘的滑鼠移上去才出現；釘了的一直看得到。
+  assert.equal(await pin("轉成流程圖").getAttribute("aria-pressed"), "false");
+  assert.equal(await pin("摘要").getAttribute("aria-pressed"), "true");
+  await menu.locator(":scope > button", { hasText: "轉成流程圖" }).hover();
+  await pin("轉成流程圖").click();
+  // 按 📌 不會執行動作，選單也不會關。
+  assert.equal(await pin("轉成流程圖").getAttribute("aria-pressed"), "true");
+  assert.ok(await menu.isVisible());
+  await menu.locator(":scope > button", { hasText: "摘要" }).hover();
+  await pin("摘要").click();
+  await page.keyboard.press("Escape");
+  assert.deepEqual(await row(), ["改寫", "翻譯", "審稿", "轉成流程圖"]);
+  assert.equal((await page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "assistant_send"))).length, 0);
+  const saved = await page.evaluate(() => {
+    const c = window.__fake.calls.filter((x) => x.cmd === "save_settings").at(-1);
+    return JSON.parse(c.args.json).assistantPinned;
+  });
+  assert.deepEqual(saved, ["rewrite", "translate", "review", "diagram"]);
+
+  // 「＋」的寫作動作是同一份清單、同一個釘選狀態。
+  await panel.locator("#assistant-plus").click();
+  await page.locator("#assistant-plus-popover").getByRole("menuitem", { name: "寫作動作" }).click();
+  const sub = page.locator(".menu", { hasText: "轉成流程圖" }).last();
+  assert.equal(await sub.locator("button", { hasText: "轉成流程圖" }).locator(".menu-action").getAttribute("aria-pressed"), "true");
   assert.deepEqual(errors, []);
   await context.close();
 });

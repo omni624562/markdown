@@ -65,7 +65,7 @@ test("改寫選取的文字：第一次先確認，回答變成建議卡片，�
   const chips = await panel.locator(".assistant-chip").allTextContents();
   assert.ok(chips.some((c) => /選取 \d+ 字/.test(c)), chips.join("|"));
 
-  await panel.locator(".assistant-suggest button", { hasText: "改寫" }).click();
+  await panel.locator(".assistant-row button", { hasText: "改寫" }).click();
   const confirm = page.locator("dialog.choice[open]");
   await confirm.waitFor();
   assert.match(await confirm.textContent(), /Anthropic/);
@@ -285,8 +285,9 @@ test("自訂動作：設定頁新增，出現在「更多」選單的「自訂�
   await panel.locator(".assistant-card").waitFor();
 
   // 設定頁：看得到這個動作，新增一個之後選單也跟著有。
-  // 對話開始後，常用動作收起來；全部的動作在「＋」選單的「寫作動作」。
+  // 對話開始後，提示收起來，動作列還在；全部的動作在「＋」選單的「寫作動作」。
   assert.equal(await panel.locator(".assistant-suggest").isVisible(), false);
+  assert.equal(await panel.locator(".assistant-row").isVisible(), true);
   await panel.locator("#assistant-plus").click();
   await page.locator("#assistant-plus-popover").getByRole("menuitem", { name: "寫作動作" }).click();
   assert.ok(await page.getByRole("menuitem", { name: "整理成會議紀錄" }).isVisible());

@@ -1143,7 +1143,6 @@ export const ui: Record<string, Translation> = {
   "你的問題": "your question",
   "停止": "Stop",
   "允許這個專案使用 AI": "Allow AI in This Project",
-  "先選取文字": "Select text first",
   "內容會送到 Anthropic（Claude API）。修改都要你按「套用」。": "Content is sent to Anthropic (Claude API). Changes are only made when you click Apply.",
   "加入目前的文件": "Add the current document",
   "助理": "Assistant",
@@ -1265,7 +1264,6 @@ export const ui: Record<string, Translation> = {
   "改成口語": "Make Casual",
   "改成正式語氣": "Make Formal",
   "整理成表格": "Make a Table",
-  "更多寫作動作": "More writing actions",
   "改成條列": "Make a Bulleted List",
   "請把選取的文字改成 Markdown 條列（- 開頭）：一點一個重點，用原文的用語，內容不要遺漏也不要編造。": "Turn the selected text into a Markdown bulleted list (lines starting with -): one point per item, keeping the original wording, without dropping or inventing anything.",
   // app/assistant-selection.ts

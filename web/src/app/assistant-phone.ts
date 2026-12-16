@@ -2,11 +2,11 @@
  * 手機版面（`body.phone`）的助理：「＋」與「更多…」的選單改成從下面拉起來（電腦版是一般的選單，見 app/assistant-composer.ts）。
  *
  * - 「＋」：附加檔案、目前的文件／上網查／問整個專案／深入思考的開關（名稱下面一行說明）、寫作動作、估算費用與本月用量。
- * - 「寫作動作」「更多…」：全部的動作一列一列，最上面「←」回到「＋」選單。
+ * - 「寫作動作」「更多…」：全部的動作一列一列，最上面「←」回到「＋」選單；右邊的 📌 決定要不要排在輸入框上方的動作列。
  *
  * 螢幕寬的時候（平板）照電腦版：按鈕照常打開一般的選單。
  */
-import { type ComposerParts, actionLabel } from "./assistant-composer.ts";
+import { type ComposerParts, actionLabel, pinKey } from "./assistant-composer.ts";
 import { t } from "../i18n.ts";
 import { icon } from "../ui/icons.ts";
 
@@ -74,7 +74,30 @@ export function initPhoneSheet(p: ComposerParts & { usage(): string }, plus: HTM
     const { main, more: rest } = p.actions();
     const head = row("arrow-left", t("寫作動作"), null, back ? renderMain : () => sheet.close());
     head.classList.add("assistant-sheet-back");
-    const rows = [...main, ...rest].map((a) => row(a.group === "custom" ? "wand-sparkles" : "sparkles", actionLabel(a), null, close(() => p.run(a))));
+    const rows = [...main, ...rest].map((a) => {
+      const r = row(a.icon ?? "wand-sparkles", actionLabel(a), null, close(() => p.run(a)));
+      // 📌：列裡面不能再放按鈕，用 role=button 的 i；按了只換釘選，不執行動作。
+      const key = pinKey(a);
+      const pin = document.createElement("i");
+      pin.className = "phone-pin";
+      pin.setAttribute("role", "button");
+      pin.setAttribute("aria-label", t("釘在輸入框上方"));
+      const show = () => {
+        const on = p.pinned().includes(key);
+        pin.classList.toggle("on", on);
+        pin.setAttribute("aria-pressed", String(on));
+      };
+      pin.append(icon("pin"));
+      show();
+      pin.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const now = p.pinned();
+        p.setPinned(now.includes(key) ? now.filter((k) => k !== key) : [...now, key]);
+        show();
+      });
+      r.append(pin);
+      return r;
+    });
     rows.push(row("settings", t("管理自訂動作…"), null, close(p.manageActions)));
     sheet.replaceChildren(grab(), head, ...rows);
   };

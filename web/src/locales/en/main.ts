@@ -1420,4 +1420,6 @@ export const main: Record<string, Translation> = {
   "附加": "Attach",
   "圖片或 PDF…": "Images or PDFs…",
   "這一題要送": "Send with This Question",
+  "釘在輸入框上方": "Pin Above the Input",
+  "全部的寫作動作（按 📌 排到這一列）": "All writing actions (click 📌 to add one to this row)",
 };

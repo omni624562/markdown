@@ -484,7 +484,7 @@ function renderNotice(): void {
   notice.hidden = !b;
   sendBtn.disabled = !!b || !!pending;
   input.disabled = !!b;
-  for (const q of panel!.querySelectorAll<HTMLButtonElement>(".assistant-quick button, .assistant-suggest button")) q.disabled = !!b || !!pending;
+  for (const q of panel!.querySelectorAll<HTMLButtonElement>(".assistant-quick button, .assistant-row button")) q.disabled = !!b || !!pending;
   if (!b) return notice.replaceChildren();
   const p = document.createElement("p");
   p.textContent = b.message;
@@ -1428,8 +1428,14 @@ function build(): HTMLElement {
     // 比較兩份文件要有專案資料夾（Android 版沒有）。
     compare: isMobileApp ? undefined : () => openCompare(),
     manageActions: () => settingsDialog.open(t("Claude API 助理")),
+    pinned: () => app.settings.value.assistantPinned,
+    setPinned: (keys) => app.settings.update({ assistantPinned: keys }),
   };
-  const { plus, more } = initComposer(parts);
+  const { plus, more, renderRow } = initComposer(parts);
+  // 釘選、自訂動作改了：動作列跟著換。
+  app.settings.subscribe((_s, changed) => {
+    if (changed.includes("assistantPinned") || changed.includes("assistantActions")) renderRow();
+  });
   // 手機版面：「＋」與「更多…」改成從下面拉起來的選單（app/assistant-phone.ts）。
   if (isMobileApp) initPhoneSheet({ ...parts, usage: () => usageEl.textContent ?? "" }, plus, more);
   // 滑鼠移進來時更新選取的字數；內容沒變不重畫（重畫會讓剛好按下去的標籤按鈕失效）。
@@ -1445,6 +1451,7 @@ function build(): HTMLElement {
     viewTimer = window.setTimeout(() => {
       if (chipsKey() !== shownChips) renderChips();
       renderNotice();
+      renderRow();
     }, 100);
   };
   const views = new MutationObserver(viewChanged);

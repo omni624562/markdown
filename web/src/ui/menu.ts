@@ -43,6 +43,8 @@ export interface MenuItemAction {
   on?: boolean;
   /** 只在滑鼠移到這一項（或鍵盤停在這一項）時顯示，例如 ✕。 */
   hoverOnly?: boolean;
+  /** 開關（例如 📌 釘選）：按了直接換 `on` 的樣子，選單不用重畫。 */
+  toggle?: boolean;
   run(): void;
 }
 
@@ -310,15 +312,22 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
           box.className = "menu-actions";
           for (const a of entry.actions) {
             const b = document.createElement("i");
-            b.className = `menu-action${a.on ? " on" : ""}${a.hoverOnly ? " hover-only" : ""}`;
+            // 開著的開關（例如已經釘了）一直看得到。
+            b.className = `menu-action${a.on ? " on" : ""}${a.hoverOnly && !(a.toggle && a.on) ? " hover-only" : ""}`;
             b.setAttribute("role", "button");
             b.setAttribute("aria-label", a.label);
+            if (a.toggle) b.setAttribute("aria-pressed", String(!!a.on));
             b.title = a.label;
             b.append(icon(a.icon));
             b.addEventListener("click", (e) => {
               e.stopPropagation();
               e.preventDefault();
               a.run();
+              if (a.toggle) {
+                const on = b.classList.toggle("on");
+                b.classList.toggle("hover-only", !on && !!a.hoverOnly);
+                b.setAttribute("aria-pressed", String(on));
+              }
             });
             box.append(b);
           }
