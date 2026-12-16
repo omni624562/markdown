@@ -1388,4 +1388,9 @@ export const main: Record<string, Translation> = {
   "標題列與模型選單顯示：{name}": "Shown in the title bar and model menu: {name}",
   "圖示": "Icon",
   "標題列的助理按鈕和模型選單用；「自動」依模型名稱選": "Used for the assistant button in the title bar and in the model menu; Auto picks one from the model name",
+  "內容寬度": "Content width",
+  "跟文字欄寬一樣": "Same as text width",
+  "填滿視窗": "Fill the window",
+  "工作項目與 Wiki 的寬度": "Work item and Wiki width",
+  "在 oMarker 裡看工作項目、Wiki 頁面時的內容寬度；頁面上方的「內容寬度」按鈕也能切換": "Content width when viewing work items and Wiki pages in oMarker; the width button at the top of the page switches it too",
 };
