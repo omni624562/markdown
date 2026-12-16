@@ -29,6 +29,8 @@ export interface ComposerParts {
   /** 主要動作（摘要、改寫…）與其他動作（寫作、自訂）。 */
   actions(): { main: AssistantAction[]; more: AssistantAction[] };
   run(action: AssistantAction): void;
+  /** 這個動作現在能不能用（例如正在看工作項目時，「建議連結和標籤」用不到）；不能用的不列出來。 */
+  available?(action: AssistantAction): boolean;
   toggles(): ComposerToggle[];
   attach(): void;
   count(): void;
@@ -44,7 +46,7 @@ export const actionLabel = (a: AssistantAction): string => (a.needsSelection ? t
 /** 寫作動作的選單項目（`withMain`：連摘要、改寫等主要動作一起列），最後是管理自訂動作。 */
 function writeEntries(p: ComposerParts, withMain: boolean): MenuEntry[] {
   const { main, more } = p.actions();
-  const item = (a: AssistantAction) => ({ label: actionLabel(a), run: () => p.run(a) });
+  const item = (a: AssistantAction) => ({ label: actionLabel(a), when: () => p.available?.(a) ?? true, run: () => p.run(a) });
   const custom = more.filter((a) => a.group === "custom");
   return [
     ...(withMain ? [...main.map(item), "-" as const] : []),
