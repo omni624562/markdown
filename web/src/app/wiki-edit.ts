@@ -536,6 +536,10 @@ export function initWikiEdit(): void {
       toast(t("已複製成新的 Markdown 分頁，修改不會回寫到伺服器"));
     },
     offline: issueOffline,
+    width: {
+      get: () => app.settings.value.itemWidth,
+      set: (itemWidth) => app.settings.update({ itemWidth }),
+    },
     facts: (list) => setIssueFacts(list),
     opened(source) {
       itemOpened(source);

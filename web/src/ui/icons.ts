@@ -196,6 +196,7 @@ import {
   Rows3,
   BetweenHorizontalStart,
   BetweenHorizontalEnd,
+  MoveHorizontal,
 } from "lucide";
 
 /**
@@ -390,6 +391,7 @@ const ICONS: Record<string, IconNode> = {
   "list-checks": ListChecks,
   "list-ordered": ListOrdered,
   "list-tree": ListTree,
+  "move-horizontal": MoveHorizontal,
   minus: Minus,
   monitor: Monitor,
   moon: Moon,
