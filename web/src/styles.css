@@ -1139,6 +1139,10 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
   color: var(--fg);
   box-shadow: var(--menu-shadow);
 }
+/* 太高要捲動時：細的捲軸，沒有上下箭頭（Windows 預設的捲軸又粗又有箭頭）。 */
+.menu::-webkit-scrollbar { width: 10px; }
+.menu::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: var(--border-strong) padding-box; }
+.menu::-webkit-scrollbar-button { display: none; }
 .menu button {
   display: flex;
   gap: 10px;
@@ -1183,6 +1187,10 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 .menu button .menu-action.on, .menu button .menu-action.on .icon { color: var(--accent); }
 .menu button .menu-action.on svg { fill: currentColor; }
 .menu button:not(:hover):not(:focus-visible) .menu-action.hover-only { visibility: hidden; }
+/* 📌 釘了：主色的線條圖示就好，不填滿（填滿的一排看起來很重）。 */
+.menu button .menu-action[data-icon="pin"].on svg { fill: none; }
+/* 同一個選單裡有子選單（右邊有 ›）又有小按鈕時：一般項目的小按鈕往左挪一個 › 的寬度，整欄對齊。 */
+.menu:has(> button.has-submenu .menu-actions) > button:not(.has-submenu) .menu-actions { margin-right: 19px; }
 .menu-head { padding: 6px 10px 2px; color: var(--muted); font-size: 11.5px; cursor: default; }
 .menu button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu button.has-submenu .icon:last-child { width: 15px; height: 15px; margin-right: -2px; }
@@ -5481,7 +5489,7 @@ body.phone .assistant-row button:active { background: var(--active-line); }
 .assistant-sheet .phone-pin { display: inline-grid; flex: none; place-items: center; width: 40px; height: 40px; margin-right: -8px; border-radius: 20px; color: var(--muted); font-style: normal; }
 .assistant-sheet .phone-pin:active { background: var(--active-line); }
 .assistant-sheet .phone-pin .icon { width: 18px; height: 18px; opacity: 0.55; }
-.assistant-sheet .phone-pin.on .icon { color: var(--accent); fill: currentColor; opacity: 1; }
+.assistant-sheet .phone-pin.on .icon { color: var(--accent); opacity: 1; }
 .assistant-sheet .assistant-sheet-sub { min-height: 44px; padding-left: 40px; }
 .assistant-sheet .assistant-sheet-sub .icon { width: 18px; height: 18px; }
 .assistant-sheet .phone-row[aria-checked="true"] .icon { color: var(--accent); }
