@@ -125,6 +125,34 @@ test("問題裡提到工作項目編號、還沒允許讀 Azure DevOps：提示�
   await context.close();
 });
 
+test("正在看工作項目：選取的文字可以用「翻譯」等動作，結果顯示在助理裡；「建議連結和標籤」不列出來", async () => {
+  const { page, context, errors } = await open({ viewport: { width: 1400, height: 900 }, desktop: desktop({ ...LOCAL, localModelAdo: true }) });
+  await openItem(page);
+  await page.keyboard.press("Control+Shift+L");
+  await page.locator("#assistant-panel textarea").waitFor();
+  // 選取工作項目說明裡的一段。
+  await page.evaluate(() => {
+    const p = [...document.querySelectorAll(".issue-body p")].find((el) => el.textContent.includes("語系代碼，需要先正規化"));
+    const range = document.createRange();
+    range.selectNodeContents(p);
+    const s = document.getSelection();
+    s.removeAllRanges();
+    s.addRange(range);
+  });
+  await page.locator("#assistant-panel .assistant-chip", { hasText: "選取" }).waitFor();
+  await page.locator("#assistant-plus").click();
+  await page.locator(".menu-item, [role=menuitem]", { hasText: "寫作動作" }).first().click();
+  const items = await page.locator("[role=menuitem]").allTextContents();
+  assert.ok(items.some((t) => t.includes("翻譯")), items.join());
+  assert.ok(!items.some((t) => t.includes("建議連結和標籤")), items.join());
+  await page.locator("[role=menuitem]", { hasText: "翻譯（選取的文字）" }).click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "local_model_send"));
+  const [call] = await sent(page, "local_model_send");
+  assert.match(JSON.stringify(call.args.request), /<selection>[^<]*語系代碼，需要先正規化/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("助理開著時切到工作項目分頁：不用把分頁拖進來，讀好之後「目前的文件」就換成那張工作項目", async () => {
   const d = desktop({ ...LOCAL, localModelAdo: true });
   // 伺服器慢一點：讀好的時候早就沒有選取範圍的變化了。

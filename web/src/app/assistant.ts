@@ -270,9 +270,24 @@ function viewedDoc(): { name: string; text: string } | null {
   return path && root && isInside(path, root) ? officeText(key) : null;
 }
 
+/** 在檢視分頁（工作項目、Wiki 頁面、Office 文件）裡選取的文字，和是在哪一張選的。 */
+let viewSelection = { key: "", text: "" };
+
+/**
+ * 記下在檢視分頁裡選取的文字。按助理的選單時選取範圍可能被取消，所以只在檢視分頁裡面有變化時更新
+ * （在裡面點一下取消選取時清掉）。
+ */
+function trackViewSelection(): void {
+  const s = document.getSelection();
+  const body = document.querySelector(".issue-pane:not(.history-pane) .issue-body");
+  const key = issueView.shownKey;
+  if (!s || !body || !key || !s.anchorNode || !body.contains(s.anchorNode)) return;
+  viewSelection = { key, text: s.isCollapsed ? "" : s.toString() };
+}
+
 function selection(): { from: number; to: number; text: string } {
-  // 檢視分頁沒有編輯區的選取範圍。
-  if (viewedDoc()) return { from: 0, to: 0, text: "" };
+  // 檢視分頁沒有編輯區：用在裡面選取的文字（只能問，不會改原文，所以不用記位置）。
+  if (viewedDoc()) return { from: 0, to: 0, text: viewSelection.key === issueView.shownKey ? viewSelection.text : "" };
   const r = app.editor.view.state.selection.main;
   return { from: r.from, to: r.to, text: app.editor.view.state.sliceDoc(r.from, r.to) };
 }
@@ -778,12 +793,10 @@ async function send(question: string, action: AssistantAction | null = null, cou
       docs.find((d) => d.path && d.path === app.cur.fileHandle?.path)?.rel ?? null,
     );
   }
-  const mode = action?.mode ?? "answer";
   const viewed = viewedDoc();
-  if (viewed && mode !== "answer") {
-    toast(t("「{name}」是唯讀的，只能問問題，不能用會改文件的動作。", { name: viewed.name }));
-    return;
-  }
+  // 唯讀的檢視分頁（工作項目、Wiki 頁面等）：會改文件的動作（翻譯、改寫、續寫…）改成把結果顯示在助理裡，
+  // 要用時再複製；不會去改原文。
+  const mode = viewed ? "answer" : (action?.mode ?? "answer");
   // 問整個專案（一般問答才用）：挑出和問題相關的筆記。
   let notes: NoteText[] | undefined;
   // 工作項目草稿：只送選取的文字（沒選取時送目前的文件），不接續對話、不附筆記與附件、不上網查。
@@ -1405,6 +1418,8 @@ function build(): HTMLElement {
       more: [...ASSISTANT_ACTIONS.filter((x) => x.group === "write"), ...customActions(app.settings.value.assistantActions)],
     }),
     run: (a) => void send(a.prompt(), a),
+    // 「建議連結和標籤」是給專案裡的筆記用的：正在看工作項目等檢視分頁時不列出來。
+    available: (a) => !(a.needsIndex && viewedDoc()),
     toggles: composerToggles,
     attach: () => fileInput.click(),
     count,
@@ -1643,6 +1658,7 @@ export function initAssistant(): void {
   // 切換分頁、選取文字時更新「這次會送出的內容」。
   let timer = 0;
   document.addEventListener("selectionchange", () => {
+    trackViewSelection();
     if (!assistantOpen()) return;
     clearTimeout(timer);
     timer = window.setTimeout(() => (renderChips(), renderNotice()), 200);
