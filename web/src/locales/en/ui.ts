@@ -1270,7 +1270,6 @@ export const ui: Record<string, Translation> = {
   // app/assistant-composer.ts
   "請看附上的檔案。": "Please look at the attached files.",
   "附加檔案、上網查、深入思考、寫作動作…": "Attach files, web search, deep thinking, writing actions…",
-  "估算這一題的費用": "Estimate the Cost",
   "{name}（要先在設定開啟）": "{name} (turn on in Settings first)",
   "寫作動作": "Writing Actions",
   "問這份文件，或選一個：": "Ask about this document, or pick one:",
@@ -1487,8 +1486,6 @@ export const ui: Record<string, Translation> = {
   "附加檔案或圖片": "Attach a file or image",
   "圖片或 PDF": "Images or PDFs",
   "摘要、改寫、翻譯、轉成表格…": "Summarize, rewrite, translate, make a table…",
-  "估算這次的費用": "Estimate the cost",
-  "送出前算 token 數，不產生回答、不收費": "Counts tokens before sending; no answer, no charge",
   "想得比較仔細，回答比較慢，費用也比較高": "Thinks more carefully; slower and costs more",
   // ui/settings-phone.ts
   "回到設定分類": "Back to settings",

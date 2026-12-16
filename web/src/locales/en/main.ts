@@ -1435,4 +1435,12 @@ export const main: Record<string, Translation> = {
   "請把選取的文字翻成{lang}。保留原本的 Markdown 格式。": "Translate the selected text into {lang}. Keep the original Markdown formatting.",
   "地端模型讀不了 PDF：請改用 Claude，或把要問的內容貼成文字": "The local model can't read PDFs. Switch to Claude, or paste the content you want to ask about as text.",
   "這個地端模型沒有設定成可以看圖片（設定 → 地端模型 → 可以看圖片）": "This local model isn't set up to read images (Settings → Local Model → Can read images).",
+  "約 {usd}": "About {usd}",
+  "估計的費用（按一下算準確的 token 數）": "Estimated cost (click for the exact token count)",
+  "再短一點": "Shorter",
+  "請把你上一個回答改得再精簡一點，意思不變。": "Make your previous answer shorter without changing its meaning.",
+  "更正式": "More Formal",
+  "請把你上一個回答改成更正式的語氣。": "Rewrite your previous answer in a more formal tone.",
+  "請把你上一個回答改成 Markdown 條列（- 開頭），一點一個重點。": "Turn your previous answer into a Markdown bulleted list (lines starting with -), one point per item.",
+  "請把你上一個回答翻成{lang}。": "Translate your previous answer into {lang}.",
 };

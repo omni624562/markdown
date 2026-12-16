@@ -1,7 +1,7 @@
 /**
  * 助理的「重新產生」與「編輯問題」（app/assistant.ts）：最新的回答下面有「重新產生」，按了把那一組問答拿掉、
  * 再送一次同樣的問題（對話紀錄裡不留舊的回答）；最新的問題旁邊有「編輯」，按了把問題放回輸入框、拿掉那一組問答。
- * 只有最新的一組有這兩個按鈕。用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
+ * 只有最新的一組有這兩個按鈕。最新的回答下面還有接續追問（再短一點、更正式、改成條列、翻成英文）。用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -101,3 +101,34 @@ test("動作（摘要）的回答可以重新產生，但沒有「編輯」", as
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("接續追問：只在最新的回答下面；按「再短一點」照著改上一個回答（對話接著送），問題泡泡寫按鈕的名稱", async () => {
+  const { page, context, errors } = await open({ desktop });
+  await page.locator(".cm-content").focus();
+  await page.keyboard.insertText("# 行程\n\n第一天搭地鐵。\n");
+  await page.keyboard.press("Control+Shift+L");
+  const input = page.locator("#assistant-panel textarea");
+  await input.waitFor();
+  await input.fill("第一天怎麼去？");
+  await input.press("Enter");
+  await sent(page, 1);
+  await reply(page, 1, "可以搭地鐵，從車站走到飯店大約十分鐘，很方便。");
+  const chips = page.locator("#assistant-panel .assistant-followups");
+  await chips.waitFor();
+  assert.deepEqual(await chips.locator("button").allTextContents(), ["再短一點", "更正式", "改成條列", "翻成英文"]);
+
+  await chips.locator("button", { hasText: "再短一點" }).click();
+  await sent(page, 2);
+  const messages = (await sends(page))[1].messages;
+  assert.deepEqual(messages.slice(0, 2).map((m) => m.content), ["第一天怎麼去？", "可以搭地鐵，從車站走到飯店大約十分鐘，很方便。"]);
+  assert.match(messages.at(-1).content, /請把你上一個回答改得再精簡一點/);
+  assert.deepEqual(await texts(page, "user"), ["第一天怎麼去？", "再短一點"]);
+  // 等回答時按鈕不能按。
+  assert.equal(await chips.locator("button").first().isDisabled(), true);
+  await reply(page, 2, "搭地鐵，走十分鐘。");
+  await page.locator("#assistant-panel .assistant-assistant", { hasText: "搭地鐵，走十分鐘。" }).locator(".assistant-followups").waitFor();
+  assert.equal(await chips.count(), 1, "只有最新的回答有");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+

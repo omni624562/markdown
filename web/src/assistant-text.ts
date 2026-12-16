@@ -316,12 +316,33 @@ export function briefingTasks(
     .join("\n");
 }
 
-/** 選取文字的快速動作排在最前面的幾個（最常用的）；其他會取代選取文字的動作照原本的順序接在後面。 */
 /**
  * 用地端模型時不列出的動作：小模型常把投影片格式弄壞（轉成簡報）、要掃整個專案（今日簡報、建議連結和標籤），
  * 或在公司裡很少用（續寫、改成口語）。換回 Claude 就又看得到。
  */
 export const LOCAL_HIDDEN_ACTIONS: ReadonlySet<string> = new Set(["slides", "briefing", "links", "continue", "casual"]);
+
+/** 最新的回答下面的接續追問：按一下就照著改上一個回答（再短一點、更正式…）。 */
+export interface FollowUp {
+  id: string;
+  label: () => string;
+  prompt: () => string;
+}
+
+export const FOLLOW_UPS: FollowUp[] = [
+  { id: "shorter", label: () => t("再短一點"), prompt: () => t("請把你上一個回答改得再精簡一點，意思不變。") },
+  { id: "formal", label: () => t("更正式"), prompt: () => t("請把你上一個回答改成更正式的語氣。") },
+  { id: "bullets", label: () => t("改成條列"), prompt: () => t("請把你上一個回答改成 Markdown 條列（- 開頭），一點一個重點。") },
+  {
+    id: "translate",
+    // 翻成上次選的語言（沒選過時翻成英文）。
+    label: () => t("翻成{lang}", { lang: translateLangLabel(translateTo.lang || "en") }),
+    prompt: () => {
+      const lang = translateTo.lang || "en";
+      return t("請把你上一個回答翻成{lang}。", { lang: lang === "zh-TW" ? t("台灣用語的繁體中文") : translateLangLabel(lang) });
+    },
+  },
+];
 
 /** 翻譯可以直接選的語言（`""` 是自動：中文翻英文，其他語言翻成台灣用語的繁體中文）；其他語言由使用者輸入名稱。 */
 export const TRANSLATE_LANGS: { id: string; label: () => string }[] = [
@@ -346,6 +367,7 @@ export function translatePrompt(lang: string): string {
   return t("請把選取的文字翻成{lang}。保留原本的 Markdown 格式。", { lang: name });
 }
 
+/** 選取文字的快速動作排在最前面的幾個（最常用的）；其他會取代選取文字的動作照原本的順序接在後面。 */
 const SELECTION_FIRST = ["rewrite", "translate", "concise", "bullets"];
 
 /**
