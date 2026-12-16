@@ -2,7 +2,8 @@
  * Claude API 助理側欄（桌面版，預設關閉，只在私人電腦使用）。
  *
  * 三層保護：設定的總開關（預設關閉，原生端開啟時再確認一次）、每個專案各自允許（新專案預設不允許）、
- * Azure DevOps／GitHub 的工作項目、Wiki 一律不送（原生端也會擋 Azure DevOps 的儲存庫）。
+ * Azure DevOps／GitHub 的工作項目、Wiki 不送（原生端也會擋 Azure DevOps 的儲存庫）；
+ * 只有地端模型、設定打開「可以讀 Azure DevOps 的內容」時，Azure DevOps 的工作項目、Wiki 頁面、儲存庫可以送。
  * 每個專案第一次送出前先確認要送什麼、大約多少錢；修改文件一律變成建議卡片，由使用者按「套用」。
  * API 金鑰只存在原生端，這裡只知道有沒有設定。
  */
@@ -187,13 +188,12 @@ function blocked(): { message: string; action?: { label: string; run: () => void
   }
   // 正在看專案裡的 Office 文件、郵件：可以問（內容當成目前的文件送出）。其他檢視分頁的內容不送。
   if (issueView.shownKey && !viewedDoc()) {
-    return viewedFile(issueView.shownKey)
-      ? { message: t("這個檢視分頁的內容助理讀不到（只讀得到專案裡的 Word、Excel、PowerPoint 與郵件；PDF 請用附件）。") }
-      : { message: t("這裡是 Azure DevOps／GitHub 的內容，不會送給 AI。") };
+    if (viewedFile(issueView.shownKey)) {
+      return { message: t("這個檢視分頁的內容助理讀不到（只讀得到專案裡的 Word、Excel、PowerPoint 與郵件；PDF 請用附件）。") };
+    }
+    return ADO_VIEWS.test(issueView.shownKey) ? adoBlocked() : { message: t("這裡是 Azure DevOps／GitHub 的內容，不會送給 AI。") };
   }
-  if (app.active.wiki && !issueView.shownKey) {
-    return { message: t("這裡是 Azure DevOps／GitHub 的內容，不會送給 AI。") };
-  }
+  if (app.active.wiki && !issueView.shownKey && !adoAllowed()) return adoBlocked();
   // Android 版沒有專案資料夾：不分專案，開了助理、有金鑰就能用。
   if (isMobileApp) return null;
   const root = app.workspaceRoot?.path;
@@ -210,9 +210,33 @@ function blocked(): { message: string; action?: { label: string; run: () => void
   return null;
 }
 
-/** 正在看的檢視分頁是專案資料夾裡的 Office 文件、郵件時，它的名稱與文字；否則是 null。 */
+/** Azure DevOps 的檢視分頁：工作項目、它的修改紀錄、Wiki 頁面、儲存庫的檔案。 */
+const ADO_VIEWS = /^(ado|ado-history|wiki|repo):/;
+
+/** 可以把 Azure DevOps 的內容送給 AI：只有地端模型、設定打開「可以讀 Azure DevOps 的內容」時。 */
+function adoAllowed(): boolean {
+  return currentProvider() === "local" && app.settings.value.localModelAdo;
+}
+
+/** Azure DevOps 的內容不能送：用地端模型時說明可以在哪裡打開。 */
+function adoBlocked(): { message: string; action?: { label: string; run: () => void } } {
+  if (currentProvider() !== "local") return { message: t("Azure DevOps 的內容不會送給 Claude API；地端模型可以在設定裡允許。") };
+  return {
+    message: t("地端模型還沒允許讀 Azure DevOps 的內容。"),
+    action: { label: t("打開設定"), run: () => settingsDialog.open(t("地端模型")) },
+  };
+}
+
+/**
+ * 正在看的檢視分頁可以問的內容：專案資料夾裡的 Office 文件、郵件，
+ * 或（地端模型允許時）Azure DevOps 的工作項目、Wiki 頁面、儲存庫的檔案。不能問時是 null。
+ */
 function viewedDoc(): { name: string; text: string } | null {
   const key = issueView.shownKey;
+  if (key && ADO_VIEWS.test(key)) {
+    const text = issueView.markdown;
+    return adoAllowed() && text ? { name: issueView.shownTitle || key, text } : null;
+  }
   const path = key ? viewedFile(key) : null;
   const root = app.workspaceRoot?.path;
   return path && root && isInside(path, root) ? officeText(key) : null;

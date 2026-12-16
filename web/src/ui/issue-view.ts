@@ -613,6 +613,11 @@ export class IssueView {
     return this.isOpen ? (this.#source?.deleteItem ?? null) : null;
   }
 
+  /** 顯示中內容的標題（沒有開著時是空字串），助理用。 */
+  get shownTitle(): string {
+    return this.isOpen ? (this.#source?.title ?? "") : "";
+  }
+
   /** 顯示中的內容（沒有開著時是 null），分頁的右鍵選單用來判斷按的是不是這一個。 */
   get shownKey(): string | null {
     return this.isOpen ? (this.#source?.key ?? null) : null;

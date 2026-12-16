@@ -1,0 +1,97 @@
+/**
+ * 地端模型讀 Azure DevOps 的內容：設定「可以讀 Azure DevOps 的內容」打開時，正在看的工作項目可以問地端模型；
+ * 沒打開時助理上方說明原因、可以直接打開設定；Claude API 一律不送。
+ * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { open } from "./helpers.mjs";
+
+const ROOT = "C:\\Users\\me\\Documents\\產品";
+const LOCAL = { localModelEnabled: true, localModelUrl: "http://llm.test:8000/v1", localModelName: "gemma" };
+const item = {
+  id: 42,
+  title: "登入控制器的語系代碼正規化",
+  state: "Active",
+  kind: "Task",
+  project: "產品",
+  assignedTo: "王小明",
+  changed: "2026-10-30T00:00:00Z",
+  priority: 2,
+  webUrl: "https://ado.test/c/產品/_workitems/edit/42",
+  createdBy: "李大同",
+  area: "產品",
+  iteration: "產品\\Sprint 12",
+  tags: [],
+  description: "<p>前端可能送出不同格式的語系代碼，需要先正規化再往後送。</p>",
+  details: null,
+  rev: 1,
+  relations: [],
+  attachments: [],
+  comments: [],
+};
+const desktop = (settings) => ({
+  startup_target: { kind: "folder", path: ROOT, name: "產品" },
+  list_dir: { $by: "path", values: { [ROOT]: [] } },
+  list_files: [[]],
+  scan_docs: [[]],
+  load_settings: JSON.stringify({ assistantProjects: [ROOT], assistantConfirmed: [ROOT], ...settings }),
+  assistant_key_status: true,
+  assistant_usage: { month: "2026-12", usd: 1.5, limit: 10 },
+  local_model_key_status: false,
+  ado_account: { url: "https://ado.test/c", name: "王小明" },
+  ado_work_item: { $by: "id", values: { 42: item } },
+});
+
+async function openItem(page) {
+  await page.keyboard.press("Control+P");
+  await page.locator("dialog[open] input").first().fill("#42");
+  await page.locator("dialog[open] [role=option]").first().waitFor();
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector(".ado-hero h1"));
+}
+
+const sent = (page, cmd) => page.evaluate((cmd) => window.__fake.calls.filter((c) => c.cmd === cmd), cmd);
+
+async function askAboutItem(settings) {
+  const { page, context, errors } = await open({ viewport: { width: 1400, height: 900 }, desktop: desktop(settings) });
+  await openItem(page);
+  await page.keyboard.press("Control+Shift+L");
+  const input = page.locator("#assistant-panel textarea");
+  await input.waitFor({ state: "attached" });
+  if (await input.isEnabled()) {
+    await input.fill("這個工作項目要做什麼？");
+    await input.press("Enter");
+  }
+  return { page, context, errors };
+}
+
+test("允許之後：正在看的工作項目可以問地端模型，送出的內容是工作項目的文字", async () => {
+  const { page, context, errors } = await askAboutItem({ ...LOCAL, localModelAdo: true });
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "local_model_send"));
+  const [call] = await sent(page, "local_model_send");
+  assert.match(JSON.stringify(call.args.request), /語系代碼，需要先正規化/);
+  assert.equal((await sent(page, "assistant_send")).length, 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("還沒允許：不送，說明原因並可以打開地端模型的設定", async () => {
+  const { page, context, errors } = await askAboutItem(LOCAL);
+  const notice = page.locator("#assistant-panel .assistant-notice", { hasText: "地端模型還沒允許讀 Azure DevOps 的內容" });
+  await notice.waitFor();
+  assert.equal(await page.locator("#assistant-panel textarea").isDisabled(), true);
+  assert.equal((await sent(page, "local_model_send")).length, 0);
+  await notice.getByRole("button", { name: "打開設定" }).click();
+  await page.locator('dialog[open] [data-key="localModelAdo"]').waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("Claude API：允許地端讀的設定打開了也不送", async () => {
+  const { page, context, errors } = await askAboutItem({ claudeApiEnabled: true, localModelAdo: true });
+  await page.locator("#assistant-panel .assistant-notice", { hasText: "Azure DevOps 的內容不會送給 Claude API" }).waitFor();
+  assert.equal((await sent(page, "assistant_send")).length, 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
