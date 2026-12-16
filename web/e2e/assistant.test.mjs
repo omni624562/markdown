@@ -172,7 +172,7 @@ test("設定：Claude API 助理自成一頁，不在 AI 協作那一頁", async
   await page.keyboard.press("Control+,");
   const dialog = page.locator("dialog.settings[open]");
   await dialog.locator("[role=tab]", { hasText: "AI 協作" }).click();
-  assert.equal(await dialog.locator("section:not([hidden]) #assistant-settings").count(), 0);
+  assert.equal(await dialog.locator("section[data-current] #assistant-settings").count(), 0);
   await dialog.locator("[role=tab]", { hasText: "Claude API 助理" }).click();
   const card = dialog.locator("#assistant-settings");
   await card.waitFor();

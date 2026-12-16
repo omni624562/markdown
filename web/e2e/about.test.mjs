@@ -25,7 +25,7 @@ test("關於：焦點在「關於」、新的標語、回報時帶著版本資�
   // 焦點跟著到「關於」，不會留在第一個分類「一般」上（看起來像選了兩個）。
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), "關於");
 
-  const section = page.locator("dialog[open] section:not([hidden])");
+  const section = page.locator("dialog[open] section[data-current]");
   assert.equal(await section.locator(".settings-about p").textContent(), "給中文寫作與團隊協作的 Markdown 編輯器：專案、Git、Azure DevOps 與 AI");
 
   // 版本那一列只有「檢查更新」（版本資訊在「回報」時自動帶進去，不用另外複製）。

@@ -586,17 +586,47 @@ export class SettingsDialog {
       });
       return tab;
     });
-    const show = (i: number) => {
+    // 桌面版：所有分類接成一頁連續捲動，左邊的分類跟著目前捲到的地方；點分類就捲到那裡。
+    // 手機：維持一次一頁（先選分類、再進到那一頁，見 settings-phone.ts）。
+    const continuous = () => !isPhone();
+    /** 目前的分類（左邊標成選取；`data-current` 標在那一節上）。 */
+    const select = (i: number) => {
       this.#page = i;
-      sections.forEach((s, j) => (s.hidden = j !== i));
       tabs.forEach((t, j) => {
         t.setAttribute("aria-selected", String(j === i));
         t.tabIndex = j === i ? 0 : -1;
       });
-      // 手機上分類排成一列可以左右捲：選到的那個捲進畫面裡。
+      sections.forEach((s, j) => s.toggleAttribute("data-current", j === i));
+      // 分類排成一列（窄視窗、手機）可以左右捲：選到的那個捲進畫面裡。
       tabs[i]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-      body.scrollTop = 0;
     };
+    // 點分類捲過去時，最後幾個分類可能捲不到最上面：在使用者自己捲動之前，左邊維持點的那一個。
+    let jumped = false;
+    const show = (i: number) => {
+      body.classList.toggle("continuous", continuous());
+      if (!continuous()) {
+        sections.forEach((s, j) => (s.hidden = j !== i));
+        select(i);
+        body.scrollTop = 0;
+        return;
+      }
+      sections.forEach((s) => (s.hidden = false));
+      select(i);
+      jumped = true;
+      body.scrollTop = i === 0 ? 0 : sections[i].getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 20;
+    };
+    for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) body.addEventListener(type, () => (jumped = false), { passive: true });
+    body.addEventListener("scroll", () => {
+      if (!continuous() || jumped || nav.classList.contains("searching")) return;
+      const visible = sections.filter((s) => !s.hidden);
+      if (!visible.length) return;
+      // 捲到底：最後一個分類；不然是標題已經捲過上緣（再往下一點）的最後一個。
+      const atEnd = body.scrollTop + body.clientHeight >= body.scrollHeight - 2;
+      const line = body.getBoundingClientRect().top + 80;
+      const current = atEnd ? visible.at(-1)! : (visible.filter((s) => s.getBoundingClientRect().top <= line).at(-1) ?? visible[0]);
+      const i = sections.indexOf(current);
+      if (i !== this.#page) select(i);
+    });
     nav.addEventListener("keydown", (e) => {
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
       e.preventDefault();
