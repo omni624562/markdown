@@ -143,7 +143,10 @@ test("寫作選單：轉成流程圖，套用後插在選取的文字後面", as
   const menu = page.locator("#assistant-write-popover");
   const items = await menu.locator(":scope > button").allTextContents();
   assert.ok(items.some((s) => s.includes("轉成流程圖")), items.join("|"));
-  assert.ok(items.some((s) => s.includes("整理成表格（選取的文字）")), items.join("|"));
+  // 名稱不加「（選取的文字）」；選取了文字，要選取的動作不會變淡。
+  assert.ok(items.includes("整理成表格"), items.join("|"));
+  assert.ok(!items.some((s) => s.includes("選取的文字")), items.join("|"));
+  assert.equal(await menu.locator(":scope > button.menu-muted").count(), 0);
   await menu.locator(":scope > button", { hasText: "轉成流程圖" }).click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "assistant_send"));
   const [{ request }] = await sends(page);
@@ -752,6 +755,28 @@ test("已經有金鑰：啟動時右側欄還停在助理，或用 ◨ 打開右
   await panel.waitFor();
   await page.waitForTimeout(300);
   assert.equal(await noKey.isVisible(), false, "用 ◨ 打開時也不顯示");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("寫作選單：還沒選取文字時，要選取的動作變淡並說明；按了提示先選取", async () => {
+  const { page, context, errors } = await open({ desktop: desktop({ ...ON, assistantConfirmed: [ROOT] }) });
+  await openProject(page);
+  await page.keyboard.press("Control+N");
+  await page.locator(".cm-content").waitFor({ state: "visible" });
+  await setText(page, "先備份照片，再同步到雲端。");
+  await page.keyboard.press("Control+Shift+L");
+  const panel = page.locator("#assistant-panel");
+  await panel.waitFor();
+  await panel.locator("#assistant-write").click();
+  const menu = page.locator("#assistant-write-popover");
+  const table = menu.locator(":scope > button", { hasText: "整理成表格" });
+  assert.equal(await table.evaluate((b) => b.classList.contains("menu-muted")), true);
+  assert.equal(await table.getAttribute("title"), "先選取要「整理成表格」的文字");
+  assert.equal(await menu.locator(":scope > button", { hasText: "轉成流程圖" }).evaluate((b) => b.classList.contains("menu-muted")), false);
+  await table.click();
+  await page.locator(".toast", { hasText: "請先選取要「整理成表格」的文字" }).waitFor();
+  assert.equal((await sends(page)).length, 0);
   assert.deepEqual(errors, []);
   await context.close();
 });

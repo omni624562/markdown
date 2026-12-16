@@ -145,7 +145,7 @@ test("正在看工作項目：選取的文字可以用「翻譯」等動作，�
   const items = await page.locator("[role=menuitem]").allTextContents();
   assert.ok(items.some((t) => t.includes("翻譯")), items.join());
   assert.ok(!items.some((t) => t.includes("建議連結和標籤")), items.join());
-  await page.locator("[role=menuitem]", { hasText: "翻譯（選取的文字）" }).click();
+  await page.locator("[role=menuitem]", { hasText: "翻譯" }).click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "local_model_send"));
   const [call] = await sent(page, "local_model_send");
   assert.match(JSON.stringify(call.args.request), /<selection>[^<]*語系代碼，需要先正規化/);

@@ -1420,6 +1420,7 @@ function build(): HTMLElement {
     run: (a) => void send(a.prompt(), a),
     // 「建議連結和標籤」是給專案裡的筆記用的：正在看工作項目等檢視分頁時不列出來。
     available: (a) => !(a.needsIndex && viewedDoc()),
+    hasSelection: () => !!selection().text.trim(),
     toggles: composerToggles,
     attach: () => fileInput.click(),
     count,
