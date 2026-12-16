@@ -84,6 +84,7 @@ import { gitPanel, initWorkItemUpdates } from "./app/work-item-updates.ts";
 import { reportError, showExternalChanges, switchBranch, initGitActions } from "./app/git-actions.ts";
 import { initAiTerminal } from "./app/ai-terminal.ts";
 import { contextMenu, copyCode, copyDiagram, formatBubble, openDiagram, openInsertMenu, openWelcome, refreshToc, showActivityLabels, slashSource, tabMenu, initActivityBar } from "./app/activity-bar.ts";
+import { initImageActions } from "./app/image-actions.ts";
 import { showShortcuts } from "./app/shortcuts-dialog.ts";
 import { applySettings, onSimplifiedPaste, settingsDialog, initSettingsUi } from "./app/settings-ui.ts";
 import { type ClosedItem, closeItem, closeItems, docClosing, findItemTab, focusedItem, hideItem, itemTabInfo, itemTabs, reopenItem, selectItem, selectedItemId, setItemPinned, tabOrder } from "./app/item-tabs.ts";
@@ -2353,6 +2354,7 @@ for (const [tab, id] of [
 }
 
 initActivityBar();
+initImageActions();
 initNewWorkItem();
 initDocLanguage();
 initFileFormat();

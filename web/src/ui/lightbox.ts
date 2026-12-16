@@ -5,8 +5,10 @@
  * 同一處有好幾張圖（郵件的圖片附件、文件裡的圖片、工作項目裡連到圖片的連結）時是一組：
  * 左右兩邊的按鈕或鍵盤 ←／→ 換上一張、下一張（頭尾相接），下面寫「第幾張／共幾張」與檔名，
  * 再下面一排縮圖，點了直接跳到那一張。只有一張時這些都不出現。
+ * 下方的「複製圖片」把目前這一張以 PNG 放到剪貼簿。
  */
 import { t } from "../i18n.ts";
+import { copyImage } from "./copy-image.ts";
 import { icon } from "./icons.ts";
 
 /** 一組裡的一張圖：已經有網址的直接給；要另外讀的（伺服器上的附件）給函式，換到那一張才讀。 */
@@ -48,11 +50,16 @@ export function openGallery(items: readonly LightboxItem[], start: number): void
   const edit = document.createElement("button");
   edit.type = "button";
   edit.textContent = t("編輯原始碼");
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "lightbox-copy";
+  copy.append(icon("copy"), t("複製圖片"));
+  copy.addEventListener("click", () => void copyImage(img));
   const close = document.createElement("button");
   close.type = "button";
   close.textContent = t("關閉");
   close.addEventListener("click", () => dialog.close());
-  bar.append(...(many ? [count] : []), caption, edit, close);
+  bar.append(...(many ? [count] : []), caption, copy, edit, close);
 
   /** 讀好的圖（要另外讀的只讀一次）。 */
   const loaded = new Map<number, string>();
@@ -91,11 +98,13 @@ export function openGallery(items: readonly LightboxItem[], start: number): void
       if (mine !== turn) return;
       status.hidden = true;
       img.hidden = false;
+      copy.disabled = false;
       img.src = src;
     };
     const have = loaded.get(index) ?? (typeof item.src === "string" ? item.src : null);
     if (have !== null) return ready(have);
     img.hidden = true;
+    copy.disabled = true;
     status.hidden = false;
     status.textContent = t("讀取中…");
     const at = index;

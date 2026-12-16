@@ -1388,4 +1388,8 @@ export const main: Record<string, Translation> = {
   "標題列與模型選單顯示：{name}": "Shown in the title bar and model menu: {name}",
   "圖示": "Icon",
   "標題列的助理按鈕和模型選單用；「自動」依模型名稱選": "Used for the assistant button in the title bar and in the model menu; Auto picks one from the model name",
+  "複製圖片": "Copy image",
+  "放大檢視": "View larger",
+  "無法複製這張圖片。": "Couldn't copy this image.",
+  "已複製圖片": "Image copied",
 };
