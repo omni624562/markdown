@@ -5175,6 +5175,16 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .assistant-row-split > .assistant-row-caret { padding: 0 6px 0 4px; margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .assistant-row-split > .assistant-row-caret .icon { width: 12px; height: 12px; }
 .assistant-row-split > button:hover:not(:disabled) { position: relative; z-index: 1; }
+/* 最新的回答下面的接續追問（app/assistant.ts 的 offerRedo）。 */
+.assistant-followups { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.assistant-followups button { height: 24px; padding: 0 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); color: var(--muted); font: calc(var(--assistant-font, 13px) - 1px) var(--font-ui); cursor: pointer; }
+.assistant-followups button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.assistant-followups button:disabled { opacity: 0.5; cursor: default; }
+/* 送出鈕旁邊的估計費用：按一下算準確的 token 數。 */
+.assistant-cost { margin-left: auto; padding: 2px 6px; border: 0; border-radius: 4px; background: none; color: var(--muted); font: 11.5px var(--font-ui); font-variant-numeric: tabular-nums; cursor: pointer; }
+.assistant-cost:hover { background: var(--active-line); color: var(--fg); }
+.assistant-cost[hidden] { display: none; }
+.assistant-cost:not([hidden]) + .assistant-send { margin-left: 4px; }
 /* 估算的結果：輸入框上方一行小字。 */
 .assistant-count { margin: 0; padding: 2px 10px 0; color: var(--muted); font-size: 12px; }
 .assistant-count[hidden] { display: none; }
@@ -5463,6 +5473,9 @@ body.phone .assistant-quick { gap: 8px; padding: 4px 8px 8px; }
 body.phone .assistant-quick .assistant-plus { width: 40px; height: 40px; background: var(--surface-raised); }
 body.phone .assistant-plus .icon { width: 22px; height: 22px; }
 body.phone .assistant-quick .assistant-send { width: 42px; height: 42px; margin-left: auto; border-radius: 50%; }
+body.phone .assistant-quick .assistant-cost:not([hidden]) + .assistant-send { margin-left: 6px; }
+body.phone .assistant-cost { font-size: 13px; }
+body.phone .assistant-followups button { height: 34px; padding: 0 14px; border-radius: 17px; font-size: 14px; }
 body.phone .assistant-send .icon { width: 20px; height: 20px; }
 /* 還沒開始對話：常用動作排成大按鈕，貼在輸入框上方。 */
 body.phone .assistant-log:empty + .assistant-suggest { padding: 0 16px 12px; font-size: 14px; }

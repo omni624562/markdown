@@ -5,7 +5,7 @@
  * - 動作列（`.assistant-row`）：一直在輸入框上方（對話中也在），一行排釘選的動作，最後是「更多…」。
  *   預設釘摘要、改寫、翻譯、審稿；選單裡每個動作右邊的 📌 決定要不要排在這一列（設定的 `assistantPinned`）。
  * - 「＋」選單分兩區：「附加」（圖片或 PDF、比較兩份文件）與「這一題要送」（目前的文件／整個專案／上網查／深入思考的切換鈕），
- *   下面是全部的寫作動作與估算費用。
+ *   下面是全部的寫作動作。估計的費用在送出鈕旁邊（app/assistant.ts 的 `renderCost`），按一下算準確的 token 數。
  * - 寫作動作的選單分成改文字、整理、產出三區（每項有圖示），自訂動作另成一區。
  * - 同一個功能只放一個地方：比較兩份文件（app/assistant-compare.ts）只在「＋」選單（和指令面板、分頁的選單）。
  */
@@ -39,9 +39,6 @@ export interface ComposerParts {
   hasSelection(): boolean;
   toggles(): ComposerToggle[];
   attach(): void;
-  count(): void;
-  /** 估算費用只有 Claude 有（地端模型不計費）。 */
-  canCount(): boolean;
   /** 比較兩份文件（開對話框選）；沒有專案資料夾的平台（Android 版）沒有。 */
   compare?(): void;
   manageActions(): void;
@@ -139,7 +136,6 @@ export function initComposer(p: ComposerParts): { plus: HTMLButtonElement; more:
     }),
     "-",
     { label: t("寫作動作"), icon: "pen-line", items: writeEntries(p) },
-    { label: t("估算這一題的費用"), icon: "calculator", run: p.count, when: p.canCount },
   ]);
   p.bar.prepend(plus);
 
