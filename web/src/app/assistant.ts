@@ -6,6 +6,7 @@
  * 每個專案第一次送出前先確認要送什麼、大約多少錢；修改文件一律變成建議卡片，由使用者按「套用」。
  * API 金鑰只存在原生端，這裡只知道有沒有設定。
  */
+import { renderMathIn } from "../plugins/math.ts";
 import { claudeOn, currentProvider, localModelLabel, localOn, providerChanged } from "./assistant-provider.ts";
 import { loadChat, saveChat } from "../assistant-chat-store.ts";
 import { initAssistantBatch, initBatchButton } from "./assistant-batch.ts";
@@ -420,6 +421,8 @@ function showAnswer(el: HTMLElement, text: string, cites: readonly Cite[] = []):
   for (const img of body.querySelectorAll<HTMLImageElement>("img.remote-blocked")) img.title = img.dataset.blockedSrc ?? "";
   linkCites(body, cites);
   el.replaceChildren(body);
+  // 公式（例如 `$\rightarrow$`）和預覽一樣顯示；設定關掉公式時照原樣。
+  if (app.settings.value.math) void renderMathIn(body);
 }
 
 function cardButton(label: string, run: () => void, primary = false): HTMLButtonElement {

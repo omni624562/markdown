@@ -69,3 +69,23 @@ export async function renderTex(tex: string, display: boolean): Promise<string> 
     strict: "ignore",
   });
 }
+
+/**
+ * 預覽以外的地方（助理的回答）：把 `[data-math-style]` 的公式換成 KaTeX。
+ * 模型常把箭頭、符號寫成 `$\rightarrow$`，不轉的話只會看到「\rightarrow」這樣的文字。
+ */
+export async function renderMathIn(root: ParentNode): Promise<void> {
+  const spans = [...root.querySelectorAll<HTMLElement>("[data-math-style]:not(.math-rendered)")];
+  if (!spans.length) return;
+  const katex = await loadKatex();
+  for (const el of spans) {
+    el.innerHTML = katex.renderToString((el.textContent ?? "").trim(), {
+      displayMode: el.dataset.mathStyle === "display",
+      throwOnError: false,
+      output: "htmlAndMathml",
+      trust: false,
+      strict: "ignore",
+    });
+    el.classList.add("math-rendered");
+  }
+}
