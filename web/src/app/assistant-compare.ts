@@ -24,6 +24,7 @@ import { loadDraft } from "../session.ts";
 import { icon } from "../ui/icons.ts";
 import { Picker } from "../ui/picker.ts";
 import { toast } from "../ui/toast.ts";
+import { currentProvider } from "./assistant-provider.ts";
 import { assistantBlocked, assistantDoc, assistantEnabled, sendCompare } from "./assistant.ts";
 import { app } from "./context.ts";
 import { docName } from "./doc-names.ts";
@@ -233,7 +234,13 @@ export async function openCompare(preset?: { path?: string; tab?: Doc }): Promis
   swap.title = t("把舊的版本和新的版本對調");
   const status = el("p", "compare-status");
   status.setAttribute("role", "status");
-  const note = el("p", "pdf-hint", t("兩份文件的內容會送到 Anthropic（Claude API）。回答顯示在助理面板，可以複製、插入文件。"));
+  // 地端模型：內容留在公司裡、不計費，不要寫成送到 Anthropic。
+  const local = currentProvider() === "local";
+  const note = el(
+    "p",
+    "pdf-hint",
+    local ? t("兩份文件的內容會送到地端模型，不會送到 Anthropic。回答顯示在助理面板，可以複製、插入文件。") : t("兩份文件的內容會送到 Anthropic（Claude API）。回答顯示在助理面板，可以複製、插入文件。"),
+  );
   const actions = el("div", "choice-actions");
   const cancel = el("button", "btn", t("取消"));
   cancel.type = "button";
@@ -279,7 +286,7 @@ export async function openCompare(preset?: { path?: string; tab?: Doc }): Promis
     const n = st.chars.toLocaleString();
     if (st.ok) {
       const chars = st.chars + systemPrompt("answer").length + comparePrompt().length;
-      status.textContent = t("兩份共約 {n} 字，估計費用約 {usd}（{model}）。", { n, usd: formatUsd(estimateUsd(chars, model)), model });
+      status.textContent = local ? t("兩份共約 {n} 字（地端模型不計費）。", { n }) : t("兩份共約 {n} 字，估計費用約 {usd}（{model}）。", { n, usd: formatUsd(estimateUsd(chars, model)), model });
       send.disabled = false;
       return;
     }
