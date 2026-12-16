@@ -1,5 +1,6 @@
 /**
- * 工作項目分頁的內容：左右一定有留白，寬的分頁裡不超過設定的欄寬並置中；很窄的視窗留白小一點。
+ * 工作項目分頁的內容：左右一定有留白，寬的分頁裡不超過設定的寬度並置中；很窄的視窗留白小一點。
+ * 標頭的「內容寬度」按鈕可以換成跟文字欄寬一樣，或填滿視窗，並且記住。
  * 就算共用的 `.markdown-body` 樣式沒有生效（模擬：把它的欄寬與留白蓋掉）也一樣。
  * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
  */
@@ -55,7 +56,8 @@ for (const broken of [false, true]) {
     assert.ok(wide.left >= 32, `標題左邊至少 32px：${JSON.stringify(wide)}`);
     assert.equal(wide.cardLeft, wide.left, "標題和下面的區塊對齊");
     assert.ok(Math.abs(wide.cardLeft - wide.cardRight) <= 16, `置中：${JSON.stringify(wide)}`);
-    assert.ok(wide.cardWidth <= 1080 - 64, `不超過欄寬：${JSON.stringify(wide)}`);
+    assert.ok(wide.cardWidth <= 1440 - 64, `不超過預設的寬度：${JSON.stringify(wide)}`);
+    assert.ok(wide.cardWidth > 1080, `比文字欄寬寬：${JSON.stringify(wide)}`);
 
     // 分頁比欄寬窄：佔滿分頁，左右各留 32px。
     await page.setViewportSize({ width: 1100, height: 800 });
@@ -98,6 +100,38 @@ test("看過 PDF（滿版）之後回到工作項目：留白還在，不會一�
   await page.waitForFunction(() => document.querySelector(".ado-hero h1"));
   assert.equal(await page.locator(".issue-body.pdf-view").count(), 0, "PDF 的滿版樣式要拿掉");
   assert.deepEqual(await metrics(page), before, "和看 PDF 之前一樣");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("標頭的「內容寬度」：換成跟文字欄寬一樣或填滿視窗，記在設定裡", async () => {
+  const { page, context, errors } = await open({ viewport: { width: 1920, height: 900 }, desktop });
+  await openItem(page);
+  const btn = page.locator(".issue-pane:not([hidden]) #issue-width");
+  await btn.waitFor();
+  const pick = async (label) => {
+    await btn.click();
+    const item = page.locator("[role=menu] [role=menuitemradio]").filter({ hasText: label }).first();
+    await item.click();
+    await page.waitForTimeout(50);
+    return metrics(page);
+  };
+  const text = await pick("跟文字欄寬一樣");
+  assert.ok(text.cardWidth <= 1080 - 64, JSON.stringify(text));
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "save_settings" && JSON.parse(c.args.json).itemWidth === "text"));
+  const full = await pick("填滿視窗");
+  assert.ok(full.cardWidth > 1440, JSON.stringify(full));
+  assert.equal(full.cardLeft, 32, "填滿時左右還是留 32px");
+  // 選單裡打勾的是目前的寬度。
+  await btn.click();
+  const checked = await page.evaluate(() =>
+    [...document.querySelectorAll("[role=menu] [aria-checked=true]")].map((el) => el.textContent.trim()),
+  );
+  assert.deepEqual(checked, ["填滿視窗"]);
+  await page.keyboard.press("Escape");
+  // 很窄的視窗：沒有放寬的空間，按鈕收起來。
+  await page.setViewportSize({ width: 640, height: 800 });
+  assert.equal(await btn.isVisible(), false);
   assert.deepEqual(errors, []);
   await context.close();
 });

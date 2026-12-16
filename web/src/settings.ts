@@ -53,6 +53,9 @@ export type AssistantProvider = "claude" | "local";
 /** 地端模型的自訂指示最多幾個字（原生端只取前 8000 字）。 */
 export const LOCAL_INSTRUCTIONS_MAX = 8000;
 /** 地端模型的圖示：自動（依模型名稱）、Gemma 的標誌、伺服器，或自己選的圖片（`custom`）。 */
+export const ITEM_WIDTHS = ["text", "wide", "full"] as const;
+export type ItemWidth = (typeof ITEM_WIDTHS)[number];
+
 export const LOCAL_ICONS = ["auto", "gemma", "server", "custom"] as const;
 export type LocalIcon = (typeof LOCAL_ICONS)[number];
 /** 自己選的圖示圖片最多多大（data URL 的字數，約 96 KB 的檔案）。 */
@@ -136,6 +139,8 @@ export interface Settings {
   imageCompress: boolean;
   /** 預覽與匯出的文字欄寬。 */
   previewWidth: "narrow" | "medium" | "wide";
+  /** 工作項目、Wiki 頁面的內容寬度：跟著文字欄寬、寬、填滿視窗。 */
+  itemWidth: ItemWidth;
   /** 即時預覽、預覽與 PDF 的內文字型（原始碼檢視用程式碼字型，表格才對得齊）。 */
   docFont: "sans" | "serif" | "kai" | "mono" | "custom";
   /** `docFont` 為 `"custom"` 時使用的字型名稱。 */
@@ -291,6 +296,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   spellIgnore: [],
   imageCompress: true,
   previewWidth: "wide",
+  itemWidth: "wide",
   docFont: "sans",
   docFontCustom: "",
   codeFont: "",
@@ -704,6 +710,11 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   if ("previewWidth" in input) {
     const w = input.previewWidth;
     if (w === "narrow" || w === "medium" || w === "wide") out.previewWidth = w;
+    else problems++;
+  }
+  if ("itemWidth" in input) {
+    const w = input.itemWidth;
+    if ((ITEM_WIDTHS as readonly unknown[]).includes(w)) out.itemWidth = w as ItemWidth;
     else problems++;
   }
   if ("docFont" in input) {

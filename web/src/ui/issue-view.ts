@@ -128,7 +128,11 @@ export interface IssueViewHooks {
   facts?(list: IssueFact[]): void;
   /** 本機的離線副本：讀到內容就存一份，連不上時拿來顯示。 */
   offline?: IssueOffline;
+  /** 內容寬度（設定的「工作項目與 Wiki 的寬度」）：標頭的「內容寬度」按鈕切換。 */
+  width?: { get(): IssueWidth; set(width: IssueWidth): void };
 }
+
+export type IssueWidth = "text" | "wide" | "full";
 
 export interface IssueOffline {
   save(source: IssueSource, markdown: string): void;
@@ -434,6 +438,24 @@ export class IssueView {
     more.title = t("更多動作：插入連結、新增子頁面、複製成 Markdown、保留離線、刪除…");
     more.append(icon("ellipsis"), t("更多"));
     setupMenu(more, null, this.#actions);
+    // 「內容寬度」：內容只佔中間一欄還是放寬（設定裡也有同樣的選項）。
+    const widthBtn = iconButton(t("內容寬度"), "move-horizontal", () => {});
+    widthBtn.id = "issue-width";
+    widthBtn.hidden = !this.#h.width;
+    const widths: [IssueWidth, string][] = [
+      ["text", t("跟文字欄寬一樣")],
+      ["wide", t("寬（預設）")],
+      ["full", t("填滿視窗")],
+    ];
+    setupMenu(
+      widthBtn,
+      null,
+      widths.map(([value, label]) => ({
+        label,
+        checked: () => this.#h.width?.get() === value,
+        run: () => this.#h.width?.set(value),
+      })),
+    );
     const sep = document.createElement("span");
     sep.className = "issue-actions-sep";
     sep.setAttribute("aria-hidden", "true");
@@ -447,6 +469,7 @@ export class IssueView {
       sep,
       iconButton(t("在內容中尋找"), "search", () => this.openFind(), "Mod-f"),
       iconButton(t("重新整理"), "refresh-cw", () => void this.refresh()),
+      widthBtn,
       more,
     );
     head.append(nav, heading, actions);

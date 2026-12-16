@@ -13,7 +13,7 @@ import { t } from "../i18n.ts";
 export const isPhone = (): boolean => document.body.classList.contains("phone");
 
 /** 手機版面看不到的選項列（`#row` 的 id）：手機沒有分頁列、側邊欄、圖示列、快速鍵。 */
-export const PHONE_HIDDEN_ROWS = new Set(["previewWidth", "tabStyle", "panelStyle", "fixedToolbar", "outlineRight", "viewSwitchLabels", "activity", "shortcuts"]);
+export const PHONE_HIDDEN_ROWS = new Set(["previewWidth", "itemWidth", "tabStyle", "panelStyle", "fixedToolbar", "outlineRight", "viewSwitchLabels", "activity", "shortcuts"]);
 
 type View = "list" | "page" | "search";
 

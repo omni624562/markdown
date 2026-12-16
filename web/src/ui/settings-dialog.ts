@@ -70,6 +70,11 @@ const SELECT_OPTIONS: Partial<Record<keyof Settings, [string, string][]>> = {
     ["medium", t("中")],
     ["wide", t("寬（預設）")],
   ],
+  itemWidth: [
+    ["text", t("跟文字欄寬一樣")],
+    ["wide", t("寬（預設）")],
+    ["full", t("填滿視窗")],
+  ],
   docFont: [
     ["sans", t("黑體（預設）")],
     ["serif", t("明體")],
@@ -256,6 +261,7 @@ const LAYOUT_GROUPS: Group[] = [
       },
       { key: "docLineHeight", label: t("行距") },
       { key: "previewWidth", label: t("文字欄寬"), hint: t("預覽與匯出的版面寬度") },
+      { key: "itemWidth", label: t("工作項目與 Wiki 的寬度"), hint: t("在 oMarker 裡看工作項目、Wiki 頁面時的內容寬度；頁面上方的「內容寬度」按鈕也能切換") },
       {
         key: "tabStyle",
         label: t("分頁樣式"),

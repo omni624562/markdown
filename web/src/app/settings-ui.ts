@@ -38,6 +38,8 @@ import { rerenderIssue } from "./wiki-edit.ts";
 
 
 const PREVIEW_WIDTH: Record<Settings["previewWidth"], string> = { narrow: "680px", medium: "820px", wide: "1080px" };
+/** 工作項目、Wiki 頁面的內容寬度（`.issue-body` 的 max-width）。 */
+const ITEM_WIDTH: Record<Settings["itemWidth"], string> = { text: "var(--preview-width, 820px)", wide: "1440px", full: "none" };
 /** 內文字型：英文字型在前，中文指定台灣的字型（沒有安裝時往後找）。 */
 const DOC_FONT: Record<Settings["docFont"], string> = {
   sans: "",
@@ -75,6 +77,7 @@ export function applySettings(s: Readonly<Settings>, changed?: (keyof Settings)[
   const root = document.documentElement.style;
   root.setProperty("--editor-font-size", `${s.editorFontSize}px`);
   root.setProperty("--preview-width", PREVIEW_WIDTH[s.previewWidth]);
+  root.setProperty("--item-width", ITEM_WIDTH[s.itemWidth]);
   const docFont =
     s.docFont === "custom" ? fontStack(s.docFontCustom, "var(--font-doc-default)") : DOC_FONT[s.docFont];
   if (docFont) root.setProperty("--font-doc", docFont);
