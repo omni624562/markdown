@@ -47,6 +47,7 @@ import {
   userContent,
   urlHosts,
   translateTo,
+  LOCAL_HIDDEN_ACTIONS,
   FOLLOW_UPS,
   type FollowUp,
 } from "../assistant-text.ts";
@@ -278,6 +279,11 @@ function viewedDoc(): { name: string; text: string } | null {
   return path && root && isInside(path, root) ? officeText(key) : null;
 }
 
+/** 這個動作適合目前的模型嗎（地端模型不列出 `LOCAL_HIDDEN_ACTIONS`）。 */
+export function localFits(a: Pick<AssistantAction, "id">): boolean {
+  return currentProvider() !== "local" || !LOCAL_HIDDEN_ACTIONS.has(a.id);
+}
+
 /** 助理讀得到目前的檢視分頁（工作項目、Wiki 頁面、Office 文件）：選取文字時浮出「✦ 助理」（app/view-selection-bar.ts）。 */
 export function assistantViewReady(): boolean {
   return assistantEnabled() && !!viewedDoc();
@@ -406,9 +412,10 @@ function renderChips(): void {
     add.addEventListener("click", () => settingsDialog.open(t("地端模型")));
     items.push(add);
   }
-  if (askProject && app.workspaceRoot) chip(t("整個專案"), "folder-open", () => ((askProject = false), renderChips()));
+  // 問整個專案、深入思考：地端模型沒有（內容太多、模型沒有思考模式），不顯示。
+  if (askProject && app.workspaceRoot && claude) chip(t("整個專案"), "folder-open", () => ((askProject = false), renderChips()));
   // 深入思考：難題時打開，想得比較仔細；平常關著（快、便宜）。
-  if (deepThinking) {
+  if (deepThinking && claude) {
     chip(t("深入思考"), "brain", () => ((deepThinking = false), renderChips()));
     items.at(-1)!.title = t("想得比較仔細，回答比較慢，費用也比較高（思考用掉的部分照輸出計費）。按 × 關掉");
   }
@@ -854,7 +861,7 @@ async function send(question: string, action: AssistantAction | null = null, cou
   const draft = !!action?.workItem;
   // 比較兩份文件也一樣只送那兩份。
   const solo = draft || !!compare;
-  const project = askProject && mode === "answer" && !solo;
+  const project = askProject && currentProvider() !== "local" && mode === "answer" && !solo;
   if (project) {
     const docs = (await indexedDocs().catch(() => [])).filter((d) => d.path !== app.cur.fileHandle?.path);
     const texts = await indexedTexts(docs).catch(() => []);
@@ -977,7 +984,7 @@ async function send(question: string, action: AssistantAction | null = null, cou
   try {
     skipFetch = false;
     skipItems = false;
-    if (local) await native.localModelSend(id, { system, messages, deep: deepThinking });
+    if (local) await native.localModelSend(id, { system, messages, deep: false });
     else await native.assistantSend(id, request);
   } catch (e) {
     fail(e instanceof Error ? e.message : String(e));
@@ -1119,6 +1126,14 @@ async function attachPdf(f: File): Promise<boolean> {
 /** 讀進要附上的圖片或 PDF：格式、大小、張數不對時提示，不送出。 */
 async function attachFiles(files: File[]): Promise<void> {
   for (const f of files) {
+    // 地端模型：PDF 讀不了，圖片要設定成能看圖（拖進來、貼上時也擋下來，不要送出去才失敗）。
+    if (currentProvider() === "local") {
+      const pdf = f.type === PDF_TYPE || /\.pdf$/i.test(f.name);
+      if (pdf || !app.settings.value.localModelVision) {
+        toast(pdf ? t("地端模型讀不了 PDF：請改用 Claude，或把要問的內容貼成文字") : t("這個地端模型沒有設定成可以看圖片（設定 → 地端模型 → 可以看圖片）"), { tone: "error" });
+        continue;
+      }
+    }
     if (await attachPdf(f)) continue;
     if (attached.length >= MAX_IMAGES) {
       toast(t("一次最多附 {n} 張圖片", { n: MAX_IMAGES }));
@@ -1323,6 +1338,8 @@ function composerToggles(): ComposerToggle[] {
   }
   // 上網查是 Claude 才有的：用地端模型時不列出（內容不出公司）。
   if (currentProvider() !== "local") list.push(web);
+  // 問整個專案、深入思考：地端模型不列出（一次送很多篇筆記容易超過上下文；模型沒有思考模式）。
+  if (currentProvider() === "local") return list;
   if (app.workspaceRoot) list.push(toggle(t("問整個專案"), t("從專案裡找相關的筆記一起送出，回答會標出處"), "folder-open", askProject, (v) => (askProject = v)));
   list.push(toggle(t("深入思考"), t("想得比較仔細，回答比較慢，費用也比較高"), "brain", deepThinking, (v) => (deepThinking = v)));
   return list;
@@ -1478,11 +1495,16 @@ function build(): HTMLElement {
       more: [...ASSISTANT_ACTIONS.filter((x) => x.group === "write"), ...customActions(app.settings.value.assistantActions)],
     }),
     run: (a) => void send(a.prompt(), a),
-    // 「建議連結和標籤」是給專案裡的筆記用的：正在看工作項目等檢視分頁時不列出來。
-    available: (a) => !(a.needsIndex && viewedDoc()),
+    // 「建議連結和標籤」是給專案裡的筆記用的：正在看工作項目等檢視分頁時不列出來。地端模型不列出不適合的動作。
+    available: (a) => !(a.needsIndex && viewedDoc()) && localFits(a),
+    // 地端模型讀不了 PDF；圖片要在設定打開「能看圖」。都不行時不列出。
+    attachLabel: () => (currentProvider() !== "local" ? t("圖片或 PDF…") : app.settings.value.localModelVision ? t("圖片…") : null),
     hasSelection: () => !!selection().text.trim(),
     toggles: composerToggles,
-    attach: () => fileInput.click(),
+    attach: () => {
+      fileInput.accept = (currentProvider() === "local" ? [...IMAGE_TYPES] : [...IMAGE_TYPES, PDF_TYPE, ".pdf"]).join(",");
+      fileInput.click();
+    },
     // 比較兩份文件要有專案資料夾（Android 版沒有）。
     compare: isMobileApp ? undefined : () => openCompare(),
     manageActions: () => settingsDialog.open(t("Claude API 助理")),
@@ -1492,7 +1514,7 @@ function build(): HTMLElement {
   const { plus, more, renderRow } = initComposer(parts);
   // 釘選、自訂動作、翻譯的語言改了：動作列跟著換。
   app.settings.subscribe((_s, changed) => {
-    if (changed.includes("assistantPinned") || changed.includes("assistantActions") || changed.includes("assistantTranslateTo")) renderRow();
+    if (changed.includes("assistantPinned") || changed.includes("assistantActions") || changed.includes("assistantTranslateTo") || providerChanged(changed)) renderRow();
   });
   // 手機版面：「＋」與「更多…」改成從下面拉起來的選單（app/assistant-phone.ts）。
   if (isMobileApp) initPhoneSheet({ ...parts, usage: () => usageEl.textContent ?? "" }, plus, more);

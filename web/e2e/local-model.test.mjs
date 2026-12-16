@@ -32,7 +32,7 @@ const ask = async (page, text, cmd, n) => {
   }, [cmd, n]);
 };
 
-test("只開地端模型：助理用它回答；不估算費用、不列上網查；深入思考照樣能開", async () => {
+test("只開地端模型：助理用它回答；只列適合的功能（沒有上網查、深入思考、問整個專案、PDF，寫作動作也精簡過）", async () => {
   const { page, context, errors } = await open({ desktop: desktop(LOCAL) });
   await page.locator(".cm-content").focus();
   await page.keyboard.insertText("# 會議\n");
@@ -48,12 +48,37 @@ test("只開地端模型：助理用它回答；不估算費用、不列上網�
 
   await page.locator("#assistant-plus").click();
   const menu = page.locator("#assistant-plus-popover");
-  await menu.waitFor();
-  assert.equal(await menu.getByText("估算這一題的費用").count(), 0);
-  assert.equal(await menu.getByText("上網查").count(), 0);
-  await menu.getByRole("menuitemcheckbox", { name: "深入思考" }).click();
+  await menu.getByRole("menuitem", { name: "比較兩份文件…" }).waitFor();
+  // 地端模型讀不了 PDF；這個模型也沒設定成可以看圖片：不列「附加」的圖片。
+  assert.equal(await menu.getByText("圖片", { exact: false }).count(), 0);
+  assert.deepEqual(await menu.getByRole("menuitemcheckbox").allTextContents(), ["目前的文件"]);
+  for (const name of ["估算這一題的費用", "上網查", "深入思考", "問整個專案"]) assert.equal(await menu.getByText(name).count(), 0, name);
+  await menu.getByRole("menuitem", { name: "寫作動作" }).click();
+  const all = await page.locator(".submenu:popover-open > button").allTextContents();
+  for (const name of ["轉成簡報", "今日簡報", "建議連結和標籤", "續寫", "改成口語"]) assert.ok(!all.includes(name), name);
+  for (const name of ["改寫", "翻譯", "摘要", "審稿", "轉成流程圖", "整理成表格", "轉成工作項目草稿"]) assert.ok(all.includes(name), name);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("地端模型設定成可以看圖片：「附加」只有圖片（不收 PDF）；貼上 PDF 時說明讀不了", async () => {
+  const { page, context, errors } = await open({ desktop: desktop({ ...LOCAL, localModelVision: true }) });
+  await page.locator(".cm-content").focus();
+  await page.keyboard.press("Control+Shift+L");
+  const input = page.locator("#assistant-panel textarea");
+  await input.waitFor();
+  await page.locator("#assistant-plus").click();
+  const menu = page.locator("#assistant-plus-popover");
+  await menu.getByRole("menuitem", { name: "圖片…", exact: true }).waitFor();
+  assert.equal(await menu.getByText("PDF").count(), 0);
   await page.keyboard.press("Escape");
-  assert.equal((await ask(page, "再仔細一點", "local_model_send", 2)).deep, true);
+  await input.evaluate((el) => {
+    const data = new DataTransfer();
+    data.items.add(new File(["%PDF-1.4"], "規格.pdf", { type: "application/pdf" }));
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await page.locator(".toast", { hasText: "地端模型讀不了 PDF" }).waitFor();
+  assert.equal(await page.locator("#assistant-panel .assistant-chip", { hasText: "規格.pdf" }).count(), 0);
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -42,6 +42,8 @@ export interface ComposerParts {
   /** 比較兩份文件（開對話框選）；沒有專案資料夾的平台（Android 版）沒有。 */
   compare?(): void;
   manageActions(): void;
+  /** 「附加」的項目名稱（地端模型只能附圖片；不能附時是 null，不列出）。 */
+  attachLabel(): string | null;
   /** 釘在動作列的動作（`pinKey`）。 */
   pinned(): string[];
   setPinned(keys: string[]): void;
@@ -124,7 +126,7 @@ export function initComposer(p: ComposerParts): { plus: HTMLButtonElement; more:
   plus.append(icon("plus"));
   setupMenu(plus, null, () => [
     { heading: t("附加") },
-    { label: t("圖片或 PDF…"), icon: "paperclip", run: p.attach },
+    { label: p.attachLabel() ?? "", icon: "paperclip", run: p.attach, when: () => p.attachLabel() !== null },
     ...(p.compare ? [{ label: t("比較兩份文件…"), icon: "git-compare", run: p.compare }] : []),
     "-",
     { heading: t("這一題要送") },

@@ -228,7 +228,7 @@ export function localModelSettings(): { desc: string; content: HTMLElement[] } |
       className: "settings-row local-model-wide",
     }),
     row("localModelContext", t("上下文長度"), t("模型一次能讀的 token 數（伺服器啟動時的設定）；內容太長時會先提醒"), context),
-    row("localModelMaxTokens", t("回答長度上限"), t("一次最多回答多少 token；「深入思考」時會多給三分之一"), maxTokens),
+    row("localModelMaxTokens", t("回答長度上限"), t("一次最多回答多少 token"), maxTokens),
     row("localModelNoProxy", t("不經過 Proxy"), t("公司內部的伺服器通常要直連；連不上時再試著關掉"), noProxy),
     row("localModelVision", t("可以看圖片"), t("模型支援圖片時才開啟；關著時不送圖片"), vision),
     row(

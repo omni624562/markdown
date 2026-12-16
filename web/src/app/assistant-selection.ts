@@ -14,7 +14,7 @@ import { t } from "../i18n.ts";
 import { icon } from "../ui/icons.ts";
 import type { MenuEntry } from "../ui/menu.ts";
 import { floatingMenu } from "./activity-bar.ts";
-import { assistantEnabled, runAssistantAction } from "./assistant.ts";
+import { assistantEnabled, localFits, runAssistantAction } from "./assistant.ts";
 import { translateSubmenu } from "./assistant-translate.ts";
 import { app } from "./context.ts";
 
@@ -35,7 +35,10 @@ export function assistantSelectionAvailable(): boolean {
  * `when`：編輯區要有選取文字；檢視分頁的按鈕只在有選取時出現，不用再判斷。
  */
 export function selectionEntries(when: () => boolean = () => assistantSelectionAvailable() && hasSelection()): MenuEntry[] {
-  const { builtin, custom } = selectionActions(app.settings.value.assistantActions);
+  const all = selectionActions(app.settings.value.assistantActions);
+  // 地端模型不列出不適合的動作（例如改成口語）。
+  const builtin = all.builtin.filter(localFits);
+  const custom = all.custom;
   const run = (a: AssistantAction) => () => runAssistantAction(a.id);
   const item = (a: AssistantAction): MenuEntry =>
     // 翻譯是子選單（子選單沒有 `when`：不能用時換成不列出的一般項目）。

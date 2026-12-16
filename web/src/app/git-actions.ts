@@ -5,7 +5,7 @@ import { commitDraftReady, runCommitDraft } from "./assistant-commit.ts";
 import { batchCommandReady, openBatchList, runBatchCommand } from "./assistant-batch.ts";
 import { compareReady, openCompare } from "./assistant-compare.ts";
 import { ASSISTANT_ACTIONS } from "../assistant-text.ts";
-import { assistantEnabled, assistantOpen, openAssistantMore, runAssistantAction, toggleAssistant } from "./assistant.ts";
+import { assistantEnabled, assistantOpen, localFits, openAssistantMore, runAssistantAction, toggleAssistant } from "./assistant.ts";
 import type { Command } from "../commands.ts";
 import { desktop, isRemote } from "../desktop.ts";
 import { t } from "../i18n.ts";
@@ -281,7 +281,7 @@ export function initGitActions(): void {
         title: t("助理：{name}", { name: a.label() }),
         group: t("AI 與終端機"),
         icon: "sparkles",
-        when: () => assistantEnabled() && app.cur.kind === "markdown",
+        when: () => assistantEnabled() && app.cur.kind === "markdown" && localFits(a),
         run: () => runAssistantAction(a.id),
       }),
     ),

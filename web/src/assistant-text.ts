@@ -316,7 +316,12 @@ export function briefingTasks(
     .join("\n");
 }
 
-/** 選取文字的快速動作排在最前面的幾個（最常用的）；其他會取代選取文字的動作照原本的順序接在後面。 */
+/**
+ * 用地端模型時不列出的動作：小模型常把投影片格式弄壞（轉成簡報）、要掃整個專案（今日簡報、建議連結和標籤），
+ * 或在公司裡很少用（續寫、改成口語）。換回 Claude 就又看得到。
+ */
+export const LOCAL_HIDDEN_ACTIONS: ReadonlySet<string> = new Set(["slides", "briefing", "links", "continue", "casual"]);
+
 /** 最新的回答下面的接續追問：按一下就照著改上一個回答（再短一點、更正式…）。 */
 export interface FollowUp {
   id: string;
@@ -362,6 +367,7 @@ export function translatePrompt(lang: string): string {
   return t("請把選取的文字翻成{lang}。保留原本的 Markdown 格式。", { lang: name });
 }
 
+/** 選取文字的快速動作排在最前面的幾個（最常用的）；其他會取代選取文字的動作照原本的順序接在後面。 */
 const SELECTION_FIRST = ["rewrite", "translate", "concise", "bullets"];
 
 /**
