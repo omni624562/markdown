@@ -5051,7 +5051,6 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .assistant-panel[hidden] { display: none; }
 .assistant-head { display: flex; flex: none; gap: 2px; align-items: center; height: 32px; padding: 0 6px 0 4px; border-bottom: 1px solid var(--border); }
 .assistant-head h2 { display: flex; flex: none; gap: 6px; align-items: center; margin: 0 4px 0 2px; font-size: 13px; white-space: nowrap; }
-.assistant-head h2 .icon { width: 15px; height: 15px; color: var(--accent); }
 .assistant-head .btn.icon-only { flex: none; }
 .assistant-spacer { flex: 1; }
 .assistant-model { display: inline-flex; flex: 0 1 auto; gap: 2px; align-items: center; min-width: 0; padding: 2px 6px; border: 0; border-radius: 5px; background: none; color: var(--muted); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
@@ -5421,7 +5420,6 @@ body.phone .assistant-head .phone-back { display: grid; width: 40px; height: 40p
 body.phone .assistant-foot { justify-content: flex-end; }
 body.phone .assistant-head { height: 54px; padding: 0 8px; }
 body.phone .assistant-head h2 { font-size: 17px; }
-body.phone .assistant-head h2 .icon { width: 18px; height: 18px; }
 /* 輸入框（app/assistant-composer.ts）：手機上字與按鈕放大，「＋」從下面拉起選單（app/assistant-phone.ts）。 */
 body.phone .assistant-foot { display: none; }
 body.phone .assistant-input { margin: 0 10px calc(8px + env(safe-area-inset-bottom)); border-radius: 22px; }
