@@ -1401,4 +1401,6 @@ export const main: Record<string, Translation> = {
   "工作項目、Wiki 頁面、Azure DevOps 儲存庫裡的檔案也能問地端模型；模型伺服器架在公司內部時才打開。Claude API 照樣不送": "Lets you ask the local model about work items, Wiki pages and files in Azure DevOps repositories. Turn on only when the model server runs inside your company. Nothing is sent to the Claude API either way",
   "Azure DevOps 的內容不會送給 Claude API；地端模型可以在設定裡允許。": "Azure DevOps content isn't sent to the Claude API; you can allow it for the local model in Settings.",
   "地端模型還沒允許讀 Azure DevOps 的內容。": "The local model isn't allowed to read Azure DevOps content yet.",
+  "送到地端模型・修改要按「套用」": "Sent to the local model · changes need Apply",
+  "內容送到設定裡的地端模型伺服器，不會送到 Anthropic。修改都要你按「套用」。": "Content is sent to the local model server in Settings, not to Anthropic. Changes are only made when you click Apply.",
 };

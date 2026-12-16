@@ -72,6 +72,8 @@ test("允許之後：正在看的工作項目可以問地端模型，送出的�
   const [call] = await sent(page, "local_model_send");
   assert.match(JSON.stringify(call.args.request), /語系代碼，需要先正規化/);
   assert.equal((await sent(page, "assistant_send")).length, 0);
+  // 最下面的說明寫送到地端模型，不是 Anthropic。
+  assert.match(await page.locator("#assistant-panel .assistant-note").textContent(), /送到地端模型/);
   assert.deepEqual(errors, []);
   await context.close();
 });
