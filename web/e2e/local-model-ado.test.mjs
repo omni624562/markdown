@@ -97,3 +97,30 @@ test("Claude API：允許地端讀的設定打開了也不送", async () => {
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("問題裡提到工作項目編號：先讀那一張，和問題一起送給地端模型", async () => {
+  const { page, context, errors } = await open({ viewport: { width: 1400, height: 900 }, desktop: desktop({ ...LOCAL, localModelAdo: true }) });
+  await page.keyboard.press("Control+Shift+L");
+  const input = page.locator("#assistant-panel textarea");
+  await input.waitFor();
+  await input.fill("#42 這張單子要做什麼？");
+  await page.locator("#assistant-panel .assistant-chip", { hasText: "讀工作項目 #42" }).waitFor();
+  await input.press("Enter");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "local_model_send"));
+  const [call] = await sent(page, "local_model_send");
+  assert.match(JSON.stringify(call.args.request), /語系代碼，需要先正規化/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("問題裡提到工作項目編號、還沒允許讀 Azure DevOps：提示可以去設定，不讀", async () => {
+  const { page, context, errors } = await open({ viewport: { width: 1400, height: 900 }, desktop: desktop(LOCAL) });
+  await page.keyboard.press("Control+Shift+L");
+  const input = page.locator("#assistant-panel textarea");
+  await input.waitFor();
+  await input.fill("#42 這張單子要做什麼？");
+  await page.locator("#assistant-panel .assistant-chip-add", { hasText: "讀工作項目要先在設定允許" }).waitFor();
+  assert.equal((await sent(page, "ado_work_item")).length, 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

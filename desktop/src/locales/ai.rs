@@ -94,6 +94,7 @@ pub static EN: &[(&str, &str)] = &[
     ("找不到地端模型的服務（404）：請確認網址（通常以 /v1 結尾）和模型名稱", "The local model service wasn't found (404). Check the address (it usually ends in /v1) and the model name."),
     ("地端模型回應錯誤（{status}）", "The local model returned an error ({status})."),
     ("地端模型回應錯誤（{status}）：{detail}", "The local model returned an error ({status}): {detail}"),
+    ("這個地端模型不能看圖片（伺服器沒有載入看圖片的模型）：拿掉附上的圖片再問", "This local model can't read images (the server hasn't loaded an image model). Remove the attached images and ask again."),
     ("網址要以 http:// 或 https:// 開頭", "The address must start with http:// or https://."),
     ("無法連線到地端模型（{e}）", "Couldn't connect to the local model ({e})."),
     ("地端模型不能讀 PDF：請改用 Claude，或把要問的內容貼成文字", "The local model can't read PDFs. Use Claude instead, or paste the content as text."),
