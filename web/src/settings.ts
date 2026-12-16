@@ -52,6 +52,12 @@ export type UpdateChannel = "stable" | "early";
 export type AssistantProvider = "claude" | "local";
 /** 地端模型的自訂指示最多幾個字（原生端只取前 8000 字）。 */
 export const LOCAL_INSTRUCTIONS_MAX = 8000;
+/** 地端模型的圖示：自動（依模型名稱）、Gemma 的標誌、伺服器，或自己選的圖片（`custom`）。 */
+export const LOCAL_ICONS = ["auto", "gemma", "server", "custom"] as const;
+export type LocalIcon = (typeof LOCAL_ICONS)[number];
+/** 自己選的圖示圖片最多多大（data URL 的字數，約 96 KB 的檔案）。 */
+export const LOCAL_ICON_IMAGE_MAX = 131_072;
+const ICON_IMAGE = /^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+=*$/;
 
 /** 介面大小可以選的百分比。 */
 export const UI_SCALES = ["90", "100", "110", "125", "150"] as const;
@@ -189,6 +195,9 @@ export interface Settings {
   localModelNoProxy: boolean;
   localModelVision: boolean;
   localModelInstructions: string;
+  /** 標題列、助理的模型選單裡地端模型的圖示；`localModelIconImage` 是自己選的圖片（data URL）。 */
+  localModelIcon: LocalIcon;
+  localModelIconImage: string;
   /** Claude 和地端模型都開著時，助理用哪一個（助理的模型選單換）。 */
   assistantProvider: AssistantProvider;
   /** 允許使用 AI 助理的專案（資料夾路徑；Claude 與地端模型共用）。 */
@@ -309,6 +318,8 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   localModelNoProxy: true,
   localModelVision: false,
   localModelInstructions: "",
+  localModelIcon: "auto",
+  localModelIconImage: "",
   assistantProvider: "claude",
   assistantProjects: [],
   assistantConfirmed: [],
@@ -488,6 +499,16 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
     if (!(key in input)) continue;
     const v = input[key];
     if (typeof v === "string" && v.length <= 500) out[key] = v.trim();
+    else problems++;
+  }
+  if ("localModelIcon" in input) {
+    const v = input.localModelIcon;
+    if (typeof v === "string" && (LOCAL_ICONS as readonly string[]).includes(v)) out.localModelIcon = v as LocalIcon;
+    else problems++;
+  }
+  if ("localModelIconImage" in input) {
+    const v = input.localModelIconImage;
+    if (typeof v === "string" && (v === "" || (v.length <= LOCAL_ICON_IMAGE_MAX && ICON_IMAGE.test(v)))) out.localModelIconImage = v;
     else problems++;
   }
   if ("localModelInstructions" in input) {

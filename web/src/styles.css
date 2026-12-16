@@ -5845,3 +5845,30 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
   resize: vertical;
 }
 .local-model-instructions:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* 模型的圖示（model-icons.ts）：Claude、Gemma 等的標誌，或地端模型自己選的圖片。 */
+.model-icon { display: inline-block; flex: none; vertical-align: middle; }
+.model-icon-image { object-fit: contain; border-radius: 3px; }
+.menu button .model-icon { width: 18px; height: 18px; padding: 1px; box-sizing: border-box; }
+.assistant-model .model-icon { width: 14px; height: 14px; margin-right: 3px; }
+.local-model-icons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.local-model-icon-choice {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13.5px var(--font-ui);
+  cursor: pointer;
+}
+.local-model-icon-choice:hover { border-color: var(--subtle); }
+.local-model-icon-choice[aria-checked="true"] { border: 2px solid var(--accent); padding: 0 9px; background: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
+.local-model-icon-choice .model-icon { width: 22px; height: 22px; }
+.local-model-icon-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+:root { --model-gemma: light-dark(#2f6bff, #8db1ff); }

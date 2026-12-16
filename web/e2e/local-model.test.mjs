@@ -112,3 +112,61 @@ test("設定：地端模型自成一頁；測試連線列出伺服器上的模�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("圖示：標題列的助理按鈕跟著現在用的模型（Claude 的標誌、地端依名稱自動選 Gemma）；模型選單每一項都有圖示", async () => {
+  const { page, context, errors } = await open({ desktop: desktop({ ...LOCAL, claudeApiEnabled: true }) });
+  const top = page.locator("#top-assistant");
+  await top.waitFor();
+  assert.equal(await top.locator("svg.model-icon").getAttribute("data-brand"), "claude");
+  assert.match(await top.getAttribute("title"), /助理（Claude）/);
+
+  await top.click();
+  await page.locator("#assistant-model").click();
+  const menu = page.locator("#assistant-model-popover");
+  await menu.waitFor();
+  assert.equal(await menu.locator('svg.model-icon[data-brand="claude"]').count(), 3);
+  await menu.getByRole("menuitemradio", { name: "地端 gemma" }).locator('svg.model-icon[data-brand="gemma"]').waitFor();
+  await menu.getByRole("menuitemradio", { name: "地端 gemma" }).click();
+  await page.waitForFunction(() => document.querySelector("#top-assistant svg.model-icon")?.dataset.brand === "gemma");
+  assert.match(await top.getAttribute("title"), /助理（地端 gemma）/);
+  assert.equal(await page.locator('#assistant-model svg.model-icon[data-brand="gemma"]').count(), 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("圖示：設定可以改選 Gemma 的標誌或自己的圖片；移除圖片後回到自動", async () => {
+  const { page, context, errors } = await open({ desktop: desktop({ ...LOCAL, localModelName: "my-model" }) });
+  const top = page.locator("#top-assistant");
+  await top.waitFor();
+  // 認不出來的名稱：伺服器圖示。
+  assert.equal(await top.locator("svg.model-icon").getAttribute("data-brand"), null);
+  await page.locator(".cm-content").focus();
+  await page.keyboard.press("Control+,");
+  const dialog = page.locator("dialog.settings[open]");
+  await dialog.locator("[role=tab]", { hasText: "地端模型" }).click();
+  const icons = dialog.locator(".local-model-icons");
+  await icons.waitFor();
+  assert.equal(await icons.locator('[data-value="auto"]').getAttribute("aria-checked"), "true");
+  assert.match(await icons.locator('[data-value="auto"]').getAttribute("title"), /伺服器/);
+
+  assert.equal(await icons.locator("[role=radio]").count(), 3, "自動、Gemma、伺服器");
+  await icons.locator('[data-value="gemma"]').click();
+  await page.waitForFunction(() => document.querySelector("#top-assistant svg.model-icon")?.dataset.brand === "gemma");
+  assert.equal(await icons.locator('[data-value="gemma"]').getAttribute("aria-checked"), "true");
+
+  // 1×1 的 PNG。
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await icons.locator("input[type=file]").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png });
+  await top.locator("img.model-icon").waitFor();
+  assert.match(await top.locator("img.model-icon").getAttribute("src"), /^data:image\/png;base64,/);
+  assert.equal(await icons.locator('[data-value="custom"]').getAttribute("aria-checked"), "true");
+  const saved = (await calls(page)).filter((c) => c.cmd === "save_settings").map((c) => JSON.parse(c.args.json));
+  assert.equal(saved.at(-1).localModelIcon, "custom");
+
+  await icons.getByRole("button", { name: "移除圖片" }).click();
+  await top.locator("img.model-icon").waitFor({ state: "detached" });
+  assert.equal(await icons.locator('[data-value="auto"]').getAttribute("aria-checked"), "true");
+  assert.equal(await icons.locator('[data-value="custom"]').count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

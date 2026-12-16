@@ -5,7 +5,8 @@
  */
 import { desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
-import { LOCAL_INSTRUCTIONS_MAX, type Settings } from "../settings.ts";
+import { BRAND_LABELS, detectBrand, localIcon, modelIcon, type ResolvedIcon } from "../model-icons.ts";
+import { LOCAL_ICON_IMAGE_MAX, LOCAL_INSTRUCTIONS_MAX, type LocalIcon, type Settings } from "../settings.ts";
 import { askText } from "../ui/choice.ts";
 import { announce, toast } from "../ui/toast.ts";
 import { button, projectsEditor, row, switchInput } from "./assistant-settings.ts";
@@ -41,6 +42,62 @@ function numberInput(key: NumberKey, min: number, max: number): HTMLInputElement
     else input.value = String(app.settings.value[key]);
   });
   return input;
+}
+
+/** 「圖示」：自動（依模型名稱）、Gemma 的標誌、伺服器，或自己選的圖片。按一下就套用。 */
+function iconPicker(): { box: HTMLElement; render: () => void } {
+  const s = () => app.settings.value;
+  const box = document.createElement("div");
+  box.className = "local-model-icons";
+  box.role = "radiogroup";
+  box.setAttribute("aria-label", t("地端模型的圖示"));
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = "image/png,image/jpeg,image/webp,image/gif,image/svg+xml";
+  file.hidden = true;
+  file.addEventListener("change", () => {
+    const f = file.files?.[0];
+    file.value = "";
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result ?? "");
+      if (url.length > LOCAL_ICON_IMAGE_MAX) return void toast(t("圖片太大了，請選 96 KB 以下的圖片。"), { tone: "error" });
+      app.settings.update({ localModelIcon: "custom", localModelIconImage: url });
+    };
+    reader.onerror = () => toast(t("讀不到這張圖片。"), { tone: "error" });
+    reader.readAsDataURL(f);
+  });
+  const choice = (value: LocalIcon, label: string, look: ResolvedIcon) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.role = "radio";
+    b.className = "local-model-icon-choice";
+    b.dataset.value = value;
+    b.title = label;
+    b.setAttribute("aria-label", label);
+    b.setAttribute("aria-checked", String(s().localModelIcon === value));
+    b.append(modelIcon(look, s().localModelIconImage, 22));
+    b.addEventListener("click", () => app.settings.update({ localModelIcon: value }));
+    return b;
+  };
+  const render = () => {
+    const detected = detectBrand(s().localModelName);
+    const auto = choice("auto", t("自動（依模型名稱：{name}）", { name: detected === "server" ? t("伺服器") : BRAND_LABELS[detected] }), detected);
+    auto.append(Object.assign(document.createElement("span"), { textContent: t("自動") }));
+    auto.classList.add("is-auto");
+    const brands = (["gemma"] as const).map((b) => choice(b, BRAND_LABELS[b], b));
+    const server = choice("server", t("伺服器"), "server");
+    const custom = s().localModelIconImage ? [choice("custom", t("自己選的圖片"), "custom")] : [];
+    const pick = button(s().localModelIconImage ? t("換圖片…") : t("選擇圖片…"), () => file.click());
+    const remove = button(t("移除圖片"), () =>
+      app.settings.update({ localModelIconImage: "", ...(s().localModelIcon === "custom" ? { localModelIcon: "auto" as const } : {}) }),
+    );
+    remove.hidden = !s().localModelIconImage;
+    box.replaceChildren(auto, ...brands, server, ...custom, pick, remove, file);
+  };
+  render();
+  return { box, render };
 }
 
 /** 設定裡「地端模型」那一頁的說明與選項。 */
@@ -142,6 +199,17 @@ export function localModelSettings(): { desc: string; content: HTMLElement[] } |
     assistantKeyChanged();
   };
 
+  const icons = iconPicker();
+  // 目前實際用的圖示（「自動」時看得到認成哪一家）。
+  const iconNow = document.createElement("small");
+  iconNow.className = "settings-status";
+  const renderIconNow = () => {
+    const v = s();
+    const look = localIcon(v.localModelIcon, v.localModelName, v.localModelIconImage);
+    const name = look === "custom" ? t("自己選的圖片") : look === "server" ? t("伺服器") : BRAND_LABELS[look];
+    iconNow.textContent = t("標題列與模型選單顯示：{name}", { name });
+  };
+  renderIconNow();
   const projects = projectsEditor("local-model");
   const shared = document.createElement("small");
   shared.className = "assistant-projects-hint";
@@ -154,6 +222,9 @@ export function localModelSettings(): { desc: string; content: HTMLElement[] } |
     urlRow,
     row("local-model-test", t("測試連線"), t("讀伺服器上的模型清單，確認連得到"), testBox, testStatus),
     row("localModelName", t("模型名稱"), t("伺服器上的模型名稱；按「測試連線」可以直接選"), name, pick),
+    Object.assign(row("localModelIcon", t("圖示"), t("標題列的助理按鈕和模型選單用；「自動」依模型名稱選"), icons.box, iconNow), {
+      className: "settings-row local-model-wide",
+    }),
     row("localModelContext", t("上下文長度"), t("模型一次能讀的 token 數（伺服器啟動時的設定）；內容太長時會先提醒"), context),
     row("localModelMaxTokens", t("回答長度上限"), t("一次最多回答多少 token；「深入思考」時會多給三分之一"), maxTokens),
     row("localModelNoProxy", t("不經過 Proxy"), t("公司內部的伺服器通常要直連；連不上時再試著關掉"), noProxy),
@@ -182,6 +253,10 @@ export function localModelSettings(): { desc: string; content: HTMLElement[] } |
     // 選好的模型不再列成按鈕。
     if (changed.includes("localModelName")) for (const b of pick.querySelectorAll("button")) b.hidden = b.value === s().localModelName;
     if (changed.includes("assistantProjects")) void projects.refresh();
+    if (changed.some((k) => k === "localModelIcon" || k === "localModelIconImage" || k === "localModelName")) {
+      icons.render();
+      renderIconNow();
+    }
   });
   sync();
   void refreshKey();

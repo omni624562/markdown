@@ -13,6 +13,8 @@ export type MenuEntry =
   | {
       label: string;
       icon?: string;
+      /** 不是內建圖示的圖（例如模型的標誌）：每次打開選單時畫一個新的；有它時不用 `icon`。 */
+      iconEl?: () => Element;
       checked?: () => boolean;
       when?: () => boolean;
       run(): void;
@@ -290,7 +292,8 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
         item.role = checked === undefined ? "menuitem" : "menuitemradio";
         if (checked !== undefined) item.setAttribute("aria-checked", String(checked));
         if (entry.danger) item.classList.add("menu-danger");
-        if (entry.icon) item.append(leadIcon(entry.icon));
+        if (entry.iconEl) item.append(entry.iconEl());
+        else if (entry.icon) item.append(leadIcon(entry.icon));
         item.append(Object.assign(document.createElement("span"), { textContent: entry.label }));
         if (entry.actions?.length) {
           // 項目本身是按鈕，裡面不能再放按鈕：用 role=button 的 span，點了不讓外面的項目收到。
