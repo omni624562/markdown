@@ -30,8 +30,8 @@ export type MenuEntry =
       /** 右邊的小按鈕（例如固定 ☆、拿掉 ✕）：按了只做那件事，不會選這一項。 */
       actions?: MenuItemAction[];
     }
-  /** 子選單：滑鼠移上去、點一下或按 → 展開。 */
-  | { label: string; icon?: string; items: MenuEntry[] }
+  /** 子選單：滑鼠移上去、點一下或按 → 展開。`actions`、`muted`、`hint` 和一般項目一樣。 */
+  | { label: string; icon?: string; items: MenuEntry[]; actions?: MenuItemAction[]; muted?: () => boolean; hint?: string }
   /** 一區的小標題（不能點）。 */
   | { heading: string };
 
@@ -46,6 +46,34 @@ export interface MenuItemAction {
   /** 開關（例如 📌 釘選）：按了直接換 `on` 的樣子，選單不用重畫。 */
   toggle?: boolean;
   run(): void;
+}
+
+/** 項目右邊的小按鈕。項目本身是按鈕，裡面不能再放按鈕：用 role=button 的 i，點了不讓外面的項目收到。 */
+function actionBox(actions: MenuItemAction[]): HTMLElement {
+  const box = document.createElement("i");
+  box.className = "menu-actions";
+  for (const a of actions) {
+    const b = document.createElement("i");
+    // 開著的開關（例如已經釘了）一直看得到。
+    b.className = `menu-action${a.on ? " on" : ""}${a.hoverOnly && !(a.toggle && a.on) ? " hover-only" : ""}`;
+    b.setAttribute("role", "button");
+    b.setAttribute("aria-label", a.label);
+    if (a.toggle) b.setAttribute("aria-pressed", String(!!a.on));
+    b.title = a.label;
+    b.append(icon(a.icon));
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      a.run();
+      if (a.toggle) {
+        const on = b.classList.toggle("on");
+        b.classList.toggle("hover-only", !on && !!a.hoverOnly);
+        b.setAttribute("aria-pressed", String(on));
+      }
+    });
+    box.append(b);
+  }
+  return box;
 }
 
 /** 把選單放在 `anchor` 旁邊，一律留在視窗內，太高時可以捲動。 */
@@ -251,8 +279,14 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
         item.setAttribute("aria-haspopup", "menu");
         item.setAttribute("aria-expanded", "false");
         item.classList.add("has-submenu");
+        if (entry.muted?.()) {
+          item.classList.add("menu-muted");
+          if (entry.hint) item.title = entry.hint;
+        }
         if (entry.icon) item.append(leadIcon(entry.icon));
-        item.append(Object.assign(document.createElement("span"), { textContent: entry.label }), icon("chevron-right"));
+        item.append(Object.assign(document.createElement("span"), { textContent: entry.label }));
+        if (entry.actions?.length) item.append(actionBox(entry.actions));
+        item.append(icon("chevron-right"));
         const open = (focusFirst: boolean) => {
           clearTimeout(hoverTimer);
           if (openSub !== sub) closeSub();
@@ -306,33 +340,7 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
         if (entry.iconEl) item.append(entry.iconEl());
         else if (entry.icon) item.append(leadIcon(entry.icon));
         item.append(Object.assign(document.createElement("span"), { textContent: entry.label }));
-        if (entry.actions?.length) {
-          // 項目本身是按鈕，裡面不能再放按鈕：用 role=button 的 span，點了不讓外面的項目收到。
-          const box = document.createElement("i");
-          box.className = "menu-actions";
-          for (const a of entry.actions) {
-            const b = document.createElement("i");
-            // 開著的開關（例如已經釘了）一直看得到。
-            b.className = `menu-action${a.on ? " on" : ""}${a.hoverOnly && !(a.toggle && a.on) ? " hover-only" : ""}`;
-            b.setAttribute("role", "button");
-            b.setAttribute("aria-label", a.label);
-            if (a.toggle) b.setAttribute("aria-pressed", String(!!a.on));
-            b.title = a.label;
-            b.append(icon(a.icon));
-            b.addEventListener("click", (e) => {
-              e.stopPropagation();
-              e.preventDefault();
-              a.run();
-              if (a.toggle) {
-                const on = b.classList.toggle("on");
-                b.classList.toggle("hover-only", !on && !!a.hoverOnly);
-                b.setAttribute("aria-pressed", String(on));
-              }
-            });
-            box.append(b);
-          }
-          item.append(box);
-        }
+        if (entry.actions?.length) item.append(actionBox(entry.actions));
         // 切換鈕一直在（開或關），打勾只在打開時出現。
         const check = entry.switch ? Object.assign(document.createElement("i"), { className: "menu-switch" }) : icon("check");
         if (checked || (entry.switch && checked !== undefined)) item.append(check);
