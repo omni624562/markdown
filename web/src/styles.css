@@ -3130,6 +3130,17 @@ button.git-info:disabled { cursor: default; }
 .lightbox-bar { display: flex; gap: 8px; align-items: center; margin-top: 12px; color: #eee; font: 13px var(--font-ui); }
 .lightbox-bar button { padding: 4px 12px; border: 1px solid rgb(255 255 255 / 40%); border-radius: 6px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
 .lightbox-bar button:hover { background: rgb(255 255 255 / 12%); }
+.lightbox-bar .lightbox-copy { display: inline-flex; gap: 6px; align-items: center; }
+.lightbox-bar .lightbox-copy .icon { width: 14px; height: 14px; }
+.lightbox-bar button:disabled { opacity: 0.5; cursor: default; }
+
+/* ---- 內容裡的圖片：滑鼠移上去，右上角的「複製圖片」「放大檢視」（app/image-actions.ts） ---- */
+.image-tools { position: fixed; z-index: 40; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-raised, var(--surface)); box-shadow: 0 2px 8px rgb(0 0 0 / 18%); }
+.image-tools[hidden] { display: none; }
+.image-tool { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--fg); cursor: pointer; }
+.image-tool:hover { background: var(--hover, var(--active-line)); }
+.image-tool .icon { width: 16px; height: 16px; }
+.issue-pane .issue-body img:not(a img) { cursor: zoom-in; }
 /* 一組好幾張：左右換上一張、下一張，下面是第幾張與縮圖。圖片讓出下面那一排的高度。 */
 .lightbox.gallery img { max-width: calc(100vw - 150px); max-height: calc(100vh - 150px); }
 .lightbox.gallery.actual-size img { max-width: none; max-height: none; }
