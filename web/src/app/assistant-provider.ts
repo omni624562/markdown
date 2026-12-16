@@ -4,6 +4,7 @@
  */
 import { desktop, native } from "../desktop.ts";
 import { t } from "../i18n.ts";
+import { localIcon, modelIcon } from "../model-icons.ts";
 import type { AssistantProvider } from "../settings.ts";
 import { app } from "./context.ts";
 
@@ -30,4 +31,23 @@ export function providerChanged(changed: readonly string[]): boolean {
 export function localModelLabel(): string {
   const name = app.settings.value.localModelName.trim();
   return name ? t("地端 {name}", { name }) : t("地端模型");
+}
+
+/** 會改變助理圖示的設定。 */
+const ICON_SETTINGS = ["localModelIcon", "localModelIconImage", "localModelName"];
+
+/** 設定變動裡有沒有會改變助理圖示（或用哪一個）的項目。 */
+export function providerIconChanged(changed: readonly string[]): boolean {
+  return providerChanged(changed) || changed.some((k) => ICON_SETTINGS.includes(k));
+}
+
+/** 地端模型的圖示（設定的「圖示」：自動依模型名稱、某一家的標誌、伺服器或自己選的圖片）。 */
+export function localModelIcon(size = 18): Element {
+  const s = app.settings.value;
+  return modelIcon(localIcon(s.localModelIcon, s.localModelName, s.localModelIconImage), s.localModelIconImage, size);
+}
+
+/** 這個提供者的圖示：Claude 用 Claude 的標誌。 */
+export function providerIcon(provider: AssistantProvider, size = 18): Element {
+  return provider === "local" ? localModelIcon(size) : modelIcon("claude", "", size);
 }

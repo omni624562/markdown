@@ -1375,4 +1375,17 @@ export const main: Record<string, Translation> = {
   "啟用地端模型": "Turn on local model",
   "在助理裡用公司內部的模型回答": "Answer in the assistant with your company's own model",
 
+  "助理（{name}）": "Assistant ({name})",
+  "地端模型的圖示": "Local model icon",
+  "圖片太大了，請選 96 KB 以下的圖片。": "The image is too large. Choose one of 96 KB or less.",
+  "讀不到這張圖片。": "Couldn't read this image.",
+  "自動（依模型名稱：{name}）": "Automatic (from the model name: {name})",
+  "自動": "Auto",
+  "自己選的圖片": "Your image",
+  "換圖片…": "Change image…",
+  "選擇圖片…": "Choose image…",
+  "移除圖片": "Remove image",
+  "標題列與模型選單顯示：{name}": "Shown in the title bar and model menu: {name}",
+  "圖示": "Icon",
+  "標題列的助理按鈕和模型選單用；「自動」依模型名稱選": "Used for the assistant button in the title bar and in the model menu; Auto picks one from the model name",
 };

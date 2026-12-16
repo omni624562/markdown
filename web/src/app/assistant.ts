@@ -7,7 +7,7 @@
  * API 金鑰只存在原生端，這裡只知道有沒有設定。
  */
 import { renderMathIn } from "../plugins/math.ts";
-import { claudeOn, currentProvider, localModelLabel, localOn, providerChanged } from "./assistant-provider.ts";
+import { claudeOn, currentProvider, localModelIcon, localModelLabel, localOn, providerChanged, providerIcon, providerIconChanged } from "./assistant-provider.ts";
 import { loadChat, saveChat } from "../assistant-chat-store.ts";
 import { initAssistantBatch, initBatchButton } from "./assistant-batch.ts";
 import { initUsagePanel } from "./assistant-usage.ts";
@@ -1086,7 +1086,9 @@ function renderModel(): void {
   const local = currentProvider() === "local";
   const name = document.createElement("span");
   name.textContent = local ? localModelLabel() : shortModel(m);
-  modelBtn.replaceChildren(name, icon("chevron-down"));
+  // 模型的圖示放在名稱前面（和標題列的助理按鈕一樣）。
+  const provider = currentProvider();
+  modelBtn.replaceChildren(...(provider ? [providerIcon(provider, 14)] : []), name, icon("chevron-down"));
   modelBtn.title = t("模型：{name}（按一下換）", { name: local ? localModelLabel() : MODEL_LABELS[m]() });
   modelBtn.setAttribute("aria-label", modelBtn.title);
 }
@@ -1100,6 +1102,7 @@ function modelMenu(): MenuEntry[] {
     for (const m of CLAUDE_MODELS)
       entries.push({
         label: MODEL_LABELS[m](),
+        iconEl: () => providerIcon("claude", 16),
         checked: () => currentProvider() === "claude" && app.settings.value.claudeModel === m,
         run: () => app.settings.update({ claudeModel: m, assistantProvider: "claude" }),
       });
@@ -1108,6 +1111,7 @@ function modelMenu(): MenuEntry[] {
     if (both) entries.push({ heading: t("地端模型") });
     entries.push({
       label: localModelLabel(),
+      iconEl: () => localModelIcon(16),
       checked: () => currentProvider() === "local",
       run: () => app.settings.update({ assistantProvider: "local" }),
     });
@@ -1538,7 +1542,7 @@ export function initAssistant(): void {
   });
   app.settings.subscribe((_s, changed) => {
     if (!panel) return;
-    if (changed.includes("claudeModel") || changed.includes("localModelName") || providerChanged(changed)) renderModel();
+    if (changed.includes("claudeModel") || providerIconChanged(changed)) renderModel();
     if (changed.includes("assistantFontSize")) applyFont();
     if (providerChanged(changed) || changed.some((k) => k === "assistantProjects" || k === "claudeMonthlyLimit")) void refreshStatus();
     // 開關改了：右側欄的分頁跟著出現或消失（關掉時正在看助理的話，右側欄會換到別頁或收起）。
