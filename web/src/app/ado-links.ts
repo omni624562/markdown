@@ -185,7 +185,8 @@ export function watchLinkCards(root: HTMLElement, pick: (a: HTMLAnchorElement) =
 }
 
 export function initAdoLinks(): void {
-  watchLinkCards(app.previewEl, (a) => remoteLinkOf(a.getAttribute("href") ?? ""));
+  // 掛在預覽的捲動區：切換文件時顯示中的預覽元素會換掉。
+  watchLinkCards(app.previewEl.parentElement!, (a) => remoteLinkOf(a.getAttribute("href") ?? ""));
   // 捲動（預覽本身，或工作項目、Wiki 內容外層的捲動區）時卡片位置就不對了：收起來。
   document.addEventListener("scroll", hidePreviewCard, { capture: true, passive: true });
 }

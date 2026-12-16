@@ -85,6 +85,7 @@ import { reportError, showExternalChanges, switchBranch, initGitActions } from "
 import { initAiTerminal } from "./app/ai-terminal.ts";
 import { contextMenu, copyCode, copyDiagram, formatBubble, openDiagram, openInsertMenu, openWelcome, refreshToc, showActivityLabels, slashSource, tabMenu, initActivityBar } from "./app/activity-bar.ts";
 import { initImageActions } from "./app/image-actions.ts";
+import { previewHost } from "./app/preview-host.ts";
 import { showShortcuts } from "./app/shortcuts-dialog.ts";
 import { applySettings, onSimplifiedPaste, settingsDialog, initSettingsUi } from "./app/settings-ui.ts";
 import { type ClosedItem, closeItem, closeItems, docClosing, findItemTab, focusedItem, hideItem, itemTabInfo, itemTabs, reopenItem, selectItem, selectedItemId, setItemPinned, tabOrder } from "./app/item-tabs.ts";
@@ -123,7 +124,8 @@ type ThemePref = "system" | "light" | "dark";
 const sample = currentLang() === "en" ? sampleEn : sampleZh;
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const workspace = $(".workspace");
-const previewEl = $("#preview");
+/** 顯示中的預覽元素：切換文件時換成留著的那一個（app/preview-host.ts）。 */
+let previewEl = $("#preview");
 const previewScroller = $("#preview-scroller");
 const outlineList = $<HTMLOListElement>("#outline-list");
 const parseErrorEl = $("#parse-error");
@@ -839,7 +841,12 @@ const preview = new Preview(previewEl, [
       if (blockRemote()) blockRemoteImages(content);
     },
   },
-]);
+], previewHost((el) => {
+  previewEl = el;
+  blocks = null;
+  previewResize.disconnect();
+  previewResize.observe(el);
+}));
 
 /** 網頁檔（.html）的預覽。 */
 const htmlPreview = new HtmlPreview($("#preview-scroller"), (href) => void followLink(href).catch(reportError));
@@ -1311,7 +1318,8 @@ function allowRemoteImages(): void {
   refreshLivePreview(editor.view);
 }
 
-previewEl.addEventListener("click", (e) => {
+previewScroller.addEventListener("click", (e) => {
+  if (!previewEl.contains(e.target as Node)) return;
   const image = e.target as HTMLElement;
   if (image instanceof HTMLImageElement && image.classList.contains("remote-blocked")) {
     allowRemoteImages();
@@ -1368,9 +1376,10 @@ function syncPreview(): void {
   }
 }
 
-new ResizeObserver(() => {
+const previewResize = new ResizeObserver(() => {
   blocks = null;
-}).observe(previewEl);
+});
+previewResize.observe(previewEl);
 let headingFrame = 0;
 previewScroller.addEventListener(
   "scroll",
@@ -1845,8 +1854,12 @@ function stash(): void {
   });
 }
 
-function persistSession(): void {
-  stash();
+/**
+ * 記下開著的分頁。`stashFirst`：先把編輯區的狀態收回目前的分頁（預設）；切換分頁時剛換上的文件不用再收，
+ * 收的時候會讀編輯區的捲動位置，逼瀏覽器馬上把剛換上的編輯區與預覽重新排版（長文件切換時卡一下）。
+ */
+function persistSession(stashFirst = true): void {
+  if (stashFirst) stash();
   saveSession(
     {
       activeId: active.id,
@@ -1987,6 +2000,9 @@ function activate(doc: Doc): void {
   if (autoSavePending()) void autoSaveNow();
   if (review.active) review.finish();
   if (docs.includes(active)) stash();
+  // 預覽捲回最上面：在換上另一份文件的內容之前做（版面還沒變，不用重排）；
+  // 換上內容之後才設 scrollTop 會逼瀏覽器馬上把整份預覽重新排版一次，長文件並排時切換分頁會卡一下。
+  previewScroller.scrollTop = 0;
   const from = active.id;
   active = doc;
   paneDocs[focusedPane] = doc;
@@ -2006,9 +2022,8 @@ function activate(doc: Doc): void {
   }
   editorTopLine = 1;
   preview.switchDoc(from, doc.id);
-  previewScroller.scrollTop = 0;
   buildFormatBar();
-  persistSession();
+  persistSession(false);
   renderNow();
   applyLayout();
   renderTabs();

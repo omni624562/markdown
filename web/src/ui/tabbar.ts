@@ -65,6 +65,11 @@ export class TabBar {
   #scrollLeft: HTMLButtonElement;
   #scrollRight: HTMLButtonElement;
   #overflowFrame = 0;
+  /** 分頁列捲到的位置（捲動時記下：重畫時不用去讀，讀了會逼瀏覽器馬上把整個畫面重新排版）。 */
+  #scrolled = 0;
+  /** 重畫之後要在下一個畫面之前做的捲動（換了分頁就捲進畫面，不然回到原本的位置）。 */
+  #scrollFrame = 0;
+  #reveal = false;
   /** 上次捲進畫面的分頁（換了分頁才再捲）。 */
   #shownActive = "";
   #tabs: TabInfo[] = [];
@@ -142,7 +147,15 @@ export class TabBar {
     el.replaceChildren(this.#scrollLeft, this.#list, this.#scrollRight, this.#more, add);
     // 分頁變多、視窗變窄時，判斷要不要顯示「所有分頁」按鈕、兩端的箭頭與兩側的淡出提示。
     new ResizeObserver(() => this.#scheduleOverflow()).observe(this.#list);
-    this.#list.addEventListener("scroll", () => this.#scheduleOverflow(), { passive: true });
+    this.#list.addEventListener(
+      "scroll",
+      () => {
+        // 重畫後還沒捲回原位之前（內容換掉的那一下捲動位置會歸零）不算。
+        if (!this.#scrollFrame) this.#scrolled = this.#list.scrollLeft;
+        this.#scheduleOverflow();
+      },
+      { passive: true },
+    );
     // 分頁很多時用滑鼠滾輪左右捲動（捲軸隱藏起來比較乾淨）。
     this.#list.addEventListener(
       "wheel",
@@ -229,6 +242,26 @@ export class TabBar {
    * `pair`：並排中的兩份文件（左邊、右邊）。兩個分頁合成一個「左｜右」的分頁，放在左邊那份文件的位置：
    * 游標所在的那一半是目前的分頁（亮起來），點另一半就換過去；最右邊的 × 取消並排。
    */
+  /** 按下的分頁先標成目前的分頁（只改樣子；放開時 `select` 才真的切換，分頁列會照實際狀態重畫）。 */
+  #pressed(tab: HTMLElement): void {
+    if (tab.getAttribute("aria-selected") === "true") return;
+    for (const other of this.#el.querySelectorAll<HTMLElement>('.tab[aria-selected="true"]')) other.setAttribute("aria-selected", "false");
+    tab.setAttribute("aria-selected", "true");
+    // 沒有切換（在分頁外放開、拖去改順序、切換被取消）：標回實際上目前的分頁。
+    const undo = () => {
+      setTimeout(() => {
+        if (!tab.isConnected) return;
+        for (const el of this.#el.querySelectorAll<HTMLElement>(".tab[data-id]")) {
+          el.setAttribute("aria-selected", String(el.dataset.id === this.#activeId));
+        }
+      });
+    };
+    window.addEventListener("pointerup", undo, { once: true });
+    // 開始拖曳時瀏覽器取消這次按下（pointercancel）；拖完放開是 dragend。
+    window.addEventListener("pointercancel", undo, { once: true });
+    tab.addEventListener("dragend", undo, { once: true });
+  }
+
   render(tabs: TabInfo[], activeId: string, pair?: { main: string; side: string }): void {
     this.#el.hidden = false;
     this.#tabs = tabs;
@@ -284,6 +317,13 @@ export class TabBar {
           else this.#handlers.menu(info.id, at);
         });
         tab.addEventListener("click", () => this.#handlers.select(info.id, "pointer"));
+        // 用滑鼠按下去就先把分頁亮起來（放開時才切換內容）：切換大的文件、工作項目時，按下的當下就看得到反應。
+        // 觸控不這樣做：手機上目前的分頁比較寬，按下時版面一變，放開時可能落在別的分頁上。
+        // 不在按下時就切換：分頁列會重畫，按著拖曳改順序就拖不動了。
+        tab.addEventListener("pointerdown", (e) => {
+          if (e.pointerType !== "mouse" || e.button !== 0 || (e.target as Element).closest(".tab-close")) return;
+          this.#pressed(tab);
+        });
         const data = this.#handlers.dragData?.(info.id);
         tab.draggable = !!data || !!this.#handlers.reorder;
         tab.addEventListener("dragstart", (e) => {
@@ -316,15 +356,24 @@ export class TabBar {
     const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("#tab-bar [role=tab]")?.dataset.id;
     // 換了分頁才把它捲進畫面。其他時候重畫（存檔狀態、背景更新…）維持使用者捲到的位置：
     // 不然用滑鼠滾輪捲到最前面或最後面時，一重畫又被拉回目前的分頁，怎麼捲都到不了。
-    // 換掉分頁元素的那一下內容是空的，捲動位置會歸零：先記下來。
-    const scroll = this.#list.scrollLeft;
+    // 換掉分頁元素的那一下內容是空的，捲動位置會歸零：用捲動時記下的位置捲回去。
+    // 捲動放到下一個畫面之前才做：切換分頁時編輯區、預覽剛換上內容，這裡讀寫捲動位置會逼瀏覽器馬上把整個畫面
+    // 重新排版一次（長文件時切換會卡一下）；在畫面更新前做，排版只做一次，畫面上也看不到中間的狀態。
     this.#list.replaceChildren(...els);
     if (focused) this.#focusTab(focused);
-    if (activeId !== this.#shownActive) {
-      this.#shownActive = activeId;
-      this.#list.querySelector<HTMLElement>("[aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    } else this.#list.scrollLeft = scroll;
-    this.#updateOverflow();
+    // 同一個畫面裡重畫好幾次：只要其中一次換了分頁，就把目前的分頁捲進畫面。
+    this.#reveal ||= activeId !== this.#shownActive;
+    this.#shownActive = activeId;
+    if (this.#scrollFrame) return;
+    this.#scrollFrame = requestAnimationFrame(() => {
+      this.#scrollFrame = 0;
+      const reveal = this.#reveal;
+      this.#reveal = false;
+      if (reveal) this.#list.querySelector<HTMLElement>("[aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      else this.#list.scrollLeft = this.#scrolled;
+      this.#scrolled = this.#list.scrollLeft;
+      this.#updateOverflow();
+    });
   }
 
   #markDrop(el: HTMLElement | null, before: boolean): void {
