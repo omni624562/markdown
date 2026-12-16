@@ -112,6 +112,8 @@ let chips!: HTMLElement;
 let input!: HTMLTextAreaElement;
 let sendBtn!: HTMLButtonElement;
 let usageEl!: HTMLElement;
+/** 最下面的說明：內容送到哪裡（Claude API 或地端模型）。 */
+let noteEl!: HTMLElement;
 /** 正在估算 token 數（估算完才能再按）。 */
 let counting = false;
 let countEl!: HTMLElement;
@@ -386,7 +388,14 @@ function refreshUsageIfNewMonth(): void {
   if (panel && usage && usage.month !== thisMonth()) void refreshStatus();
 }
 
+function renderNote(): void {
+  const local = currentProvider() === "local";
+  noteEl.textContent = local ? t("送到地端模型・修改要按「套用」") : t("送到 Anthropic・修改要按「套用」");
+  noteEl.title = local ? t("內容送到設定裡的地端模型伺服器，不會送到 Anthropic。修改都要你按「套用」。") : t("內容會送到 Anthropic（Claude API）。修改都要你按「套用」。");
+}
+
 function renderUsage(): void {
+  renderNote();
   // 地端模型不計費：不顯示 Claude 的費用。
   if (!usage || currentProvider() === "local") {
     usageEl.hidden = true;
@@ -1314,8 +1323,8 @@ function build(): HTMLElement {
   foot.className = "assistant-foot";
   const note = document.createElement("span");
   note.className = "assistant-note";
-  note.textContent = t("送到 Anthropic・修改要按「套用」");
-  note.title = t("內容會送到 Anthropic（Claude API）。修改都要你按「套用」。");
+  noteEl = note;
+  renderNote();
   // 按一下看今天、最近 7 天、上個月和每天的用量（app/assistant-usage.ts）。
   const usageButton = document.createElement("button");
   usageButton.type = "button";

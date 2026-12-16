@@ -46,6 +46,8 @@ test("取代選取文字時只要新的內容", () => {
   assert.doesNotMatch(systemPrompt("answer"), /只輸出取代選取文字/);
   assert.match(systemPrompt("insert"), /只輸出要插入文件的新內容/);
   assert.match(systemPrompt("answer"), /台灣用語/);
+  // 小的地端模型被問「畫面上的工作項目」時會說看不到畫面：說明附上的就是畫面上的內容。
+  assert.match(systemPrompt("answer"), /畫面上正在看的內容/);
   assert.equal(replacementText("```markdown\n新的段落\n```"), "新的段落");
   assert.equal(replacementText("  新的段落\n"), "新的段落");
 });
