@@ -203,6 +203,8 @@ function blocked(): { message: string; action?: { label: string; run: () => void
     if (viewedFile(issueView.shownKey)) {
       return { message: t("這個檢視分頁的內容助理讀不到（只讀得到專案裡的 Word、Excel、PowerPoint 與郵件；PDF 請用附件）。") };
     }
+    // 允許讀、只是內容還沒讀好：等一下就可以問，不要說成還沒允許。
+    if (ADO_VIEWS.test(issueView.shownKey) && adoAllowed()) return { message: t("內容還在讀取，讀好就可以問。") };
     return ADO_VIEWS.test(issueView.shownKey) ? adoBlocked() : { message: t("這裡是 Azure DevOps／GitHub 的內容，不會送給 AI。") };
   }
   if (app.active.wiki && !issueView.shownKey && !adoAllowed()) return adoBlocked();
@@ -1433,6 +1435,21 @@ function build(): HTMLElement {
   aside.addEventListener("pointerenter", () => {
     if (chipsKey() !== shownChips) renderChips();
   });
+  // 切到工作項目、Wiki 等檢視分頁（不會觸發 selectionchange），或它的內容讀好了：更新「目前的文件」與能不能送出。
+  // 以前要把滑鼠移進助理才會更新，看起來像是要把分頁拖進來才附得上。
+  let viewTimer = 0;
+  const viewChanged = () => {
+    if (!assistantOpen()) return;
+    clearTimeout(viewTimer);
+    viewTimer = window.setTimeout(() => {
+      if (chipsKey() !== shownChips) renderChips();
+      renderNotice();
+    }, 100);
+  };
+  const views = new MutationObserver(viewChanged);
+  views.observe(app.workspace, { attributes: true, attributeFilter: ["class"] });
+  const pane = document.querySelector(".issue-pane:not(.history-pane)");
+  if (pane) views.observe(pane, { attributes: true, attributeFilter: ["data-source", "data-source-name"], childList: true, subtree: true });
   // 打字時問題裡出現或拿掉網址：更新「讀網頁」的標籤。
   input.addEventListener("input", () => {
     if (chipsKey() !== shownChips) renderChips();

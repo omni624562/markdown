@@ -1403,6 +1403,8 @@ export const main: Record<string, Translation> = {
   "地端模型還沒允許讀 Azure DevOps 的內容。": "The local model isn't allowed to read Azure DevOps content yet.",
   "送到地端模型・修改要按「套用」": "Sent to the local model · changes need Apply",
   "內容送到設定裡的地端模型伺服器，不會送到 Anthropic。修改都要你按「套用」。": "Content is sent to the local model server in Settings, not to Anthropic. Changes are only made when you click Apply.",
+  "兩份文件的內容會送到地端模型。回答顯示在助理面板，可以複製、插入文件。": "Both documents are sent to the local model. The answer appears in the assistant panel, where you can copy it or insert it into a document.",
+  "兩份共約 {n} 字（地端模型不計費）。": "About {n} characters in total (the local model is free).",
   "讀工作項目 #{id}": "Read work item #{id}",
   "讀 {n} 個工作項目": "Read {n} work items",
   "送出前先讀這些工作項目，和問題一起送給地端模型：{ids}": "These work items are read before sending and sent to the local model with your question: {ids}",
@@ -1410,4 +1412,5 @@ export const main: Record<string, Translation> = {
   "在地端模型的設定打開「可以讀 Azure DevOps 的內容」之後，助理才會讀問題裡的工作項目": "Turn on \"Can read Azure DevOps content\" in the local model settings so the assistant can read work items in your question",
   "讀工作項目要先在設定允許…": "Allow reading work items in Settings…",
   "讀不到工作項目 {ids}": "Couldn't read work items {ids}",
+  "內容還在讀取，讀好就可以問。": "Still loading the content. You can ask once it's loaded.",
 };
