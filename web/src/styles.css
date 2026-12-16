@@ -456,7 +456,7 @@ kbd {
 .html-preview { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; background: #fff; }
 .html-preview[hidden] { display: none; }
 .preview-pane.html-mode { overflow: hidden; }
-.preview-pane.html-mode > #preview, .preview-pane.html-mode > .empty-state { display: none; }
+.preview-pane.html-mode > .preview-doc, .preview-pane.html-mode > .empty-state { display: none; }
 
 /* 側邊欄、右邊大綱的邊緣：拖曳調整寬度（把手跨在面板的邊框上）。 */
 .sidebar-resizer { position: absolute; top: 0; bottom: 0; z-index: 5; width: 7px; cursor: col-resize; touch-action: none; }
@@ -1365,7 +1365,7 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 .preview-drag-handle .icon { width: 16px; height: 16px; }
 .preview-drop-line { position: absolute; z-index: 5; height: 3px; margin-top: -1.5px; border-radius: 2px; background: var(--accent); pointer-events: none; }
 .preview-drop-line[hidden] { display: none; }
-#preview .drag-source { opacity: 0.35; }
+.preview-doc .drag-source { opacity: 0.35; }
 /* 即時預覽的把手與放開位置的線放在 body 上，用畫面座標（app/live-drag.ts）。 */
 .preview-drag-handle.live-drag-handle, .preview-drop-line.live-drop-line { position: fixed; z-index: 30; }
 @media (pointer: coarse) { .preview-drag-handle { display: none; } }
@@ -2372,7 +2372,9 @@ button.git-info:disabled { cursor: default; }
 .cm-editor.cm-lp { --lp-pad: 32px; }
 .cm-editor.cm-lp .cm-scroller { font-family: var(--font-doc); line-height: var(--doc-line-height, 1.8); }
 /* 設定「內文字型」「行距」也套用到預覽（document.css 是匯出用的預設值）。 */
-#preview.markdown-body { font-family: var(--font-doc); line-height: var(--doc-line-height, 1.8); }
+.preview-doc.markdown-body { font-family: var(--font-doc); line-height: var(--doc-line-height, 1.8); }
+/* 切換分頁時留著的預覽（preview.ts 的 PreviewHost）：藏起來但排好的版面保留，切回來不用重新排版；不佔高度。 */
+.preview-doc.preview-kept { content-visibility: hidden; margin-block: 0; padding-block: 0; }
 .cm-editor.cm-lp .cm-content { width: 100%; max-width: calc(var(--preview-width, 820px) + var(--lp-pad) * 2); margin: 0 auto; padding-top: 48px; }
 .cm-editor.cm-lp .cm-line { padding: 0 var(--lp-pad); }
 /* 像在看文件：不標示目前這一行。 */
@@ -2434,7 +2436,7 @@ button.git-info:disabled { cursor: default; }
 .code-copy:hover { color: var(--fg); border-color: var(--border-strong); }
 .code-copy.copied { color: var(--accent); }
 /* Mermaid 量字用的暫存元素（放在圖框或預覽裡，字型才會一樣）：不要看得到。 */
-:is(.mermaid-diagram, #preview) > div[id^="dmermaid-"] { position: absolute; visibility: hidden; pointer-events: none; }
+:is(.mermaid-diagram, .preview-doc) > div[id^="dmermaid-"] { position: absolute; visibility: hidden; pointer-events: none; }
 /* 預覽中的流程圖：滑過時右上角「放大」「複製成圖片」，點圖也能放大。 */
 .markdown-body .mermaid-diagram.has-tools { position: relative; cursor: zoom-in; }
 .diagram-tools { position: absolute; top: 4px; right: 4px; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); box-shadow: 0 2px 8px rgb(0 0 0 / 10%); opacity: 0; transition: opacity 0.12s; cursor: default; }
@@ -3120,7 +3122,7 @@ button.git-info:disabled { cursor: default; }
 }
 .cm-lp-image:hover .cm-lp-image-handle, .cm-lp-image.resizing .cm-lp-image-handle { opacity: 1; }
 .cm-lp-image.resizing img { outline: 2px solid var(--accent); }
-#preview img { cursor: zoom-in; }
+.preview-doc img { cursor: zoom-in; }
 .lightbox { width: 100vw; max-width: none; height: 100vh; max-height: none; margin: 0; padding: 0; border: 0; background: rgb(0 0 0 / 82%); }
 .lightbox[open] { display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .lightbox::backdrop { background: transparent; }
@@ -4232,7 +4234,7 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 ::highlight(issue-find-current) { background-color: rgba(255, 150, 0, 0.75); }
 
 /* 已封鎖的遠端圖片：按一下載入這份文件的遠端圖片。 */
-#preview img.remote-blocked { cursor: pointer; }
+.preview-doc img.remote-blocked { cursor: pointer; }
 
 /* 設定的搜尋框 */
 .settings-search {

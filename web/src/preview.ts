@@ -66,6 +66,23 @@ function nodeKey(node: Node): string {
 /** 留著畫面的文件數（畫面佔記憶體）。 */
 const SAVED_DOCS = 8;
 
+/**
+ * 切換文件時整個預覽元素留在畫面上（藏起來、排好的版面保留著），切回來只要顯示，不用重新排版。
+ * 長文件並排顯示時，把內容拿下來再放回去，瀏覽器每次都要從頭排版一次，切換分頁就會卡一下。
+ */
+export interface PreviewHost {
+  /** 新的空白預覽元素（放在畫面上，等一下顯示）。 */
+  create(): HTMLElement;
+  /** 藏起來留著（版面保留）。 */
+  hide(el: HTMLElement): void;
+  /** 換成顯示中的預覽。 */
+  show(el: HTMLElement): void;
+  /** 不再留著：從畫面上拿掉。 */
+  drop(el: HTMLElement): void;
+}
+
+type Saved = { nodes: Node[]; el: HTMLElement | null; keys: string[]; pos: (string | null)[]; last: RenderResult | null };
+
 export class Preview {
   #root: HTMLElement;
   #plugins: PreviewPlugin[];
@@ -83,11 +100,18 @@ export class Preview {
    * 切換文件時留下的畫面（每份文件一份）：切回來直接換上，再照常比對，只更新改過的段落，
    * 不用整份重新解析、重畫流程圖（長文件並排顯示時切換分頁才不會卡）。設定或主題改了就全部丟掉。
    */
-  #saved = new Map<string, { nodes: Node[]; keys: string[]; pos: (string | null)[]; last: RenderResult | null }>();
+  #saved = new Map<string, Saved>();
+  #host: PreviewHost | null;
 
-  constructor(root: HTMLElement, plugins: PreviewPlugin[] = []) {
+  constructor(root: HTMLElement, plugins: PreviewPlugin[] = [], host: PreviewHost | null = null) {
     this.#root = root;
     this.#plugins = plugins;
+    this.#host = host;
+  }
+
+  /** 顯示中的預覽元素（有 `PreviewHost` 時切換文件會換成別的元素）。 */
+  get root(): HTMLElement {
+    return this.#root;
   }
 
   /** 上次渲染的結果（大綱、統計、錯誤）；`html` 一律是空字串，需要 HTML 請自己呼叫 `render`。 */
@@ -282,6 +306,12 @@ export class Preview {
   /** 下次更新時整個重建（例如換了主題，流程圖要重畫；沒改動的段落也要重新處理）。 */
   invalidate(): void {
     this.#keys = null;
+    this.#dropSaved();
+  }
+
+  /** 丟掉留著的畫面（留在畫面上的預覽元素也拿掉）。 */
+  #dropSaved(): void {
+    for (const saved of this.#saved.values()) if (saved.el) this.#host?.drop(saved.el);
     this.#saved.clear();
   }
 
@@ -290,19 +320,47 @@ export class Preview {
    * 沒有留著的就清空，下次更新時整個畫。換上之後照常呼叫 `update`，內容沒變就幾乎不用做事。
    */
   switchDoc(from: string | null, to: string): void {
+    let leftRoot = false;
     if (from && from !== to && this.#keys && !this.#stale && this.#root.firstChild) {
+      const old = this.#saved.get(from);
+      if (old?.el) this.#host?.drop(old.el);
       this.#saved.delete(from);
-      this.#saved.set(from, { nodes: [...this.#root.childNodes], keys: this.#keys, pos: this.#pos, last: this.#last });
-      if (this.#saved.size > SAVED_DOCS) this.#saved.delete(this.#saved.keys().next().value!);
+      const host = this.#host;
+      if (host) {
+        // 整個元素藏起來留著；換上別的元素顯示。
+        host.hide(this.#root);
+        this.#saved.set(from, { nodes: [], el: this.#root, keys: this.#keys, pos: this.#pos, last: this.#last });
+        leftRoot = true;
+      } else {
+        this.#saved.set(from, { nodes: [...this.#root.childNodes], el: null, keys: this.#keys, pos: this.#pos, last: this.#last });
+      }
+      if (this.#saved.size > SAVED_DOCS) {
+        const oldest = this.#saved.keys().next().value!;
+        const gone = this.#saved.get(oldest)!;
+        if (gone.el) this.#host?.drop(gone.el);
+        this.#saved.delete(oldest);
+      }
     }
     const kept = this.#saved.get(to);
     this.#saved.delete(to);
     if (!kept) {
+      if (leftRoot) {
+        this.#root = this.#host!.create();
+        this.#host!.show(this.#root);
+      }
       this.#reset();
       return;
     }
-    this.#root.replaceChildren(...kept.nodes);
-    this.#nodes = [...kept.nodes];
+    if (kept.el) {
+      // 留著的元素：直接顯示（版面還在，不用重新排版）；目前的元素沒有留著就拿掉。
+      const old = this.#root;
+      this.#root = kept.el;
+      this.#host!.show(kept.el);
+      if (!leftRoot) this.#host!.drop(old);
+    } else {
+      this.#root.replaceChildren(...kept.nodes);
+    }
+    this.#nodes = [...this.#root.childNodes];
     this.#keys = kept.keys;
     this.#pos = kept.pos;
     this.#last = kept.last;
@@ -318,7 +376,7 @@ export class Preview {
   }
 
   clear(): void {
-    this.#saved.clear();
+    this.#dropSaved();
     this.#reset();
   }
 

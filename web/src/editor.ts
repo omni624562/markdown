@@ -16,7 +16,7 @@ import {
 import { languages } from "@codemirror/language-data";
 import { type Diagnostic, forceLinting, linter } from "@codemirror/lint";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, type Extension, Prec, type StateCommand, type Text } from "@codemirror/state";
+import { Compartment, EditorState, type Extension, Prec, type StateCommand, type StateEffect, type Text } from "@codemirror/state";
 import {
   EditorView,
   drawSelection,
@@ -237,13 +237,32 @@ export class Editor {
     return EditorState.create({ doc, extensions: this.#extensions });
   }
 
+  /**
+   * 行號、語言的設定物件留著重複用（設定、語法上色換了才重做）：切換分頁換回留著的 state 時，
+   * 設定一樣就不用重新套用（重新套用會整份重新解析語法、重畫即時預覽，長文件切換時卡一下）。
+   */
+  #extCache = new Map<string, Extension>();
+  /** 離開某份狀態時的捲動位置，換回來時直接用（狀態不再用到就跟著被回收）。 */
+  #snapshots = new WeakMap<EditorState, { effect: StateEffect<unknown>; top: number }>();
+
+  #cached(key: string, make: () => Extension): Extension {
+    let ext = this.#extCache.get(key);
+    if (!ext) this.#extCache.set(key, (ext = make()));
+    return ext;
+  }
+
   #gutterFor(options: EditorOptions): Extension {
     // 即時預覽像在看文件，不顯示行號。
     const live = options.livePreview && this.#kind === "markdown";
-    return options.lineNumbers && !live ? [lineNumbers(), highlightActiveLineGutter()] : [];
+    const on = !!options.lineNumbers && !live;
+    return this.#cached(`gutter:${on}`, () => (on ? [lineNumbers(), highlightActiveLineGutter()] : []));
   }
 
   #languageFor(kind: DocKind): Extension {
+    return this.#cached(`language:${kind}`, () => this.#makeLanguage(kind));
+  }
+
+  #makeLanguage(kind: DocKind): Extension {
     const common = placeholder(placeholderText(kind));
     const brackets = this.#options.autoPairBrackets ? bracketPairing() : [];
     switch (kind) {
@@ -276,6 +295,7 @@ export class Editor {
   /** 套用新的設定（行號、括號配對、表格排版）。 */
   configure(options: Partial<EditorOptions>): void {
     this.#options = { ...this.#options, ...options };
+    this.#extCache.clear();
     this.view.dispatch({
       effects: [
         this.#gutter.reconfigure(this.#gutterFor(this.#options)),
@@ -333,6 +353,7 @@ export class Editor {
     this.#syntaxName = description?.name ?? null;
     const had = this.#syntax !== null;
     this.#syntax = null;
+    this.#extCache.delete("language:text");
     // 這個方法可能在編輯器更新的過程中被呼叫，所以稍後再套用。
     if (had) queueMicrotask(() => this.#applySyntax());
     if (!description) return;
@@ -343,6 +364,7 @@ export class Editor {
         // 載入期間可能已經換了檔案或語言。
         if (token !== this.#syntaxSeq) return;
         this.#syntax = support;
+        this.#extCache.delete("language:text");
         this.#applySyntax();
       })
       .catch(console.error);
@@ -380,14 +402,22 @@ export class Editor {
   /** 換回先前保存的狀態，並套用目前的設定（保存後設定可能已經改過）。 */
   restore(state: EditorState, kind: DocKind, scrollTop = 0): void {
     this.#kind = kind;
+    const leaving = this.view.state;
+    if (leaving !== state) {
+      this.#snapshots.set(leaving, { effect: this.view.scrollSnapshot(), top: this.view.scrollDOM.scrollTop });
+    }
     this.view.setState(state);
-    this.view.dispatch({
-      effects: [
-        this.#gutter.reconfigure(this.#gutterFor(this.#options)),
-        this.#language.reconfigure(this.#languageFor(kind)),
-      ],
-    });
-    requestAnimationFrame(() => (this.view.scrollDOM.scrollTop = scrollTop));
+    // 留著的 state 用的設定和現在一樣（多半如此）：不用重新套用。
+    const gutter = this.#gutterFor(this.#options);
+    const language = this.#languageFor(kind);
+    if (this.#gutter.get(state) !== gutter || this.#language.get(state) !== language) {
+      this.view.dispatch({ effects: [this.#gutter.reconfigure(gutter), this.#language.reconfigure(language)] });
+    }
+    // 同一個編輯器先前離開這份狀態時記下的位置：交給 CodeMirror 第一次量版面時就捲到那裡，
+    // 不用先畫出頂端再捲過去重畫一次（長文件切換分頁時明顯比較快）。
+    const snap = this.#snapshots.get(state);
+    if (snap && Math.abs(snap.top - scrollTop) < 1) this.view.dispatch({ effects: snap.effect });
+    else requestAnimationFrame(() => (this.view.scrollDOM.scrollTop = scrollTop));
     this.#handlers.onSelection(this.view);
   }
 
