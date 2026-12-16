@@ -1581,6 +1581,8 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 .settings-body::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: var(--border-strong) padding-box; }
 .settings section { max-width: 640px; }
 .settings section[hidden] { display: none; }
+/* 一頁連續捲動（桌面版）：分類之間留空隙、加一條細線。 */
+.settings-body.continuous section + section { margin-top: 40px; padding-top: 28px; border-top: 1px solid var(--border); }
 .settings h3 { margin: 0; color: var(--fg); font-size: 20px; font-weight: 600; letter-spacing: 0.02em; }
 .settings-desc { margin: 6px 0 4px; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .settings-group-title { margin: 22px 0 8px 4px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; }

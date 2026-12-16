@@ -12,7 +12,7 @@ const tabNames = (page) => page.locator("dialog[open] [role=tab]").allTextConten
 /** 目前這一頁看得到的選項名稱。 */
 const visibleLabels = (page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll("dialog[open] .settings-body section:not([hidden]) .settings-row label")]
+    [...document.querySelectorAll("dialog[open] .settings-body section[data-current] .settings-row label")]
       .filter((l) => l.offsetParent)
       .map((l) => l.textContent),
   );
@@ -83,14 +83,14 @@ test("設定（桌面版）：Git 與 GitHub 同一頁、Azure DevOps 一行排�
   // 還沒連線：只有連線的欄位，「工作項目」那一組連小標題一起藏起來，不留一張空卡片。
   await page.click("dialog[open] [role=tab]:has-text('Azure DevOps')");
   assert.deepEqual(await visibleLabels(page), ["伺服器網址", "個人存取權杖（PAT）", "權杖到期日", "連線"]);
-  const section = page.locator("dialog[open] section:not([hidden])");
+  const section = page.locator("dialog[open] section[data-current]");
   assert.equal(await section.locator(".settings-group-title:visible").allTextContents().then((t) => t.join()), "連線");
   assert.equal(await section.locator(".settings-group:visible").count(), 1);
 
   // 關於：版本號只出現一次（在「更新」那一列，旁邊是「檢查更新」）。
   await page.click("dialog[open] [role=tab]:has-text('關於')");
   await page.locator("dialog[open] label[for=setting-version]", { hasText: "版本 0.0.0" }).waitFor();
-  const about = await page.locator("dialog[open] section:not([hidden])").innerText();
+  const about = await page.locator("dialog[open] section[data-current]").innerText();
   assert.equal(about.match(/版本 0\.0\.0/g)?.length, 1, about);
 
   // 指令「Azure DevOps：連線設定…」（和工作項目面板的「開啟連線設定」一樣）到 Azure DevOps 頁。
@@ -111,7 +111,7 @@ test("設定（桌面版）：Azure DevOps 的預設專案與團隊（設定 COM
   });
   await desktopCommand(page, "設定");
   await page.click("dialog[open] [role=tab]:has-text('Azure DevOps')");
-  const section = page.locator("dialog[open] section:not([hidden])");
+  const section = page.locator("dialog[open] section[data-current]");
   await section.locator(".settings-group-title", { hasText: "COMET 設定" }).waitFor();
   const project = page.locator("#setting-ado-default-project");
   const team = page.locator("#setting-ado-default-team");
@@ -166,7 +166,7 @@ test("設定（桌面版）：在設定連上 Azure DevOps 後，才出現工作
   });
   await desktopCommand(page, "設定");
   await page.click("dialog[open] [role=tab]:has-text('Azure DevOps')");
-  const section = page.locator("dialog[open] section:not([hidden])");
+  const section = page.locator("dialog[open] section[data-current]");
   assert.equal(await section.locator(".settings-group-title:visible", { hasText: "工作項目" }).count(), 0);
   await page.fill("#setting-ado-url", "https://ado.test/c");
   await page.fill("#setting-ado-pat", "token");
