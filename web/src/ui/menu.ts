@@ -25,6 +25,8 @@ export type MenuEntry =
       danger?: boolean;
       /** 開關：按了不關掉選單，打勾跟著換（可以連續切換好幾個）。 */
       keepOpen?: boolean;
+      /** 有 `checked` 的開關畫成切換鈕（右邊），不是打勾。 */
+      switch?: boolean;
       /** 右邊的小按鈕（例如固定 ☆、拿掉 ✕）：按了只做那件事，不會選這一項。 */
       actions?: MenuItemAction[];
     }
@@ -292,7 +294,7 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
       } else {
         if (!(entry.when?.() ?? true)) return [];
         const checked = entry.checked?.();
-        item.role = checked === undefined ? "menuitem" : "menuitemradio";
+        item.role = checked === undefined ? "menuitem" : entry.switch ? "menuitemcheckbox" : "menuitemradio";
         if (checked !== undefined) item.setAttribute("aria-checked", String(checked));
         if (entry.danger) item.classList.add("menu-danger");
         if (entry.muted?.()) {
@@ -322,14 +324,16 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
           }
           item.append(box);
         }
-        const check = icon("check");
-        if (checked) item.append(check);
+        // 切換鈕一直在（開或關），打勾只在打開時出現。
+        const check = entry.switch ? Object.assign(document.createElement("i"), { className: "menu-switch" }) : icon("check");
+        if (checked || (entry.switch && checked !== undefined)) item.append(check);
         item.addEventListener("click", () => {
           if (!entry.keepOpen) root.hidePopover();
           entry.run();
           if (!entry.keepOpen) return;
           const now = !!entry.checked?.();
           item.setAttribute("aria-checked", String(now));
+          if (entry.switch) return;
           if (now) item.append(check);
           else check.remove();
         });

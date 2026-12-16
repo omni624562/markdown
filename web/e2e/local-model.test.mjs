@@ -51,7 +51,7 @@ test("只開地端模型：助理用它回答；不估算費用、不列上網�
   await menu.waitFor();
   assert.equal(await menu.getByText("估算這一題的費用").count(), 0);
   assert.equal(await menu.getByText("上網查").count(), 0);
-  await menu.getByRole("menuitemradio", { name: "深入思考" }).click();
+  await menu.getByRole("menuitemcheckbox", { name: "深入思考" }).click();
   await page.keyboard.press("Escape");
   assert.equal((await ask(page, "再仔細一點", "local_model_send", 2)).deep, true);
   assert.deepEqual(errors, []);

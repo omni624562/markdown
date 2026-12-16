@@ -30,21 +30,24 @@ test("助理輸入框：下緣只有「＋」與送出；常用動作在對話�
   // 目前的文件是預設打開的；上網查、深入思考沒打開，不佔位置。
   assert.deepEqual(await panel.locator(".assistant-chip").allTextContents(), ["行程"]);
   const suggest = panel.locator(".assistant-suggest");
-  assert.deepEqual(await suggest.locator("button").allTextContents(), ["摘要", "改寫", "翻譯", "審稿", "比較兩份文件…", "更多…"]);
+  assert.deepEqual(await suggest.locator("button").allTextContents(), ["摘要", "改寫", "翻譯", "審稿", "更多…"]);
 
   await panel.locator("#assistant-plus").click();
   const menu = page.locator("#assistant-plus-popover");
   // 選單打開時才填項目：等第一項出現再讀。
-  await menu.getByRole("menuitem", { name: "附加圖片或 PDF…" }).waitFor();
+  await menu.getByRole("menuitem", { name: "圖片或 PDF…" }).waitFor();
   const items = await menu.getByRole("menuitem").allTextContents();
-  assert.ok(items.some((s) => s.includes("附加圖片或 PDF")), items.join("|"));
+  assert.ok(items.some((s) => s.includes("圖片或 PDF")), items.join("|"));
+  assert.ok(items.some((s) => s.includes("比較兩份文件")), items.join("|"));
+  // 後面是寫作動作子選單裡的分區（改文字、整理、產出）。
+  assert.deepEqual((await menu.locator(".menu-head").allTextContents()).slice(0, 5), ["附加", "這一題要送", "改文字", "整理", "產出"]);
   assert.ok(items.some((s) => s.includes("估算這一題的費用")), items.join("|"));
   assert.ok(items.some((s) => s.includes("寫作動作")), items.join("|"));
-  const toggles = menu.getByRole("menuitemradio");
+  const toggles = menu.getByRole("menuitemcheckbox");
   assert.deepEqual(await toggles.allTextContents(), ["目前的文件", "上網查", "問整個專案", "深入思考"]);
-  assert.equal(await menu.getByRole("menuitemradio", { name: "目前的文件" }).getAttribute("aria-checked"), "true");
+  assert.equal(await menu.getByRole("menuitemcheckbox", { name: "目前的文件" }).getAttribute("aria-checked"), "true");
   // 關掉目前的文件：標籤跟著拿掉；選單不關，打勾跟著換，可以接著打開回來。
-  const doc = menu.getByRole("menuitemradio", { name: "目前的文件" });
+  const doc = menu.getByRole("menuitemcheckbox", { name: "目前的文件" });
   await doc.click();
   assert.equal(await panel.locator(".assistant-chip").count(), 0);
   assert.ok(await menu.isVisible(), "按開關不關掉選單");

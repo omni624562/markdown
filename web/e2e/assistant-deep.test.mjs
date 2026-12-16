@@ -40,7 +40,7 @@ test("深入思考：預設關著；打開後送出的問題帶著 deep，標籤
   assert.equal((await ask(page, "這個行程順嗎？", 1)).deep, false);
 
   await page.locator("#assistant-plus").click();
-  const item = page.locator("#assistant-plus-popover").getByRole("menuitemradio", { name: "深入思考" });
+  const item = page.locator("#assistant-plus-popover").getByRole("menuitemcheckbox", { name: "深入思考" });
   assert.equal(await item.getAttribute("aria-checked"), "false");
   await item.click();
   await on.waitFor();

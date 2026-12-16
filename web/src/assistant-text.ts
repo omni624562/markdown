@@ -11,6 +11,9 @@ import type { AssistantCustomAction, ClaudeModel } from "./settings.ts";
  */
 export type ActionMode = "answer" | "replace" | "insert";
 
+/** 寫作動作選單的分區。 */
+export type ActionSection = "edit" | "organize" | "produce";
+
 /** 常用動作。`group`：`main` 是輸入框下緣的按鈕，`write` 放在「更多」選單裡，`custom` 是使用者在設定加的。 */
 export interface AssistantAction {
   /** 內建動作的代號；自訂動作是 `custom-<順序>`。 */
@@ -21,6 +24,10 @@ export interface AssistantAction {
   needsSelection: boolean;
   mode: ActionMode;
   group: "main" | "write" | "custom";
+  /** 選單裡的分區：改文字、整理、產出（自訂動作沒有，排在「自訂動作」底下）。 */
+  section?: ActionSection;
+  /** 選單裡的圖示（自訂動作用 wand-sparkles）。 */
+  icon?: string;
   /** 回答是 Mermaid 流程圖（插入時一定包成 ```mermaid 區塊）。 */
   mermaid?: boolean;
   /** 要附上專案裡的筆記名稱與標籤（建議連結和標籤用）。 */
@@ -37,6 +44,8 @@ export interface AssistantAction {
 export const ASSISTANT_ACTIONS: AssistantAction[] = [
   {
     id: "summary",
+    section: "organize",
+    icon: "file-text",
     label: () => t("摘要"),
     prompt: () => t("請用條列重點摘要這份內容（選取的文字優先），最多 7 點。"),
     needsSelection: false,
@@ -45,6 +54,8 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
   },
   {
     id: "rewrite",
+    section: "edit",
+    icon: "pen-line",
     label: () => t("改寫"),
     prompt: () => t("請改寫選取的文字，讓它更通順、清楚，意思不變，保留原本的 Markdown 格式。"),
     needsSelection: true,
@@ -53,6 +64,8 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
   },
   {
     id: "translate",
+    section: "edit",
+    icon: "languages",
     label: () => t("翻譯"),
     prompt: () =>
       t("請翻譯選取的文字：中文翻成英文，其他語言翻成台灣用語的繁體中文。保留原本的 Markdown 格式。"),
@@ -62,6 +75,8 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
   },
   {
     id: "review",
+    section: "organize",
+    icon: "spell-check",
     label: () => t("審稿"),
     prompt: () => t("請以讀者的角度審閱這份內容，列出最需要修改的 3 到 5 個地方，每點附上建議的改法。"),
     needsSelection: false,
@@ -70,6 +85,8 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
   },
   {
     id: "slides",
+    section: "organize",
+    icon: "presentation",
     label: () => t("轉成簡報"),
     prompt: () =>
       t("請把這份內容整理成簡報的 Markdown：每張投影片用一行 --- 分開，第一張是標題，每張最多 5 個重點。"),
@@ -79,6 +96,8 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
   },
   {
     id: "diagram",
+    section: "organize",
+    icon: "workflow",
     label: () => t("轉成流程圖"),
     prompt: () =>
       t("請把這段內容（選取的文字優先）畫成 Mermaid 流程圖：只輸出一個 ```mermaid 程式碼區塊，節點文字用原文的用語，不要加說明。"),
@@ -89,6 +108,8 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
   },
   {
     id: "table",
+    section: "organize",
+    icon: "table",
     label: () => t("整理成表格"),
     prompt: () => t("請把選取的文字整理成 Markdown 表格：自己挑合適的欄位，資料不要遺漏也不要編造。"),
     needsSelection: true,
@@ -97,6 +118,8 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
   },
   {
     id: "todos",
+    section: "organize",
+    icon: "list-checks",
     label: () => t("抓出待辦"),
     prompt: () =>
       t("請從這份內容（選取的文字優先）找出要做的事，寫成 Markdown 待辦清單（- [ ] 開頭），有負責人或期限時寫在後面。沒有待辦時回答「沒有找到待辦事項」。"),
@@ -106,6 +129,8 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
   },
   {
     id: "workitem",
+    section: "produce",
+    icon: "square-kanban",
     label: () => t("轉成工作項目草稿"),
     prompt: () =>
       t(
@@ -118,6 +143,8 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
   },
   {
     id: "continue",
+    section: "produce",
+    icon: "text-cursor",
     label: () => t("續寫"),
     prompt: () => t("請接著選取的文字（沒有選取時接著文件最後）往下寫一到兩段，語氣和用詞跟前文一致。只輸出新寫的內容。"),
     needsSelection: false,
@@ -126,6 +153,8 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
   },
   {
     id: "formal",
+    section: "edit",
+    icon: "briefcase-business",
     label: () => t("改成正式語氣"),
     prompt: () => t("請把選取的文字改成正式、適合工作文件的語氣，意思不變，保留 Markdown 格式。"),
     needsSelection: true,
@@ -134,6 +163,8 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
   },
   {
     id: "casual",
+    section: "edit",
+    icon: "message-square",
     label: () => t("改成口語"),
     prompt: () => t("請把選取的文字改成輕鬆、口語的語氣，意思不變，保留 Markdown 格式。"),
     needsSelection: true,
@@ -142,6 +173,8 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
   },
   {
     id: "concise",
+    section: "edit",
+    icon: "scissors",
     label: () => t("精簡"),
     prompt: () => t("請把選取的文字精簡到大約一半的長度，保留重點，保留 Markdown 格式。"),
     needsSelection: true,
@@ -150,6 +183,8 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
   },
   {
     id: "bullets",
+    section: "edit",
+    icon: "list",
     label: () => t("改成條列"),
     prompt: () => t("請把選取的文字改成 Markdown 條列（- 開頭）：一點一個重點，用原文的用語，內容不要遺漏也不要編造。"),
     needsSelection: true,
@@ -158,6 +193,8 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
   },
   {
     id: "briefing",
+    section: "produce",
+    icon: "sun",
     label: () => t("今日簡報"),
     prompt: () =>
       t(
@@ -170,6 +207,8 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
   },
   {
     id: "links",
+    section: "produce",
+    icon: "tags",
     label: () => t("建議連結和標籤"),
     prompt: () =>
       t(

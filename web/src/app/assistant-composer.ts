@@ -2,11 +2,13 @@
  * 助理輸入框的「＋」與還沒開始對話時的常用動作。
  *
  * 輸入框只留打開的選項（輸入框上方的標籤）、輸入的地方、「＋」與送出：
- * - 摘要、改寫、翻譯、審稿：對話區還是空的時候，排在輸入框上方（`.assistant-suggest`，見 styles.css）。
- * - 「＋」選單：附加圖片或 PDF、估算費用、比較兩份文件、目前的文件／上網查／問整個專案／深入思考的開關、全部的寫作動作。
- * - 比較兩份文件（app/assistant-compare.ts）：「＋」選單、「更多…」選單，還沒開始對話時也排在常用動作後面。
+ * - 摘要、改寫、翻譯、審稿：對話區還是空的時候，排在輸入框上方（`.assistant-suggest`，見 styles.css），其他的在「更多…」。
+ * - 「＋」選單分兩區：「附加」（圖片或 PDF、比較兩份文件）與「這一題要送」（目前的文件／整個專案／上網查／深入思考的切換鈕），
+ *   下面是全部的寫作動作與估算費用。
+ * - 寫作動作的選單分成改文字、整理、產出三區（每項有圖示），自訂動作另成一區。
+ * - 同一個功能只放一個地方：比較兩份文件（app/assistant-compare.ts）只在「＋」選單（和指令面板、分頁的選單）。
  */
-import type { AssistantAction } from "../assistant-text.ts";
+import type { ActionSection, AssistantAction } from "../assistant-text.ts";
 import { t } from "../i18n.ts";
 import { icon } from "../ui/icons.ts";
 import { type MenuEntry, setupMenu } from "../ui/menu.ts";
@@ -45,26 +47,36 @@ export interface ComposerParts {
 
 export const actionLabel = (a: AssistantAction): string => a.label();
 
-/** 寫作動作的選單項目（`withMain`：連摘要、改寫等主要動作一起列），最後是管理自訂動作。 */
+const SECTIONS: { id: ActionSection; label: () => string }[] = [
+  { id: "edit", label: () => t("改文字") },
+  { id: "organize", label: () => t("整理") },
+  { id: "produce", label: () => t("產出") },
+];
+
+/** 寫作動作的選單項目（`withMain`：連摘要、改寫等主要動作一起列）：分區加小標題，最後是自訂動作與管理自訂動作。 */
 function writeEntries(p: ComposerParts, withMain: boolean): MenuEntry[] {
   const { main, more } = p.actions();
   // 要先選取文字的動作：名稱不加說明，還沒選取時字變淡（滑鼠移上去說明），選了就正常顯示。
-  const item = (a: AssistantAction) => ({
+  const item = (a: AssistantAction): MenuEntry => ({
     label: actionLabel(a),
+    icon: a.icon ?? "wand-sparkles",
     when: () => p.available?.(a) ?? true,
     muted: () => a.needsSelection && !p.hasSelection(),
     hint: a.needsSelection ? t("先選取要「{name}」的文字", { name: a.label() }) : undefined,
     run: () => p.run(a),
   });
+  const builtIn = [...(withMain ? main : []), ...more].filter((a) => a.group !== "custom");
   const custom = more.filter((a) => a.group === "custom");
-  return [
-    ...(withMain ? [...main.map(item), "-" as const] : []),
-    ...more.filter((a) => a.group !== "custom").map(item),
-    ...(p.compare && !withMain ? ["-" as const, { label: t("比較兩份文件…"), icon: "git-compare", run: p.compare }] : []),
-    "-",
-    ...(custom.length ? [{ heading: t("自訂動作") }, ...custom.map(item)] : []),
-    { label: custom.length ? t("管理自訂動作…") : t("新增自訂動作…"), icon: "settings", run: p.manageActions },
-  ];
+  const out: MenuEntry[] = [];
+  for (const section of SECTIONS) {
+    const list = builtIn.filter((a) => a.section === section.id);
+    if (!list.length) continue;
+    if (out.length) out.push("-");
+    out.push({ heading: section.label() }, ...list.map(item));
+  }
+  if (custom.length) out.push("-", { heading: t("自訂動作") }, ...custom.map(item));
+  out.push("-", { label: custom.length ? t("管理自訂動作…") : t("新增自訂動作…"), icon: "settings", run: p.manageActions });
+  return out;
 }
 
 export function initComposer(p: ComposerParts): { plus: HTMLButtonElement; more: HTMLButtonElement } {
@@ -76,18 +88,20 @@ export function initComposer(p: ComposerParts): { plus: HTMLButtonElement; more:
   plus.setAttribute("aria-label", plus.title);
   plus.append(icon("plus"));
   setupMenu(plus, null, () => [
-    { label: t("附加圖片或 PDF…"), icon: "paperclip", run: p.attach },
-    { label: t("估算這一題的費用"), icon: "calculator", run: p.count, when: p.canCount },
+    { heading: t("附加") },
+    { label: t("圖片或 PDF…"), icon: "paperclip", run: p.attach },
     ...(p.compare ? [{ label: t("比較兩份文件…"), icon: "git-compare", run: p.compare }] : []),
     "-",
+    { heading: t("這一題要送") },
     ...p.toggles().map((tg): MenuEntry => {
       if (tg.blocked) return { label: t("{name}（要先在設定開啟）", { name: tg.label }), icon: tg.icon, run: tg.blocked };
-      // 開關按了不關掉選單，可以連續切換好幾個。
+      // 切換鈕：按了不關掉選單，可以連續切換好幾個。
       let on = tg.on;
-      return { label: tg.label, icon: tg.icon, checked: () => on, keepOpen: true, run: () => tg.set((on = !on)) };
+      return { label: tg.label, icon: tg.icon, checked: () => on, switch: true, keepOpen: true, run: () => tg.set((on = !on)) };
     }),
     "-",
     { label: t("寫作動作"), icon: "pen-line", items: writeEntries(p, true) },
+    { label: t("估算這一題的費用"), icon: "calculator", run: p.count, when: p.canCount },
   ]);
   p.bar.prepend(plus);
 
@@ -103,15 +117,6 @@ export function initComposer(p: ComposerParts): { plus: HTMLButtonElement; more:
     b.title = a.needsSelection ? t("先選取文字") : a.prompt();
     b.addEventListener("click", () => p.run(a));
     list.append(b);
-  }
-  if (p.compare) {
-    const compare = document.createElement("button");
-    compare.type = "button";
-    compare.id = "assistant-compare";
-    compare.textContent = t("比較兩份文件…");
-    compare.title = t("選兩份文件（例如兩個版本的規格、合約），請助理列出實質的差異");
-    compare.addEventListener("click", p.compare);
-    list.append(compare);
   }
   const more = document.createElement("button");
   more.type = "button";

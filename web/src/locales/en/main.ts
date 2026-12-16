@@ -1414,4 +1414,10 @@ export const main: Record<string, Translation> = {
   "讀不到工作項目 {ids}": "Couldn't read work items {ids}",
   "內容還在讀取，讀好就可以問。": "Still loading the content. You can ask once it's loaded.",
   "先選取要「{name}」的文字": "Select the text to use for \"{name}\" first",
+  "改文字": "Edit Text",
+  "整理": "Organize",
+  "產出": "Create",
+  "附加": "Attach",
+  "圖片或 PDF…": "Images or PDFs…",
+  "這一題要送": "Send with This Question",
 };
