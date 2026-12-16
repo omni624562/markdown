@@ -17,6 +17,8 @@ import { initPhoneSheet } from "./assistant-phone.ts";
 import { pdfPages } from "../pdf-pages.ts";
 import type { EditorView } from "@codemirror/view";
 import { render as renderMarkdown } from "../../pkg/md_wasm.js";
+import { mentionedItemIds } from "../assistant-items.ts";
+import { workItemMarkdown } from "../issue-doc.ts";
 import { blockRemoteImagesInHtml } from "../remote-images.ts";
 import {
   type ActionMode,
@@ -154,7 +156,13 @@ let transcript: TranscriptItem[] = [];
 let saveBtn!: HTMLButtonElement;
 let pending: Pending | null = null;
 let nextId = 1;
-let includeDoc = true;
+/**
+ * 按掉不送的文件（名稱）。只對那一份有效：換到別的文件、工作項目時又會附上，
+ * 免得忘了按掉過，之後問畫面上的東西時助理什麼都沒拿到。
+ */
+let leftOut: string | null = null;
+const docIncluded = (): boolean => leftOut !== docName();
+const includeDocument = (on: boolean): void => void (leftOut = on ? null : docName());
 /** 問整個專案：送出前從專案裡挑出相關的筆記一起送，回答標出處。 */
 let askProject = false;
 /** 這一題上網查資料（設定裡允許時才出現這個選項）。 */
@@ -163,6 +171,8 @@ let webSearch = false;
 let deepThinking = false;
 /** 這一題不要讀問題裡的網址（按了「讀網頁」標籤的 ×）；送出後恢復。 */
 let skipFetch = false;
+/** 這一題不讀問題裡提到的工作項目（按掉標籤時）。 */
+let skipItems = false;
 let usage: AssistantUsage | null = null;
 /** Android 版記「已經確認過送出」用的名字（沒有專案資料夾）。 */
 const MOBILE_SCOPE = "android";
@@ -220,6 +230,20 @@ function adoAllowed(): boolean {
   return currentProvider() === "local" && app.settings.value.localModelAdo;
 }
 
+/** 問題裡提到、要讀的工作項目編號（正在看的那張已經當成目前的文件送出，不重複）。 */
+function typedItems(text: string): number[] {
+  if (!desktop) return [];
+  return mentionedItemIds(text).filter((id) => issueView.shownKey !== `ado:${id}`);
+}
+
+/** 讀問題裡提到的工作項目，轉成附上的文件；讀不到的列在提示裡（問題照樣送出）。 */
+async function readItems(ids: number[]): Promise<{ name: string; text: string }[]> {
+  const results = await Promise.all(ids.map((id) => desktop!.adoWorkItem(id).catch(() => null)));
+  const missing = ids.filter((_, i) => !results[i]);
+  if (missing.length) toast(t("讀不到工作項目 {ids}", { ids: missing.map((id) => `#${id}`).join(t("、")) }));
+  return results.flatMap((d) => (d ? [{ name: `${d.kind} ${d.id}: ${d.title}`, text: workItemMarkdown(d) }] : []));
+}
+
 /** Azure DevOps 的內容不能送：用地端模型時說明可以在哪裡打開。 */
 function adoBlocked(): { message: string; action?: { label: string; run: () => void } } {
   if (currentProvider() !== "local") return { message: t("Azure DevOps 的內容不會送給 Claude API；地端模型可以在設定裡允許。") };
@@ -267,13 +291,16 @@ function todayLabel(d: Date): string {
 let shownChips = "";
 function chipsKey(): string {
   return JSON.stringify([
-    includeDoc,
-    includeDoc && docName(),
+    docIncluded(),
+    docName(),
     selection().text.length,
     askProject,
     webSearch,
     deepThinking,
     skipFetch,
+    skipItems,
+    input ? typedItems(input.value).join(" ") : "",
+    adoAllowed(),
     input ? urlHosts(input.value).join(" ") : "",
     app.settings.value.claudeWebSearch,
     !!app.workspaceRoot,
@@ -301,7 +328,7 @@ function renderChips(): void {
     items.push(el);
   };
   // 沒打開的選項不佔位置：在「＋」選單裡打開（app/assistant-composer.ts）。
-  if (includeDoc) chip(docName(), "file-text", () => ((includeDoc = false), renderChips()));
+  if (docIncluded()) chip(docName(), "file-text", () => (includeDocument(false), renderChips()));
   // 上網查、讀網頁是 Claude 才有的：用地端模型時不顯示。
   const claude = currentProvider() !== "local";
   if (claude && webSearch && app.settings.value.claudeWebSearch) chip(t("上網查"), "globe", () => ((webSearch = false), renderChips()));
@@ -325,6 +352,27 @@ function renderChips(): void {
     add.title = t("在設定開啟「允許上網查資料」之後，Claude 才會讀問題裡的網址");
     add.append(icon("settings"), t("讀網頁要先在設定開啟…"));
     add.addEventListener("click", () => settingsDialog.open(t("Claude API 助理")));
+    items.push(add);
+  }
+  // 問題裡提到工作項目編號：地端模型允許讀 Azure DevOps 時，送出前先讀那幾張一起送。
+  const ids = input && currentProvider() === "local" ? typedItems(input.value) : [];
+  if (ids.length && adoAllowed() && !skipItems) {
+    chip(ids.length === 1 ? t("讀工作項目 #{id}", { id: ids[0] }) : t("讀 {n} 個工作項目", { n: ids.length }), "square-kanban", () => ((skipItems = true), renderChips()));
+    items.at(-1)!.title = t("送出前先讀這些工作項目，和問題一起送給地端模型：{ids}", { ids: ids.map((id) => `#${id}`).join(t("、")) });
+  } else if (ids.length && adoAllowed()) {
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "assistant-chip assistant-chip-add";
+    add.append(icon("plus"), t("讀問題裡的工作項目"));
+    add.addEventListener("click", () => ((skipItems = false), renderChips(), input.focus()));
+    items.push(add);
+  } else if (ids.length) {
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "assistant-chip assistant-chip-add";
+    add.title = t("在地端模型的設定打開「可以讀 Azure DevOps 的內容」之後，助理才會讀問題裡的工作項目");
+    add.append(icon("settings"), t("讀工作項目要先在設定允許…"));
+    add.addEventListener("click", () => settingsDialog.open(t("地端模型")));
     items.push(add);
   }
   if (askProject && app.workspaceRoot) chip(t("整個專案"), "folder-open", () => ((askProject = false), renderChips()));
@@ -679,7 +727,7 @@ function suggestionCard(el: HTMLElement, p: Pending, text: string): void {
 }
 
 /** 第一次在這個專案送出：說明要送什麼、大約多少錢。 */
-async function confirmFirst(chars: number, model: ClaudeModel, withDoc = includeDoc, sent?: string): Promise<boolean> {
+async function confirmFirst(chars: number, model: ClaudeModel, withDoc = docIncluded(), sent?: string): Promise<boolean> {
   // Android 版沒有專案資料夾：第一次送出問過一次就好。
   const root = app.workspaceRoot?.path ?? MOBILE_SCOPE;
   if (listed(app.settings.value.assistantConfirmed, root)) return true;
@@ -760,12 +808,12 @@ async function send(question: string, action: AssistantAction | null = null, cou
     tasks = { today: todayLabel(new Date()), list: briefingTasks(docs.map((d) => ({ rel: d.rel, tasks: d.info.tasks }))) };
   }
   const draftDoc = draft && !sel.text.trim();
-  if (draft && !sel.text.trim() && !(includeDoc && (viewed?.text ?? app.editor.text).trim())) {
+  if (draft && !sel.text.trim() && !(docIncluded() && (viewed?.text ?? app.editor.text).trim())) {
     toast(t("請先選取要轉成工作項目的文字"));
     return;
   }
   const ctx = {
-    doc: (draft ? draftDoc : includeDoc && !action?.needsTasks && !compare) ? { name: docName(), text: viewed?.text ?? app.editor.text } : null,
+    doc: (draft ? draftDoc : docIncluded() && !action?.needsTasks && !compare) ? { name: docName(), text: viewed?.text ?? app.editor.text } : null,
     selection: action?.needsTasks || compare ? "" : sel.text,
     index,
     notes,
@@ -791,7 +839,7 @@ async function send(question: string, action: AssistantAction | null = null, cou
   const pdfChars = sendPdfs.reduce((n, p) => n + p.pages * PDF_PAGE_CHARS, 0);
   const noteChars = notes?.reduce((n, x) => n + x.text.length, 0) ?? 0;
   const sent = compare ? t("「{old}」和「{new}」兩份文件", { old: compare.old.name, new: compare.next.name }) : undefined;
-  if (!local && !(await confirmFirst(content.length + (citeDoc?.text.length ?? 0) + noteChars + system.length + images.length * IMAGE_CHARS + pdfChars, model, draft ? draftDoc : includeDoc, sent))) return;
+  if (!local && !(await confirmFirst(content.length + (citeDoc?.text.length ?? 0) + noteChars + system.length + images.length * IMAGE_CHARS + pdfChars, model, draft ? draftDoc : docIncluded(), sent))) return;
   // 會改文件的動作、工作項目草稿、比較兩份文件不接續之前的對話（只看這一次的內容）。
   const messages = conversation(mode === "answer" && !solo ? history : [], content);
   if (images.length) messages[messages.length - 1] = { ...messages[messages.length - 1], images };
@@ -801,6 +849,13 @@ async function send(question: string, action: AssistantAction | null = null, cou
     rememberNotes(notes.map((n) => n.rel));
   }
   // PDF 附在這次對話的第一則訊息：之後接著問時前面的內容一樣，可以從快取讀取（比較便宜）。
+  // 地端模型：問題裡提到的工作項目先讀出來，和問題一起送。
+  const itemIds = local && adoAllowed() && mode === "answer" && !solo && !skipItems ? typedItems(question) : [];
+  const itemDocs = itemIds.length ? await readItems(itemIds) : [];
+  if (itemDocs.length) {
+    const last = messages[messages.length - 1];
+    messages[messages.length - 1] = { ...last, notes: [...(last.notes ?? []), ...itemDocs] };
+  }
   if (documents.length) messages[0] = { ...messages[0], images: [...documents, ...(messages[0].images ?? [])] };
   // 上網查只用在一般問答，而且設定裡要允許。
   const web = !local && webSearch && mode === "answer" && !solo && app.settings.value.claudeWebSearch;
@@ -855,6 +910,7 @@ async function send(question: string, action: AssistantAction | null = null, cou
   setRunning(true);
   try {
     skipFetch = false;
+    skipItems = false;
     if (local) await native.localModelSend(id, { system, messages, deep: deepThinking });
     else await native.assistantSend(id, request);
   } catch (e) {
@@ -1026,7 +1082,7 @@ async function saveNote(): Promise<void> {
   const root = app.workspaceRoot;
   if (!desktop || !root || !transcript.length) return;
   const now = new Date();
-  const text = transcriptMarkdown(transcript, now, includeDoc ? docName() : null);
+  const text = transcriptMarkdown(transcript, now, docIncluded() ? docName() : null);
   try {
     const path = await desktop.createEntry(root.path, noteName(now), false);
     app.fileListCache = null;
@@ -1189,7 +1245,7 @@ function composerToggles(): ComposerToggle[] {
     on,
     set: (v) => (set(v), renderChips()),
   });
-  const list = [toggle(t("目前的文件"), docName(), "file-text", includeDoc, (v) => (includeDoc = v))];
+  const list = [toggle(t("目前的文件"), docName(), "file-text", docIncluded(), includeDocument)];
   const web = toggle(t("上網查"), t("讓 Claude 上網搜尋（每次搜尋約 US$0.01）"), "globe", webSearch, (v) => (webSearch = v));
   // 設定沒開：一樣列出來（不然會以為沒有這個功能），按了說明要到設定開啟。
   if (!app.settings.value.claudeWebSearch) {
