@@ -5882,4 +5882,3 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .local-model-icon-choice[aria-checked="true"] { border: 2px solid var(--accent); padding: 0 9px; background: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
 .local-model-icon-choice .model-icon { width: 22px; height: 22px; }
 .local-model-icon-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-:root { --model-gemma: light-dark(#2f6bff, #8db1ff); }
