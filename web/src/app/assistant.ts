@@ -46,6 +46,7 @@ import {
   toggled,
   userContent,
   urlHosts,
+  translateTo,
 } from "../assistant-text.ts";
 import { type AssistantImage, type AssistantMessage, type AssistantRunEvent, type AssistantUsage, desktop, native } from "../desktop.ts";
 import { isMobileApp } from "../platform.ts";
@@ -72,6 +73,7 @@ import { isInside } from "../paths.ts";
 import { officeText } from "./office-view.ts";
 import { COMPARE_LIMIT, type CompareSide, compareAllowed, compareContent, comparePrompt } from "../assistant-compare.ts";
 import { openCompare } from "./assistant-compare.ts";
+import { initViewSelectionBar } from "./view-selection-bar.ts";
 import { workItemDraftCard } from "./assistant-workitem.ts";
 
 
@@ -268,6 +270,11 @@ function viewedDoc(): { name: string; text: string } | null {
   const path = key ? viewedFile(key) : null;
   const root = app.workspaceRoot?.path;
   return path && root && isInside(path, root) ? officeText(key) : null;
+}
+
+/** 助理讀得到目前的檢視分頁（工作項目、Wiki 頁面、Office 文件）：選取文字時浮出「✦ 助理」（app/view-selection-bar.ts）。 */
+export function assistantViewReady(): boolean {
+  return assistantEnabled() && !!viewedDoc();
 }
 
 /** 在檢視分頁（工作項目、Wiki 頁面、Office 文件）裡選取的文字，和是在哪一張選的。 */
@@ -1432,9 +1439,9 @@ function build(): HTMLElement {
     setPinned: (keys) => app.settings.update({ assistantPinned: keys }),
   };
   const { plus, more, renderRow } = initComposer(parts);
-  // 釘選、自訂動作改了：動作列跟著換。
+  // 釘選、自訂動作、翻譯的語言改了：動作列跟著換。
   app.settings.subscribe((_s, changed) => {
-    if (changed.includes("assistantPinned") || changed.includes("assistantActions")) renderRow();
+    if (changed.includes("assistantPinned") || changed.includes("assistantActions") || changed.includes("assistantTranslateTo")) renderRow();
   });
   // 手機版面：「＋」與「更多…」改成從下面拉起來的選單（app/assistant-phone.ts）。
   if (isMobileApp) initPhoneSheet({ ...parts, usage: () => usageEl.textContent ?? "" }, plus, more);
@@ -1656,6 +1663,12 @@ export function runAssistantAction(id: AssistantAction["id"]): void {
 }
 
 export function initAssistant(): void {
+  initViewSelectionBar();
+  // 翻譯要翻成的語言（app/assistant-translate.ts）：動作的名稱和提示跟著它。
+  translateTo.lang = app.settings.value.assistantTranslateTo;
+  app.settings.subscribe((_s, changed) => {
+    if (changed.includes("assistantTranslateTo")) translateTo.lang = app.settings.value.assistantTranslateTo;
+  });
   // 上次送出的批次：還在處理的問一次狀態，做完的領結果（面板沒打開也領）。
   void initAssistantBatch();
   if (!native) return;

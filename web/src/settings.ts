@@ -215,6 +215,8 @@ export interface Settings {
   claudeWebSearch: boolean;
   /** 助理「更多」選單裡的自訂動作。 */
   assistantActions: AssistantCustomAction[];
+  /** 助理的「翻譯」要翻成的語言（`assistant-text.ts` 的 `TRANSLATE_LANGS` 代號或使用者輸入的語言名稱；空字串是自動）。 */
+  assistantTranslateTo: string;
   /** 釘在助理輸入框上方的動作（內建動作的代號，自訂動作是 `custom:<名稱>`），照釘的順序。 */
   assistantPinned: string[];
   /** 助理側欄的字級（px）；和編輯區的字級分開。 */
@@ -336,6 +338,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   assistantConfirmed: [],
   assistantActions: [],
   assistantPinned: ["summary", "rewrite", "translate", "review"],
+  assistantTranslateTo: "",
   claudeWebSearch: false,
   assistantFontSize: 13,
   mcpServer: true,
@@ -553,6 +556,11 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
     if (typeof n === "number" && Number.isFinite(n)) {
       out.assistantFontSize = Math.round(Math.min(ASSISTANT_FONT_RANGE.max, Math.max(ASSISTANT_FONT_RANGE.min, n)));
     } else problems++;
+  }
+  if ("assistantTranslateTo" in input) {
+    const v = input.assistantTranslateTo;
+    if (typeof v === "string" && v.trim().length <= 40) out.assistantTranslateTo = v.trim();
+    else problems++;
   }
   if ("claudeMonthlyLimit" in input) {
     const n = input.claudeMonthlyLimit;

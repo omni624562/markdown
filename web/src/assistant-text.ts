@@ -66,9 +66,9 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
     id: "translate",
     section: "edit",
     icon: "languages",
-    label: () => t("翻譯"),
-    prompt: () =>
-      t("請翻譯選取的文字：中文翻成英文，其他語言翻成台灣用語的繁體中文。保留原本的 Markdown 格式。"),
+    // 選過語言就直接翻成那一種（按鈕寫「翻成英文」），沒選過是自動：中文翻英文，其他翻中文。
+    label: () => (translateTo.lang ? t("翻成{lang}", { lang: translateLangLabel(translateTo.lang) }) : t("翻譯")),
+    prompt: () => translatePrompt(translateTo.lang),
     needsSelection: true,
     mode: "replace",
     group: "main",
@@ -317,6 +317,29 @@ export function briefingTasks(
 }
 
 /** 選取文字的快速動作排在最前面的幾個（最常用的）；其他會取代選取文字的動作照原本的順序接在後面。 */
+/** 翻譯可以直接選的語言（`""` 是自動：中文翻英文，其他語言翻成台灣用語的繁體中文）；其他語言由使用者輸入名稱。 */
+export const TRANSLATE_LANGS: { id: string; label: () => string }[] = [
+  { id: "en", label: () => t("英文") },
+  { id: "zh-TW", label: () => t("繁體中文") },
+  { id: "ja", label: () => t("日文") },
+  { id: "ko", label: () => t("韓文") },
+  { id: "", label: () => t("自動（中文翻英文，其他翻中文）") },
+];
+
+/** 目前要翻成的語言（設定的 `assistantTranslateTo`，由 app/assistant.ts 同步）。 */
+export const translateTo = { lang: "" };
+
+/** 語言的名稱：內建的照目前介面語言顯示，使用者輸入的照原樣。 */
+export function translateLangLabel(lang: string): string {
+  return TRANSLATE_LANGS.find((l) => l.id === lang)?.label() ?? lang;
+}
+
+export function translatePrompt(lang: string): string {
+  if (!lang) return t("請翻譯選取的文字：中文翻成英文，其他語言翻成台灣用語的繁體中文。保留原本的 Markdown 格式。");
+  const name = lang === "zh-TW" ? t("台灣用語的繁體中文") : translateLangLabel(lang);
+  return t("請把選取的文字翻成{lang}。保留原本的 Markdown 格式。", { lang: name });
+}
+
 const SELECTION_FIRST = ["rewrite", "translate", "concise", "bullets"];
 
 /**

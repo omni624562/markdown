@@ -13,6 +13,7 @@ import type { ActionSection, AssistantAction } from "../assistant-text.ts";
 import { t } from "../i18n.ts";
 import { icon } from "../ui/icons.ts";
 import { type MenuEntry, type MenuItemAction, setupMenu } from "../ui/menu.ts";
+import { translateLangEntries, translateSubmenu } from "./assistant-translate.ts";
 
 /** 「＋」選單裡的開關（和輸入框上方的標籤是同一組狀態）。 */
 export interface ComposerToggle {
@@ -64,15 +65,21 @@ const SECTIONS: { id: ActionSection; label: () => string }[] = [
 function writeEntries(p: ComposerParts): MenuEntry[] {
   const { main, more } = p.actions();
   // 要先選取文字的動作：名稱不加說明，還沒選取時字變淡（滑鼠移上去說明），選了就正常顯示。
-  const item = (a: AssistantAction): MenuEntry => ({
-    label: actionLabel(a),
-    icon: a.icon ?? "wand-sparkles",
-    when: () => p.available?.(a) ?? true,
-    muted: () => a.needsSelection && !p.hasSelection(),
-    hint: a.needsSelection ? t("先選取要「{name}」的文字", { name: a.label() }) : undefined,
-    run: () => p.run(a),
-    actions: [pinAction(p, a)],
-  });
+  const item = (a: AssistantAction): MenuEntry => {
+    const muted = () => a.needsSelection && !p.hasSelection();
+    const hint = a.needsSelection ? t("先選取要「{name}」的文字", { name: a.label() }) : undefined;
+    // 翻譯：子選單選語言（選了就記住並翻，app/assistant-translate.ts）。
+    if (a.id === "translate") return translateSubmenu(() => p.run(a), { icon: a.icon, actions: [pinAction(p, a)], muted, hint });
+    return {
+      label: actionLabel(a),
+      icon: a.icon ?? "wand-sparkles",
+      when: () => p.available?.(a) ?? true,
+      muted,
+      hint,
+      run: () => p.run(a),
+      actions: [pinAction(p, a)],
+    };
+  };
   const builtIn = [...main, ...more].filter((a) => a.group !== "custom");
   const custom = more.filter((a) => a.group === "custom");
   const out: MenuEntry[] = [];
@@ -165,7 +172,20 @@ export function initComposer(p: ComposerParts): { plus: HTMLButtonElement; more:
         b.append(icon(a.icon ?? "wand-sparkles"), Object.assign(document.createElement("span"), { textContent: actionLabel(a) }));
         b.title = a.needsSelection ? t("先選取要「{name}」的文字", { name: a.label() }) : a.prompt();
         b.addEventListener("click", () => p.run(a));
-        return b;
+        if (a.id !== "translate") return b;
+        // 翻譯：按名稱直接翻成上次選的語言，右邊的「▾」換語言。
+        const lang = document.createElement("button");
+        lang.type = "button";
+        lang.id = "assistant-translate-lang";
+        lang.className = "assistant-row-caret";
+        lang.title = t("換翻譯的語言");
+        lang.setAttribute("aria-label", lang.title);
+        lang.append(icon("chevron-down"));
+        setupMenu(lang, null, () => translateLangEntries(() => p.run(a)));
+        const pair = document.createElement("span");
+        pair.className = "assistant-row-split";
+        pair.append(b, lang);
+        return pair;
       }),
     );
     fade();

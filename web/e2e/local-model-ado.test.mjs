@@ -145,10 +145,54 @@ test("正在看工作項目：選取的文字可以用「翻譯」等動作，�
   const items = await page.locator("[role=menuitem]").allTextContents();
   assert.ok(items.some((t) => t.includes("翻譯")), items.join());
   assert.ok(!items.some((t) => t.includes("建議連結和標籤")), items.join());
+  // 翻譯是子選單：選語言。
   await page.locator("[role=menuitem]", { hasText: "翻譯" }).click();
+  await page.getByRole("menuitemradio", { name: "繁體中文" }).click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "local_model_send"));
   const [call] = await sent(page, "local_model_send");
   assert.match(JSON.stringify(call.args.request), /<selection>[^<]*語系代碼，需要先正規化/);
+  assert.match(JSON.stringify(call.args.request), /請把選取的文字翻成台灣用語的繁體中文/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("正在看工作項目：選取文字時浮出「✦ 助理」，和編輯區同一組動作；取消選取就收起來", async () => {
+  const { page, context, errors } = await open({ viewport: { width: 1400, height: 900 }, desktop: desktop({ ...LOCAL, localModelAdo: true }) });
+  await openItem(page);
+  const para = page.locator(".issue-body p", { hasText: "語系代碼，需要先正規化" });
+  await para.waitFor();
+  const bar = page.locator(".view-selection-bar");
+  // 三連擊選取整段：放開滑鼠後才出現，在選取範圍上方。
+  await para.click({ clickCount: 3 });
+  await bar.waitFor();
+  const [b, p] = await Promise.all([bar.boundingBox(), para.boundingBox()]);
+  assert.ok(b.y + b.height <= p.y + 1, `按鈕在選取範圍上方：${b.y + b.height} / ${p.y}`);
+  await page.locator("#view-selection-assistant").click();
+  const menu = page.locator("#view-selection-assistant-popover");
+  await menu.waitFor();
+  const items = await menu.locator(":scope > button").allTextContents();
+  assert.deepEqual(items.slice(0, 4), ["改寫", "翻譯", "精簡", "改成條列"]);
+  await menu.getByRole("menuitem", { name: "翻譯" }).click();
+  await page.locator(".submenu:popover-open").getByRole("menuitemradio", { name: "英文", exact: true }).click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "local_model_send"));
+  const [call] = await sent(page, "local_model_send");
+  assert.match(JSON.stringify(call.args.request), /<selection>[^<]*語系代碼，需要先正規化/);
+  assert.match(JSON.stringify(call.args.request), /請把選取的文字翻成英文/);
+  // 助理打開了，回答在助理面板；點一下別的地方取消選取，按鈕收起來。
+  await page.locator("#assistant-panel").waitFor();
+  await para.click();
+  await bar.waitFor({ state: "hidden" });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("工作項目不能送給助理（雲端的 Claude）：選取文字時不浮出「✦ 助理」", async () => {
+  const { page, context, errors } = await open({ viewport: { width: 1400, height: 900 }, desktop: desktop({ ...LOCAL, localModelAdo: true, assistantProvider: "claude", claudeApiEnabled: true }) });
+  await openItem(page);
+  const para = page.locator(".issue-body p", { hasText: "語系代碼，需要先正規化" });
+  await para.click({ clickCount: 3 });
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator(".view-selection-bar:visible").count(), 0);
   assert.deepEqual(errors, []);
   await context.close();
 });

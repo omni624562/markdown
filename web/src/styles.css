@@ -2497,6 +2497,13 @@ button.git-info:disabled { cursor: default; }
 .cm-format-bubble .btn .icon { width: 16px; height: 16px; }
 .cm-format-bubble .btn:hover { color: var(--fg); border-color: transparent; background: var(--active-line); }
 .cm-format-bubble .format-sep { height: 16px; margin: 0 3px; }
+/* 「✦ 助理」（app/assistant-selection.ts）：有字，用主色，一眼看得出是助理。編輯區的格式列與檢視分頁的浮動按鈕共用。 */
+.cm-format-bubble .btn.assistant-selection, .view-selection-bar .assistant-selection { width: auto; gap: 4px; padding: 0 9px 0 7px; color: var(--accent); font-weight: 500; }
+.cm-format-bubble .btn.assistant-selection:hover, .view-selection-bar .assistant-selection:hover { color: var(--accent); background: var(--active-line); }
+.assistant-selection .icon { width: 15px; height: 15px; }
+.view-selection-bar { position: fixed; z-index: 40; display: flex; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); box-shadow: var(--shadow); }
+.view-selection-bar[hidden] { display: none; }
+.view-selection-bar .btn { min-height: 30px; border-color: transparent; background: none; }
 
 /* ---- 空白行左邊的「＋」 ---- */
 .cm-insert-handle { position: relative; display: inline-block; width: 0; height: 1em; vertical-align: text-bottom; }
@@ -5162,6 +5169,12 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .assistant-row button:hover:not(:disabled) .icon { color: var(--accent); }
 .assistant-row button:disabled { opacity: 0.5; cursor: default; }
 .assistant-row .assistant-row-more { border-style: dashed; color: var(--muted); }
+/* 翻譯：名稱和「▾」黏在一起，像一顆按鈕分成兩半。 */
+.assistant-row-split { display: inline-flex; flex: none; }
+.assistant-row-split > button:first-child { padding-right: 7px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.assistant-row-split > .assistant-row-caret { padding: 0 6px 0 4px; margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.assistant-row-split > .assistant-row-caret .icon { width: 12px; height: 12px; }
+.assistant-row-split > button:hover:not(:disabled) { position: relative; z-index: 1; }
 /* 估算的結果：輸入框上方一行小字。 */
 .assistant-count { margin: 0; padding: 2px 10px 0; color: var(--muted); font-size: 12px; }
 .assistant-count[hidden] { display: none; }
@@ -5469,6 +5482,10 @@ body.phone .assistant-row button:active { background: var(--active-line); }
 .assistant-sheet .phone-pin:active { background: var(--active-line); }
 .assistant-sheet .phone-pin .icon { width: 18px; height: 18px; opacity: 0.55; }
 .assistant-sheet .phone-pin.on .icon { color: var(--accent); fill: currentColor; opacity: 1; }
+.assistant-sheet .assistant-sheet-sub { min-height: 44px; padding-left: 40px; }
+.assistant-sheet .assistant-sheet-sub .icon { width: 18px; height: 18px; }
+.assistant-sheet .phone-row[aria-checked="true"] .icon { color: var(--accent); }
+.assistant-sheet .phone-row.is-unchecked > .icon { visibility: hidden; }
 .assistant-sheet-usage { margin: 6px 24px 0; color: var(--muted); font-size: 13px; }
 .assistant-sheet-usage:empty { display: none; }
 

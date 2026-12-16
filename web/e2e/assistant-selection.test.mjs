@@ -125,13 +125,20 @@ test("右鍵選單的「助理」：和浮動格式列同一組動作（含自�
 
   const sub = await contextSubmenu(page);
   assert.deepEqual(await sub.locator(":scope > button").allTextContents(), expected);
+  // 翻譯是子選單：選語言（選了就記住，下次動作列的按鈕直接翻成這一種）。
   await sub.getByRole("menuitem", { name: "翻譯" }).click();
+  const langs = page.locator(".submenu:popover-open").last();
+  await langs.getByRole("menuitemradio", { name: "英文", exact: true }).waitFor();
+  assert.deepEqual(await langs.locator(":scope > button").allTextContents(), ["英文", "繁體中文", "日文", "韓文", "自動（中文翻英文，其他翻中文）", "其他語言…"]);
+  await langs.getByRole("menuitemradio", { name: "英文", exact: true }).click();
   const panel = page.locator("#assistant-panel");
   await panel.waitFor();
   await reply(page, "Li Datong will hand me the report tomorrow.");
   const [{ request }] = await sends(page);
   assert.match(request.messages[0].content, /<selection>\n李大同明天把報告交給我。\n<\/selection>/);
-  assert.match(request.messages[0].content, /請翻譯選取的文字/);
+  assert.match(request.messages[0].content, /請把選取的文字翻成英文。/);
+  const saved = (await calls(page)).filter((c) => c.cmd === "save_settings").map((c) => JSON.parse(c.args.json).assistantTranslateTo);
+  assert.equal(saved.at(-1), "en");
   const card = panel.locator(".assistant-card");
   await card.waitFor();
   assert.equal(await page.locator(".cm-content").textContent(), "李大同明天把報告交給我。");

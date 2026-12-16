@@ -3,10 +3,12 @@
  *
  * - 「＋」：附加檔案、目前的文件／上網查／問整個專案／深入思考的開關（名稱下面一行說明）、寫作動作、估算費用與本月用量。
  * - 「寫作動作」「更多…」：全部的動作一列一列，最上面「←」回到「＋」選單；右邊的 📌 決定要不要排在輸入框上方的動作列。
+ *   翻譯下面一列「翻譯的語言」換語言。
  *
  * 螢幕寬的時候（平板）照電腦版：按鈕照常打開一般的選單。
  */
 import { type ComposerParts, actionLabel, pinKey } from "./assistant-composer.ts";
+import { translateLangEntries, translateTarget } from "./assistant-translate.ts";
 import { t } from "../i18n.ts";
 import { icon } from "../ui/icons.ts";
 
@@ -96,9 +98,29 @@ export function initPhoneSheet(p: ComposerParts & { usage(): string }, plus: HTM
         show();
       });
       r.append(pin);
-      return r;
+      if (a.id !== "translate") return [r];
+      // 翻譯：下面一列換語言（選了就記住並翻）。
+      const lang = row("globe", t("翻譯的語言"), translateTarget(), () => renderLangs(back, () => p.run(a)));
+      lang.classList.add("assistant-sheet-sub");
+      return [r, lang];
     });
-    rows.push(row("settings", t("管理自訂動作…"), null, close(p.manageActions)));
+    rows.push([row("settings", t("管理自訂動作…"), null, close(p.manageActions))]);
+    sheet.replaceChildren(grab(), head, ...rows.flat());
+  };
+
+  /** 翻譯的語言（和電腦版的「翻譯」子選單同一份，app/assistant-translate.ts）；最上面「←」回到寫作動作。 */
+  const renderLangs = (back: boolean, run: () => void) => {
+    const head = row("arrow-left", t("翻譯的語言"), null, () => renderMore(back));
+    head.classList.add("assistant-sheet-back");
+    const rows = translateLangEntries(run).flatMap((e) => {
+      if (typeof e !== "object" || !("run" in e)) return [];
+      const on = e.checked?.() ?? false;
+      // 目前的語言打勾；其他的留同樣的位置，名稱才對齊。
+      const r = row("check", e.label, null, close(e.run));
+      r.classList.toggle("is-unchecked", !on);
+      if (e.checked) r.setAttribute("aria-checked", String(on));
+      return [r];
+    });
     sheet.replaceChildren(grab(), head, ...rows);
   };
 

@@ -29,7 +29,7 @@ test("助理輸入框：下緣只有「＋」與送出；動作列一直在、�
   ]);
   // 目前的文件是預設打開的；上網查、深入思考沒打開，不佔位置。
   assert.deepEqual(await panel.locator(".assistant-chip").allTextContents(), ["行程"]);
-  assert.deepEqual(await panel.locator(".assistant-row button").allTextContents(), ["摘要", "改寫", "翻譯", "審稿", "更多…"]);
+  assert.deepEqual(await panel.locator(".assistant-row button:not(.assistant-row-caret)").allTextContents(), ["摘要", "改寫", "翻譯", "審稿", "更多…"]);
 
   await panel.locator("#assistant-plus").click();
   const menu = page.locator("#assistant-plus-popover");
@@ -80,7 +80,7 @@ test("動作列：選單裡按 📌 就排到輸入框上方（照釘的順序�
   await page.keyboard.press("Control+Shift+L");
   const panel = page.locator("#assistant-panel");
   await panel.locator("textarea").waitFor();
-  const row = () => panel.locator(".assistant-row-list button").allTextContents();
+  const row = () => panel.locator(".assistant-row-list button:not(.assistant-row-caret)").allTextContents();
 
   await panel.locator("#assistant-write").click();
   const menu = page.locator("#assistant-write-popover");
