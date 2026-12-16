@@ -1364,7 +1364,7 @@ export const main: Record<string, Translation> = {
   "上下文長度": "Context length",
   "模型一次能讀的 token 數（伺服器啟動時的設定）；內容太長時會先提醒": "How many tokens the model reads at once (set when the server starts); you're warned when content is too long",
   "回答長度上限": "Max answer length",
-  "一次最多回答多少 token；「深入思考」時會多給三分之一": "Most tokens in one answer; Think deeply allows a third more",
+  "一次最多回答多少 token": "Most tokens in one answer",
   "不經過 Proxy": "Bypass proxy",
   "公司內部的伺服器通常要直連；連不上時再試著關掉": "Servers inside your company usually need a direct connection; turn this off if it can't connect",
   "可以看圖片": "Can read images",
@@ -1433,4 +1433,6 @@ export const main: Record<string, Translation> = {
   "英文": "English",
   "台灣用語的繁體中文": "Traditional Chinese as used in Taiwan",
   "請把選取的文字翻成{lang}。保留原本的 Markdown 格式。": "Translate the selected text into {lang}. Keep the original Markdown formatting.",
+  "地端模型讀不了 PDF：請改用 Claude，或把要問的內容貼成文字": "The local model can't read PDFs. Switch to Claude, or paste the content you want to ask about as text.",
+  "這個地端模型沒有設定成可以看圖片（設定 → 地端模型 → 可以看圖片）": "This local model isn't set up to read images (Settings → Local Model → Can read images).",
 };

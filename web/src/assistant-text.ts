@@ -317,6 +317,12 @@ export function briefingTasks(
 }
 
 /** 選取文字的快速動作排在最前面的幾個（最常用的）；其他會取代選取文字的動作照原本的順序接在後面。 */
+/**
+ * 用地端模型時不列出的動作：小模型常把投影片格式弄壞（轉成簡報）、要掃整個專案（今日簡報、建議連結和標籤），
+ * 或在公司裡很少用（續寫、改成口語）。換回 Claude 就又看得到。
+ */
+export const LOCAL_HIDDEN_ACTIONS: ReadonlySet<string> = new Set(["slides", "briefing", "links", "continue", "casual"]);
+
 /** 翻譯可以直接選的語言（`""` 是自動：中文翻英文，其他語言翻成台灣用語的繁體中文）；其他語言由使用者輸入名稱。 */
 export const TRANSLATE_LANGS: { id: string; label: () => string }[] = [
   { id: "en", label: () => t("英文") },

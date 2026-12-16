@@ -40,7 +40,9 @@ export function initPhoneSheet(p: ComposerParts & { usage(): string }, plus: HTM
   const grab = () => Object.assign(document.createElement("div"), { className: "phone-grab" });
 
   const renderMain = () => {
-    const rows: HTMLElement[] = [row("paperclip", t("附加檔案或圖片"), t("圖片或 PDF"), close(p.attach))];
+    // 地端模型只能附圖片（設定成能看圖時），不能附時不列出。
+    const attach = p.attachLabel();
+    const rows: HTMLElement[] = attach ? [row("paperclip", t("附加檔案或圖片"), attach.replace(/…$/, ""), close(p.attach))] : [];
     for (const tg of p.toggles()) {
       const sw = document.createElement("input");
       sw.type = "checkbox";
@@ -76,7 +78,7 @@ export function initPhoneSheet(p: ComposerParts & { usage(): string }, plus: HTM
     const { main, more: rest } = p.actions();
     const head = row("arrow-left", t("寫作動作"), null, back ? renderMain : () => sheet.close());
     head.classList.add("assistant-sheet-back");
-    const rows = [...main, ...rest].map((a) => {
+    const rows = [...main, ...rest].filter((a) => p.available?.(a) ?? true).map((a) => {
       const r = row(a.icon ?? "wand-sparkles", actionLabel(a), null, close(() => p.run(a)));
       // 📌：列裡面不能再放按鈕，用 role=button 的 i；按了只換釘選，不執行動作。
       const key = pinKey(a);
