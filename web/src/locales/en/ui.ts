@@ -1258,7 +1258,6 @@ export const ui: Record<string, Translation> = {
   "進度依數量（按一下改成依工時）": "Progress by count (click to switch to hours)",
   "還沒開始": "Not started",
   "（只算清單上列出的項目）": "(counts only items shown in the list)",
-  "{name}（選取的文字）": "{name} (selected text)",
   "寫作": "Write",
   "抓出待辦": "Extract To-dos",
   "插入到游標處（建議）": "Insert at the cursor (suggestion)",

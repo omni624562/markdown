@@ -17,6 +17,9 @@ export type MenuEntry =
       iconEl?: () => Element;
       checked?: () => boolean;
       when?: () => boolean;
+      /** 現在用不上（例如要先選取文字）：字變淡，滑鼠移上去顯示 `hint`；照樣可以按（按了說明要怎麼做）。 */
+      muted?: () => boolean;
+      hint?: string;
       run(): void;
       /** 危險的動作（刪除）：紅字。 */
       danger?: boolean;
@@ -292,6 +295,10 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
         item.role = checked === undefined ? "menuitem" : "menuitemradio";
         if (checked !== undefined) item.setAttribute("aria-checked", String(checked));
         if (entry.danger) item.classList.add("menu-danger");
+        if (entry.muted?.()) {
+          item.classList.add("menu-muted");
+          if (entry.hint) item.title = entry.hint;
+        }
         if (entry.iconEl) item.append(entry.iconEl());
         else if (entry.icon) item.append(leadIcon(entry.icon));
         item.append(Object.assign(document.createElement("span"), { textContent: entry.label }));

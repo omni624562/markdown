@@ -1413,4 +1413,5 @@ export const main: Record<string, Translation> = {
   "讀工作項目要先在設定允許…": "Allow reading work items in Settings…",
   "讀不到工作項目 {ids}": "Couldn't read work items {ids}",
   "內容還在讀取，讀好就可以問。": "Still loading the content. You can ask once it's loaded.",
+  "先選取要「{name}」的文字": "Select the text to use for \"{name}\" first",
 };
