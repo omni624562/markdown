@@ -124,3 +124,19 @@ test("問題裡提到工作項目編號、還沒允許讀 Azure DevOps：提示�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("助理開著時切到工作項目分頁：不用把分頁拖進來，讀好之後「目前的文件」就換成那張工作項目", async () => {
+  const d = desktop({ ...LOCAL, localModelAdo: true });
+  // 伺服器慢一點：讀好的時候早就沒有選取範圍的變化了。
+  d.ado_work_item = { $delay: 1000, value: item };
+  const { page, context, errors } = await open({ viewport: { width: 1400, height: 900 }, desktop: d });
+  await page.keyboard.press("Control+Shift+L");
+  const input = page.locator("#assistant-panel textarea");
+  await input.waitFor();
+  await openItem(page);
+  // 滑鼠沒有移進助理（以前要移進去才會更新）。
+  await page.waitForFunction(() => document.querySelector("#assistant-panel .assistant-chip")?.textContent === "登入控制器的語系代碼正規化");
+  assert.equal(await input.isEnabled(), true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

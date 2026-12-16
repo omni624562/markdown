@@ -1412,4 +1412,5 @@ export const main: Record<string, Translation> = {
   "在地端模型的設定打開「可以讀 Azure DevOps 的內容」之後，助理才會讀問題裡的工作項目": "Turn on \"Can read Azure DevOps content\" in the local model settings so the assistant can read work items in your question",
   "讀工作項目要先在設定允許…": "Allow reading work items in Settings…",
   "讀不到工作項目 {ids}": "Couldn't read work items {ids}",
+  "內容還在讀取，讀好就可以問。": "Still loading the content. You can ask once it's loaded.",
 };
