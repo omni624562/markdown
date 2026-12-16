@@ -65,10 +65,12 @@ test("下拉選單：清單留在視窗內，太長時可以捲動；點一下�
 
 test("下拉選單：下面放不下就往上開；再按一次下拉選單是關掉", async () => {
   const { page, context, errors, select } = await openTeamSelect(800);
-  // 下拉選單在設定的最下面：捲到底，它就在對話框（視窗）的下半部。
+  // 把下拉選單捲到捲動區的下緣，它就在對話框（視窗）的下半部（設定是一頁連續捲動，捲到底會到別的分類）。
   await select.evaluate((el) => {
     for (let n = el.parentElement; n; n = n.parentElement) {
-      if (n.scrollHeight > n.clientHeight && /auto|scroll/.test(getComputedStyle(n).overflowY)) n.scrollTop = n.scrollHeight;
+      if (n.scrollHeight > n.clientHeight && /auto|scroll/.test(getComputedStyle(n).overflowY)) {
+        n.scrollTop += el.getBoundingClientRect().bottom - n.getBoundingClientRect().bottom + 8;
+      }
     }
   });
   const s = await box(select);
