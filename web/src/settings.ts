@@ -199,6 +199,8 @@ export interface Settings {
   localModelMaxTokens: number;
   localModelNoProxy: boolean;
   localModelVision: boolean;
+  /** 地端模型也能讀 Azure DevOps 的內容（工作項目、Wiki 頁面、儲存庫）；Claude API 照樣不送。 */
+  localModelAdo: boolean;
   localModelInstructions: string;
   /** 標題列、助理的模型選單裡地端模型的圖示；`localModelIconImage` 是自己選的圖片（data URL）。 */
   localModelIcon: LocalIcon;
@@ -323,6 +325,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   localModelMaxTokens: 3072,
   localModelNoProxy: true,
   localModelVision: false,
+  localModelAdo: false,
   localModelInstructions: "",
   localModelIcon: "auto",
   localModelIconImage: "",
@@ -501,6 +504,7 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   bool("localModelEnabled");
   bool("localModelNoProxy");
   bool("localModelVision");
+  bool("localModelAdo");
   for (const key of ["localModelUrl", "localModelName"] as const) {
     if (!(key in input)) continue;
     const v = input[key];

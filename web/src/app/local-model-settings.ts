@@ -159,6 +159,8 @@ export function localModelSettings(): { desc: string; content: HTMLElement[] } |
   noProxy.dataset.key = "localModelNoProxy";
   const vision = switchInput(s().localModelVision, (on) => app.settings.update({ localModelVision: on }));
   vision.dataset.key = "localModelVision";
+  const ado = switchInput(s().localModelAdo, (on) => app.settings.update({ localModelAdo: on }));
+  ado.dataset.key = "localModelAdo";
 
   const instructions = document.createElement("textarea");
   instructions.rows = 4;
@@ -229,6 +231,12 @@ export function localModelSettings(): { desc: string; content: HTMLElement[] } |
     row("localModelMaxTokens", t("回答長度上限"), t("一次最多回答多少 token；「深入思考」時會多給三分之一"), maxTokens),
     row("localModelNoProxy", t("不經過 Proxy"), t("公司內部的伺服器通常要直連；連不上時再試著關掉"), noProxy),
     row("localModelVision", t("可以看圖片"), t("模型支援圖片時才開啟；關著時不送圖片"), vision),
+    row(
+      "localModelAdo",
+      t("可以讀 Azure DevOps 的內容"),
+      t("工作項目、Wiki 頁面、Azure DevOps 儲存庫裡的檔案也能問地端模型；模型伺服器架在公司內部時才打開。Claude API 照樣不送"),
+      ado,
+    ),
     row("local-model-key", t("API 金鑰（選填）"), t("伺服器要求時才需要"), keyBox, keyText),
     Object.assign(row("localModelInstructions", t("自訂指示"), t("每一題都會附上；助理已經會用台灣的中文用語回答"), instructions), {
       className: "settings-row local-model-wide",

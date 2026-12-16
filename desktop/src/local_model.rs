@@ -2,7 +2,8 @@
 //! `/v1/chat/completions`）。和 Claude API 助理分開設定、分開開關（見 assistant.rs）。
 //!
 //! - 網址、模型名稱等在設定裡；API 金鑰（選填）存在 Windows 認證管理員。
-//! - 送出前和 Claude 一樣檢查：設定開著、目前的資料夾允許 AI、不是 Azure DevOps 的儲存庫。
+//! - 送出前和 Claude 一樣檢查：設定開著、目前的資料夾允許 AI、不是 Azure DevOps 的儲存庫
+//!   （設定打開「可以讀 Azure DevOps 的內容」時，Azure DevOps 的儲存庫也可以送）。
 //! - 估計的大小超過模型的上下文長度就不送，請使用者改送選取的段落。
 //! - 回覆以 `assistant-run` 事件串流回傳（和 Claude 一樣的格式，`local: true`、沒有費用）。
 //! - 內部網址常不經過公司的 Proxy：設定「不經過 Proxy」時直接連線。
@@ -27,6 +28,11 @@ const MAX_IMAGE_BASE64: usize = 7_000_000;
 const IMAGE_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 // ---- 設定 ----
+
+/// 設定打開「可以讀 Azure DevOps 的內容」：模型伺服器在公司內部，工作項目、Wiki、Azure DevOps 的儲存庫也可以送。
+fn ado_allowed(settings: &serde_json::Value) -> bool {
+    settings["localModelAdo"] == true
+}
 
 /// 設定裡地端模型的部分。
 #[derive(Debug, Clone, PartialEq)]
@@ -465,7 +471,12 @@ pub fn local_model_send(
     let root = app
         .try_state::<crate::workspace::Workspace>()
         .and_then(|w| w.root());
-    let origin = root.as_deref().and_then(crate::git::origin_at);
+    // 設定打開「可以讀 Azure DevOps 的內容」時，Azure DevOps 的儲存庫也可以送（模型在公司內部）。
+    let origin = if ado_allowed(&settings) {
+        None
+    } else {
+        root.as_deref().and_then(crate::git::origin_at)
+    };
     crate::assistant::check_project(&settings, root.as_deref(), origin.as_deref())?;
     let body = request_body(&c, &request)?.to_string();
     let cancel = runs.start(id);
@@ -645,6 +656,13 @@ mod tests {
             body["messages"][1]["content"][0]["image_url"]["url"],
             "data:image/png;base64,AAAA"
         );
+    }
+
+    #[test]
+    fn ado_content_needs_the_setting() {
+        assert!(!ado_allowed(&serde_json::json!({})));
+        assert!(!ado_allowed(&serde_json::json!({ "localModelAdo": "yes" })));
+        assert!(ado_allowed(&serde_json::json!({ "localModelAdo": true })));
     }
 
     #[test]
