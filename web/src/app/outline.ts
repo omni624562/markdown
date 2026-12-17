@@ -156,7 +156,7 @@ export function renderSaveState(): void {
     ? app.cur.fileBacked
       ? t("已存檔")
       : ""
-    : (app.active.wiki ? t("尚未存回 Wiki") : app.cur.fileBacked ? t("尚未存檔") : t("尚未存成檔案")) + (app.cur.draftSaved ? t(" · 草稿已自動保存") : "");
+    : (app.active.wiki ? t("尚未存回 Wiki") : app.active.attachment ? t("尚未存回附件") : app.cur.fileBacked ? t("尚未存檔") : t("尚未存成檔案")) + (app.cur.draftSaved ? t(" · 草稿已自動保存") : "");
   // 視窗窄時只顯示存檔的圖示（文字藏起來，見 styles.css）：名稱一律用完整的狀態。
   app.status.save.querySelector(".save-state-label")!.textContent = state;
   app.status.save.setAttribute("aria-label", state);

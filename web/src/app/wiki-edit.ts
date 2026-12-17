@@ -38,6 +38,7 @@ import { barShortcuts, toggleWikiShortcut, wikiPanel, workItemsPanel, markBarSho
 import type { Doc } from "../main.ts";
 import { chatgptButton, chatgptIssueHooks } from "./chatgpt.ts";
 import { app } from "./context.ts";
+import { finishAttachmentEdit } from "./attachment-edit.ts";
 import { setIssueFacts } from "./status-view.ts";
 import { commands } from "./commands.ts";
 import { renderOutline } from "./outline-list.ts";
@@ -93,7 +94,7 @@ function sameUser(a: string, b: string): boolean {
 
 /** 編輯中的 Wiki 頁面有新版本時，上方的提示列。 */
 export function renderWikiBar(): void {
-  wikiDone.hidden = !app.active.wiki;
+  wikiDone.hidden = !app.active.wiki && !app.active.attachment;
   const newer = app.active.wiki ? wikiNewer.get(app.active.id) : undefined;
   wikiBar.hidden = !newer || newer.dismissed;
   if (!newer || newer.dismissed) return;
@@ -466,7 +467,7 @@ export function initWikiEdit(): void {
   wikiDone.hidden = true;
   wikiDone.title = t("結束編輯，在同一個位置換回閱讀（還沒存回的修改會先問要不要存）");
   wikiDone.append(icon("book-open-text"), Object.assign(document.createElement("span"), { textContent: t("完成編輯") }));
-  wikiDone.addEventListener("click", () => void finishWikiEdit().catch(reportError));
+  wikiDone.addEventListener("click", () => void (app.active.attachment ? finishAttachmentEdit() : finishWikiEdit()).catch(reportError));
   app.$("#status-save").before(wikiDone);
   wikiMine = app.$("#wiki-mine");
   wikiMine.setAttribute("aria-label", t("我的修改"));

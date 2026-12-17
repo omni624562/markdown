@@ -1,6 +1,7 @@
 /**
  * 工作項目：在主要區域開啟，內容上方的欄位直接改（狀態、指派、優先順序、Sprint、標題、標籤），留言框在留言段落。
  */
+import { attachmentEditable, editAttachment } from "./attachment-edit.ts";
 import { type AdoWorkItem, type AdoWorkItemChange, type AdoWorkItemDetail, desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { timeAgo } from "../history-label.ts";
@@ -229,6 +230,8 @@ export function showWorkItem(item: AdoWorkItem): void {
         open: (href) => void openAttachment(href, item),
         save: (href) => saveAttachment(href),
         remove: (href, name) => void editing.removeAttachment(href, name),
+        edit: (href) => void editAttachment(item, href).catch(reportError),
+        editable: attachmentEditable,
         thumb: (href) => desktop!.adoImage(href),
         items: detail?.attachments,
         prefs: () => app.settings.value,

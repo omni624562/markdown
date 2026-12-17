@@ -18,7 +18,7 @@ export interface TabInfo {
   /** 固定的分頁：顯示圖釘（按一下取消固定），沒有關閉按鈕。 */
   pinned?: boolean;
   /** 不是本機檔案：`wiki` 是編輯中的 Azure DevOps Wiki 頁面（存檔時寫回伺服器）。 */
-  source?: "wiki";
+  source?: "wiki" | "attachment";
   /** 工作項目、Wiki 頁面等唯讀內容的分頁（不是文件）。 */
   item?: {
     icon: string;
@@ -277,6 +277,7 @@ export class TabBar {
         tab.classList.toggle("missing", !!info.missing);
         tab.classList.toggle("pinned", !!info.pinned);
         tab.classList.toggle("tab-wiki", info.source === "wiki");
+        tab.classList.toggle("tab-attachment", info.source === "attachment");
         tab.classList.toggle("tab-item", !!info.item);
         tab.classList.toggle("side-shown", !!info.item?.side);
         if (info.item) tab.dataset.origin = info.item.origin;

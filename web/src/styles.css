@@ -1767,6 +1767,11 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
   --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z'/%3E%3Cpath d='M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z'/%3E%3C/svg%3E");
 }
 .tab.tab-wiki::before { color: light-dark(#0b6bcb, #4ea1f3); opacity: 0.9; }
+/* 編輯中的工作項目附件（存檔時換掉 Azure DevOps 上的附件，app/attachment-edit.ts）：迴紋針圖示、來源的顏色。 */
+.tab.tab-attachment {
+  --tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551'/%3E%3C/svg%3E");
+}
+.tab.tab-attachment::before { color: light-dark(#0b6bcb, #4ea1f3); opacity: 0.9; }
 .tab[aria-selected="true"] {
   z-index: 1;
   background: var(--bg);
@@ -4225,6 +4230,8 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-body .ado-att-cell-date { color: var(--muted); font-variant-numeric: tabular-nums; }
 .issue-body .ado-att-cell-save { width: 1%; }
 .issue-body .ado-att-cell-save { white-space: nowrap; }
+/* 清單裡沒有「修改」的附件：留同樣大的空位，另存、刪除才會上下對齊。 */
+.issue-body .ado-att-btn.ado-att-blank { visibility: hidden; }
 .issue-body .ado-att-btn.ado-att-delete:hover { background: var(--danger-soft); color: var(--danger); }
 /* 標籤行（AI-CodeGen / Copilot / …）與檔案路徑。 */
 .issue-body .ado-tags { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; }

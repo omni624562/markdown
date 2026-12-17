@@ -370,4 +370,9 @@ export function setupDocEdit(host: DocEditHost): void {
   // 切到別的分頁再回來：接回正在修改的內容。
   if (state.editor) attach(state.editor);
   else update();
+  // 從附件清單的「修改內容」開的：直接進入修改，不用再按「修改文字」。
+  if (host.saver.start && !state.editor) {
+    host.saver.start = false;
+    editButton.click();
+  }
 }

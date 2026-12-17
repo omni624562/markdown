@@ -25,6 +25,9 @@ export interface AttachmentHandlers {
   save(href: string): void;
   /** 刪除附件（先確認）；沒給時不顯示刪除按鈕。 */
   remove?(href: string, name: string): void;
+  /** 在 oMarker 裡修改附件的內容（文字檔）；`editable` 回傳 false 的附件、沒給時不顯示「修改」按鈕。 */
+  edit?(href: string): void;
+  editable?(name: string): boolean;
   /** 圖片的縮圖（data: 網址）。 */
   thumb(href: string): Promise<string>;
   /** 附件的資料（和清單同樣的順序；排序用大小、上傳時間）。 */
@@ -109,6 +112,9 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
   const list = title?.nextElementSibling;
   if (!list || list.tagName !== "UL") return;
   const entries: Entry[] = [];
+  // 有附件可以修改時，其他附件的那一格留空：清單裡的另存、刪除才會上下對齊。
+  const names = [...list.querySelectorAll(":scope > li a[href]")].map((a) => a.textContent ?? "");
+  const anyEditable = !!h.edit && names.some((n) => h.editable?.(n) ?? false);
   for (const [index, li] of [...list.querySelectorAll(":scope > li")].entries()) {
     const a = li.querySelector<HTMLAnchorElement>("a[href]");
     if (!a) continue;
@@ -142,9 +148,31 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
       save.addEventListener("click", () => h.save(href));
       return save;
     };
-    /** 另存、刪除的按鈕（卡片、清單的一列各一組）。 */
-    const buttons = () => {
-      if (!h.remove) return [saveButton()];
+    // 修改內容（文字檔）：鉛筆，在分頁裡修改、存回伺服器。
+    const editButton = () => {
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "ado-att-btn icon-only ado-att-edit";
+      edit.title = t("修改內容");
+      edit.setAttribute("aria-label", t("修改「{name}」的內容", { name }));
+      edit.append(icon("pencil"));
+      edit.addEventListener("click", () => h.edit!(href));
+      return edit;
+    };
+    const editable = !!h.edit && (h.editable?.(name) ?? false);
+    // 對齊用的空位：和鉛筆一樣大，看不到也按不到。
+    const blankButton = () => {
+      const b = editButton();
+      b.className = "ado-att-btn icon-only ado-att-blank";
+      b.disabled = true;
+      b.tabIndex = -1;
+      b.setAttribute("aria-hidden", "true");
+      return b;
+    };
+    /** 修改、另存、刪除的按鈕（卡片、清單的一列各一組）。 */
+    const buttons = (aligned = false) => {
+      const lead = editable ? [editButton()] : aligned && anyEditable ? [blankButton()] : [];
+      if (!h.remove) return [...lead, saveButton()];
       const del = document.createElement("button");
       del.type = "button";
       del.className = "ado-att-btn icon-only ado-att-delete";
@@ -153,7 +181,7 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
       del.append(icon("trash"));
       // 送原本的附件網址（清單裡的連結多了 `?fileName=`）。
       del.addEventListener("click", () => h.remove!(item?.url ?? href, name));
-      return [saveButton(), del];
+      return [...lead, saveButton(), del];
     };
     const link = () => {
       const l = document.createElement("a");
@@ -195,7 +223,7 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
       cell(extLabel(name), "ado-att-cell-type"),
       cell(item?.size != null ? fileSize(item.size) : "", "ado-att-cell-size"),
       cell(item?.created ? dateTime(item.created) : "", "ado-att-cell-date"),
-      cell(buttons(), "ado-att-cell-save"),
+      cell(buttons(true), "ado-att-cell-save"),
     );
     row.addEventListener("click", activate);
     if (kind === "image") {
