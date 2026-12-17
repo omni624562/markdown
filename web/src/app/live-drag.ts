@@ -166,7 +166,9 @@ function place(block: Block): void {
 }
 
 function hide(): void {
-  if (handle) handle.hidden = true;
+  // 已經藏起來就不要再設：每次滑鼠移動都重設 hidden 會改到畫面（MutationObserver 收得到），
+  // Windows（WebView2）上滑鼠停在浮動格式列的按鈕上時，手指游標會跟著一直閃。
+  if (handle && !handle.hidden) handle.hidden = true;
   hovered = null;
 }
 
