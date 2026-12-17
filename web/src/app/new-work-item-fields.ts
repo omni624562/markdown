@@ -10,6 +10,7 @@ import { type AdoTeamIteration, type AdoTeamMember, desktop } from "../desktop.t
 import { t } from "../i18n.ts";
 import * as storage from "../storage.ts";
 import { parseTags } from "../work-item-fields.ts";
+import { sprintTeam } from "../work-item-filter.ts";
 import { app } from "./context.ts";
 import { rememberTags, tagPicker } from "./tag-picker.ts";
 import { projectMembers } from "./work-item-mentions.ts";
@@ -47,11 +48,12 @@ function once<T>(key: string, load: () => Promise<T>): Promise<T> {
 
 const server = () => app.ado?.account?.url ?? "";
 
-/** 預設團隊選用的 Sprint。 */
+/** 團隊選用的 Sprint：設定裡指定的團隊、自己的團隊、專案的預設團隊（和工作項目篩選的 Sprint 一樣，見 sprintTeam）。 */
 function sprints(project: string): Promise<AdoTeamIteration[]> {
-  return once(`${server()}|sprints|${project}`, async () => {
+  const { adoDefaultProject, adoDefaultTeam } = app.settings.value;
+  return once(`${server()}|sprints|${project}|${adoDefaultProject}|${adoDefaultTeam}`, async () => {
     const teams = await desktop!.adoTeams(project);
-    const team = teams.find((x) => x.default) ?? teams[0];
+    const team = sprintTeam(teams, project, { adoDefaultProject, adoDefaultTeam });
     return team ? desktop!.adoTeamIterations(project, team.name) : [];
   });
 }
