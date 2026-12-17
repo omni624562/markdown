@@ -112,6 +112,9 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
   const list = title?.nextElementSibling;
   if (!list || list.tagName !== "UL") return;
   const entries: Entry[] = [];
+  // 有附件可以修改時，其他附件的那一格留空：清單裡的另存、刪除才會上下對齊。
+  const names = [...list.querySelectorAll(":scope > li a[href]")].map((a) => a.textContent ?? "");
+  const anyEditable = !!h.edit && names.some((n) => h.editable?.(n) ?? false);
   for (const [index, li] of [...list.querySelectorAll(":scope > li")].entries()) {
     const a = li.querySelector<HTMLAnchorElement>("a[href]");
     if (!a) continue;
@@ -157,9 +160,18 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
       return edit;
     };
     const editable = !!h.edit && (h.editable?.(name) ?? false);
+    // 對齊用的空位：和鉛筆一樣大，看不到也按不到。
+    const blankButton = () => {
+      const b = editButton();
+      b.className = "ado-att-btn icon-only ado-att-blank";
+      b.disabled = true;
+      b.tabIndex = -1;
+      b.setAttribute("aria-hidden", "true");
+      return b;
+    };
     /** 修改、另存、刪除的按鈕（卡片、清單的一列各一組）。 */
-    const buttons = () => {
-      const lead = editable ? [editButton()] : [];
+    const buttons = (aligned = false) => {
+      const lead = editable ? [editButton()] : aligned && anyEditable ? [blankButton()] : [];
       if (!h.remove) return [...lead, saveButton()];
       const del = document.createElement("button");
       del.type = "button";
@@ -211,7 +223,7 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
       cell(extLabel(name), "ado-att-cell-type"),
       cell(item?.size != null ? fileSize(item.size) : "", "ado-att-cell-size"),
       cell(item?.created ? dateTime(item.created) : "", "ado-att-cell-date"),
-      cell(buttons(), "ado-att-cell-save"),
+      cell(buttons(true), "ado-att-cell-save"),
     );
     row.addEventListener("click", activate);
     if (kind === "image") {

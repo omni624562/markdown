@@ -4228,6 +4228,8 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-body .ado-att-cell-date { color: var(--muted); font-variant-numeric: tabular-nums; }
 .issue-body .ado-att-cell-save { width: 1%; }
 .issue-body .ado-att-cell-save { white-space: nowrap; }
+/* 清單裡沒有「修改」的附件：留同樣大的空位，另存、刪除才會上下對齊。 */
+.issue-body .ado-att-btn.ado-att-blank { visibility: hidden; }
 .issue-body .ado-att-btn.ado-att-delete:hover { background: var(--danger-soft); color: var(--danger); }
 /* 標籤行（AI-CodeGen / Copilot / …）與檔案路徑。 */
 .issue-body .ado-tags { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; }
@@ -5167,6 +5169,12 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .assistant-plus:hover:not(:disabled), .assistant-plus[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
 .assistant-plus:disabled { opacity: 0.5; cursor: default; }
 .assistant-plus .icon { width: 16px; height: 16px; }
+/* 輸入框開頭打「/」列出的動作（app/assistant-slash.ts）：和選單一樣的樣子，固定在輸入框上方。 */
+.assistant-slash { min-width: 0; max-width: none; font-size: var(--assistant-font, 13px); }
+.assistant-slash[hidden] { display: none; }
+.assistant-slash button { min-height: 32px; }
+.assistant-slash button[aria-selected="true"] { background: var(--menu-hover); }
+.assistant-slash button small { flex: none; color: var(--muted); font-size: 11.5px; }
 /* 對話區還是空的時候的提示。 */
 .assistant-suggest { display: none; }
 .assistant-log:empty + .assistant-suggest { display: block; margin: 0; padding: 0 14px 10px; color: var(--muted); font-size: calc(var(--assistant-font, 13px) - 0.5px); text-align: center; }
@@ -5492,6 +5500,8 @@ body.phone .assistant-followups button { height: 34px; padding: 0 14px; border-r
 body.phone .assistant-send .icon { width: 20px; height: 20px; }
 /* 還沒開始對話：常用動作排成大按鈕，貼在輸入框上方。 */
 body.phone .assistant-log:empty + .assistant-suggest { padding: 0 16px 12px; font-size: 14px; }
+body.phone .assistant-slash button { min-height: 44px; font-size: 15px; }
+body.phone .assistant-slash button small { display: none; }
 body.phone .assistant-row { gap: 8px; margin-bottom: 8px; }
 body.phone .assistant-row-list { gap: 8px; }
 body.phone .assistant-row button { height: 36px; padding: 0 14px; border-radius: 18px; font-size: 15px; }

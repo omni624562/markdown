@@ -1450,4 +1450,7 @@ export const main: Record<string, Translation> = {
   "修改內容": "Edit contents",
   "修改「{name}」的內容": "Edit the contents of \"{name}\"",
   "尚未存回附件": "Not saved to the attachment",
+  "問助理…（/ 選動作）": "Ask the assistant… (/ for actions)",
+  "問助理…（Enter 送出、Shift+Enter 換行、/ 選動作）": "Ask the assistant… (Enter to send, Shift+Enter for a new line, / for actions)",
+  "助理的動作": "Assistant actions",
 };

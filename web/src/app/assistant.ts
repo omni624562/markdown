@@ -13,6 +13,8 @@ import { loadChat, saveChat } from "../assistant-chat-store.ts";
 import { initAssistantBatch, initBatchButton } from "./assistant-batch.ts";
 import { initUsagePanel } from "./assistant-usage.ts";
 import { type ComposerParts, type ComposerToggle, initComposer } from "./assistant-composer.ts";
+import { initSlash } from "./assistant-slash.ts";
+import { slashQuery } from "../slash-complete.ts";
 import { initPhoneSheet } from "./assistant-phone.ts";
 import { pdfPages } from "../pdf-pages.ts";
 import type { EditorView } from "@codemirror/view";
@@ -484,7 +486,8 @@ function renderNote(): void {
 function renderCost(): void {
   if (!costEl) return;
   const question = input.value.trim();
-  if (!question || currentProvider() === "local") {
+  // 正在打「/動作」（app/assistant-slash.ts）：還不是問題，不估。
+  if (!question || currentProvider() === "local" || slashQuery(question) !== null) {
     costEl.hidden = true;
     return;
   }
@@ -1406,7 +1409,7 @@ function build(): HTMLElement {
   input = document.createElement("textarea");
   input.rows = 2;
   // 手機、平板的螢幕鍵盤：Enter 是換行，用右下角的按鈕送出（不提快速鍵）。
-  input.placeholder = isMobileApp ? t("問助理…") : t("問助理…（Enter 送出、Shift+Enter 換行）");
+  input.placeholder = isMobileApp ? t("問助理…（/ 選動作）") : t("問助理…（Enter 送出、Shift+Enter 換行、/ 選動作）");
   input.setAttribute("aria-label", t("問助理"));
   input.addEventListener("keydown", (e) => {
     // 注音、倉頡選字時的 Enter 不是送出。
@@ -1512,6 +1515,8 @@ function build(): HTMLElement {
     setPinned: (keys) => app.settings.update({ assistantPinned: keys }),
   };
   const { plus, more, renderRow } = initComposer(parts);
+  // 輸入框開頭打「/」：列出動作（app/assistant-slash.ts）。
+  initSlash(input, box, parts);
   // 釘選、自訂動作、翻譯的語言改了：動作列跟著換。
   app.settings.subscribe((_s, changed) => {
     if (changed.includes("assistantPinned") || changed.includes("assistantActions") || changed.includes("assistantTranslateTo") || providerChanged(changed)) renderRow();

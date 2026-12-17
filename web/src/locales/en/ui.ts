@@ -1152,7 +1152,6 @@ export const ui: Record<string, Translation> = {
   "只在私人電腦開啟；開啟時會再確認一次": "Turn on only on a personal computer. You'll be asked to confirm.",
   "哪些專案可以使用 AI": "Projects that can use AI",
   "問助理": "Ask the assistant",
-  "問助理…（Enter 送出、Shift+Enter 換行）": "Ask the assistant… (Enter to send, Shift+Enter for a new line)",
   "啟用 Claude API 助理": "Turn On Claude API Assistant",
   "回答太長，後面被截斷了。": "The answer was too long and got cut off.",
   "在 Anthropic Console 建立；費用算在這把金鑰上": "Create one in the Anthropic Console. Usage is billed to this key.",
@@ -1449,7 +1448,6 @@ export const ui: Record<string, Translation> = {
   "最近": "Recent",
   "回到文件清單": "Back to documents",
   "列印": "Print",
-  "問助理…": "Ask the assistant…",
   "關閉助理": "Close the assistant",
   // mobile-files.ts
   "「{name}」所在的位置（例如 OneDrive）不讓 oMarker 讀取。請在那個 App 裡把檔案設成離線可用，或先下載到手機再開啟。": "The place where “{name}” is stored (for example OneDrive) doesn't let oMarker read it. Make the file available offline in that app, or download it to your phone first.",

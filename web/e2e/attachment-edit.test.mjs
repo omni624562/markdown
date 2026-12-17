@@ -51,6 +51,13 @@ test("文字檔附件：鉛筆開始修改，Ctrl+S 上傳成同名的新附件�
   });
   await openItem(page);
   assert.equal(await page.locator(".ado-att", { hasText: "測試案例.xlsx" }).locator(".ado-att-edit").count(), 0);
+  // 清單：沒有鉛筆的那一列留空位，另存、刪除上下對齊。
+  await page.locator(".issue-body button", { hasText: "清單" }).click();
+  const saves = page.locator(".issue-body tr .ado-att-cell-save button[aria-label^='另存']");
+  await saves.first().waitFor();
+  const xs = await saves.evaluateAll((bs) => bs.map((b) => Math.round(b.getBoundingClientRect().left)));
+  assert.equal(new Set(xs).size, 1, xs.join(","));
+  await page.locator(".issue-body button", { hasText: "卡片" }).click();
   await page.locator(".ado-att", { hasText: "交付報告.md" }).locator(".ado-att-edit").click();
   const tab = page.locator(".tab.tab-attachment");
   await tab.waitFor();
