@@ -81,12 +81,15 @@ export interface PreviewHost {
   drop(el: HTMLElement): void;
 }
 
-type Saved = { nodes: Node[]; el: HTMLElement | null; keys: string[]; pos: (string | null)[]; last: RenderResult | null };
+type Saved = { nodes: Node[]; el: HTMLElement | null; keys: string[]; pos: (string | null)[]; last: RenderResult | null; text: string | null; kind: DocKind | null; stale: boolean };
 
 export class Preview {
   #root: HTMLElement;
   #plugins: PreviewPlugin[];
   #last: RenderResult | null = null;
+  /** `#last` 是哪一段文字、哪一種文件算出來的（一樣的話不用再解析一次，見 `update`）。 */
+  #lastText: string | null = null;
+  #lastKind: DocKind | null = null;
   #stale = false;
   /** 畫面上每個頂層節點的比對鍵與行號（和 `#root.childNodes` 一一對應）；null 代表下次整個重建。 */
   #keys: string[] | null = null;
@@ -101,6 +104,8 @@ export class Preview {
    * 不用整份重新解析、重畫流程圖（長文件並排顯示時切換分頁才不會卡）。設定或主題改了就全部丟掉。
    */
   #saved = new Map<string, Saved>();
+  /** 每份文件上次解析的結果（大綱、統計），切換分頁回來時文字沒變就直接用。 */
+  #results = new Map<string, { last: RenderResult; text: string | null; kind: DocKind | null }>();
   #host: PreviewHost | null;
 
   constructor(root: HTMLElement, plugins: PreviewPlugin[] = [], host: PreviewHost | null = null) {
@@ -129,6 +134,12 @@ export class Preview {
    * 文件有語法錯誤時保留上一次成功的畫面，避免輸入到一半整個預覽消失。
    */
   update(text: string, kind: DocKind, skipHtml = false): RenderResult {
+    // 文字沒變（例如切換分頁回來、換檢視模式）：上次的結果還能用，不用整份重新解析。
+    // 要畫預覽時，畫面也要還是上次畫的那一份（沒被重建要求、沒被別人換掉）。
+    const same = this.#last && text === this.#lastText && kind === this.#lastKind;
+    if (same && (skipHtml || (!this.#stale && this.#keys && this.#untouched([...this.#root.childNodes])))) return this.#last!;
+    this.#lastText = text;
+    this.#lastKind = kind;
     if (skipHtml) {
       // 預覽沒有顯示：只算大綱、統計與錯誤，不產生 HTML 也不動畫面（大文件每次按鍵可以省下幾十毫秒）。
       const result = render(text, { kind, skipHtml: true });
@@ -320,6 +331,14 @@ export class Preview {
    * 沒有留著的就清空，下次更新時整個畫。換上之後照常呼叫 `update`，內容沒變就幾乎不用做事。
    */
   switchDoc(from: string | null, to: string): void {
+    // 大綱與統計（解析的結果）另外記著：預覽沒顯示（即時預覽、原始碼）時畫面沒留，切回來也不用重新解析。
+    if (from && from !== to && this.#last) {
+      this.#results.delete(from);
+      this.#results.set(from, { last: this.#last, text: this.#lastText, kind: this.#lastKind });
+      if (this.#results.size > SAVED_DOCS) this.#results.delete(this.#results.keys().next().value!);
+    }
+    const known = this.#results.get(to);
+    this.#results.delete(to);
     let leftRoot = false;
     if (from && from !== to && this.#keys && !this.#stale && this.#root.firstChild) {
       const old = this.#saved.get(from);
@@ -329,10 +348,10 @@ export class Preview {
       if (host) {
         // 整個元素藏起來留著；換上別的元素顯示。
         host.hide(this.#root);
-        this.#saved.set(from, { nodes: [], el: this.#root, keys: this.#keys, pos: this.#pos, last: this.#last });
+        this.#saved.set(from, { nodes: [], el: this.#root, keys: this.#keys, pos: this.#pos, last: this.#last, text: this.#lastText, kind: this.#lastKind, stale: this.#stale });
         leftRoot = true;
       } else {
-        this.#saved.set(from, { nodes: [...this.#root.childNodes], el: null, keys: this.#keys, pos: this.#pos, last: this.#last });
+        this.#saved.set(from, { nodes: [...this.#root.childNodes], el: null, keys: this.#keys, pos: this.#pos, last: this.#last, text: this.#lastText, kind: this.#lastKind, stale: this.#stale });
       }
       if (this.#saved.size > SAVED_DOCS) {
         const oldest = this.#saved.keys().next().value!;
@@ -349,6 +368,8 @@ export class Preview {
         this.#host!.show(this.#root);
       }
       this.#reset();
+      // 畫面是空的（stale），要畫預覽時照常整個畫；只算大綱與統計時用記著的結果。
+      if (known) ({ last: this.#last, text: this.#lastText, kind: this.#lastKind } = known);
       return;
     }
     if (kept.el) {
@@ -364,7 +385,10 @@ export class Preview {
     this.#keys = kept.keys;
     this.#pos = kept.pos;
     this.#last = kept.last;
-    this.#stale = false;
+    this.#lastText = kept.text;
+    this.#lastKind = kept.kind;
+    // 留下時只更新了大綱與統計（預覽沒顯示）：畫面還是舊的，下次要照常比對更新。
+    this.#stale = kept.stale;
   }
 
   /** 換文件時清空，避免錯誤狀態下殘留上一份文件的畫面。 */
@@ -376,6 +400,7 @@ export class Preview {
   }
 
   clear(): void {
+    this.#results.clear();
     this.#dropSaved();
     this.#reset();
   }
