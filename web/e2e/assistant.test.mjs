@@ -83,9 +83,12 @@ test("改寫選取的文字：第一次先確認，回答變成建議卡片，�
   await reply(page, "下週我們要討論 NAS 的備份方式。");
   const card = panel.locator(".assistant-card");
   await card.waitFor();
-  assert.deepEqual(await card.locator(".assistant-diff > div").allTextContents(), ["- 我們下週要討論 NAS 備份的事情。", "+ 下週我們要討論 NAS 的備份方式。"]);
+  // 差異標在文件裡：原本的文字畫刪除線，建議的內容接在下面；面板上的卡片只有按鈕。
+  assert.equal(await page.locator(".cm-ai-del").textContent(), "我們下週要討論 NAS 備份的事情。");
+  assert.equal(await page.locator(".cm-ai-add").textContent(), "下週我們要討論 NAS 的備份方式。");
+  assert.equal(await card.locator(".assistant-diff").count(), 0);
   // 還沒套用：文件沒變。
-  assert.equal(await page.locator(".cm-content").textContent(), "我們下週要討論 NAS 備份的事情。");
+  assert.equal(await page.locator(".cm-content .cm-line").first().textContent(), "我們下週要討論 NAS 備份的事情。");
   await card.getByRole("button", { name: "套用" }).click();
   assert.equal(await page.locator(".cm-content").textContent(), "下週我們要討論 NAS 的備份方式。");
   assert.match(await panel.locator(".assistant-usage").textContent(), /US\$0\.43/);
@@ -123,6 +126,47 @@ test("專案還沒允許：只顯示提示，按下去才允許", async () => {
   assert.equal(await panel.locator(".assistant-input textarea").isDisabled(), false);
   const saved = (await calls(page)).filter((c) => c.cmd === "save_settings").map((c) => JSON.parse(c.args.json));
   assert.deepEqual(saved.at(-1).assistantProjects, [ROOT]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("建議標在文件裡：文件裡按「放棄」收起來，面板跟著；改了要取代的文字時建議收起來，面板換成完整的差異", async () => {
+  const { page, context, errors } = await open({ desktop: desktop({ ...ON, assistantConfirmed: [ROOT] }) });
+  await openProject(page);
+  await page.keyboard.press("Control+N");
+  await page.locator(".cm-content").waitFor({ state: "visible" });
+  await setText(page, "第一段。\n\n我們下週要討論備份。");
+  const panel = page.locator("#assistant-panel");
+  const line = () => page.locator(".cm-content .cm-line", { hasText: "我們下週" });
+  const rewrite = async (answer) => {
+    await line().click();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+End");
+    if (!(await panel.isVisible())) await page.keyboard.press("Control+Shift+L");
+    await panel.locator(".assistant-row button", { hasText: "改寫" }).click();
+    const n = (await sends(page)).length;
+    await page.waitForFunction((n) => window.__fake.calls.filter((c) => c.cmd === "assistant_send").length === n, n);
+    await reply(page, answer);
+    await page.locator(".cm-ai-suggest").waitFor();
+    return panel.locator(".assistant-card").last();
+  };
+
+  // 文件裡的「放棄」：建議收起來，文件沒變，面板的卡片寫「已放棄」。
+  const first = await rewrite("下週要討論備份方式。");
+  await page.locator(".cm-ai-suggest").getByRole("button", { name: "放棄" }).click();
+  await page.locator(".cm-ai-suggest").waitFor({ state: "detached" });
+  assert.equal(await page.locator(".cm-ai-del").count(), 0);
+  await first.getByText("已放棄").waitFor();
+  assert.equal(await line().textContent(), "我們下週要討論備份。");
+
+  // 在要取代的文字裡打字：建議對不上了，收起來；面板換成完整的差異卡片，還是可以複製。
+  const second = await rewrite("下週要討論備份方式。");
+  await page.locator(".cm-ai-del").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("吧");
+  await page.locator(".cm-ai-suggest").waitFor({ state: "detached" });
+  await second.locator(".assistant-diff").waitFor();
+  assert.deepEqual(await second.locator(".assistant-diff > div").allTextContents(), ["- 我們下週要討論備份。", "+ 下週要討論備份方式。"]);
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -5143,6 +5143,9 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .assistant-workitem .assistant-actions small { flex: 1 1 12em; }
 .assistant-diff { max-height: 260px; overflow: auto; padding: 6px 0; font: calc(var(--assistant-font, 13px) - 1px)/1.6 var(--font-code, monospace); white-space: pre-wrap; word-break: break-word; }
 .assistant-diff > div { padding: 0 10px; }
+/* 建議標在文件裡時，面板上卡片的說明。 */
+.assistant-card-note { margin: 0; padding: 8px 10px 0; color: var(--muted); font-size: calc(var(--assistant-font, 13px) - 1px); }
+.assistant-card:has(.assistant-card-note) .assistant-actions { border-top: 0; }
 .assistant-diff .del { background: light-dark(#fdecea, #3a1f1f); color: light-dark(#b42318, #fca5a5); }
 .assistant-diff .add { background: light-dark(#e7f6ec, #17311f); color: light-dark(#1f7a3f, #86efac); }
 /* 輸入框：上面是要送出的內容，中間打字，下緣是常用動作與送出。 */
@@ -5957,3 +5960,14 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .local-model-icon-choice[aria-checked="true"] { border: 2px solid var(--accent); padding: 0 9px; background: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
 .local-model-icon-choice .model-icon { width: 22px; height: 22px; }
 .local-model-icon-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* 助理的建議標在文件裡（app/assistant-inline.ts）：要取代的文字刪除線，建議的新內容接在下面，右下角放棄、套用。 */
+.cm-editor .cm-ai-del { background: var(--diff-del-text); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--danger) 70%, transparent); }
+.cm-editor .cm-ai-suggest { margin: 4px 7px 8px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: 8px; background: var(--bg); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06); }
+.cm-editor .cm-ai-add { padding: 8px 12px; background: var(--diff-add-line); white-space: pre-wrap; word-break: break-word; }
+.cm-editor .cm-ai-bar { display: flex; gap: 6px; align-items: center; padding: 6px 8px 6px 12px; border-top: 1px solid var(--border); background: var(--surface); font-family: var(--font-ui); line-height: 1.4; }
+.cm-editor .cm-ai-bar > span { display: inline-flex; flex: 1; gap: 5px; align-items: center; min-width: 0; color: var(--accent); font-size: 12.5px; font-weight: 500; }
+.cm-editor .cm-ai-bar .icon { width: 14px; height: 14px; }
+/* 建議的文字和上面原本的文字對齊（框的左右比文字多出 13px：邊框加內距）。 */
+.cm-editor.cm-lp .cm-ai-suggest { margin-inline: calc(var(--lp-pad) - 13px); }
+.cm-editor:has(.cm-gutters > .cm-lineNumbers) .cm-ai-suggest { margin-inline: 0 7px; }

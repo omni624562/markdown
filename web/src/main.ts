@@ -94,6 +94,7 @@ import { commands, initCommands } from "./app/commands.ts";
 import { NOT_CONNECTED, canRenameFile, closeProject, fileSaved, openPath, openRecentFolder, openRemote, openTag, renameEntry, rightColumnOn, pendingPanel, placeOutline, refreshIndexPanels, renderFilesEmpty, setWorkspace, showPanel, suggestReconnect, treeAction, uploadFiles, initWorkspaceUi } from "./app/workspace-ui.ts";
 import { saveWikiPage } from "./app/ado-files.ts";
 import { saveAttachmentDoc } from "./app/attachment-edit.ts";
+import { assistantInline } from "./app/assistant-inline.ts";
 import { followLink } from "./app/follow-link.ts";
 import { markdownFiles, openWiki, wikiExists } from "./app/wiki-links.ts";
 import { renderSaveState, updateActiveHeading, initOutline, markBlankTab, onlyBlankDoc } from "./app/outline.ts";
@@ -970,6 +971,7 @@ function editorOptions(): EditorOptions {
     ],
     extra: [
       review.extension, cometFileGuard(), // COMET 的設定檔唯讀（app/comet-files.ts）
+      assistantInline, // 助理的建議標在文件裡（app/assistant-inline.ts）
       EditorView.updateListener.of((u) => onSimplifiedPaste(u)),
       autoSymbols(() => cur.kind !== "json" && settings.value.autoSymbols),
       // 連到 Azure DevOps 工作項目、Wiki 頁面的連結：滑鼠移上去顯示摘要。
