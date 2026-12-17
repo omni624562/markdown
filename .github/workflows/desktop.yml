@@ -44,7 +44,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: 依片段升版
@@ -126,7 +126,7 @@ jobs:
           if [ -z "$bindgen" ]; then echo "::error::在 Cargo.lock 找不到 wasm-bindgen 的版本"; exit 1; fi
           cargo install wasm-bindgen-cli --version "$bindgen" --locked --force
           wasm-bindgen --version
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           # 發佈時也不用 npm 的快取（npm ci 照 package-lock.json 的檢查碼重新下載）。

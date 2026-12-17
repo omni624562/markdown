@@ -284,7 +284,8 @@ export class Editor {
               { key: "Enter", run: newRow(fmt, composing) },
             ]),
           ),
-          markdown({ base: markdownLanguage, codeLanguages: languages }),
+          // 選取文字後貼上網址變成連結由 app/paste-link.ts 處理（程式碼裡不轉）；內建的那個連程式碼區塊也會轉，關掉。
+          markdown({ base: markdownLanguage, codeLanguages: languages, pasteURLAsLink: false }),
         ];
       }
       case "json":
