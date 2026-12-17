@@ -1443,6 +1443,7 @@ export const main: Record<string, Translation> = {
   "請把你上一個回答改成更正式的語氣。": "Rewrite your previous answer in a more formal tone.",
   "請把你上一個回答改成 Markdown 條列（- 開頭），一點一個重點。": "Turn your previous answer into a Markdown bulleted list (lines starting with -), one point per item.",
   "請把你上一個回答翻成{lang}。": "Translate your previous answer into {lang}.",
+  "AI 協作：用 {tool} 處理選取的文字…": "AI collaboration: process the selection with {tool}…",
   "問助理…（/ 選動作）": "Ask the assistant… (/ for actions)",
   "問助理…（Enter 送出、Shift+Enter 換行、/ 選動作）": "Ask the assistant… (Enter to send, Shift+Enter for a new line, / for actions)",
   "助理的動作": "Assistant actions",
