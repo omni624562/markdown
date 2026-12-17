@@ -46,8 +46,7 @@ const dueNotices = async (page) => (await calls(page)).filter((c) => c.cmd === "
 const dueQueries = async (page) => (await calls(page)).filter((c) => c.cmd === "ado_work_items_due");
 const bell = (page) => page.locator("#top-notifications");
 const badge = (page) => page.locator("#top-notifications .top-bell-badge");
-const popover = (page) => page.locator("#panel-notifications");
-const tabBadge = (page) => page.locator("#notifications-badge");
+const popover = (page) => page.locator("#notifications-popover");
 const check = (page) => page.evaluate(() => window.__fake.emit("tray-check", null));
 const groupRows = (page, group) => popover(page).locator(`[data-group="${group}"] .notif-title`).allTextContents();
 
@@ -115,13 +114,13 @@ test("有時刻的：到期前不另外提醒；時刻過了、當天還沒結�
   await context.close();
 });
 
-test("鈴鐺與左側的通知面板：數字與清單分組、時刻；點一列打開工作項目並算已讀；處理完；全部已讀；移除已看過的", async () => {
+test("鈴鐺：數字與清單分組、時刻；點一列打開工作項目並算已讀；不再提醒；全部已讀", async () => {
   const { page, context, errors } = await open({ desktop: desktop(), timezoneId: TZ, now: at("09:05") });
   await badge(page).getByText("3").waitFor();
   assert.equal(await bell(page).getAttribute("aria-label"), "通知：3 則沒看過（今天到期 2、已過期 1）");
   await bell(page).click();
   await popover(page).locator(".notif-group").first().waitFor();
-  assert.deepEqual(await popover(page).locator(".notif-group-head").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label"))), ["今天到期（2）", "已過期（1）"]);
+  assert.deepEqual(await popover(page).locator(".notif-group .menu-head").allTextContents(), ["今天到期（2）", "已過期（1）"]);
   assert.deepEqual(await groupRows(page, "today"), ["更新憑證", "部署到正式環境"]);
   assert.deepEqual(await groupRows(page, "overdue"), ["補測試報告"]);
   assert.deepEqual(await popover(page).locator(".notif-meta").allTextContents(), [
@@ -139,21 +138,17 @@ test("鈴鐺與左側的通知面板：數字與清單分組、時刻；點一�
   await popover(page).locator('.notif-item[data-id="102"] .notif-open').click();
   await page.locator(".issue-view, .issue-body").first().waitFor();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item" && c.args.id === 102));
-  // 清單留在左側，打開的那一列標出來；鈴鐺算沒看過的，左側圖示算還留著的。
-  assert.equal(await popover(page).isVisible(), true);
-  await popover(page).locator('.notif-item.current[data-id="102"] .notif-open[aria-current="true"]').waitFor();
+  assert.equal(await popover(page).evaluate((el) => el.matches(":popover-open")), false);
   await badge(page).getByText("2").waitFor();
-  assert.equal(await tabBadge(page).textContent(), "3");
-  assert.equal(await popover(page).locator(".notif-remaining").textContent(), "還有 3 則");
+  await bell(page).click();
   assert.equal(await popover(page).locator('.notif-item[data-id="102"]').evaluate((el) => el.classList.contains("unread")), false);
   assert.equal(await popover(page).locator('.notif-item[data-id="101"]').evaluate((el) => el.classList.contains("unread")), true);
 
-  // 處理完：這一張從清單拿掉，數字跟著少；重開也不回來。
-  await popover(page).locator('.notif-item[data-id="103"] .notif-done').click();
+  // 不再提醒：這一張從清單拿掉，數字跟著少；重開也不回來。
+  await popover(page).locator('.notif-item[data-id="103"] .notif-mute').click();
   await popover(page).locator('.notif-item[data-id="103"]').waitFor({ state: "detached" });
   assert.equal(await popover(page).locator('[data-group="overdue"]').count(), 0);
   await badge(page).getByText("1").waitFor();
-  assert.equal(await tabBadge(page).textContent(), "2");
 
   // 全部標示為已讀：數字歸零，清單保留。
   await popover(page).locator("#notif-read-all").click();
@@ -162,10 +157,6 @@ test("鈴鐺與左側的通知面板：數字與清單分組、時刻；點一�
   assert.equal(await popover(page).locator(".notif-item.unread").count(), 0);
   assert.equal(await popover(page).locator("#notif-read-all").isDisabled(), true);
   assert.equal(await bell(page).getAttribute("aria-label"), "通知");
-  // 都看過了：左側圖示還是寫還留著幾則，用淡色。
-  assert.equal(await tabBadge(page).textContent(), "2");
-  assert.equal(await tabBadge(page).evaluate((el) => el.classList.contains("is-read")), true);
-  assert.equal(await page.locator("#side-tab-notifications").getAttribute("aria-label"), "通知：還有 2 則");
 
   await page.reload();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_items_due"));
@@ -175,24 +166,17 @@ test("鈴鐺與左側的通知面板：數字與清單分組、時刻；點一�
   assert.equal(await popover(page).locator(".notif-item").count(), 2, "清單在重開之後還在");
   assert.equal(await badge(page).isHidden(), true, "已讀的重開也還是已讀");
   await page.waitForTimeout(200);
-  assert.ok((await dueNotices(page)).every((c) => !c.args.items.some((w) => w.id === 103)), "處理完的不發通知");
-
-  // 移除已看過的：都看過了，全部移除；圖示上的數字不見了。
-  assert.equal(await popover(page).locator("#notif-clear-read").isDisabled(), false);
-  await popover(page).locator("#notif-clear-read").click();
-  await popover(page).getByText("都處理完了，目前沒有通知").waitFor();
-  assert.equal(await tabBadge(page).isHidden(), true);
-  assert.equal(await popover(page).locator("#notif-clear-read").isDisabled(), true);
+  assert.ok((await dueNotices(page)).every((c) => !c.args.items.some((w) => w.id === 103)), "不再提醒的不發通知");
   assert.deepEqual(errors, []);
   await context.close();
 });
 
-test("處理完之後目標日期被改了：重新提醒", async () => {
+test("不再提醒之後目標日期被改了：重新提醒", async () => {
   const moved = { ...OVERDUE, targetDate: "2026-12-02T16:00:00Z" };
   const { page, context, errors } = await open({ desktop: desktop({ ado_work_items_due: [[OVERDUE], [moved]] }), timezoneId: TZ, now: at("08:00") });
   await badge(page).getByText("1").waitFor();
   await bell(page).click();
-  await popover(page).locator('.notif-item[data-id="103"] .notif-done').click();
+  await popover(page).locator('.notif-item[data-id="103"] .notif-mute').click();
   await popover(page).getByText("目前沒有通知").waitFor();
   await page.keyboard.press("Escape");
   await check(page);
@@ -228,7 +212,7 @@ test("很矮的視窗、很多項目、很長的標題：清單留在視窗內�
   await bell(page).click();
   await popover(page).locator(".notif-item").first().waitFor();
   const inside = async () => {
-    const r = await page.locator("#notifications-host").evaluate((el) => {
+    const r = await popover(page).evaluate((el) => {
       const b = el.getBoundingClientRect();
       return { left: b.left, top: b.top, right: b.right, bottom: b.bottom, scrollable: el.scrollHeight > el.clientHeight, wide: el.scrollWidth > el.clientWidth };
     });
@@ -240,18 +224,18 @@ test("很矮的視窗、很多項目、很長的標題：清單留在視窗內�
   assert.equal(r.wide, false, "很長的標題截掉，不會撐出橫向捲軸");
   // 先列 5 項，其餘收在「再顯示 35 項」：捲到它、點得到（沒被下面的「通知設定…」蓋住）。
   assert.equal(await popover(page).locator(".notif-item").count(), 5);
-  assert.equal(await popover(page).locator('[data-group="today"] .notif-group-head').getAttribute("aria-label"), "今天到期（40）");
+  assert.equal(await popover(page).locator('[data-group="today"] .menu-head').textContent(), "今天到期（40）");
   const more = popover(page).locator("#notif-more-today");
   assert.equal((await more.textContent()).trim(), "再顯示 35 項");
   await more.scrollIntoViewIfNeeded();
   await more.click();
-  await page.waitForFunction(() => document.querySelectorAll("#panel-notifications .notif-item").length === 40);
+  await page.waitForFunction(() => document.querySelectorAll("#notifications-popover .notif-item").length === 40);
   await inside();
   const last = popover(page).locator(".notif-item").last();
   await last.scrollIntoViewIfNeeded();
   // 最後一項沒有被固定在下面的「通知設定…」蓋住，點得到。
-  await last.locator(".notif-done").click();
-  await page.waitForFunction(() => document.querySelectorAll("#panel-notifications .notif-item").length === 39);
+  await last.locator(".notif-mute").click();
+  await page.waitForFunction(() => document.querySelectorAll("#notifications-popover .notif-item").length === 39);
   await inside();
   await popover(page).locator("#notif-settings").click();
   await page.locator("dialog[open].settings #setting-dueNotify").waitFor();
@@ -378,7 +362,7 @@ test("每天提醒：過期的隔天過了設定的時刻再提醒一次；週�
   assert.deepEqual(await sent(), [[[103, -2]], [[103, -3]], [[110, 0], [103, -6]]]);
   assert.ok((await dueNotices(page)).every((c) => Object.keys(c.args).join() === "items"));
   await bell(page).click();
-  assert.deepEqual(await popover(page).locator(".notif-group-head").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label"))), ["今天到期（1）", "已過期（1）"]);
+  assert.deepEqual(await popover(page).locator(".notif-group .menu-head").allTextContents(), ["今天到期（1）", "已過期（1）"]);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -402,7 +386,7 @@ test("沒看過的數字告訴原生端（工作列的數字、系統匣的紅�
   await popover(page).locator('.notif-item[data-id="102"] .notif-open').click();
   await badge(page).getByText("2").waitFor();
   await bell(page).click();
-  await popover(page).locator('.notif-item[data-id="103"] .notif-done').click();
+  await popover(page).locator('.notif-item[data-id="103"] .notif-mute').click();
   await badge(page).getByText("1").waitFor();
   await popover(page).locator("#notif-read-all").click();
   await page.waitForFunction(() => document.querySelector("#top-notifications .top-bell-badge").hidden);
@@ -480,10 +464,10 @@ test("查詢失敗：清單最上面寫出原因與「重試」，仍顯示上�
   assert.equal(await error.locator(".notif-error-text").textContent(), "查不到到期的工作項目：連線逾時：ado.test 沒有回應");
   assert.equal(await popover(page).locator("#notif-retry").textContent(), "重試");
   assert.equal(await popover(page).locator(".notif-item").count(), 3, "仍然顯示上次查到的內容");
-  // 那一列在清單最上面（項目上面），沒有撐出橫向捲軸。
-  const order = await page.locator("#notifications-host").evaluate((el) => [...el.children].map((c) => c.className.split(" ")[0]));
-  assert.deepEqual(order, ["notif-error", "notif-body"]);
-  assert.equal(await page.locator("#notifications-host").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+  // 那一列在清單最上面（標題下面、項目上面），沒有撐出橫向捲軸。
+  const order = await popover(page).evaluate((el) => [...el.children].map((c) => c.className.split(" ")[0]));
+  assert.deepEqual(order, ["notif-head", "notif-error", "notif-body", "notif-foot"]);
+  assert.equal(await popover(page).evaluate((el) => el.scrollWidth <= el.clientWidth), true);
   // 重試又失敗：那一列還在；再重試成功：消失，清單換成新查到的。
   const before = (await dueQueries(page)).length;
   await popover(page).locator("#notif-retry").click();
@@ -540,9 +524,8 @@ test("點通知：好幾張時打開通知清單，只有一張時直接打開�
   await badge(page).getByText("3").waitFor();
   await page.evaluate(() => window.__fake.emit("notification-due", 0));
   await popover(page).locator(".notif-item").first().waitFor();
-  assert.equal(await page.locator("#side-tab-notifications").getAttribute("aria-selected"), "true");
-  // 換到別的面板，再從指令面板打開。
-  await page.locator("#side-tab-files").click();
+  assert.equal(await popover(page).evaluate((el) => el.matches(":popover-open")), true);
+  await page.keyboard.press("Escape");
   await page.evaluate(() => window.__fake.emit("notification-due", 101));
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item" && c.args.id === 101));
   await badge(page).getByText("2").waitFor();
@@ -600,7 +583,7 @@ test("現有的「新指派給你」的通知也收進清單，點了打開", as
   // 新指派的在使用中時不跳 Windows 通知（原本就這樣），但鈴鐺裡看得到。
   await badge(page).getByText("2").waitFor();
   await bell(page).click();
-  assert.deepEqual(await popover(page).locator(".notif-group-head").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label"))), ["新指派或有更新（2）"]);
+  assert.deepEqual(await popover(page).locator(".notif-group .menu-head").allTextContents(), ["新指派或有更新（2）"]);
   assert.deepEqual(await groupRows(page, "assigned"), ["新的工作", "另一個新的"]);
   assert.match(await popover(page).locator('[data-group="assigned"] .notif-meta').first().textContent(), /^Task 301・新指派給你・/);
   await popover(page).locator('.notif-item[data-id="301"] .notif-open').click();
@@ -669,6 +652,34 @@ test("沒有連線 Azure DevOps：鈴鐺藏起來（和助理按鈕一樣）；7
   await bell(page).click();
   await popover(page).locator(".notif-item").first().waitFor();
   assert.ok(!(await calls(page)).some((c) => c.cmd === "window_control" && c.args?.action === "drag"), "按鈴鐺不會拖曳視窗");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("通知的圖釘：放到左側圖示列（清單不關），點圖示列上的那一個打開；再按一次從圖示列移除", async () => {
+  const { page, context, errors } = await open({ desktop: desktop(), timezoneId: TZ, now: at("09:05") });
+  await badge(page).getByText("3").waitFor();
+  await bell(page).click();
+  const pin = popover(page).locator('.notif-item[data-id="102"] .notif-pin');
+  await pin.waitFor();
+  assert.equal(await pin.getAttribute("aria-pressed"), "false");
+  assert.equal(await pin.getAttribute("title"), "放到左側圖示列");
+  await pin.click();
+  // 清單還開著，圖釘變成「已放」，焦點留在圖釘上。
+  assert.equal(await popover(page).evaluate((el) => el.matches(":popover-open")), true);
+  assert.equal(await pin.getAttribute("aria-pressed"), "true");
+  assert.equal(await page.evaluate(() => document.activeElement?.closest(".notif-item")?.dataset.id), "102");
+  const shortcut = page.locator(".activity-wiki-page");
+  assert.equal(await shortcut.count(), 1);
+  assert.match(await shortcut.getAttribute("aria-label"), /部署到正式環境/);
+  await page.keyboard.press("Escape");
+  await shortcut.click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item" && c.args.id === 102));
+  // 再按一次：從圖示列移除。
+  await bell(page).click();
+  await pin.click();
+  assert.equal(await pin.getAttribute("aria-pressed"), "false");
+  await shortcut.waitFor({ state: "detached" });
   assert.deepEqual(errors, []);
   await context.close();
 });

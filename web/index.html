@@ -56,9 +56,6 @@
           <button type="button" role="tab" id="side-tab-wiki" data-panel="wiki" aria-controls="panel-wiki" aria-label="Wiki（Azure DevOps）" hidden>
             <i data-icon="book-open-text"></i>
           </button>
-          <button type="button" role="tab" id="side-tab-notifications" data-panel="notifications" aria-controls="panel-notifications" aria-label="通知" hidden>
-            <i data-icon="bell"></i><span class="activity-badge" id="notifications-badge" hidden></span>
-          </button>
           <button type="button" role="tab" id="side-tab-git" data-panel="git" aria-controls="panel-git" aria-label="原始碼控制（Git）" hidden>
             <i data-icon="git-branch"></i><span class="activity-badge" id="git-badge" hidden></span>
           </button>
@@ -138,21 +135,6 @@
             </div>
           </div>
           <div class="side-body" id="wiki-host"></div>
-        </section>
-
-        <section class="side-panel notif-panel" id="panel-notifications" role="tabpanel" aria-labelledby="side-tab-notifications" hidden>
-          <div class="side-head">
-            <h2>通知<span class="notif-remaining" id="notif-remaining"></span></h2>
-            <div class="side-actions">
-              <button type="button" class="btn notif-clear" id="notif-clear-read" title="打開過的都從清單移除（沒看過的留著）">移除已看過的</button>
-              <button type="button" class="btn icon-only" id="notif-read-all" title="全部標示為已讀" aria-label="全部標示為已讀"><i data-icon="check-check"></i></button>
-            </div>
-          </div>
-          <div class="side-body notif-list" id="notifications-host"></div>
-          <div class="notif-foot">
-            <button type="button" class="notif-foot-btn" id="notif-today"><i data-icon="sun"></i><span>今天總覽</span></button>
-            <button type="button" class="notif-foot-btn" id="notif-settings"><i data-icon="settings"></i><span>通知設定…</span></button>
-          </div>
         </section>
 
         <section class="side-panel" id="panel-git" role="tabpanel" aria-labelledby="side-tab-git" hidden>

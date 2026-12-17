@@ -2,14 +2,14 @@
  * 「今天」總覽（連上 Azure DevOps 時）：一個分頁看完今天要注意的事，不用在 TFS 的好幾個頁面之間切換。
  *
  * - 需要注意：已過期、今天到期、接下來 3 個工作天到期的工作項目（指派給我、還沒結束）。
- * - 新指派或有更新：和左側「通知」裡同一份（點了一樣算已讀）。
+ * - 新指派或有更新：和通知鈴鐺裡同一份（點了一樣算已讀）。
  * - 提到我：最近 30 天在討論裡 @提到我的工作項目（舊版伺服器不支援時寫出來）。
  * - 我進行中的工作：指派給我、還沒結束的（先顯示背景檢查記住的，再換上剛讀到的）。
  * - Wiki 最近的修改：常用的 Wiki（沒設定時是 Wiki 面板正在看的那一個）最近 7 天的修改。
  *
  * 版面：日期、一排各區的數量（按了捲到那一區），下面一區接一區往下排；沒有內容的區塊縮成一行、排到最後面。
  * 每一區各自讀取（一起送出，不一個等一個），讀到之前先顯示「讀取中…」，讀不到時寫出原因；
- * 切到別的分頁再回來、按標頭的 ⟳ 都會重新讀一次。入口：起始頁、「通知」面板下面、指令面板「Azure DevOps：今天」。
+ * 切到別的分頁再回來、按標頭的 ⟳ 都會重新讀一次。入口：起始頁、通知鈴鐺下面、指令面板「Azure DevOps：今天」。
  */
 import { type AdoWiki, type AdoWikiChange, type AdoWorkItem, desktop } from "../desktop.ts";
 import { classifyDue, dueLabel, queryBefore } from "../due-reminders.ts";
@@ -167,7 +167,7 @@ function draw(body: HTMLElement): void {
   page.append(top, summary, column);
   body.replaceChildren(page);
 
-  // 新指派或有更新：手上就有（「通知」面板的清單）。
+  // 新指派或有更新：手上就有（通知鈴鐺的清單）。
   const fillNotices = () => notices.fill(todayNotices(), undefined, t("最近沒有新指派或有更新的工作項目"));
   fillNotices();
 
