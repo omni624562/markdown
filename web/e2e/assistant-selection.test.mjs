@@ -250,3 +250,16 @@ test("很矮的視窗、選取在視窗下緣：兩個入口的選單都留在�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("浮動格式列：AI 協作的快速動作寫出工具的名稱，和「✦ 助理」分得出來", async () => {
+  const { page, context, errors } = await open({ desktop: desktop({ ...ON, aiEnabled: true, aiTool: "codex" }) });
+  await selectAll(page, "第一天去花蓮。");
+  const bubble = page.locator(".cm-format-bubble");
+  await bubble.locator(".assistant-selection").waitFor();
+  const tool = bubble.locator(".ai-tool-selection");
+  assert.equal(await tool.textContent(), "Codex");
+  assert.match(await tool.getAttribute("title"), /^AI 協作：用 Codex 處理選取的文字…/);
+  assert.equal(await tool.locator(".icon").count(), 0, "不再是第二個 ✦ 圖示");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
