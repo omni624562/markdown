@@ -94,6 +94,8 @@ export interface EditorOptions {
   live?: Extension;
   /** Markdown 專用的擴充（例如選取文字時浮出的格式按鈕）。 */
   markdownTools?: Extension;
+  /** 純文字與程式碼檔案用的擴充（例如選取文字時浮出的助理、AI 協作按鈕）。 */
+  textTools?: Extension;
   /** 其他擴充（例如差異檢視）。 */
   extra?: Extension[];
 }
@@ -288,7 +290,7 @@ export class Editor {
       case "json":
         return [common, json(), linter(() => this.#diagnostics(), { delay: 300 })];
       case "text":
-        return [common, brackets, this.#syntax ?? []];
+        return [common, brackets, this.#options.textTools ?? [], this.#syntax ?? []];
     }
   }
 
