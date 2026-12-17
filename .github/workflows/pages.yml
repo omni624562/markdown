@@ -44,7 +44,7 @@ jobs:
           key: wasm-${{ runner.os }}-${{ env.WASM_PACK }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: wasm-${{ runner.os }}-${{ env.WASM_PACK }}-
       - run: command -v wasm-pack || cargo install wasm-pack --version "$WASM_PACK" --locked
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
