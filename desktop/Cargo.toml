@@ -81,7 +81,7 @@ windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Graphics_
 # 重要操作的確認對話框（MessageBox，預設按鈕是「否」）。
 # 在 Teams 通知對方：等 Teams 的視窗到最前面再貼上訊息（GetForegroundWindow、QueryFullProcessImageNameW、SendInput）。
 # 工作列圖示上的通知數字用系統字型畫（GDI：CreateDIBSection、CreateFontW、DrawTextW）。
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Networking_WinHttp", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Controls", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Networking_WinHttp", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Controls", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 # 工作項目有新指派時的 Windows 通知（點一下打開那個工作項目）。
 tauri-winrt-notification = "0.8.1"
 
