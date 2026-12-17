@@ -9,7 +9,7 @@ mod zip;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use md_core::comrak::nodes::{AlertType, ListType, NodeValue, TableAlignment};
+use md_core::comrak::nodes::{AlertType, ListType, NodeTableRow, NodeValue, TableAlignment};
 use md_core::comrak::{Anchorizer, Node};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -315,9 +315,9 @@ impl<'o> Writer<'o> {
             }
             NodeValue::LineBreak => out.push_str("<w:r><w:br/></w:r>"),
             NodeValue::Code(c) => self.run(&c.literal, Style { code: true, ..s }, out),
-            NodeValue::Emph => self.children_inline(node, Style { italics: true, ..s }, out),
-            NodeValue::Strong => self.children_inline(node, Style { bold: true, ..s }, out),
-            NodeValue::Strikethrough => {
+            NodeValue::Emph(_) => self.children_inline(node, Style { italics: true, ..s }, out),
+            NodeValue::Strong(_) => self.children_inline(node, Style { bold: true, ..s }, out),
+            NodeValue::Strikethrough(_) => {
                 self.children_inline(node, Style { strike: true, ..s }, out)
             }
             NodeValue::Underline | NodeValue::Insert => self.children_inline(
@@ -526,7 +526,7 @@ impl<'o> Writer<'o> {
                 }
             }
             NodeValue::Table(table) => self.table(node, &table.alignments, ctx),
-            NodeValue::ThematicBreak => {
+            NodeValue::ThematicBreak(_) => {
                 let props = Para {
                     border_bottom: true,
                     ..Para::default()
@@ -623,7 +623,7 @@ impl<'o> Writer<'o> {
         xml.push_str("</w:tblGrid>");
         let mut rows = 0;
         for row in node.children() {
-            let NodeValue::TableRow(header) = row.data().value else {
+            let NodeValue::TableRow(NodeTableRow { header, .. }) = row.data().value else {
                 continue;
             };
             rows += 1;
