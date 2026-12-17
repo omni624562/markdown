@@ -109,7 +109,7 @@ test("跳躍清單的「通知」：送出鈴鐺裡沒看過的標題與總數�
 
   // 「看全部通知（n）…」打開鈴鐺的清單。
   await page.evaluate(() => window.__fake.emit("jump-task", "notices"));
-  await page.locator("#notifications-popover").waitFor();
+  await page.locator("#panel-notifications").waitFor();
   assert.deepEqual(errors, []);
   await context.close();
 });

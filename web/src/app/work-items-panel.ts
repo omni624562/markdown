@@ -57,7 +57,7 @@ import { commands } from "./commands.ts";
 import { createWikiPage } from "./ado-files.ts";
 import { groupItems, showWorkItem } from "./work-item-actions.ts";
 import { issueView, showWikiPage } from "./wiki-edit.ts";
-import { notificationsAccountChanged } from "./notifications.ts";
+import { markNoticeCurrent, notificationsAccountChanged } from "./notifications.ts";
 import { noteWorkItems, pollWorkItems, renderWorkItemMarks, workItemSeen } from "./work-item-updates.ts";
 import { panelAvailable, panelUnavailable, showPanel, wikiPlacedRight } from "./workspace-ui.ts";
 import { reportError } from "./git-actions.ts";
@@ -963,6 +963,7 @@ function renderBarShortcuts(): void {
 /** 目前開著的頁面在圖示列上標出來；工作項目面板現在是哪一組篩選在標題列上標出來。 */
 export function markBarShortcuts(): void {
   markTitleViews();
+  markNoticeCurrent();
   for (const b of shortcutBar.querySelectorAll<HTMLElement>(".activity-wiki-page")) {
     const item = barShortcuts[Number(b.dataset.index)];
     const on = !!item && shortcutShown(item);

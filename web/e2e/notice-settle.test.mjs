@@ -35,7 +35,7 @@ const DUE = [OVERDUE, TODAY, TONIGHT, TOMORROW];
 
 const bell = (page) => page.locator("#top-notifications");
 const badge = (page) => page.locator("#top-notifications .top-bell-badge");
-const popover = (page) => page.locator("#notifications-popover");
+const popover = (page) => page.locator("#panel-notifications");
 const groupRows = (page, group) => popover(page).locator(`[data-group="${group}"] .notif-title`).allTextContents();
 const dueQueries = async (page) => (await calls(page)).filter((c) => c.cmd === "ado_work_items_due").length;
 
@@ -83,14 +83,18 @@ test("打開時讀到改派給別人、已經完成：馬上從到期的幾組�
   await context.close();
 });
 
-test("「新指派或有更新」那一筆：打開時已經改派給別人就從清單拿掉；別人的工作項目不動", async () => {
-  const mine = [item(301, "新的工作", null, { changed: "2026-12-02T09:00:00Z" }), item(302, "另一個新的", null, { changed: "2026-12-02T08:00:00Z" })];
+test("「新指派或有更新」那一筆：打開時已經改派給別人、已經結束（Closed）就從清單拿掉；別人的工作項目不動", async () => {
+  const mine = [
+    item(301, "新的工作", null, { changed: "2026-12-02T09:00:00Z" }),
+    item(302, "另一個新的", null, { changed: "2026-12-02T08:00:00Z" }),
+    item(303, "已經做完的", null, { changed: "2026-12-02T07:00:00Z" }),
+  ];
   const { page, context, errors } = await open({
     desktop: {
       ado_account: { url: "https://ado.test/c", name: "王小明" },
       ado_work_items: [mine],
       ado_work_items_due: [[]],
-      ado_work_item: { $by: "id", values: { 301: detail({ ...mine[0], assignedTo: "李大同" }), 302: detail({ ...mine[1], assignedTo: null }) } },
+      ado_work_item: { $by: "id", values: { 301: detail({ ...mine[0], assignedTo: "李大同" }), 302: detail({ ...mine[1], assignedTo: null }), 303: detail({ ...mine[2], state: "Closed" }) } },
     },
     timezoneId: TZ,
     now: at("09:05"),
@@ -102,15 +106,20 @@ test("「新指派或有更新」那一筆：打開時已經改派給別人就�
   });
   await page.reload();
   await page.evaluate(() => window.__fake.emit("tray-check", null));
-  await badge(page).getByText("2").waitFor();
-  // 從別的地方（指令面板）打開，不是從鈴鐺：一樣拿掉。
+  await badge(page).getByText("3").waitFor();
+  // 從別的地方（指令面板）打開，不是從通知：一樣拿掉。
   await page.keyboard.press("Control+P");
   await page.locator("dialog[open] input").first().fill("#301");
   await page.locator("dialog[open] [role=option]").first().waitFor();
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item" && c.args.id === 301));
-  await badge(page).getByText("1").waitFor();
+  await badge(page).getByText("2").waitFor();
+  // 從通知打開已經結束的：清單上自動拿掉，不用按「處理完」。
   await bell(page).click();
+  await popover(page).locator('.notif-item[data-id="303"] .notif-open').click();
+  await popover(page).locator('.notif-item[data-id="303"]').waitFor({ state: "detached" });
+  await badge(page).getByText("1").waitFor();
+  assert.equal(await page.locator("#notifications-badge").textContent(), "1");
   await popover(page).locator('.notif-item[data-id="302"]').waitFor();
   assert.equal(await popover(page).locator('.notif-item[data-id="301"]').count(), 0);
   assert.match(await popover(page).locator('.notif-item[data-id="302"] .notif-meta').textContent(), /^Task 302・新指派給你・/);
@@ -118,7 +127,7 @@ test("「新指派或有更新」那一筆：打開時已經改派給別人就�
   await page.reload();
   await bell(page).click();
   await popover(page).locator('.notif-item[data-id="302"]').waitFor();
-  assert.equal(await popover(page).locator('.notif-item[data-id="301"]').count(), 0);
+  assert.equal(await popover(page).locator('.notif-item[data-id="301"], .notif-item[data-id="303"]').count(), 0);
   assert.deepEqual(errors, []);
   await context.close();
 });
