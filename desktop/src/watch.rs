@@ -68,6 +68,11 @@ fn poll_interval(dirs: usize) -> Duration {
     POLL_INTERVAL + POLL_PER_DIR * dirs as u32
 }
 
+/// 合併事件的等待時間（`DEBOUNCE`），其他照預設。
+fn debouncer_config() -> notify_debouncer_full::Config {
+    notify_debouncer_full::Config::default().with_timeout(DEBOUNCE)
+}
+
 fn create(app: &AppHandle, poll: bool, dirs: usize) -> notify::Result<Active> {
     let app = app.clone();
     let handler = move |result: DebounceEventResult| {
@@ -76,23 +81,12 @@ fn create(app: &AppHandle, poll: bool, dirs: usize) -> notify::Result<Active> {
         }
     };
     if poll {
-        new_debouncer_opt::<_, PollWatcher, NoCache>(
-            DEBOUNCE,
-            None,
-            handler,
-            NoCache,
-            notify::Config::default().with_poll_interval(poll_interval(dirs)),
-        )
-        .map(Active::Poll)
+        let config = debouncer_config()
+            .with_notify_config(notify::Config::default().with_poll_interval(poll_interval(dirs)));
+        new_debouncer_opt::<_, PollWatcher, NoCache>(config, handler, NoCache).map(Active::Poll)
     } else {
-        new_debouncer_opt::<_, RecommendedWatcher, NoCache>(
-            DEBOUNCE,
-            None,
-            handler,
-            NoCache,
-            notify::Config::default(),
-        )
-        .map(Active::Native)
+        new_debouncer_opt::<_, RecommendedWatcher, NoCache>(debouncer_config(), handler, NoCache)
+            .map(Active::Native)
     }
 }
 
