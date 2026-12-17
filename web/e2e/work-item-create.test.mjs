@@ -266,6 +266,11 @@ test("上層工作項目：「挑選…」列出正在看的與指派給我的�
   await picker.locator("[role=option]").first().waitFor();
   assert.deepEqual(await picker.locator(".palette-section").allTextContents(), ["正在看的", "指派給我的"]);
   assert.equal(await picker.locator("[role=option]").count(), 2);
+  // 工作項目的清單比較寬（不是一般選擇清單的 560px），類型、編號、狀態在名稱下面一行，圖示是類型的顏色。
+  assert.ok((await picker.boundingBox()).width > 700, "清單夠寬");
+  const first = picker.locator("[role=option]").first();
+  assert.equal(await first.locator(".palette-text .palette-group").count(), 1, "說明在名稱下面一行");
+  assert.ok(await first.locator(".icon.palette-kind[data-wi-kind]").count(), "圖示依類型上色");
   // 打字找。
   await picker.locator("input").fill("運費");
   await picker.locator("[role=option]", { hasText: "購物車的運費計算" }).waitFor();

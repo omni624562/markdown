@@ -1267,6 +1267,16 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 .palette-columns .palette-group { flex: none; max-width: none; text-align: right; }
 /* 快速開啟：說明（所在資料夾）是固定寬度、靠左的一欄，每一行從同一個位置開始，不會因為長短不同而對不齊。 */
 .palette-detail-col .palette-group { flex: 0 0 42%; max-width: none; text-align: left; }
+/*
+ * 工作項目的選擇清單（上層、關聯、插入連結）：比較寬；名稱一行，太長的截掉（完整的在滑鼠提示裡），
+ * 類型、編號、狀態、指派給在下面一行；圖示是類型的顏色，選到時也不變。
+ */
+.palette-wi { width: min(760px, calc(100vw - 32px)); max-height: min(600px, 78dvh); }
+.palette-wi li { gap: 12px; padding: 8px 12px; }
+.palette-wi .palette-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-wi .palette-text { gap: 3px; }
+.palette li .icon.palette-kind,
+.palette li[aria-selected="true"] .icon.palette-kind { color: var(--kind, var(--muted)); }
 .palette-empty { justify-content: center; color: var(--muted); cursor: default !important; }
 .palette-hint { display: flex; gap: 4px; align-items: center; margin: 0; padding: 8px 12px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
 /*

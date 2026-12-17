@@ -10,7 +10,7 @@ import { relationLabels, workItemIdOf } from "../issue-doc.ts";
 import { choose } from "../ui/choice.ts";
 import { icon } from "../ui/icons.ts";
 import { type MenuEntry, setupMenu } from "../ui/menu.ts";
-import { Picker } from "../ui/picker.ts";
+import { Picker, workItemRow } from "../ui/picker.ts";
 import { deleteWorkItem } from "./work-item-delete.ts";
 import { renderChildProgress } from "./work-item-children-progress.ts";
 import type { WorkItemEditHooks } from "./work-item-edit.ts";
@@ -78,7 +78,8 @@ function openPicker(kind: LinkKind, skip: Set<number>, pick: (w: AdoWorkItem) =>
         const filter = text ? { ...base, person: "", state: "all" as const } : base;
         return (await desktop.adoWorkItems(text, filter)).filter((w) => !exclude.has(w.id)).slice(0, 50);
       },
-      render: (w) => ({ title: w.title, detail: [`${w.kind} ${w.id}`, w.state].join("・"), icon: "square-kanban" }),
+      workItems: true,
+      render: (w) => workItemRow(w),
       pick: (w) => onPick?.(w),
     });
     pickers.set(kind, picker);
