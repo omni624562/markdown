@@ -71,7 +71,7 @@ test("手機：助理蓋住整個畫面，「←」或返回鍵關閉；Enter �
   assert.ok(box.width >= 411 && box.height >= 914, `助理佔滿畫面：${JSON.stringify(box)}`);
   assert.equal(await p.locator("#outline-right > .right-head").isVisible(), false, "只有一頁，不顯示右側欄的分頁");
   const input = panel.locator("textarea");
-  assert.equal(await input.getAttribute("placeholder"), "問助理…");
+  assert.equal(await input.getAttribute("placeholder"), "問助理…（/ 選動作）");
   await input.fill("第一行");
   await input.press("Enter");
   await input.type("第二行");
