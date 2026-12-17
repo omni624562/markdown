@@ -167,6 +167,8 @@ export function workItemFields(
     area.replaceChildren(...list.map((a) => new Option(a, a)));
     area.value = last != null && list.includes(last) ? last : list.includes(p) ? p : (list[0] ?? "");
     area.dataset.project = p;
+    // 讓表單知道區域定了（上層工作項目只找這個區域的，見 parent-pick.ts）。
+    area.dispatchEvent(new Event("change", { bubbles: true }));
   };
 
   const showType = (f: TypeFields | null) => {

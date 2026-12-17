@@ -92,7 +92,10 @@ export function createWorkItemDialog(draft: { title?: string; description?: stri
   cancel.addEventListener("click", () => dialog.close());
   const ok = Object.assign(document.createElement("button"), { type: "submit", className: "btn btn-primary", textContent: t("建立") });
   actions.append(cancel, ok);
-  form.append(h, fromNote, row, field(t("標題（必填）"), title), field(t("內容"), body), extra.element, field(t("上層工作項目"), parentField(parent)), error, actions);
+  // 上層要在同一個專案、同一個區域：換了專案或區域時，「設成正在看的」與選到的上層跟著檢查一次。
+  const parentPart = parentField(parent, () => ({ project: project.value, area: extra.values().area }));
+  for (const sel of [project, extra.element]) sel.addEventListener("change", () => parentPart.refresh());
+  form.append(h, fromNote, row, field(t("標題（必填）"), title), field(t("內容"), body), extra.element, field(t("上層工作項目"), parentPart.element), error, actions);
   dialog.append(form);
   dialog.addEventListener("close", () => dialog.remove());
   document.body.append(dialog);

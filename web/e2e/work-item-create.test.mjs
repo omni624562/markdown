@@ -228,7 +228,7 @@ test("正在看工作項目時建立：專案、反覆項目、區域照那個�
 });
 
 test("上層工作項目：「挑選…」列出正在看的與指派給我的，也能打字找；一鍵設成正在看的；打編號會寫出是哪一個", async () => {
-  const ITEM = { id: 4218, title: "結帳頁面改版", state: "Active", kind: "User Story", project: "產品", assignedTo: "王小明", changed: "2026-12-01T02:00:00Z", priority: 2, webUrl: "https://ado.test/c/產品/_workitems/edit/4218" };
+  const ITEM = { id: 4218, title: "結帳頁面改版", state: "Active", kind: "User Story", project: "產品", assignedTo: "王小明", changed: "2026-12-01T02:00:00Z", priority: 2, area: "產品", webUrl: "https://ado.test/c/產品/_workitems/edit/4218" };
   const MINE = { ...ITEM, id: 4300, title: "會員中心的通知設定", kind: "Feature" };
   const FOUND = { ...ITEM, id: 4400, title: "購物車的運費計算", kind: "User Story", assignedTo: "李大同" };
   const { page, context, errors } = await open({
@@ -347,6 +347,73 @@ test("專案清單讀得慢、沒建立過：用設定的預設專案與 Task �
   assert.equal(await project.inputValue(), "產品");
   assert.equal(await dialog.locator("select").nth(1).inputValue(), "Task");
   assert.equal(await select(dialog, "反覆項目").inputValue(), "產品\\Sprint 105");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("上層工作項目只找同一個區域：清單只列這個區域的，標題符合的排前面；換了區域跟著換；別的區域的編號會註明", async () => {
+  const base = { state: "Active", project: "產品", assignedTo: "王小明", changed: "2026-12-01T02:00:00Z", priority: 2 };
+  const at = (id, kind, title, area) => ({ ...base, id, kind, title, area, webUrl: `https://ado.test/c/產品/_workitems/edit/${id}` });
+  const HERE = at(5100, "User Story", "首頁的值班表", "產品\\前端");
+  const MINE_FRONT = at(5101, "Feature", "首頁改版", "產品\\前端");
+  const MINE_BACK = at(5102, "Feature", "訂單服務拆分", "產品\\後端");
+  const IN_TITLE = at(5103, "User Story", "值班排程頁", "產品\\前端");
+  const IN_BODY = at(5104, "User Story", "通知中心", "產品\\前端");
+  const SUB_AREA = at(5105, "User Story", "值班的手機版", "產品\\前端\\手機");
+  const { page, context, errors } = await open({
+    desktop: {
+      ...desktop(),
+      ado_work_items: { $by: "search", values: { "": [HERE, MINE_FRONT, MINE_BACK], "5100": [HERE], "值班": [IN_BODY, IN_TITLE, SUB_AREA] } },
+      ado_work_item: { ...HERE, createdBy: "李大同", iteration: "產品", tags: [], description: null, details: null, rev: 3, relations: [], attachments: [], comments: [] },
+      ado_work_item_rev: 3,
+      ado_work_items_by_ids: [[MINE_BACK]],
+    },
+  });
+  // 正在看 5100（前端）。
+  await page.keyboard.press("Control+P");
+  await page.locator("dialog[open] input").first().fill("#5100");
+  await page.locator("dialog[open] [role=option]").first().waitFor();
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".ado-hero");
+  const dialog = await openDialog(page);
+  const parent = input(dialog, "上層工作項目").first();
+  const note = dialog.locator(".wi-create-parent .wi-create-note");
+  const quick = dialog.locator(".wi-create-parent-here");
+  const area = select(dialog, "區域");
+
+  // 區域預設和正在看的一樣（前端）：可以一鍵設；換成專案本身就不行。
+  assert.equal(await area.inputValue(), "產品\\前端");
+  assert.equal(await quick.isVisible(), true);
+  await area.selectOption("產品");
+  assert.equal(await quick.isHidden(), true, "正在看的在別的區域");
+  await area.selectOption("產品\\前端");
+  assert.equal(await quick.isVisible(), true, "換回同一個區域：可以一鍵設");
+
+  // 沒打字：只列前端的（正在看的、指派給我的），後端的不列。
+  await dialog.locator("button", { hasText: "挑選…" }).click();
+  const picker = page.locator("dialog[open]").last();
+  await picker.locator("[role=option]").first().waitFor();
+  assert.deepEqual(await picker.locator("[role=option] .palette-title").allTextContents(), ["首頁的值班表", "首頁改版"]);
+  // 打字：只找這個專案、這個區域（子區域的也不列），標題符合的排前面。
+  await picker.locator("input").fill("值班");
+  await picker.locator("[role=option]", { hasText: "通知中心" }).waitFor();
+  assert.deepEqual(await picker.locator(".palette-section").allTextContents(), ["標題符合", "內容符合"]);
+  assert.deepEqual(await picker.locator("[role=option] .palette-title").allTextContents(), ["值班排程頁", "通知中心"]);
+  const search = (await calls(page)).filter((c) => c.cmd === "ado_work_items" && c.args.search === "值班").at(-1);
+  assert.deepEqual(search.args.filter.projects, ["產品"]);
+  assert.deepEqual(search.args.filter.areas, ["產品\\前端"]);
+  await page.keyboard.press("Enter");
+  assert.equal(await parent.inputValue(), "5103");
+  assert.equal(await note.textContent(), "User Story 5103「值班排程頁」");
+
+  // 自己打別的區域的編號：註明不在同一個區域。
+  await parent.fill("5102");
+  await parent.press("Tab");
+  await page.waitForFunction(() => document.querySelector(".wi-create-parent .wi-create-note")?.textContent.includes("不在同一個區域"));
+  assert.equal(await note.textContent(), "Feature 5102「訂單服務拆分」：在「產品\\後端」，和這個工作項目不在同一個區域");
+  // 換成後端：就是同一個區域了。
+  await area.selectOption("產品\\後端");
+  assert.equal(await note.textContent(), "Feature 5102「訂單服務拆分」");
   assert.deepEqual(errors, []);
   await context.close();
 });
