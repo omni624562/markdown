@@ -1,4 +1,5 @@
 import { t } from "../i18n.ts";
+import { kindKey } from "../work-item-colors.ts";
 import { icon } from "./icons.ts";
 
 export interface PickerItem {
@@ -14,6 +15,8 @@ export interface PickerItem {
   color?: string | null;
   /** 名稱後面的小標籤（例如 COMET 專案）。 */
   badge?: HTMLElement;
+  /** 工作項目的類型：圖示塗上類型的顏色（和工作項目清單一樣）。 */
+  kind?: string;
 }
 
 export interface PickerOptions<T> {
@@ -25,6 +28,11 @@ export interface PickerOptions<T> {
   columns?: boolean;
   /** 說明放在名稱下面一行（說明很長時，例如修改記錄）。 */
   stacked?: boolean;
+  /**
+   * 工作項目清單：比較寬，名稱一行（太長的截掉，完整的在滑鼠提示裡），類型、編號、狀態、指派給在下面一行，
+   * 圖示是類型的顏色。
+   */
+  workItems?: boolean;
   /**
    * 開在視窗最上面（蓋住標題列中間的搜尋框），不是畫面上方三分之一處。搜尋列前面有放大鏡，
    * 樣子和標題列的搜尋框一樣。
@@ -72,7 +80,13 @@ export class Picker<T> {
   constructor(opts: PickerOptions<T>) {
     this.#opts = opts;
     this.#dialog = document.createElement("dialog");
-    this.#dialog.className = opts.columns ? "palette palette-columns" : opts.stacked ? "palette palette-stacked" : "palette";
+    this.#dialog.className = opts.columns
+      ? "palette palette-columns"
+      : opts.workItems
+        ? "palette palette-stacked palette-wi"
+        : opts.stacked
+          ? "palette palette-stacked"
+          : "palette";
     if (opts.top) this.#dialog.classList.add("palette-top");
     if (opts.detailColumn) this.#dialog.classList.add("palette-detail-col");
     this.#dialog.setAttribute("aria-label", opts.label);
@@ -215,7 +229,14 @@ export class Picker<T> {
         li.id = `${listId}-${i}`;
         li.role = "option";
         li.dataset.index = String(i);
-        if (view.icon) li.append(icon(view.icon));
+        if (view.icon) {
+          const mark = icon(view.icon);
+          if (view.kind) {
+            mark.classList.add("palette-kind");
+            mark.dataset.wiKind = kindKey(view.kind);
+          }
+          li.append(mark);
+        }
         if (view.color !== undefined) {
           const dot = document.createElement("span");
           dot.className = "project-dot";
@@ -225,11 +246,12 @@ export class Picker<T> {
         const title = document.createElement("span");
         title.className = "palette-title";
         title.textContent = view.title;
+        if (this.#opts.workItems) title.title = view.title;
         const named = view.badge ? Object.assign(document.createElement("span"), { className: "palette-named" }) : null;
         if (named) named.append(title, view.badge!);
         // 說明太長時截掉（完整的在滑鼠提示裡），名稱不會被擠成一字一行。
         const detail = view.detail ? Object.assign(document.createElement("span"), { className: "palette-group", textContent: view.detail, title: view.detail }) : null;
-        if (this.#opts.stacked) {
+        if (this.#opts.stacked || this.#opts.workItems) {
           const text = document.createElement("span");
           text.className = "palette-text";
           text.append(named ?? title, ...(detail ? [detail] : []));
@@ -281,4 +303,10 @@ export class Picker<T> {
     this.#dialog.close();
     this.#opts.pick(item);
   }
+}
+
+/** 工作項目在選擇清單裡的樣子（搭配 `workItems`）：「Task 1234・Active・王小明」。 */
+export function workItemRow(w: { id: number; kind: string; title: string; state: string; assignedTo?: string | null }, section?: string): PickerItem {
+  const detail = [`${w.kind} ${w.id}`, w.state, w.assignedTo].filter(Boolean).join("・");
+  return { title: w.title, detail, icon: "square-kanban", kind: w.kind, ...(section ? { section } : {}) };
 }

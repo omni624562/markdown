@@ -14,7 +14,7 @@ import { type RemotePage, encodeLinkPath } from "../link-complete.ts";
 import type { Doc } from "../main.ts";
 import { basename, dirname } from "../paths.ts";
 import * as storage from "../storage.ts";
-import { Picker } from "../ui/picker.ts";
+import { Picker, workItemRow as pickRow } from "../ui/picker.ts";
 import { toast } from "../ui/toast.ts";
 import { flattenPages, pageName, wikiPageLink, wikiPageUrl } from "../wiki-text.ts";
 import { DEFAULT_WORK_ITEM_FILTER } from "../work-item-filter.ts";
@@ -227,7 +227,8 @@ export const workItemLinkPicker = new Picker<AdoWorkItem>({
     const filter = text ? { ...DEFAULT_WORK_ITEM_FILTER, person: "", state: "all" as const } : DEFAULT_WORK_ITEM_FILTER;
     return (await desktop.adoWorkItems(text, filter)).slice(0, 50);
   },
-  render: (w) => ({ title: w.title, detail: [`${w.kind} ${w.id}`, w.state].join("・"), icon: "square-kanban" }),
+  workItems: true,
+  render: (w) => pickRow(w),
   pick: (w) => insertIssueLink(w),
 });
 

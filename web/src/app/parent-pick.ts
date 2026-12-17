@@ -7,7 +7,7 @@
  */
 import { type AdoWorkItem, desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
-import { Picker } from "../ui/picker.ts";
+import { Picker, workItemRow } from "../ui/picker.ts";
 import { DEFAULT_WORK_ITEM_FILTER } from "../work-item-filter.ts";
 import { app } from "./context.ts";
 import { knownWorkItem } from "./work-item-updates.ts";
@@ -80,7 +80,8 @@ function openPicker(pick: (w: AdoWorkItem) => void, scope: () => ParentScope): v
       const found = (await desktop.adoWorkItems(text, filter)).filter((w) => inScope(w, where));
       return rankMatches(found, text).slice(0, 50);
     },
-    render: (w) => ({ title: w.title, detail: [`${w.kind} ${w.id}`, w.state].join("・"), icon: "square-kanban", section: w.section }),
+    workItems: true,
+    render: (w) => workItemRow(w, w.section),
     pick: (w) => onPick?.(w),
   });
   picker.open();
