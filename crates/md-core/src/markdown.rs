@@ -444,7 +444,7 @@ fn single_tilde_is_text<'a>(arena: &'a Arena<'a>, root: Node<'a>, markdown: &str
     let lines: Vec<&str> = markdown.split('\n').collect();
     let single: Vec<Node<'a>> = root
         .descendants()
-        .filter(|n| matches!(n.data().value, NodeValue::Strikethrough))
+        .filter(|n| matches!(n.data().value, NodeValue::Strikethrough(_)))
         .filter(|n| {
             let start = n.data().sourcepos.start;
             let line = lines
