@@ -54,7 +54,6 @@ import { markdownFiles, updateLinksAfterRename } from "./wiki-links.ts";
 import { reloadDocs, reloadRemoteDocs } from "./desktop-startup.ts";
 import { renderSaveState, updateActiveHeading } from "./outline.ts";
 import { refreshHistory } from "./history-panel.ts";
-import { notificationsShown } from "./notifications.ts";
 
 
 // 從其他程式切回來時，資料夾中的檔案可能改過了（其他程式直接改寫檔案時不一定有變動通知）。
@@ -342,7 +341,7 @@ export function panelAvailable(panel: SidePanel): void {
 export function showPanel(panel: SidePanel, reveal = true, focusInput = false): void {
   const requested = panel;
   if (panel === "git" && app.$("#side-tab-git").hidden) panel = "files";
-  if ((panel === "workitems" || panel === "wiki" || panel === "notifications") && app.$(`#side-tab-${panel}`).hidden) panel = "files";
+  if ((panel === "workitems" || panel === "wiki") && app.$(`#side-tab-${panel}`).hidden) panel = "files";
   // 不能用而改開檔案時不記住（下次啟動仍然開原本要的面板）。
   pendingPanel = panel === requested ? null : requested;
   // 大綱在右邊時一直顯示，不用切換左邊的側邊欄。
@@ -379,7 +378,6 @@ export function showPanel(panel: SidePanel, reveal = true, focusInput = false): 
   if (reveal && !app.outlineShown) app.setOutline(true);
   if (panel === "outline") updateActiveHeading();
   if (panel === "workitems") workItemsPanel?.shown();
-  if (panel === "notifications") notificationsShown();
   if (panel === "wiki") wikiPanel?.shown();
   if (panel === "search" && app.searchStale) {
     app.searchStale = false;

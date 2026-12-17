@@ -34,7 +34,7 @@ const updated = (id, hours, title = `工作 ${id}`) => ({ key: `wi:${id}@${ago(h
 
 const bell = (page) => page.locator("#top-notifications");
 const badge = (page) => page.locator("#top-notifications .top-bell-badge");
-const popover = (page) => page.locator("#panel-notifications");
+const popover = (page) => page.locator("#notifications-popover");
 const check = (page) => page.evaluate(() => window.__fake.emit("tray-check", null));
 const rows = (page) => popover(page).locator('[data-group="assigned"] .notif-item');
 const titles = (page) => popover(page).locator('[data-group="assigned"] .notif-title').allTextContents();
@@ -77,7 +77,7 @@ test("同一張只列一列並寫出次數、最新的在上面、超過 5 項�
   await badge(page).getByText("8").waitFor();
   await bell(page).click();
   await rows(page).first().waitFor();
-  assert.equal(await popover(page).locator('[data-group="assigned"] .notif-group-head').getAttribute("aria-label"), "新指派或有更新（8）");
+  assert.equal(await popover(page).locator('[data-group="assigned"] .menu-head').textContent(), "新指派或有更新（8）");
   assert.deepEqual(await titles(page), ["工作 303", "工作 302", "很長的標題".repeat(20), "工作 304", "工作 310"], "最新的在上面，先列 5 項");
   const metas = await popover(page).locator('[data-group="assigned"] .notif-meta').allTextContents();
   assert.match(metas[1], /^Task 302・有更新（3 次）・/);
@@ -99,16 +99,16 @@ test("同一張只列一列並寫出次數、最新的在上面、超過 5 項�
   // 用鍵盤收起：焦點留在「再顯示」上，再按一次又展開。
   await more.focus();
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => document.querySelectorAll('#panel-notifications [data-group="assigned"] .notif-item').length === 5);
+  await page.waitForFunction(() => document.querySelectorAll('#notifications-popover [data-group="assigned"] .notif-item').length === 5);
   assert.equal(await page.evaluate(() => document.activeElement?.id), "notif-more-assigned");
   assert.equal((await more.textContent()).trim(), "再顯示 3 項");
   await page.keyboard.press(" ");
-  await page.waitForFunction(() => document.querySelectorAll('#panel-notifications [data-group="assigned"] .notif-item').length === 8);
-  // 面板一直開著：換到別的面板再回來，展開的還是展開的。
-  await page.locator("#side-tab-files").click();
+  await page.waitForFunction(() => document.querySelectorAll('#notifications-popover [data-group="assigned"] .notif-item').length === 8);
+  // 關掉再打開：恢復成收合。
+  await page.keyboard.press("Escape");
   await bell(page).click();
   await rows(page).first().waitFor();
-  assert.equal(await rows(page).count(), 8);
+  assert.equal(await rows(page).count(), 5);
 
   // 點合併的那一列：打開那一張，兩次都算已讀（數字少 1）。
   await rows(page).nth(2).locator(".notif-open").click();
@@ -226,7 +226,7 @@ test("很矮的視窗：「再顯示 n 項」捲得到、點得到，展開後�
   });
   assert.ok(hit, "「再顯示」沒有被蓋住");
   await more.click();
-  await page.waitForFunction(() => document.querySelectorAll('#panel-notifications [data-group="assigned"] .notif-item').length === 12);
+  await page.waitForFunction(() => document.querySelectorAll('#notifications-popover [data-group="assigned"] .notif-item').length === 12);
   await inside();
   const last = rows(page).last();
   await last.scrollIntoViewIfNeeded();

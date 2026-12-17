@@ -1581,9 +1581,9 @@ function renameDoc(id: string, name: string): void {
 
 // ---- 側邊欄：檔案、大綱、搜尋 ---------------------------------------------
 
-export type SidePanel = "files" | "outline" | "search" | "tasks" | "tags" | "workitems" | "wiki" | "notifications" | "git";
+export type SidePanel = "files" | "outline" | "search" | "tasks" | "tags" | "workitems" | "wiki" | "git";
 // 工作項目、Wiki 緊接在檔案後面（oMarker 同時是編輯器和工作台）；使用者自己排過的照舊（activityOrder）。
-const SIDE_PANELS: SidePanel[] = ["files", "workitems", "wiki", "notifications", "outline", "search", "tasks", "tags", "git"];
+const SIDE_PANELS: SidePanel[] = ["files", "workitems", "wiki", "outline", "search", "tasks", "tags", "git"];
 const sideTabs = [...document.querySelectorAll<HTMLButtonElement>(".activity-tabs [role=tab]")];
 /** 前幾版的「Azure DevOps」面板（裡面切換工作項目與 Wiki）；現在拆成「工作項目」「Wiki」兩個面板。 */
 const LEGACY_ADO_PANEL = "ado";

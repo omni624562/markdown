@@ -1433,7 +1433,7 @@ export class SettingsDialog {
     const expiryRow = this.#row(
       "ado-pat-expiry",
       t("權杖到期日"),
-      t("建立權杖時網頁上有寫（可以不填）；填了之後，到期前 7 天起每天在左側的「通知」提醒你更新權杖，也跳出 Windows 通知"),
+      t("建立權杖時網頁上有寫（可以不填）；填了之後，到期前 7 天起每天在鈴鐺提醒你更新權杖，也跳出 Windows 通知"),
       () => expiry,
     );
     const expiryHint = expiryRow.querySelector("small")!;
@@ -1485,14 +1485,14 @@ export class SettingsDialog {
     const notifyRow = this.#row(
       "adoNotify",
       t("新指派或有更新時通知"),
-      t("有新的工作項目指派給你、或你的工作項目被別人改了，列在左側的「通知」裡；oMarker 在背景、縮小或在系統匣時也跳出 Windows 通知，點一下就開啟它"),
+      t("有新的工作項目指派給你、或你的工作項目被別人改了，列在標題列的鈴鐺裡；oMarker 在背景、縮小或在系統匣時也跳出 Windows 通知，點一下就開啟它"),
       () => this.#control("adoNotify"),
     );
     // 目標日期的提醒（app/notifications.ts）：關掉時「每天幾點之後提醒」用不到，一起藏起來。
     const dueRow = this.#row(
       "dueNotify",
       t("目標日期到了提醒我"),
-      t("指派給你、還沒結束的工作項目，目標日期（Target Date）當天提醒；已過期的每天提醒一次。列在左側的「通知」裡，也跳出 Windows 通知（好幾個合成一則）"),
+      t("指派給你、還沒結束的工作項目，目標日期（Target Date）當天提醒；已過期的每天提醒一次。列在標題列的鈴鐺裡，也跳出 Windows 通知（好幾個合成一則）"),
       () => this.#control("dueNotify"),
     );
     const dueAtRow = this.#row("dueNotifyAt", t("每天幾點之後提醒"), t("過了這個時間才發當天的提醒；oMarker 比較晚才開的話，開了之後第一次檢查時發"), () => this.#control("dueNotifyAt"));

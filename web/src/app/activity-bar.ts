@@ -72,7 +72,6 @@ export const PANEL_LABELS: Record<SidePanel, () => string> = {
   tags: () => t("標籤"),
   workitems: () => t("工作項目（Azure DevOps）"),
   wiki: () => t("Wiki（Azure DevOps）"),
-  notifications: () => t("通知"),
   git: () => t("原始碼控制（Git）"),
 };
 export const PANEL_ICONS: Record<SidePanel, string> = {
@@ -83,7 +82,6 @@ export const PANEL_ICONS: Record<SidePanel, string> = {
   tags: "tags",
   workitems: "square-kanban",
   wiki: "book-open-text",
-  notifications: "bell",
   git: "git-branch",
 };
 

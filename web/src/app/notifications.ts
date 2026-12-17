@@ -1,14 +1,11 @@
 /**
- * 通知（桌面版、連上 Azure DevOps 之後才有；沒連線時圖示和鈴鐺都藏起來）：左側的「通知」面板是一個暫存區，
- * 看完、處理完就移除。
+ * 標題列的「通知」鈴鐺與目標日期的提醒（桌面版、連上 Azure DevOps 之後才有；沒連線時和助理按鈕一樣藏起來）。
  *
- * - 面板：分組列出權杖快到期、今天到期、已過期的工作項目，以及新指派或有更新的工作項目（原本只有 Windows 通知的也收進來）。
- *   點一列在主要區域打開它並算已讀（清單留著，目前開著的那一列標出來）；每一列右邊的「✓」是處理完、從清單移除；
- *   標題列的「移除已看過的」一次移除打開過的。圖示與標題列鈴鐺上的數字是還留著幾則（都看過了用淡色）。
- * - 移除之後：到期的同一張不再列（目標日期改了才會再出現）；新指派或有更新的，之後又有更新才再列；權杖的提醒隔天再列。
- *   工作項目結束了（Closed、Removed）或不再指派給你，自動從清單拿掉。
+ * - 鈴鐺：有沒看過的通知時顯示數字。點一下開清單（Popover，一律留在視窗內、太高時捲動），分組列出今天到期、已過期的
+ *   工作項目，以及新指派或有更新的工作項目（原本只有 Windows 通知的也收進來）。
+ *   點一列就打開它並算已讀；每一列有圖釘（放到左側圖示列，再按一次移除），到期的另有「不再提醒」；最下面是「通知設定…」。
  * - 新指派、有更新的：同一張只列一列，寫出之後又有幾次，最新的在上面；已讀而且超過 7 天的清掉，
- *   最多留 50 筆（規則在 notice-list.ts）。每一組先列 5 項，其餘收在「再顯示 n 項」。
+ *   最多留 50 筆（規則在 notice-list.ts）。每一組先列 5 項，其餘收在「再顯示 n 項」，清單關掉就恢復收合。
  * - 目標日期（Target Date）的提醒：照背景檢查的頻率（app/background-checks.ts）一次查出「指派給我、還沒結束、
  *   今天到期或已過期」的工作項目；每天過了設定的時刻發一則 Windows 通知（好幾個合成一則，同一張同一天只發一次，
  *   重開也不重發）。不提前提醒、也不在到期前再提醒一次（通知太多，使用者決定只留每天這一次）。
@@ -16,8 +13,8 @@
  * - 沒看過的數字變了就告訴原生端（工作列圖示上的數字、系統匣的紅點與提示文字）：縮小、縮到系統匣時也看得到。
  * - 查詢失敗時清單最上面寫出原因與「重試」（仍顯示上次查到的），不會無聲無息。
  * - 判斷的規則（哪一天、工作天、什麼時候發）都在 due-reminders.ts。
- * - 在 oMarker 裡改了、打開時讀到最新的內容（`workItemSettled`）：已經不是你的、已經結束的馬上從清單拿掉；
- *   存檔成功後也重新查一次到期的清單（`dueChanged`）。在網頁上改的等下一次背景檢查。
+ * - 在 oMarker 裡改了、打開時讀到最新的內容（`workItemSettled`）：已經不是你的、已經結束的馬上從到期的幾組拿掉；
+ *   「新指派或有更新」那一筆：不是你的就拿掉，已經結束的算已讀並寫出原因；存檔成功後也重新查一次到期的清單（`dueChanged`）。在網頁上改的等下一次背景檢查。
  * - Azure DevOps 的權杖快到期（設定裡填了到期日，前 7 天起）列在最上面，規則與 Windows 通知在 app/pat-reminder.ts。
  * - 這些工作項目只留在這台電腦（清單與通知），不會送給助理。
  */
@@ -36,21 +33,23 @@ import {
 } from "../due-reminders.ts";
 import { type AdoWorkItem, desktop } from "../desktop.ts";
 import { errorMessage } from "../error-log.ts";
-import { addNotices, collapse, dropNotices, NOTICE_SHOWN, noticeCount, type NoticeEntry, noticeKeys, noticeUnread, parseNotices, tidyNotices } from "../notice-list.ts";
+import { addNotices, collapse, dropNotices, NOTICE_SHOWN, noticeCount, type NoticeEntry, noticeKeys, noticeUnread, parseNotices, settleNotices, tidyNotices } from "../notice-list.ts";
 import { timeAgo } from "../history-label.ts";
 import { stateTone } from "../work-item-state.ts";
 import { t } from "../i18n.ts";
 import * as storage from "../storage.ts";
+import { containWheel } from "../ui/contain-wheel.ts";
 import { icon } from "../ui/icons.ts";
 import { shortDate } from "../ui/issues-panel.ts";
+import { placeMenu } from "../ui/menu-place.ts";
 import { commands } from "./commands.ts";
 import { app } from "./context.ts";
 import { initPatReminder, openPatRenew, patEntry, patReadKey, remindPat } from "./pat-reminder.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { patLabel } from "../pat-expiry.ts";
-import { kindKey } from "../work-item-colors.ts";
 import { settingsDialog } from "./settings-ui.ts";
-import { panelAvailable, panelUnavailable, showPanel } from "./workspace-ui.ts";
+import { barShortcuts, toggleWorkItemShortcut } from "./work-items-panel.ts";
+import { sameShortcut } from "../wiki-shortcuts.ts";
 
 type Due = DueEntry<AdoWorkItem>;
 
@@ -79,18 +78,14 @@ let dismissed = loadJson<Record<string, string>>("due-dismissed", {}, isObject);
 let sentDaily = loadJson<DailySent | null>("due-sent", null, (v) => isObject(v) && Array.isArray((v as DailySent).ids));
 const read = new Set<string>(loadJson<string[]>("notices-read", [], Array.isArray));
 /** 新指派、有更新、Wiki 被改了：同一張只留一筆（舊版存的每一次各一筆在讀進來時合併），舊的已讀的清掉。 */
-// 以前的版本把已經結束的留在清單上、寫著原因：現在結束了就從清單拿掉。
-let notices: NoticeEntry[] = tidyNotices(parseNotices(storage.load("notices")), read, new Date()).filter((n) => !n.note);
+let notices: NoticeEntry[] = tidyNotices(parseNotices(storage.load("notices")), read, new Date());
 if ((storage.load("notices") ?? "[]") !== JSON.stringify(notices)) storage.save("notices", JSON.stringify(notices));
-/** 清單裡展開了的組（「再顯示 n 項」）。 */
+/** 清單裡展開了的組（「再顯示 n 項」）；清單關掉就恢復成收合。 */
 const expanded = new Set<string>();
-/** 權杖的提醒按了「處理完」的那一天（`patReadKey`）：當天不再列，隔天再列。 */
-const PAT_DONE = "notices-pat-done";
 
 const bell = document.createElement("button");
 const badge = document.createElement("span");
-/** 左側「通知」面板（index.html）：圖示、圖示上的數字、清單、標題列的「還有 n 則」與按鈕。 */
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
+const box = document.createElement("div");
 let timer = 0;
 
 const available = () => !!desktop && !!app.ado?.account;
@@ -100,12 +95,6 @@ const dueOn = () => app.settings.value.dueNotify;
 function entries(now = new Date()): Due[] {
   if (!dueOn()) return [];
   return classifyDue(dueItems, now, { lead: 0, dismissed });
-}
-
-/** 權杖快到期、而且今天還沒按「處理完」的話：列在最上面。 */
-function patShown(now = new Date()): { date: string; days: number } | null {
-  const pat = patEntry(now);
-  return pat && storage.load(PAT_DONE) !== patReadKey(pat, now) ? pat : null;
 }
 
 /** 列出來的通知（開著程式好幾天時，已讀而且超過 7 天的也不再列）。 */
@@ -129,7 +118,7 @@ function unreadGroups(now: Date): [string, number][] {
   const due = entries(now).filter((e) => !read.has(dueReadKey(e, now)));
   // 同一張合成一筆：有一次沒讀就算 1。
   const fresh = current(now).filter((n) => noticeUnread(n, read));
-  const pat = patShown(now);
+  const pat = patEntry(now);
   const groups: [string, number][] = [
     [t("權杖快到期"), pat && !read.has(patReadKey(pat, now)) ? 1 : 0],
     [t("今天到期"), due.filter((e) => e.when === "today").length],
@@ -141,11 +130,6 @@ function unreadGroups(now: Date): [string, number][] {
 
 function unreadCount(now = new Date()): number {
   return unreadGroups(now).reduce((sum, [, n]) => sum + n, 0);
-}
-
-/** 清單上還留著幾則（看過了但還沒移除的也算）。 */
-function remainingCount(now = new Date()): number {
-  return (patShown(now) ? 1 : 0) + entries(now).length + current(now).length;
 }
 
 /** 上次告訴原生端的（數字與摘要都沒變就不再呼叫）；原生端一開始是 0。 */
@@ -199,49 +183,26 @@ export function openNoticeFromJumpList(id: number): void {
   void openWorkItemById(id);
 }
 
-/**
- * 數字與提示：標題列的鈴鐺和工作列、系統匣一樣是沒看過的（有新的通知）；左側「通知」圖示是清單上還留著幾則
- * （看過了但還沒處理完的也算，都看過了數字用淡色）。
- */
+/** 鈴鐺上的數字與提示。 */
 function renderBell(): void {
-  const on = available();
-  bell.hidden = !on;
-  const tab = $("side-tab-notifications");
-  if (tab && tab.hidden === on) {
-    tab.hidden = !on;
-    if (on) panelAvailable("notifications");
-    else panelUnavailable("notifications");
-  }
+  bell.hidden = !available();
   const now = new Date();
-  const groups = on ? unreadGroups(now) : [];
-  const unread = groups.reduce((sum, [, c]) => sum + c, 0);
+  const groups = bell.hidden ? [] : unreadGroups(now);
+  const n = groups.reduce((sum, [, c]) => sum + c, 0);
   syncBadge(groups);
-  syncJumpList(now, unread);
-  badge.textContent = badgeText(unread);
-  badge.hidden = !unread;
+  syncJumpList(now, n);
+  badge.textContent = badgeText(n);
+  badge.hidden = !n;
   const label = t("通知");
-  // 寫出是哪幾種（和圖示列「工作項目」上的數字算法不同：這裡是沒看過的通知，包括到期提醒與權杖）。
+  // 寫出是哪幾種（和圖示列「工作項目」上的數字算法不同：這裡是鈴鐺裡沒看過的通知，包括到期提醒與 Wiki 頁面）。
   const summary = groups.map(([g, c]) => `${g} ${c}`).join(t("、"));
-  bell.setAttribute("aria-label", unread ? t("{label}：{n} 則沒看過（{summary}）", { label, n: unread, summary }) : label);
+  bell.setAttribute("aria-label", n ? t("{label}：{n} 則沒看過（{summary}）", { label, n, summary }) : label);
   bell.title = bell.getAttribute("aria-label")!;
-  const n = on ? remainingCount(now) : 0;
-  const tabBadge = $("notifications-badge");
-  if (tab && tabBadge) {
-    tabBadge.textContent = badgeText(n);
-    tabBadge.hidden = !n;
-    tabBadge.classList.toggle("is-read", !unread);
-    tab.setAttribute("aria-label", !n ? label : unread ? t("{label}：還有 {n} 則，{m} 則沒看過（{summary}）", { label, n, m: unread, summary }) : t("{label}：還有 {n} 則", { label, n }));
-  }
-  const count = $("notif-remaining");
-  if (count) count.textContent = n ? t("還有 {n} 則", { n }) : "";
 }
-
-/** 面板開著才重畫清單（切過去時再畫）。 */
-const panelOpen = () => $("panel-notifications")?.hidden === false;
 
 function render(): void {
   renderBell();
-  if (panelOpen()) fill();
+  if (box.matches(":popover-open")) fill();
 }
 
 /** 發 Windows 通知（好幾個合成一則）。 */
@@ -334,7 +295,7 @@ function markRead(...keys: string[]): void {
 function markAllRead(): void {
   const now = new Date();
   for (const e of entries(now)) read.add(dueReadKey(e, now));
-  const pat = patShown(now);
+  const pat = patEntry(now);
   if (pat) read.add(patReadKey(pat, now));
   for (const n of notices) for (const k of noticeKeys(n)) read.add(k);
   saveRead();
@@ -343,7 +304,7 @@ function markAllRead(): void {
 
 /**
  * 讀到一張工作項目最新的內容（打開、在 oMarker 裡改了之後重新讀取）：跟查到的時候比，指派給別人（或取消指派）、
- * 已經結束的（Closed、Removed），馬上從清單拿掉（到期的幾組與「新指派或有更新」）；還是你的就換上最新的狀態、目標日期與標題。
+ * 已經結束的，馬上從到期的幾組拿掉；「新指派或有更新」那一筆，不是你的就拿掉，結束的算已讀並寫出原因；還是你的就換上最新的狀態、目標日期與標題。
  * 只看到期清單或背景檢查查到的（指派給你的）那幾張，別人的工作項目打開了也不動。
  */
 export function workItemSettled(item: AdoWorkItem): void {
@@ -351,16 +312,24 @@ export function workItemSettled(item: AdoWorkItem): void {
   if (!was) return;
   const tone = stateTone(item.state);
   const reassigned = (was.assignedTo ?? "") !== (item.assignedTo ?? "");
-  const gone = reassigned || tone === "closed" || tone === "removed";
+  const note = reassigned
+    ? item.assignedTo
+      ? t("已改派給 {name}", { name: item.assignedTo })
+      : t("已取消指派")
+    : tone === "closed"
+      ? t("已完成")
+      : tone === "removed"
+        ? t("已移除")
+        : null;
   if (dueItems.some((w) => w.id === item.id)) {
-    dueItems = gone
+    dueItems = note
       ? dueItems.filter((w) => w.id !== item.id)
       : dueItems.map((w) => (w.id === item.id ? { ...w, state: item.state, title: item.title, targetDate: item.targetDate !== undefined ? item.targetDate : w.targetDate } : w));
     storage.save("due-items", JSON.stringify(dueItems));
   }
-  if (gone) {
-    // 改派給別人、取消指派、已經結束：不用再處理，從通知清單拿掉。
-    const settled = dropNotices(notices, item.id);
+  if (note) {
+    // 改派給別人、取消指派：已經不是你的，不留在通知清單；結束的寫出原因。
+    const settled = reassigned ? dropNotices(notices, item.id) : settleNotices(notices, item.id, note);
     if (settled.keys.length) {
       notices = settled.list;
       storage.save("notices", JSON.stringify(notices));
@@ -376,42 +345,14 @@ export function dueChanged(): void {
   if (available() && dueOn()) void checkDue();
 }
 
-/** 這幾張處理完了：不再提醒（不列在清單、不發通知）；目標日期之後被改了才重新算。 */
-function dismiss(...list: Due[]): void {
-  dismissed = { ...dismissed, ...Object.fromEntries(list.map((e) => [String(e.item.id), e.item.targetDate ?? ""])) };
+/** 這一張不再提醒（不列在清單、不發通知）；目標日期之後被改了才重新算。 */
+function dismiss(e: Due): void {
+  dismissed = { ...dismissed, [String(e.item.id)]: e.item.targetDate ?? "" };
   // 只留還查得到的項目（結束、改期的不必一直記著）。
   const known = new Set(dueItems.map((w) => String(w.id)));
   dismissed = Object.fromEntries(Object.entries(dismissed).filter(([id]) => known.has(id)));
   storage.save("due-dismissed", JSON.stringify(dismissed));
-}
-
-/** 這幾則處理完了：從清單拿掉（每一次都算已讀）；之後又有更新才會再列。 */
-function removeNotices(list: NoticeEntry[]): void {
-  const gone = new Set(list);
-  for (const n of list) for (const k of noticeKeys(n)) read.add(k);
-  notices = notices.filter((n) => !gone.has(n));
-  storage.save("notices", JSON.stringify(notices));
-  saveRead();
-}
-
-/** 權杖的提醒處理完了：今天不再列（隔天還沒更新權杖就再列）。 */
-function patDone(pat: { date: string }, now: Date): void {
-  read.add(patReadKey(pat, now));
-  saveRead();
-  storage.save(PAT_DONE, patReadKey(pat, now));
-}
-
-/** 「移除已看過的」：打開過的都從清單移除（沒看過的留著）。 */
-function removeRead(): void {
-  const now = new Date();
-  const pat = patShown(now);
-  if (pat && read.has(patReadKey(pat, now))) patDone(pat, now);
-  const due = entries(now).filter((e) => read.has(dueReadKey(e, now)));
-  if (due.length) dismiss(...due);
-  removeNotices(current(now).filter((n) => !noticeUnread(n, read)));
   render();
-  // 按鈕變灰了：焦點移到清單上（還有的話）。
-  if (document.activeElement === document.body) $("notifications-host")?.querySelector<HTMLElement>(".notif-open")?.focus();
 }
 
 /** 打開一則通知：這一張的每一次都算已讀。 */
@@ -428,64 +369,45 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
 }
 
 /**
- * 按了一列的「處理完」：從清單移除，焦點移到原本下一列的「處理完」（用鍵盤可以一列一列處理下去），沒有了就移到上一列。
+ * 圖釘：把這張工作項目放到左側圖示列（和工作項目「放到左側圖示列」同一份捷徑），再按一次從圖示列移除。
+ * 清單不關，已經放了的圖釘用強調色。
  */
-function doneClicked(b: HTMLElement, remove: () => void): void {
-  const host = $("notifications-host");
-  const all = host ? [...host.querySelectorAll<HTMLElement>(".notif-done")] : [];
-  const at = all.indexOf(b);
-  remove();
-  render();
-  const now = host ? [...host.querySelectorAll<HTMLElement>(".notif-done")] : [];
-  (now[Math.min(at, now.length - 1)] ?? host?.querySelector<HTMLElement>("#notif-today"))?.focus();
+function pinButton(w: { id: number; kind?: string; title: string }): HTMLElement {
+  const item = { workItem: w.id, kind: w.kind ?? "", title: w.title };
+  const pinned = barShortcuts.some((s) => sameShortcut(s, item));
+  const b = el("button", "notif-pin");
+  b.type = "button";
+  b.setAttribute("aria-pressed", String(pinned));
+  const label = pinned ? t("從左側圖示列移除") : t("放到左側圖示列");
+  b.title = label;
+  b.setAttribute("aria-label", t("{label}：{title}", { label, title: w.title }));
+  b.append(icon("pin"));
+  b.addEventListener("click", () => {
+    toggleWorkItemShortcut({ id: w.id, kind: w.kind ?? "", title: w.title });
+    fill();
+    box.querySelector<HTMLElement>(`.notif-item[data-id="${w.id}"] .notif-pin`)?.focus();
+  });
+  return b;
 }
 
-interface RowSpec {
-  title: string;
-  meta: string;
-  unread: boolean;
-  open(): void;
-  /** 處理完：從清單移除。 */
-  done(): void;
-  /** 工作項目的編號與類型（圖示的顏色、標出目前開著的那一列）。 */
-  id?: number;
-  kind?: string;
-  icon?: string;
-}
-
-/**
- * 清單的一列：沒看過的前面有圓點，類型的圖示，標題（太長截掉）與下面的小字；右邊是「處理完」。
- * 點了在主要區域打開，清單留著（目前開著的那一列標出來）。
- */
-function row(r: RowSpec): HTMLElement {
+/** 清單的一列：標題（太長截掉）、下面的小字；沒看過的前面有圓點。`extras` 是右邊的小按鈕（釘選、不再提醒）。 */
+function row(title: string, meta: string, unread: boolean, open: () => void, ...extras: HTMLElement[]): HTMLElement {
   const item = el("div", "notif-item");
-  item.classList.toggle("unread", r.unread);
+  item.classList.toggle("unread", unread);
   const b = el("button", "notif-open");
   b.type = "button";
-  b.title = r.title;
+  b.title = title;
   const dot = el("span", "notif-dot");
   dot.setAttribute("aria-hidden", "true");
-  const glyph = icon(r.icon ?? "square-kanban");
-  glyph.classList.add("notif-kind");
-  if (r.kind) glyph.dataset.wiKind = kindKey(r.kind);
   const text = el("span", "notif-text");
-  text.append(el("span", "notif-title", r.title), el("span", "notif-meta", r.meta));
-  b.append(dot, glyph, text);
-  if (r.unread) b.setAttribute("aria-label", t("{title}（沒看過）", { title: r.title }));
+  text.append(el("span", "notif-title", title), el("span", "notif-meta", meta));
+  b.append(dot, text);
+  if (unread) b.setAttribute("aria-label", t("{title}（沒看過）", { title }));
   b.addEventListener("click", () => {
-    r.open();
-    // 打開工作項目要等伺服器；先標出來，讀到之後分頁列會再對一次。
-    if (r.id) markCurrent(r.id);
+    box.hidePopover();
+    open();
   });
-  const done = el("button", "notif-done");
-  done.type = "button";
-  const label = t("處理完");
-  done.title = t("處理完，從清單移除");
-  done.setAttribute("aria-label", t("{label}：{title}", { label, title: r.title }));
-  done.append(icon("check"));
-  done.addEventListener("click", () => doneClicked(done, r.done));
-  item.append(b, done);
-  if (r.id) item.dataset.id = String(r.id);
+  item.append(b, ...extras);
   return item;
 }
 
@@ -493,21 +415,20 @@ function dueRow(e: Due, now: Date): HTMLElement {
   const w = e.item;
   const date = e.time ? t("{date} {time}", { date: shortDate(w.targetDate), time: e.time }) : shortDate(w.targetDate);
   const meta = [t("{kind} {id}", { kind: w.kind, id: w.id }), dueLabel(e), e.when === "today" ? "" : t("目標日期 {date}", { date })].filter(Boolean).join("・");
+  const mute = el("button", "notif-mute");
+  mute.type = "button";
+  const label = t("不再提醒");
+  mute.title = t("不再提醒這一張（目標日期改了才會再提醒）");
+  mute.setAttribute("aria-label", t("{label}：{title}", { label, title: w.title }));
+  mute.append(icon("bell-off"), el("span", "", label));
+  mute.addEventListener("click", () => dismiss(e));
   const key = dueReadKey(e, now);
-  const item = row({
-    title: w.title,
-    meta,
-    unread: !read.has(key),
-    id: w.id,
-    kind: w.kind,
-    open: () => {
-      markRead(key);
-      void openWorkItemById(w.id);
-    },
-    done: () => dismiss(e),
-  });
+  const item = row(w.title, meta, !read.has(key), () => {
+    markRead(key);
+    void openWorkItemById(w.id);
+  }, pinButton(w), mute);
+  item.dataset.id = String(w.id);
   item.dataset.due = e.when;
-  item.querySelector(".notif-done")!.setAttribute("title", t("處理完，從清單移除（目標日期改了會再列出來）"));
   return item;
 }
 
@@ -525,31 +446,15 @@ function noticeMeta(n: NoticeEntry): string {
   return [what, n.note ?? noticeMark(n), ago].join("・");
 }
 
-/** 「今天」總覽用（app/today.ts）：通知裡「新指派或有更新」的那幾則，點了和在通知裡點一樣（算已讀、打開）。 */
+/** 「今天」總覽用（app/today.ts）：鈴鐺裡「新指派或有更新」的那幾則，點了和在鈴鐺裡點一樣（算已讀、打開）。 */
 export function todayNotices(): { title: string; meta: string; unread: boolean; open(): void }[] {
   return current().map((n) => ({ title: n.title, meta: noticeMeta(n), unread: noticeUnread(n, read), open: () => openNotice(n) }));
 }
 
 function noticeRow(n: NoticeEntry): HTMLElement {
-  return row({ title: n.title, meta: noticeMeta(n), unread: noticeUnread(n, read), id: n.id, kind: n.kind, open: () => openNotice(n), done: () => removeNotices([n]) });
-}
-
-/** 主要區域開著的那一張工作項目在清單上標出來（`id` 是剛點的、還在讀的那一張）。 */
-function markCurrent(id?: number): void {
-  const m = /^ado:(\d+)$/.exec(app.issueKey ?? "");
-  const open = id ?? (m ? Number(m[1]) : null);
-  for (const b of $("notifications-host")?.querySelectorAll<HTMLElement>(".notif-item") ?? []) {
-    const on = !!open && b.dataset.id === String(open);
-    b.classList.toggle("current", on);
-    const button = b.querySelector(".notif-open")!;
-    if (on) button.setAttribute("aria-current", "true");
-    else button.removeAttribute("aria-current");
-  }
-}
-
-/** 切換分頁之後（work-items-panel.ts 的 markBarShortcuts）：清單上標出開著的那一張。 */
-export function markNoticeCurrent(): void {
-  if (panelOpen()) markCurrent();
+  const item = row(n.title, noticeMeta(n), noticeUnread(n, read), () => openNotice(n), ...(n.id ? [pinButton({ id: n.id, kind: n.kind, title: n.title })] : []));
+  if (n.id) item.dataset.id = String(n.id);
+  return item;
 }
 
 /**
@@ -566,26 +471,25 @@ function moreButton(group: string, label: string, glyph: "chevron-down" | "chevr
     if (more) expanded.add(group);
     else expanded.delete(group);
     fill();
-    const host = $("notifications-host")!;
-    const target = more ? host.querySelectorAll<HTMLElement>(`[data-group="${group}"] .notif-open`)[NOTICE_SHOWN] : host.querySelector<HTMLElement>(`#notif-more-${group}`);
+    const target = more ? box.querySelectorAll<HTMLElement>(`[data-group="${group}"] .notif-open`)[NOTICE_SHOWN] : box.querySelector<HTMLElement>(`#notif-more-${group}`);
     target?.focus();
   });
   return b;
 }
 
-/** 重畫清單的內容（面板開著的時候）。 */
+/** 重畫清單的內容。 */
 function fill(): void {
-  const host = $("notifications-host");
-  if (!host) return;
   const now = new Date();
-  const keep = host.scrollTop;
-  // 重畫之後焦點留在原來的按鈕上（按了「重試」、「再顯示」）。
-  const focused = host.contains(document.activeElement) ? document.activeElement?.id : "";
-  const clear = $<HTMLButtonElement>("notif-clear-read");
-  const readAll = $<HTMLButtonElement>("notif-read-all");
-  const unread = unreadCount(now);
-  if (readAll) readAll.disabled = !unread;
-  if (clear) clear.disabled = remainingCount(now) === unread;
+  const keep = box.scrollTop;
+  // 重畫之後焦點留在原來的按鈕上（按了「重試」、「全部標示為已讀」）。
+  const focused = box.contains(document.activeElement) ? document.activeElement?.id : "";
+  const head = el("div", "notif-head");
+  const all = el("button", "notif-all", t("全部標示為已讀"));
+  all.type = "button";
+  all.id = "notif-read-all";
+  all.disabled = !unreadCount(now);
+  all.addEventListener("click", markAllRead);
+  head.append(el("strong", "", t("通知")), all);
 
   const body = el("div", "notif-body");
   // 每一組先列 5 項，其餘收在「再顯示 n 項」；組名的數字是全部的數量。
@@ -593,11 +497,9 @@ function fill(): void {
     if (!rows.length) return;
     const section = el("section", "notif-group");
     section.dataset.group = id;
-    const h = el("div", "notif-group-head");
-    h.append(el("span", "", title), el("span", "notif-group-count", String(rows.length)));
+    const h = el("div", "menu-head", t("{title}（{n}）", { title, n: rows.length }));
     h.setAttribute("role", "heading");
     h.setAttribute("aria-level", "3");
-    h.setAttribute("aria-label", t("{title}（{n}）", { title, n: rows.length }));
     const { shown, hidden } = collapse(rows, expanded.has(id));
     section.append(h, ...shown);
     if (hidden) section.append(moreButton(id, t("再顯示 {n} 項", { n: hidden }), "chevron-down", true));
@@ -605,29 +507,24 @@ function fill(): void {
     body.append(section);
   };
   // 權杖快到期：最上面，點一下打開設定更新權杖。
-  const pat = patShown(now);
+  const pat = patEntry(now);
   if (pat) {
     const key = patReadKey(pat, now);
-    const item = row({
-      title: t("Azure DevOps 的權杖：{label}", { label: patLabel(pat.days) }),
-      meta: t("到期日 {date}・按一下更新權杖", { date: pat.date.replaceAll("-", "/") }),
-      unread: !read.has(key),
-      icon: "lock",
-      open: () => {
-        markRead(key);
-        openPatRenew();
-      },
-      done: () => patDone(pat, now),
+    const title = t("Azure DevOps 的權杖：{label}", { label: patLabel(pat.days) });
+    const meta = t("到期日 {date}・按一下更新權杖", { date: pat.date.replaceAll("-", "/") });
+    const item = row(title, meta, !read.has(key), () => {
+      markRead(key);
+      openPatRenew();
     });
     item.id = "notif-pat";
-    item.querySelector(".notif-done")!.setAttribute("title", t("處理完，今天不再列出（還沒更新權杖的話，明天再列出來）"));
     group("pat", t("權杖快到期"), [item]);
   }
   const list = entries(now);
   const of = (when: Due["when"]) => list.filter((e) => e.when === when).map((e) => dueRow(e, now));
   group("today", t("今天到期"), of("today"));
   group("overdue", t("已過期"), of("overdue"));
-  group("assigned", t("新指派或有更新"), current(now).map(noticeRow));
+  const log = current(now);
+  group("assigned", t("新指派或有更新"), log.map(noticeRow));
 
   const status: HTMLElement[] = [];
   // 查詢失敗：寫出原因與「重試」；下面仍然是上次查到的內容。
@@ -649,44 +546,19 @@ function fill(): void {
   // 讀取中：先顯示上次查到的，上面說明還在讀。
   const failed = status.length > 0;
   if (dueLoading && !dueLoaded && !failed) status.push(el("div", "notif-status", t("讀取中…")));
-  // 查不到時不寫「都處理完了」：不知道有沒有。
+  // 查不到時不寫「目前沒有通知」：不知道有沒有。
   if (!body.childElementCount && !(dueLoading && !dueLoaded) && !failed) {
     const off = !dueOn() && !app.settings.value.adoNotify;
-    const empty = el("div", "notif-empty");
-    empty.append(icon(off ? "bell-off" : "check"), el("span", "", off ? t("通知都關掉了；可以在下面的「通知設定…」打開") : t("都處理完了，目前沒有通知")));
-    status.push(empty);
+    status.push(el("div", "notif-empty", off ? t("通知都關掉了；可以在下面的「通知設定…」打開") : t("目前沒有通知")));
   }
-  host.replaceChildren(...status, body);
-  markCurrent();
-  host.scrollTop = keep;
-  if (focused) host.querySelector<HTMLElement>(`#${focused}:not(:disabled)`)?.focus();
-}
 
-/** 打開通知（左側的「通知」面板；標題列的鈴鐺、指令面板、點了合成一則的通知都走這裡）。 */
-export function openNotifications(): void {
-  if (!available()) return;
-  showPanel("notifications");
-  $("notifications-host")?.querySelector<HTMLElement>(".notif-open")?.focus();
-}
-
-/** 切到「通知」面板：畫出清單，順便查一次（手上的清單可能是十幾分鐘前的；剛查過就不再問伺服器）。 */
-export function notificationsShown(): void {
-  fill();
-  if (available()) void checkDue(Date.now() - lastFetch > 60_000);
-}
-
-/** 連線或中斷 Azure DevOps 之後：圖示和鈴鐺跟著出現或藏起來。 */
-export function notificationsAccountChanged(): void {
-  renderBell();
-  if (available()) void checkDue();
-  else clearTimeout(timer);
-}
-
-/** 面板標題列的按鈕與最下面的「今天總覽」「通知設定…」（index.html 裡的位置，這裡接上動作）。 */
-function initPanel(): void {
-  $("notif-read-all")?.addEventListener("click", markAllRead);
-  $("notif-clear-read")?.addEventListener("click", removeRead);
-  $("notif-settings")?.addEventListener("click", () => {
+  const foot = el("div", "notif-foot");
+  const settings = el("button", "notif-settings");
+  settings.type = "button";
+  settings.id = "notif-settings";
+  settings.append(icon("settings"), el("span", "", t("通知設定…")));
+  settings.addEventListener("click", () => {
+    box.hidePopover();
     settingsDialog.open("Azure DevOps");
     // 設定是用到才載入的：等那一頁出現再捲到「通知」那一組。
     let tries = 0;
@@ -698,7 +570,39 @@ function initPanel(): void {
     requestAnimationFrame(scroll);
   });
   // 「今天」總覽：這些通知加上提到我、進行中的工作、Wiki 最近的修改，開在分頁裡。
-  $("notif-today")?.addEventListener("click", () => void import("./today.ts").then(({ openToday }) => openToday()));
+  const today = el("button", "notif-settings notif-today");
+  today.type = "button";
+  today.id = "notif-today";
+  today.append(icon("sun"), el("span", "", t("今天總覽")));
+  today.addEventListener("click", () => {
+    box.hidePopover();
+    void import("./today.ts").then(({ openToday }) => openToday());
+  });
+  foot.append(today, settings);
+  box.replaceChildren(head, ...status, body, foot);
+  box.scrollTop = keep;
+  if (focused) (box.querySelector<HTMLElement>(`#${focused}:not(:disabled)`) ?? box.querySelector<HTMLElement>(".notif-open, #notif-settings"))?.focus();
+}
+
+/** 放在鈴鐺下面，一律留在視窗內；太高時限制高度、裡面捲動。 */
+function place(): void {
+  box.style.maxHeight = "";
+  const { width, height } = box.getBoundingClientRect();
+  const p = placeMenu(bell.getBoundingClientRect(), { width, height }, { width: window.innerWidth, height: window.innerHeight });
+  Object.assign(box.style, { left: `${p.left}px`, top: `${p.top}px`, right: "auto", bottom: "auto", maxHeight: `${p.maxHeight}px` });
+}
+
+/** 打開通知清單（鈴鐺、指令面板、點了合成一則的通知都走這裡）。 */
+export function openNotifications(): void {
+  if (!available() || box.matches(":popover-open")) return;
+  box.showPopover();
+}
+
+/** 連線或中斷 Azure DevOps 之後：鈴鐺跟著出現或藏起來。 */
+export function notificationsAccountChanged(): void {
+  renderBell();
+  if (available()) void checkDue();
+  else clearTimeout(timer);
 }
 
 export function initNotifications(): void {
@@ -711,10 +615,44 @@ export function initNotifications(): void {
   badge.className = "top-bell-badge";
   badge.hidden = true;
   bell.append(icon("bell"), badge);
+  bell.setAttribute("aria-haspopup", "dialog");
+  bell.setAttribute("aria-expanded", "false");
   // 排在最前面：助理按鈕與側邊欄開關（◧ ◨）的左邊。
   actions.prepend(bell);
-  bell.addEventListener("click", openNotifications);
-  initPanel();
+
+  box.className = "menu notif-popover";
+  box.id = "notifications-popover";
+  box.popover = "auto";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-label", t("通知"));
+  containWheel(box);
+  document.body.append(box);
+  bell.popoverTargetElement = box;
+  box.addEventListener("beforetoggle", (e) => {
+    const opening = (e as ToggleEvent).newState === "open";
+    bell.setAttribute("aria-expanded", String(opening));
+    // 關掉之後再打開：每一組都恢復成收合。
+    if (!opening) {
+      expanded.clear();
+      return;
+    }
+    fill();
+    // 開啟後才量得到大小，定位好之前先不顯示。
+    box.style.visibility = "hidden";
+  });
+  box.addEventListener("toggle", (e) => {
+    if ((e as ToggleEvent).newState !== "open") return;
+    place();
+    box.style.visibility = "";
+    box.querySelector<HTMLElement>(".notif-open, #notif-settings")?.focus();
+    // 打開時順便查一次（手上的清單可能是十幾分鐘前的；剛查過就不再問伺服器）。
+    void checkDue(Date.now() - lastFetch > 60_000).then(() => {
+      if (box.matches(":popover-open")) place();
+    });
+  });
+  window.addEventListener("resize", () => {
+    if (box.matches(":popover-open")) place();
+  });
 
   commands.register({
     id: "notifications-open",
@@ -748,7 +686,7 @@ export function initNotifications(): void {
   if (available()) void checkDue();
 }
 
-/** 設定裡改了權杖的到期日：圖示與清單跟著更新，今天該提醒的馬上提醒。 */
+/** 設定裡改了權杖的到期日：鈴鐺與清單跟著更新，今天該提醒的馬上提醒。 */
 function patExpiryChanged(): void {
   if (!available()) return;
   remindPat();
