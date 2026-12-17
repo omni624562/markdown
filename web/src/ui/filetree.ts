@@ -463,6 +463,20 @@ export class FileTree {
     row.focus();
   }
 
+  #revealFrame = 0;
+  /**
+   * 把目前的檔案捲進畫面：等這個畫面畫好之後才做。切換分頁時編輯區、預覽剛換上另一份文件，
+   * 這時捲動會逼瀏覽器馬上把整個畫面（長文件）重新排版一次，之後畫面更新時又排一次。
+   */
+  #reveal(row: HTMLElement): void {
+    cancelAnimationFrame(this.#revealFrame);
+    this.#revealFrame = requestAnimationFrame(() =>
+      setTimeout(() => {
+        if (row.isConnected && row.getAttribute("aria-selected") === "true") row.scrollIntoView({ block: "nearest" });
+      }),
+    );
+  }
+
   #markActive(): void {
     let found = false;
     for (const row of this.#el.querySelectorAll<HTMLElement>(".tree-row")) {
@@ -470,7 +484,7 @@ export class FileTree {
       row.setAttribute("aria-selected", String(on));
       if (on) {
         found = true;
-        row.scrollIntoView({ block: "nearest" });
+        this.#reveal(row);
       }
     }
     // 至少讓一列可以用 Tab 鍵聚焦。
