@@ -53,7 +53,7 @@ flate2 = "1.1"
 brotli-decompressor = "6.0.1"
 cfb = "0.17"
 # SSH 遠端資料夾（SFTP）。用 ring（rustls 已經在用），不多編譯一套密碼學程式庫。
-russh = { version = "0.65.0", default-features = false, features = ["ring", "rsa", "flate2"] }
+russh = { version = "0.66.1", default-features = false, features = ["ring", "rsa", "flate2"] }
 russh-sftp = "3.0.1"
 # 自動更新
 ureq = { version = "3.4.2", default-features = false, features = ["rustls", "platform-verifier", "win-system-proxy"] }
