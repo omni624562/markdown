@@ -44,10 +44,11 @@ export async function replaceAttachment(owner: { id: number; project: string }, 
 }
 
 /** `owner` 是附件所在的工作項目，`url`、`name` 是附件的網址與檔名。 */
-export function attachmentSaver(owner: { id: number; project: string }, url: string, name: string): SheetSaver {
+export function attachmentSaver(owner: { id: number; project: string }, url: string, name: string, start = false): SheetSaver {
   // 存過一次之後，換掉的是剛上傳的那一個。
   let current = url;
   return {
+    start,
     async save(bytes) {
       const next = await replaceAttachment(owner, current, name, bytes);
       if (next === null) return false;

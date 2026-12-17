@@ -69,6 +69,8 @@ export interface SheetEditHost {
 export interface SheetSaver {
   /** 存好時回傳 true；使用者取消（例如不覆蓋別人的修改）時回傳 false。`state.base` 是開啟或上次存好時的內容。 */
   save(bytes: Uint8Array, state: { base: ArrayBuffer; hash?: string }): Promise<boolean>;
+  /** 一開啟就進入修改（附件清單按「修改內容」開的 Word 附件；用過一次就清掉）。 */
+  start?: boolean;
 }
 
 /** 存回目前開啟的資料夾裡的檔案：開啟之後在別的地方被改過（例如在 Excel 裡存過）時先問要不要覆蓋。 */

@@ -28,7 +28,11 @@ const DETAIL = {
   details: null,
   rev: 3,
   relations: [],
-  attachments: [attachment("交付報告.md", OLD), attachment("測試案例.xlsx", "https://ado.test/c/_apis/wit/attachments/x1")],
+  attachments: [
+    attachment("交付報告.md", OLD),
+    attachment("測試案例.xlsx", "https://ado.test/c/_apis/wit/attachments/x1"),
+    attachment("會議紀錄.pdf", "https://ado.test/c/_apis/wit/attachments/x2"),
+  ],
   comments: [],
 };
 
@@ -40,7 +44,7 @@ async function openItem(page) {
   await page.locator(".ado-att", { hasText: "交付報告.md" }).waitFor();
 }
 
-test("文字檔附件：鉛筆開始修改，Ctrl+S 上傳成同名的新附件並拿掉原本的，CRLF 照原樣；Excel 附件沒有鉛筆", async () => {
+test("文字檔附件：鉛筆開始修改，Ctrl+S 上傳成同名的新附件並拿掉原本的，CRLF 照原樣；Excel 附件也有鉛筆、PDF 沒有", async () => {
   const { page, context, errors } = await open({
     desktop: {
       ado_account: { url: "https://ado.test/c", name: "王小明" },
@@ -50,7 +54,9 @@ test("文字檔附件：鉛筆開始修改，Ctrl+S 上傳成同名的新附件�
     },
   });
   await openItem(page);
-  assert.equal(await page.locator(".ado-att", { hasText: "測試案例.xlsx" }).locator(".ado-att-edit").count(), 0);
+  // Excel、Word 也有鉛筆（在內建檢視裡修改）；PDF 不能改，沒有鉛筆。
+  assert.equal(await page.locator(".ado-att", { hasText: "測試案例.xlsx" }).locator(".ado-att-edit").count(), 1);
+  assert.equal(await page.locator(".ado-att", { hasText: "會議紀錄.pdf" }).locator(".ado-att-edit").count(), 0);
   // 清單：沒有鉛筆的那一列留空位，另存、刪除上下對齊。
   await page.locator(".issue-body button", { hasText: "清單" }).click();
   const saves = page.locator(".issue-body tr .ado-att-cell-save button[aria-label^='另存']");

@@ -168,9 +168,11 @@ test("工作項目的 Word 附件也可以修改：存檔時上傳成同名的�
   await page.locator("dialog[open] input").first().fill("#42");
   await page.locator("dialog[open] [role=option]").first().waitFor();
   await page.keyboard.press("Enter");
-  await page.locator(".ado-att", { hasText: "系統設計書.docx" }).click();
+  // 附件清單的鉛筆（修改內容）：開啟後直接進入修改，不用再按「修改文字」。
+  await page.locator(".ado-att", { hasText: "系統設計書.docx" }).locator(".ado-att-edit").click();
   const content = page.locator(".office-view .office-view-content").last();
-  await content.locator(".doc-edit-start").click();
+  await content.locator(".doc-editor").waitFor();
+  assert.ok(await content.locator(".doc-edit-start").isHidden());
   await content.locator(".doc-editor p").nth(2).click();
   await page.keyboard.press("End");
   await page.keyboard.type("已確認。");

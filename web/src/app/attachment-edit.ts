@@ -1,5 +1,6 @@
 /**
- * 工作項目的文字檔附件（.md、.txt、.json、.csv…）在分頁裡修改：附件清單那一列的「修改」（鉛筆），
+ * 工作項目的附件在 oMarker 裡修改。Excel、Word 在內建檢視裡修改（app/sheet-edit.ts、app/doc-edit.ts）；
+ * 文字檔（.md、.txt、.json、.csv…）在分頁裡修改：附件清單那一列的「修改」（鉛筆），
  * 或閱讀附件時標頭的「編輯」。閱讀的分頁換成編輯（同一個位置），Ctrl+S 存回：Azure DevOps 的附件不能覆蓋，
  * 所以和 Excel、Word 附件一樣用同樣的檔名上傳成新的附件、再拿掉原本的那一個（app/attachment-sheet.ts）。
  * 原本的換行（CRLF）與 BOM 照原樣存回。編完按狀態列的「完成編輯」換回閱讀（和 Wiki 頁面一樣）。
@@ -11,7 +12,7 @@ import { notTextReason } from "../kinds.ts";
 import { kindFromFileName } from "../../pkg/md_wasm.js";
 import { saveDraft } from "../session.ts";
 import { announce, toast } from "../ui/toast.ts";
-import { showRepoFile } from "./ado-files.ts";
+import { openAttachment, showRepoFile } from "./ado-files.ts";
 import { replaceAttachment } from "./attachment-sheet.ts";
 import { app } from "./context.ts";
 import { anchorItems, closeItemsWhere, itemSlot, openNextBeside, tabOrder } from "./item-tabs.ts";
@@ -25,9 +26,9 @@ const same = (a: string, b: string) => {
   return key(a) === key(b);
 };
 
-/** 這個附件能不能在 oMarker 裡修改（文字檔、連著 Azure DevOps 的桌面版）。 */
+/** 這個附件能不能在 oMarker 裡修改：文字檔，和在內建檢視裡修改的 Excel、Word（連著 Azure DevOps 的桌面版）。 */
 export function attachmentEditable(name: string): boolean {
-  return !!desktop && attachmentKind(name) === "text";
+  return !!desktop && (attachmentKind(name) === "text" || /\.(xlsx|docx)$/i.test(name));
 }
 
 /** 開始修改附件（`href` 是附件的連結，`owner` 是它所在的工作項目）；已經在修改就切換過去。 */
@@ -35,6 +36,8 @@ export async function editAttachment(owner: Owner, href: string): Promise<void> 
   const base = app.ado?.account?.url;
   const link = desktop && base ? attachmentLink(href, base) : null;
   if (!link) return;
+  // Excel、Word：開內建的檢視修改（Excel 一開就能改，Word 直接進入「修改文字」）。
+  if (/\.(xlsx|docx)$/i.test(link.name)) return void openAttachment(href, owner, true);
   const open = app.docs.find((d) => d.attachment && same(d.attachment.url, link.url));
   if (open) return app.activate(open);
   const raw = await desktop!.adoAttachmentText(link.url);
