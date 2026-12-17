@@ -58,3 +58,6 @@ updates:
       # 和 Tauri 的 WebView2 型別也接不起來。等 Tauri 升級時和 windows-core 一起升。
       - dependency-name: "windows"
         update-types: ["version-update:semver-major"]
+      # windows-sys 也一樣：Tauri 與其他套件（mio、rfd、arboard…）都用 0.61，自己升只會多編一份，等它們一起升。
+      - dependency-name: "windows-sys"
+        update-types: ["version-update:semver-major"]
