@@ -185,7 +185,8 @@ function moved(src: Source, gap: Gap): string | null {
 }
 
 function hideHandle(): void {
-  if (handle) handle.hidden = true;
+  // 已經藏起來就不要再設（見 live-drag.ts 的 hide：重設 hidden 會讓 Windows 上的游標閃）。
+  if (handle && !handle.hidden) handle.hidden = true;
   hovered = null;
 }
 
