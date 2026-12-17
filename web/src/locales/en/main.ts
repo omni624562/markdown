@@ -1454,4 +1454,12 @@ export const main: Record<string, Translation> = {
   "問助理…（/ 選動作）": "Ask the assistant… (/ for actions)",
   "問助理…（Enter 送出、Shift+Enter 換行、/ 選動作）": "Ask the assistant… (Enter to send, Shift+Enter for a new line, / for actions)",
   "助理的動作": "Assistant actions",
+  "放棄": "Discard",
+  "已放棄": "Discarded",
+  "到建議的位置": "Go to Suggestion",
+  "助理建議插入": "Assistant suggests inserting",
+  "助理建議改成": "Assistant suggests changing it to",
+  "建議插入的內容標在文件裡，看過再套用。": "The suggested text is shown in the document. Review it, then apply.",
+  "要改的地方標在文件裡（刪除線是原本的文字），看過再套用。": "The changes are marked in the document (struck-through text is the original). Review them, then apply.",
+  "建議標在送出時的那個分頁裡，請切回那個分頁。": "The suggestion is in the tab you sent it from. Switch back to that tab.",
 };

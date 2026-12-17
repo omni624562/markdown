@@ -1173,7 +1173,6 @@ export const ui: Record<string, Translation> = {
   "複製表格": "Copy table",
   "把這一塊插入到游標處": "Insert this block at the cursor",
   "已插入（可以按 Ctrl+Z 復原）": "Inserted (press Ctrl+Z to undo)",
-  "已略過": "Skipped",
   "思考中…": "Thinking…",
   "打開設定": "Open Settings",
   "要先在設定開啟「允許上網查資料」": "Turn on “Allow web search” in Settings first",

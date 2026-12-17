@@ -100,9 +100,11 @@ test("浮動格式列的「助理」按鈕：列出取代選取文字的動作�
   const card = panel.locator(".assistant-card");
   await card.waitFor();
   assert.equal(await card.isVisible(), true);
-  // 還沒套用：文件沒變。
-  assert.equal(await page.locator(".cm-content").textContent(), "我們下週要討論備份的事情，王小明負責準備資料。");
+  // 還沒套用：文件沒變，建議標在文件裡（原本的文字畫刪除線，新的內容接在下面）。
+  assert.equal(await docText(page), "我們下週要討論備份的事情，王小明負責準備資料。");
+  assert.equal(await page.locator(".cm-ai-add").textContent(), "- 下週討論備份\n- 王小明準備資料");
   await card.getByRole("button", { name: "套用" }).click();
+  await page.locator(".cm-ai-suggest").waitFor({ state: "detached" });
   // 即時預覽會把「-」畫成圓點：直接讀編輯器的內容。
   assert.equal(await docText(page), "- 下週討論備份\n- 王小明準備資料");
   assert.equal((await sends(page)).length, 1);
@@ -141,9 +143,11 @@ test("右鍵選單的「助理」：和浮動格式列同一組動作（含自�
   assert.equal(saved.at(-1), "en");
   const card = panel.locator(".assistant-card");
   await card.waitFor();
-  assert.equal(await page.locator(".cm-content").textContent(), "李大同明天把報告交給我。");
-  await card.getByRole("button", { name: "套用" }).click();
-  assert.equal(await page.locator(".cm-content").textContent(), "Li Datong will hand me the report tomorrow.");
+  assert.equal(await docText(page), "李大同明天把報告交給我。");
+  // 文件裡的「套用」和面板上的一樣；面板上的卡片跟著變成已套用。
+  await page.locator(".cm-ai-suggest").getByRole("button", { name: "套用" }).click();
+  assert.equal(await docText(page), "Li Datong will hand me the report tomorrow.");
+  await card.getByText("已套用").waitFor();
 
   // 自訂的取代動作：送出的是設定裡的提示詞。
   await page.locator(".cm-content").focus();

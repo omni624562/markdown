@@ -14,6 +14,7 @@ import { initAssistantBatch, initBatchButton } from "./assistant-batch.ts";
 import { initUsagePanel } from "./assistant-usage.ts";
 import { type ComposerParts, type ComposerToggle, initComposer } from "./assistant-composer.ts";
 import { initSlash } from "./assistant-slash.ts";
+import { applyInline, discardInline, inlineShown, revealInline, showInline } from "./assistant-inline.ts";
 import { slashQuery } from "../slash-complete.ts";
 import { initPhoneSheet } from "./assistant-phone.ts";
 import { pdfPages } from "../pdf-pages.ts";
@@ -744,11 +745,25 @@ function blockActions(el: HTMLElement, text: string): void {
   }
 }
 
-/** 取代或插入的建議卡片：看過差異再套用。 */
+/** 套用取代或插入的建議：`from`、`to` 是要取代的範圍（插入時插在 `to` 後面，前後空一行，自成段落）。 */
+function applySuggestion(view: EditorView, from: number, to: number, insert: boolean, next: string): void {
+  if (insert) {
+    const doc = view.state.doc;
+    const { prefix, suffix } = insertPadding(to > 0 ? doc.sliceString(to - 1, to) : "", doc.sliceString(to, to + 1));
+    view.dispatch({ changes: { from: to, insert: prefix + next + suffix }, userEvent: "input.ai" });
+  } else view.dispatch({ changes: { from, to, insert: next }, userEvent: "input.ai" });
+}
+
+/**
+ * 取代或插入的建議：文件還是送出時的樣子、可以修改時，差異直接標在文件裡（app/assistant-inline.ts），
+ * 這裡的卡片只有「到建議的位置」與同樣的按鈕；文件改過、唯讀時是完整的差異卡片，看過再套用。
+ */
 function suggestionCard(el: HTMLElement, p: Pending, text: string): void {
   const r = p.range;
   const insert = p.mode === "insert";
   const next = p.mermaid ? mermaidBlock(text) : replacementText(text);
+  const view = app.editor.view;
+  const inline = !view.state.readOnly && r.to <= view.state.doc.length && view.state.sliceDoc(r.from, r.to) === r.original;
   const card = document.createElement("div");
   card.className = "assistant-card";
   const h = document.createElement("h4");
@@ -757,18 +772,6 @@ function suggestionCard(el: HTMLElement, p: Pending, text: string): void {
       ? t("插入到游標處（建議）")
       : t("插入到選取的文字後面（建議）")
     : t("取代選取的文字（建議）");
-  const diff = document.createElement("div");
-  diff.className = "assistant-diff";
-  const line = (cls: string, s: string) => {
-    const d = document.createElement("div");
-    d.className = cls;
-    d.textContent = s;
-    return d;
-  };
-  diff.append(
-    ...(insert ? [] : r.original.split("\n").map((s) => line("del", `- ${s}`))),
-    ...next.split("\n").map((s) => line("add", `+ ${s}`)),
-  );
   const bar = document.createElement("div");
   bar.className = "assistant-actions";
   const done = (message: string) => {
@@ -777,30 +780,72 @@ function suggestionCard(el: HTMLElement, p: Pending, text: string): void {
     s.textContent = message;
     bar.append(s);
   };
+  const applied = () => done(t("已套用（可以按 Ctrl+Z 復原）"));
+  /** 完整的差異卡片（文件改過、唯讀，或標在文件裡的建議因為內容改了收起來）。 */
+  const full = () => {
+    const diff = document.createElement("div");
+    diff.className = "assistant-diff";
+    const line = (cls: string, s: string) => {
+      const d = document.createElement("div");
+      d.className = cls;
+      d.textContent = s;
+      return d;
+    };
+    diff.append(...(insert ? [] : r.original.split("\n").map((s) => line("del", `- ${s}`))), ...next.split("\n").map((s) => line("add", `+ ${s}`)));
+    bar.replaceChildren(
+      cardButton(t("放棄"), () => done(t("已放棄"))),
+      cardButton(t("複製"), () => void copy(next)),
+      cardButton(
+        t("套用"),
+        () => {
+          const v = app.editor.view;
+          if (!writable(v)) return;
+          if (r.to > v.state.doc.length || v.state.sliceDoc(r.from, r.to) !== r.original) {
+            toast(t("選取的那段文字已經改過了，請重新選取再試一次"), { tone: "error" });
+            return;
+          }
+          applySuggestion(v, r.from, r.to, insert, next);
+          applied();
+        },
+        true,
+      ),
+    );
+    card.replaceChildren(h, diff, bar);
+  };
+  if (!inline) {
+    full();
+    el.append(card);
+    return;
+  }
+  const id = nextId++;
+  showInline(view, {
+    id,
+    from: r.from,
+    to: r.to,
+    insert,
+    text: next,
+    apply: (v, from, to) => applySuggestion(v, from, to, insert, next),
+    ended: (how) => (how === "applied" ? applied() : how === "discarded" ? done(t("已放棄")) : full()),
+  });
+  const note = document.createElement("p");
+  note.className = "assistant-card-note";
+  note.textContent = insert ? t("建議插入的內容標在文件裡，看過再套用。") : t("要改的地方標在文件裡（刪除線是原本的文字），看過再套用。");
+  // 建議在別的分頁（切走了）：切回那個分頁再按。
+  const here = () => {
+    if (inlineShown(app.editor.view, id)) return true;
+    toast(t("建議標在送出時的那個分頁裡，請切回那個分頁。"));
+    return false;
+  };
   bar.append(
-    cardButton(t("略過"), () => done(t("已略過"))),
+    cardButton(t("到建議的位置"), () => {
+      if (!here()) return;
+      revealInline(app.editor.view, id);
+    }),
     cardButton(t("複製"), () => void copy(next)),
-    cardButton(
-      t("套用"),
-      () => {
-        const view = app.editor.view;
-        if (!writable(view)) return;
-        if (r.to > view.state.doc.length || view.state.sliceDoc(r.from, r.to) !== r.original) {
-          toast(t("選取的那段文字已經改過了，請重新選取再試一次"), { tone: "error" });
-          return;
-        }
-        if (insert) {
-          // 插在選取的文字（或游標）後面，前後空一行，插入的內容自成段落。
-          const doc = view.state.doc;
-          const { prefix, suffix } = insertPadding(r.to > 0 ? doc.sliceString(r.to - 1, r.to) : "", doc.sliceString(r.to, r.to + 1));
-          view.dispatch({ changes: { from: r.to, insert: prefix + next + suffix }, userEvent: "input.ai" });
-        } else view.dispatch({ changes: { from: r.from, to: r.to, insert: next }, userEvent: "input.ai" });
-        done(t("已套用（可以按 Ctrl+Z 復原）"));
-      },
-      true,
-    ),
+    cardButton(t("放棄"), () => here() && discardInline(app.editor.view, id)),
+    cardButton(t("套用"), () => here() && writable(app.editor.view) && applyInline(app.editor.view, id), true),
   );
-  card.append(h, diff, bar);
+  card.append(h, note, bar);
   el.append(card);
 }
 
