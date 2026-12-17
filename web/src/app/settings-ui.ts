@@ -372,9 +372,10 @@ export function initSettingsUi(): void {
     if (app.narrowQuery.matches) app.outlineShown = false;
     app.applyLayout();
   });
-  // 手機版：大綱以抽屜方式蓋在內容上，點外面關閉。
+  // 手機版：大綱以抽屜方式蓋在內容上，點外面關閉（點了之後按鈕被重畫掉的不算外面，例如通知的「重試」「處理完」）。
   app.workspace.addEventListener("click", (e) => {
-    if (app.narrowQuery.matches && app.outlineShown && !(e.target as HTMLElement).closest(".sidebar, .activity-bar")) {
+    const target = e.target as HTMLElement;
+    if (app.narrowQuery.matches && app.outlineShown && target.isConnected && !target.closest(".sidebar, .activity-bar")) {
       app.setOutline(false);
     }
   });

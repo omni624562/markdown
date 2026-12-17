@@ -176,7 +176,7 @@ function notifyNewWorkItems(): void {
   if (!fresh.length) return;
   for (const f of fresh) notifiedWorkItems.add(f.key);
   storage.save("wi-notified", JSON.stringify([...notifiedWorkItems].slice(-300)));
-  // 標題列的鈴鐺裡也列出來（正在用 oMarker 時不跳 Windows 通知，那裡看得到）。
+  // 左側的「通知」裡也列出來（正在用 oMarker 時不跳 Windows 通知，那裡看得到）。
   recordWorkItemNotices(fresh);
   // 正在用 oMarker 時，鈴鐺上的數字就夠了。
   if (!document.hidden && document.hasFocus()) return;

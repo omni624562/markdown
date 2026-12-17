@@ -70,7 +70,7 @@ test("填了到期日：7 天以前不提醒；7 天內鈴鐺列出、發一則 
   assert.equal(await page.locator("#setting-ado-pat-expiry").inputValue(), "2027-03-01");
   await page.keyboard.press("Escape");
   await page.click("#top-notifications");
-  await page.locator("#notifications-popover .notif-foot").waitFor();
+  await page.locator("#panel-notifications .notif-foot").waitFor();
   assert.equal(await page.locator("#notif-pat").count(), 0);
   assert.deepEqual(errors, []);
   await context.close();

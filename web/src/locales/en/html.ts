@@ -26,4 +26,6 @@ export const html: Record<string, Translation> = {
   "換行的格式：Windows 是 CRLF，macOS、Linux 是 LF": "Line endings: CRLF on Windows, LF on macOS and Linux",
   "把目前的篩選放到標題列（之後點一下就回到這一組）": "Put the current filters on the title bar (click it later to return to this set)",
   "把目前的篩選放到標題列": "Put the current filters on the title bar",
+  "移除已看過的": "Clear Read",
+  "打開過的都從清單移除（沒看過的留著）": "Remove everything you've opened from the list (unread ones stay)",
 };

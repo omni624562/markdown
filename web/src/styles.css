@@ -262,40 +262,55 @@ kbd {
 .top-actions .top-bell { position: relative; }
 .top-bell-badge { position: absolute; top: 1px; right: -2px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); font: 600 10px/15px var(--font-ui); text-align: center; pointer-events: none; }
 .top-bell-badge[hidden] { display: none; }
-/* 通知清單：寬度固定（窄視窗時縮到視窗內），高度由 menu-place 限制，超過就整個捲動；標題與「通知設定…」固定在上下。 */
-.menu.notif-popover { width: min(380px, calc(100vw - 16px)); max-width: none; padding: 0; }
-.notif-head { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 8px 6px 14px; border-bottom: 1px solid var(--border); background: var(--surface-raised); }
-.notif-popover .notif-all { width: auto; min-height: 28px; padding: 0 8px; color: var(--accent); font-size: 12.5px; }
 .issue-teams.is-empty { color: var(--muted); }
-.notif-popover .notif-all:disabled { color: var(--muted); cursor: default; background: transparent; }
-.notif-body { padding: 4px; }
-.notif-status, .notif-empty { padding: 10px 14px; color: var(--muted); font-size: 12.5px; }
-.notif-empty { padding: 22px 14px; text-align: center; }
-.notif-error { display: flex; gap: 8px; align-items: center; padding: 8px 8px 8px 14px; border-bottom: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); background: var(--danger-soft); font-size: 12.5px; }
+.settings-row.pat-soon small { color: var(--danger); }
+/* 左側的「通知」面板（app/notifications.ts）：暫存區，看完、處理完就移除。標題寫還有幾則，清單捲動，最下面固定「今天總覽」「通知設定…」。 */
+.activity-badge.is-read { background: var(--border-strong); color: var(--fg); }
+.notif-panel .side-head h2 { display: flex; gap: 8px; align-items: baseline; }
+.notif-remaining { color: var(--muted); font-weight: 400; letter-spacing: 0; }
+.notif-panel .side-actions { gap: 2px; align-items: center; }
+.notif-panel .side-actions .notif-clear { width: auto; padding: 0 8px; font-size: 12px; white-space: nowrap; }
+.notif-panel .side-actions .notif-clear:not(:disabled) { color: var(--accent); }
+.notif-panel .side-actions .btn:disabled { color: var(--muted); opacity: 0.5; cursor: default; background: transparent; }
+.notif-list { padding: 0 6px 8px; }
+.notif-group + .notif-group { margin-top: 6px; }
+.notif-group-head { display: flex; justify-content: space-between; padding: 8px 8px 4px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.notif-group-count { font-weight: 400; }
+.notif-status, .notif-empty { padding: 10px 8px; color: var(--muted); font-size: 12.5px; }
+.notif-empty { display: flex; flex-direction: column; gap: 8px; align-items: center; padding: 28px 12px; text-align: center; line-height: 1.6; }
+.notif-empty .icon { width: 22px; height: 22px; opacity: 0.7; }
+.notif-error { display: flex; gap: 8px; align-items: center; margin: 4px 0; padding: 8px; border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); border-radius: 6px; background: var(--danger-soft); font-size: 12.5px; }
 .notif-error > .icon { flex: none; width: 16px; height: 16px; color: var(--danger); }
 .notif-error-text { flex: 1 1 auto; min-width: 0; display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-.notif-popover .notif-retry { flex: none; width: auto; min-height: 26px; padding: 0 10px; white-space: nowrap; }
-.notif-item { display: flex; gap: 2px; align-items: stretch; }
-.notif-popover .notif-open { flex: 1 1 auto; gap: 8px; align-items: flex-start; width: auto; min-width: 0; min-height: 0; padding: 6px 8px; }
-.notif-dot { flex: none !important; width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: transparent; }
+.notif-panel .notif-retry { flex: none; width: auto; min-height: 26px; padding: 0 10px; white-space: nowrap; }
+/* 一列：圓點、類型圖示、標題與小字，右邊的「處理完」（✓）。目前開著的那一列和清單裡選取的一樣底色。 */
+.notif-item { position: relative; display: flex; align-items: stretch; border-radius: 6px; }
+.notif-item:hover { background: var(--menu-hover); }
+.notif-item.current { background: var(--accent-soft, color-mix(in srgb, var(--accent) 14%, transparent)); }
+.notif-open { display: flex; flex: 1 1 auto; gap: 7px; align-items: flex-start; min-width: 0; padding: 6px 4px 6px 6px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.notif-open:focus-visible, .notif-done:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: -2px; }
+.notif-dot { flex: none; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: transparent; }
 .notif-item.unread .notif-dot { background: var(--accent); }
+.notif-kind.icon { flex: none; width: 15px; height: 15px; margin-top: 2px; color: var(--kind, var(--muted)); }
 .notif-text { display: flex; flex-direction: column; min-width: 0; }
-.notif-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.notif-title { overflow: hidden; font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
 .notif-item.unread .notif-title { font-weight: 600; }
 .notif-meta { overflow: hidden; color: var(--muted); font-size: 11.5px; white-space: nowrap; text-overflow: ellipsis; }
 .notif-item[data-due="overdue"] .notif-meta { color: var(--danger); }
-#notif-pat .notif-meta { color: var(--danger); }
-.settings-row.pat-soon small { color: var(--danger); }
-.notif-popover .notif-mute { flex: none; gap: 4px; width: auto; min-height: 0; padding: 0 8px; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
-.notif-popover .notif-mute span { flex: none; }
-.notif-popover .notif-mute .icon { width: 14px; height: 14px; }
-.notif-popover .notif-mute:hover, .notif-popover .notif-mute:focus-visible { color: var(--fg); }
-/* 一組最下面的「再顯示 n 項」「收起」：和列對齊的小字按鈕。 */
-.notif-popover .notif-more { gap: 4px; justify-content: flex-start; width: 100%; min-height: 28px; padding: 0 8px 0 23px; color: var(--accent); font-size: 12px; }
-.notif-popover .notif-more span { flex: none; }
-.notif-popover .notif-more .icon { width: 14px; height: 14px; color: inherit; }
-.notif-foot { position: sticky; bottom: 0; display: flex; gap: 2px; padding: 4px; border-top: 1px solid var(--border); background: var(--surface-raised); }
-.notif-foot > button { flex: 1 1 0; min-width: 0; }
+#notif-pat .notif-meta, #notif-pat .notif-kind { color: var(--danger); }
+/* 「處理完」一直看得到（不只在滑鼠移過去時）：平常淡色，移過去變強調色。 */
+.notif-done { display: grid; flex: none; place-items: center; width: 28px; margin: 3px 2px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); opacity: 0.55; cursor: pointer; }
+.notif-item:hover .notif-done, .notif-done:focus-visible { opacity: 1; }
+.notif-done:hover { background: var(--surface); color: var(--accent); opacity: 1; }
+.notif-done .icon { width: 16px; height: 16px; }
+/* 一組最下面的「再顯示 n 項」「收起」：和標題對齊的小字按鈕。 */
+.notif-more { display: flex; gap: 4px; align-items: center; width: 100%; min-height: 26px; padding: 0 8px 0 34px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+.notif-more:hover { background: var(--menu-hover); }
+.notif-more .icon { width: 14px; height: 14px; }
+.notif-foot { display: flex; flex: none; gap: 2px; padding: 4px 6px; border-top: 1px solid var(--border); }
+.notif-foot-btn { display: flex; flex: 1 1 0; gap: 6px; align-items: center; justify-content: center; min-width: 0; min-height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.notif-foot-btn:hover { background: var(--menu-hover); color: var(--fg); }
+.notif-foot-btn .icon { flex: none; width: 15px; height: 15px; }
 /* 「今天」總覽（app/today.ts）：日期、一排各區的數量（按了捲過去），下面一區接一區往下排；沒有內容的區塊縮成一行、排到最後。 */
 .today-page { max-width: 920px; margin: 0 auto; padding: 4px 0 32px; font-family: var(--font-ui); }
 .today-date { margin: 0 0 12px; color: var(--muted); font-size: 15px; }
