@@ -22,6 +22,20 @@ import { mentionPicker } from "./work-item-mentions.ts";
 import { applyMentions } from "../mentions.ts";
 
 
+/** 專案與類型的清單（同一個伺服器只讀一次；讀失敗下次再讀）。 */
+let filters: { server: string; list: Promise<{ projects: string[]; kinds: string[] }> } | null = null;
+function projectsAndKinds(): Promise<{ projects: string[]; kinds: string[] }> {
+  const server = app.ado?.account?.url ?? "";
+  if (filters?.server !== server) {
+    const list = desktop!.adoWorkItemFilters();
+    filters = { server, list };
+    list.catch(() => {
+      if (filters?.list === list) filters = null;
+    });
+  }
+  return filters.list;
+}
+
 /**
  * 建立工作項目的對話框：專案、類型、標題、內容（Markdown，送出時轉成 HTML；打 @ 選同事）、指派給、優先順序、反覆項目、區域、標籤、
  * Task 的活動與原始估計（見 new-work-item-fields.ts）、上層項目（可以挑選，見 parent-pick.ts）。
@@ -91,12 +105,18 @@ export function createWorkItemDialog(draft: { title?: string; description?: stri
     const pick = preferred.find((p) => p && values.includes(p));
     if (pick) sel.value = pick;
   };
-  ok.disabled = true;
-  void desktop
-    .adoWorkItemFilters()
+  const wantProject = [from?.project, storage.load("wi-create-project"), app.workItemFilter.projects[0]];
+  const wantKind = [storage.load("wi-create-kind"), "Task", "User Story"];
+  // 清單要讀每個專案的類型（專案多時要好幾秒）：先放要選的那一個，反覆項目、區域、成員馬上開始讀，不用等清單。
+  const firstProject = wantProject.find((p) => p);
+  if (firstProject) fill(project, [firstProject], [firstProject]);
+  fill(kindSel, [wantKind.find((k) => k) ?? "Task"], wantKind);
+  // 上次建立過（專案、類型都是之前選的）就可以直接建立；第一次要等清單確認。
+  ok.disabled = !(firstProject && storage.load("wi-create-kind"));
+  void projectsAndKinds()
     .then(({ projects, kinds }) => {
-      fill(project, projects, [from?.project, storage.load("wi-create-project"), app.workItemFilter.projects[0]]);
-      fill(kindSel, kinds, [storage.load("wi-create-kind"), "Task", "User Story"]);
+      fill(project, projects, [project.value, ...wantProject]);
+      fill(kindSel, kinds, [kindSel.value, ...wantKind]);
       ok.disabled = false;
     })
     .catch((e) => {
