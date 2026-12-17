@@ -356,8 +356,22 @@ export function formatBubble(): HTMLElement {
   // 助理（Claude API）的選取文字動作（開了助理才有），和終端機 AI 的快速動作排在一起。
   const assistant = assistantSelectionButton();
   const aiButtons = ["ai-actions", "send-to-terminal-ai"].filter((id) => commands.get(id)?.when?.() ?? false);
-  if (assistant || aiButtons.length) bar.append(separator("format-sep"), ...(assistant ? [assistant] : []), ...aiButtons.map((id) => commandButton(id)));
+  if (assistant || aiButtons.length) bar.append(separator("format-sep"), ...(assistant ? [assistant] : []), ...aiButtons.map((id) => (id === "ai-actions" ? aiToolButton() : commandButton(id))));
   return bar;
+}
+
+/**
+ * AI 協作（終端機的 Claude Code／Codex）的快速動作：寫出工具的名稱，和「✦ 助理」（Claude API）分得出來，
+ * 不再是兩個一樣的 ✦ 圖示。
+ */
+function aiToolButton(): HTMLButtonElement {
+  const b = commandButton("ai-actions");
+  const tool = app.settings.value.aiTool === "codex" ? "Codex" : "Claude Code";
+  b.className = "btn ai-tool-selection";
+  b.title = app.withKeys(t("AI 協作：用 {tool} 處理選取的文字…", { tool }), commands.get("ai-actions")?.keys);
+  b.setAttribute("aria-label", b.title);
+  b.replaceChildren(Object.assign(document.createElement("span"), { textContent: tool }));
+  return b;
 }
 
 /**

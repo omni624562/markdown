@@ -2514,6 +2514,8 @@ button.git-info:disabled { cursor: default; }
 .cm-format-bubble .btn.assistant-selection, .view-selection-bar .assistant-selection { width: auto; gap: 4px; padding: 0 9px 0 7px; color: var(--accent); font-weight: 500; }
 .cm-format-bubble .btn.assistant-selection:hover, .view-selection-bar .assistant-selection:hover { color: var(--accent); background: var(--active-line); }
 .assistant-selection .icon { width: 15px; height: 15px; }
+/* AI 協作的快速動作（app/activity-bar.ts）：寫出工具的名稱（Claude Code／Codex），和「✦ 助理」分得出來。 */
+.cm-format-bubble .btn.ai-tool-selection { width: auto; padding: 0 8px; font-size: 12.5px; white-space: nowrap; }
 .view-selection-bar { position: fixed; z-index: 40; display: flex; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); box-shadow: var(--shadow); }
 .view-selection-bar[hidden] { display: none; }
 .view-selection-bar .btn { min-height: 30px; border-color: transparent; background: none; }
