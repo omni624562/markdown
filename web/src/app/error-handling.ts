@@ -7,6 +7,7 @@ import { errorEntries, errorLogText, isNoise, logError } from "../error-log.ts";
 import { t } from "../i18n.ts";
 import { toast } from "../ui/toast.ts";
 import { commands } from "./commands.ts";
+import { diagnosePointer } from "./pointer-diagnostic.ts";
 
 /** 同一段時間只提示一次（一個錯誤常常連續發生好幾次）。 */
 const NOTICE_GAP = 10_000;
@@ -63,5 +64,13 @@ export function initErrorHandling(): void {
     group: t("說明"),
     icon: "bug",
     run: () => void copyErrorLog(),
+  });
+  // Windows 版浮動格式列上手指游標會閃，其他環境重現不出來：在使用者的電腦上記錄幾秒，貼給開發者。
+  commands.register({
+    id: "diagnose-pointer",
+    title: t("說明：診斷游標閃爍…"),
+    group: t("說明"),
+    icon: "bug",
+    run: () => void diagnosePointer(),
   });
 }

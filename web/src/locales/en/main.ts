@@ -1462,4 +1462,8 @@ export const main: Record<string, Translation> = {
   "建議插入的內容標在文件裡，看過再套用。": "The suggested text is shown in the document. Review it, then apply.",
   "要改的地方標在文件裡（刪除線是原本的文字），看過再套用。": "The changes are marked in the document (struck-through text is the original). Review them, then apply.",
   "建議標在送出時的那個分頁裡，請切回那個分頁。": "The suggestion is in the tab you sent it from. Switch back to that tab.",
+  "說明：診斷游標閃爍…": "Help: Diagnose pointer flicker…",
+  "請在 {n} 秒內選取一段文字，把滑鼠移到浮動格式列的「助理」上不要動，記錄 {m} 秒後會複製到剪貼簿。": "Within {n} seconds, select some text and hold the mouse still over “Assistant” on the floating format bar. After recording for {m} seconds, the log is copied to the clipboard.",
+  "已複製診斷紀錄，請貼給開發者": "Diagnostic log copied; please paste it to the developer",
+  "游標診斷紀錄.txt": "Pointer diagnostic log.txt",
 };
