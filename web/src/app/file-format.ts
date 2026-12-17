@@ -43,7 +43,7 @@ let seq = 0;
 /** 目前文件對應的本機檔案（遠端、Wiki 頁面、還沒存檔的文件沒有）。 */
 function localPath(): string | null {
   const path = app.cur.fileHandle?.path;
-  return desktop && path && !isRemote(path) && !app.active.wiki ? path : null;
+  return desktop && path && !isRemote(path) && !app.active.wiki && !app.active.attachment ? path : null;
 }
 
 function setText(button: HTMLButtonElement, text: string): void {

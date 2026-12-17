@@ -30,6 +30,7 @@ import { showPdf } from "./pdf-view.ts";
 import { showOffice } from "./office-view.ts";
 import { officeKind } from "../kinds.ts";
 import { showAttachmentZip, showRepoZip } from "./zip-view.ts";
+import { editAttachment } from "./attachment-edit.ts";
 
 
 export const repoImagesPlugin: PreviewPlugin = {
@@ -65,7 +66,7 @@ export function openAttachment(href: string, owner?: { id: number; project: stri
   if (!link) return false;
   const kind = attachmentKind(link.name);
   if (kind === "text") {
-    showRepoFile({ kind: "attachment", url: link.url, name: link.name });
+    void showRepoFile({ kind: "attachment", url: link.url, name: link.name }, owner);
   } else if (kind === "image") {
     showImage(link.name, desktop!.adoImage(link.url));
   } else if (kind === "zip") {
@@ -167,7 +168,7 @@ export function openRepoFileLink(href: string): boolean {
   }
   const link = parseRepoFileLink(href, base);
   if (!link) return false;
-  showRepoFile(link);
+  void showRepoFile(link);
   return true;
 }
 
@@ -189,15 +190,18 @@ export function showImage(name: string, load: Promise<string>): void {
   void load.then((src) => openLightbox(src, name)).catch(reportError);
 }
 
-/** 在主要區域閱讀儲存庫裡的文字檔或附件：Markdown 照常排版，其他文字檔當成程式碼上色。 */
-export function showRepoFile(link: RepoFileLink): void {
+/**
+ * 在主要區域閱讀儲存庫裡的文字檔或附件：Markdown 照常排版，其他文字檔當成程式碼上色。
+ * 知道是哪個工作項目的附件（`owner`）時，標頭有「編輯」：在分頁裡修改、存回（app/attachment-edit.ts）。
+ */
+export function showRepoFile(link: RepoFileLink, owner?: { id: number; project: string }): Promise<void> {
   const base = app.ado!.account!.url;
   const git = link.kind === "git" ? link : null;
   const webUrl = link.kind === "git" ? repoFileUrl(base, link) : link.url;
   const folder = git ? git.path.slice(0, git.path.lastIndexOf("/")) || "/" : "";
   // 附件的內容是資料夾路徑（例如「測試報告放在 \\伺服器\共用\…」）時，下面直接列出那個資料夾的檔案。
   const listed = link.kind === "attachment" && !isMarkdownName(link.name) ? attachmentFolder(`file:${webUrl}`, link.url) : null;
-  void showIssue({
+  return showIssue({
     key: `file:${webUrl}`,
     origin: git
       ? { kind: "repo", icon: "git-branch", text: t("Azure DevOps 儲存庫") }
@@ -222,6 +226,7 @@ export function showRepoFile(link: RepoFileLink): void {
       insertAtCursor(wikiPageLink(link.name, webUrl));
       announce(t("已插入「{name}」的連結", { name: link.name }));
     },
+    edit: link.kind === "attachment" && owner ? () => void editAttachment(owner, link.url).catch(reportError) : undefined,
     decorate: listed?.decorate,
     // 檔案裡的相對連結：同一個儲存庫的文字檔在這裡切換，其他檔案用瀏覽器開。
     link: listed
@@ -231,7 +236,7 @@ export function showRepoFile(link: RepoFileLink): void {
           const path = resolveRepoPath(git.path, href);
           if (!path) return false;
           const name = path.slice(path.lastIndexOf("/") + 1);
-          if (isReadableFileName(name)) showRepoFile({ ...git, path, name });
+          if (isReadableFileName(name)) void showRepoFile({ ...git, path, name });
           else void desktop?.openExternal(repoFileUrl(base, git, path)).catch(reportError);
           return true;
         }

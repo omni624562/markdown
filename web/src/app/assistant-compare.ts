@@ -104,7 +104,7 @@ async function listSources(): Promise<Source[]> {
     if (inProject(path) && compareKind(path) && !out.has(path)) out.set(path, fileSource(path, group));
   };
   // 已開啟的文件分頁（編輯中的 Wiki 頁面沒有檔案路徑，不會列出來）。
-  for (const d of app.docs) if (!d.wiki) add(d === app.active ? app.cur.fileHandle?.path : d.path, "open");
+  for (const d of app.docs) if (!d.wiki && !d.attachment) add(d === app.active ? app.cur.fileHandle?.path : d.path, "open");
   // 已經開成分頁、讀好了的 Word 檔。
   for (const tab of itemTabs) {
     const path = viewedFile(tab.key);
@@ -187,7 +187,7 @@ export async function openCompare(preset?: { path?: string; tab?: Doc }): Promis
   let other: Source | null = null;
   const tab = preset?.tab;
   const path = tab ? (tab === app.active ? null : tab.path) : (preset?.path ?? null);
-  if (tab && tab !== app.active && tab.wiki) return void toast(t("這裡是 Azure DevOps／GitHub 的內容，不會送給 AI。"), { tone: "error" });
+  if (tab && tab !== app.active && (tab.wiki || tab.attachment)) return void toast(t("這裡是 Azure DevOps／GitHub 的內容，不會送給 AI。"), { tone: "error" });
   if ((tab && tab !== app.active) || preset?.path) {
     const name = tab ? docName(tab) : basename(path!);
     if (!compareAllowed({ path, current: false }, root)) {

@@ -25,6 +25,9 @@ export interface AttachmentHandlers {
   save(href: string): void;
   /** 刪除附件（先確認）；沒給時不顯示刪除按鈕。 */
   remove?(href: string, name: string): void;
+  /** 在 oMarker 裡修改附件的內容（文字檔）；`editable` 回傳 false 的附件、沒給時不顯示「修改」按鈕。 */
+  edit?(href: string): void;
+  editable?(name: string): boolean;
   /** 圖片的縮圖（data: 網址）。 */
   thumb(href: string): Promise<string>;
   /** 附件的資料（和清單同樣的順序；排序用大小、上傳時間）。 */
@@ -142,9 +145,22 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
       save.addEventListener("click", () => h.save(href));
       return save;
     };
-    /** 另存、刪除的按鈕（卡片、清單的一列各一組）。 */
+    // 修改內容（文字檔）：鉛筆，在分頁裡修改、存回伺服器。
+    const editButton = () => {
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "ado-att-btn icon-only ado-att-edit";
+      edit.title = t("修改內容");
+      edit.setAttribute("aria-label", t("修改「{name}」的內容", { name }));
+      edit.append(icon("pencil"));
+      edit.addEventListener("click", () => h.edit!(href));
+      return edit;
+    };
+    const editable = !!h.edit && (h.editable?.(name) ?? false);
+    /** 修改、另存、刪除的按鈕（卡片、清單的一列各一組）。 */
     const buttons = () => {
-      if (!h.remove) return [saveButton()];
+      const lead = editable ? [editButton()] : [];
+      if (!h.remove) return [...lead, saveButton()];
       const del = document.createElement("button");
       del.type = "button";
       del.className = "ado-att-btn icon-only ado-att-delete";
@@ -153,7 +169,7 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
       del.append(icon("trash"));
       // 送原本的附件網址（清單裡的連結多了 `?fileName=`）。
       del.addEventListener("click", () => h.remove!(item?.url ?? href, name));
-      return [saveButton(), del];
+      return [...lead, saveButton(), del];
     };
     const link = () => {
       const l = document.createElement("a");

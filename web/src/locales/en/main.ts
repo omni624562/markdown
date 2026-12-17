@@ -1443,4 +1443,11 @@ export const main: Record<string, Translation> = {
   "請把你上一個回答改成更正式的語氣。": "Rewrite your previous answer in a more formal tone.",
   "請把你上一個回答改成 Markdown 條列（- 開頭），一點一個重點。": "Turn your previous answer into a Markdown bulleted list (lines starting with -), one point per item.",
   "請把你上一個回答翻成{lang}。": "Translate your previous answer into {lang}.",
+  "按 Ctrl+S 存回工作項目 {id} 的附件（換掉原本的附件），編完按狀態列的「完成編輯」換回閱讀。":
+    "Press Ctrl+S to save back to the attachment on work item {id} (it replaces the original attachment). When you are done, click \"Done Editing\" in the status bar to go back to reading.",
+  "已存回附件「{name}」": "Saved attachment \"{name}\"",
+  "工作項目 {id} 的附件（按 Ctrl+S 存回伺服器）": "Attachment on work item {id} (press Ctrl+S to save back to the server)",
+  "修改內容": "Edit contents",
+  "修改「{name}」的內容": "Edit the contents of \"{name}\"",
+  "尚未存回附件": "Not saved to the attachment",
 };

@@ -20,6 +20,18 @@ export interface DocMeta {
   pinned?: boolean;
   /** 編輯中的 Azure DevOps Wiki 頁面：存檔時寫回伺服器。 */
   wiki?: WikiTarget;
+  /** 編輯中的工作項目附件（文字檔）：存檔時換掉伺服器上的附件（app/attachment-edit.ts）。 */
+  attachment?: AttachmentTarget;
+}
+
+/** 分頁對應的工作項目附件：所在的工作項目、目前的網址（每存一次就換成新的）與檔名，以及原本的換行與 BOM。 */
+export interface AttachmentTarget {
+  workItem: number;
+  project: string;
+  url: string;
+  name: string;
+  crlf: boolean;
+  bom: boolean;
 }
 
 /** 分頁對應的 Wiki 頁面，以及開始編輯時（或上次存回時）的版本。 */

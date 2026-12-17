@@ -18,9 +18,9 @@ import { app } from "./context.ts";
 function fields(doc: Doc): { name: string; kind: DocKind; unsaved: boolean; text: Text | null } {
   if (doc === app.active) {
     const { cur } = app;
-    return { name: cur.fileName, kind: cur.kind, unsaved: !cur.fileBacked && !cur.fileHandle && !doc.wiki, text: app.editor.view.state.doc };
+    return { name: cur.fileName, kind: cur.kind, unsaved: !cur.fileBacked && !cur.fileHandle && !doc.wiki && !doc.attachment, text: app.editor.view.state.doc };
   }
-  return { name: doc.name, kind: doc.kind, unsaved: !doc.fileBacked && !doc.handle && !doc.path && !doc.wiki, text: doc.state?.doc ?? null };
+  return { name: doc.name, kind: doc.kind, unsaved: !doc.fileBacked && !doc.handle && !doc.path && !doc.wiki && !doc.attachment, text: doc.state?.doc ?? null };
 }
 
 /** 還沒存成檔案（也不是 Wiki 頁面）。 */

@@ -93,6 +93,7 @@ import { checkWikiNewer, issueSide, renderWikiBar, renderWikiMine, rerenderIssue
 import { commands, initCommands } from "./app/commands.ts";
 import { NOT_CONNECTED, canRenameFile, closeProject, fileSaved, openPath, openRecentFolder, openRemote, openTag, renameEntry, rightColumnOn, pendingPanel, placeOutline, refreshIndexPanels, renderFilesEmpty, setWorkspace, showPanel, suggestReconnect, treeAction, uploadFiles, initWorkspaceUi } from "./app/workspace-ui.ts";
 import { saveWikiPage } from "./app/ado-files.ts";
+import { saveAttachmentDoc } from "./app/attachment-edit.ts";
 import { followLink } from "./app/follow-link.ts";
 import { markdownFiles, openWiki, wikiExists } from "./app/wiki-links.ts";
 import { renderSaveState, updateActiveHeading, initOutline, markBlankTab, onlyBlankDoc } from "./app/outline.ts";
@@ -1195,7 +1196,7 @@ let startOpen = false;
  */
 function renderEmptyState(text: string): void {
   // 不用 trim()：大文件每次都會複製一份字串。磁碟上的空白檔案、Wiki 頁面是使用者開的檔案，不顯示起始頁。
-  const empty = !/\S/.test(text) && !startDismissed.has(active.id) && !cur.fileBacked && !cur.fileHandle && !active.wiki;
+  const empty = !/\S/.test(text) && !startDismissed.has(active.id) && !cur.fileBacked && !cur.fileHandle && !active.wiki && !active.attachment;
   emptyStateEl.hidden = !empty;
   if (startOpen !== empty) {
     startOpen = empty;
@@ -1878,8 +1879,10 @@ function renderTabs(): void {
         name: docName(d),
         title: d.wiki
           ? t("Azure DevOps Wiki：{wiki}{path}（按 Ctrl+S 存回伺服器）", { wiki: d.wiki.wikiName, path: d.wiki.path })
+          : d.attachment
+          ? t("工作項目 {id} 的附件（按 Ctrl+S 存回伺服器）", { id: d.attachment.workItem })
           : (((p) => (p ? displayPath(p) : null))(d === active ? cur.fileHandle?.path : d.path) ?? docTooltip(d)),
-        source: d.wiki ? ("wiki" as const) : undefined,
+        source: d.wiki ? ("wiki" as const) : d.attachment ? ("attachment" as const) : undefined,
         dirty: d.dirty,
         missing: d.missing,
         pinned: d.pinned,
@@ -2193,7 +2196,7 @@ function openDocument(
   // 目前分頁是空白、未存成檔案的新文件時直接沿用，否則開新分頁。
   // 沒動過的範例文件也直接換掉，免得每次開檔都多一個「未命名」分頁。
   // 編輯中的 Wiki 頁面（空白的也一樣）不沿用：沿用了會帶著 Wiki 的資訊，Ctrl+S 把檔案的內容存回 Wiki。
-  const untouched = !cur.fileBacked && !active.wiki && (editor.text === "" || (editor.text === sample && !active.dirty));
+  const untouched = !cur.fileBacked && !active.wiki && !active.attachment && (editor.text === "" || (editor.text === sample && !active.dirty));
   // 沿用的空白分頁也一樣收起蓋在上面的工作項目、Git 歷史（addTab 換分頁時本來就會），不然要點兩次才看得到。
   if (!untouched) addTab(makeDoc({ name, kind: docKind ?? kindFromFileName(name) }));
   else activate(active);
@@ -2265,6 +2268,7 @@ async function saveNow(saveAs: boolean, force: boolean): Promise<{ name: string;
   const text = editor.text;
   // 編輯中的 Wiki 頁面：存回伺服器（另存新檔則照常存成本機檔案）。
   if (active.wiki && !saveAs && desktop) return saveWikiPage(text, force);
+  if (active.attachment && !saveAs && desktop) return saveAttachmentDoc(text);
   let out: Awaited<ReturnType<typeof saveFile>>;
   try {
     out = await saveFile(text, saveFileName(), cur.kind, cur.fileHandle, { saveAs, force });
@@ -2286,7 +2290,7 @@ async function saveNow(saveAs: boolean, force: boolean): Promise<{ name: string;
   const before = cur.fileHandle?.path;
   cur.fileHandle = fileSaved(before, out.handle); // 新檔案：檔案樹要自己更新
   // 另存成本機檔案之後，這個分頁就是那個檔案，不再對應 Wiki 頁面。
-  if (out.handle) active.wiki = undefined;
+  if (out.handle) Object.assign(active, { wiki: undefined, attachment: undefined });
   active.missing = false;
   // 已經存成 UTF-8 了。
   active.lossy = false;
