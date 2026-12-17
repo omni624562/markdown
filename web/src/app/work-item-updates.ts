@@ -29,6 +29,7 @@ import { openWorkItemById } from "./quick-open.ts";
 import { refreshTitlePins } from "./title-pins.ts";
 import { settingsDialog } from "./settings-ui.ts";
 import { recordWorkItemNotices, workItemSettled } from "./notifications.ts";
+import { checkPinnedWorkItems, pinnedWorkItemLoaded } from "./pin-cleanup.ts";
 
 
 export let workItemSeen: SeenMap | null = (() => {
@@ -94,6 +95,8 @@ export function workItemLoaded(item: AdoWorkItem): void {
   setBounded(knownWorkItems, item.id, item, app.CACHE_MAX);
   // 鈴鐺：已經不是你的、已經結束的馬上拿掉。
   workItemSettled(item);
+  // 釘在圖示列的：結束了就自動拿掉。
+  pinnedWorkItemLoaded(item);
   const { seen, changed } = markSeen(workItemSeen, item);
   if (changed) saveSeen(seen);
   // 「有 n 個新的或有更新」用的清單也換成最新的更新時間。
@@ -133,6 +136,8 @@ export async function pollWorkItems(): Promise<void> {
     const first = !app.pollItems.length;
     noteWorkItems(await withOfflineCopy(key, fetch, first ? () => window.setTimeout(() => void pollWorkItems(), 0) : undefined, true), true);
     notifyNewWorkItems();
+    // 釘在圖示列的工作項目：在網頁上結束了的也拿掉。
+    void checkPinnedWorkItems();
     startWorkUpdated();
     // 面板上是同一份清單時，有新的或更新的項目就一起更新清單。
     if (before && signature() !== before && app.isDefaultFilter() && workItemsPanel?.showingList) void workItemsPanel.refresh(true);
