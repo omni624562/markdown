@@ -1466,4 +1466,7 @@ export const main: Record<string, Translation> = {
   "請在 {n} 秒內選取一段文字，把滑鼠移到浮動格式列的「助理」上不要動，記錄 {m} 秒後會複製到剪貼簿。": "Within {n} seconds, select some text and hold the mouse still over “Assistant” on the floating format bar. After recording for {m} seconds, the log is copied to the clipboard.",
   "已複製診斷紀錄，請貼給開發者": "Diagnostic log copied; please paste it to the developer",
   "游標診斷紀錄.txt": "Pointer diagnostic log.txt",
+  "這個區域裡找不到符合的工作項目": "No matching work items in this area",
+  "標題符合": "Title matches",
+  "{name}：在「{place}」，和這個工作項目不在同一個區域": "{name}: in “{place}”, not the same area as this work item",
 };

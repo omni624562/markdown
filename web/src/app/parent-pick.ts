@@ -1,6 +1,9 @@
 /**
  * 建立工作項目的「上層工作項目」：可以直接打編號，也可以按「挑選…」從清單找（正在看的、指派給我的，
- * 打字找標題或編號）；正在看工作項目時另有一鍵「設成正在看的…」。選了或打了編號，下面寫出是哪一個。
+ * 打字找標題、內容或編號）；正在看工作項目時另有一鍵「設成正在看的…」。選了或打了編號，下面寫出是哪一個。
+ *
+ * 上層和要建立的工作項目在同一個專案、同一個區域：清單只列這個區域裡的（區域換了跟著換），
+ * 標題有關鍵字的排前面，只有內容有的放在後面；自己打的編號在別的區域時，下面註明。
  */
 import { type AdoWorkItem, desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
@@ -17,32 +20,65 @@ function viewed(): AdoWorkItem | null {
 
 const name = (w: AdoWorkItem) => t("{kind} {id}「{title}」", { kind: w.kind, id: w.id, title: w.title });
 
+/** 要建立的工作項目在哪裡：上層要在同一個專案、同一個區域（區域還沒讀到時只看專案）。 */
+export interface ParentScope {
+  project: string;
+  area: string | null;
+}
+
+/** 在同一個專案、同一個區域裡。 */
+export const inScope = (w: AdoWorkItem, s: ParentScope): boolean => w.project === s.project && (!s.area || w.area === s.area);
+
+/** 標題有關鍵字的排前面（「標題符合」），只有內容有的放後面（「內容符合」）；打的是編號時不分。 */
+export function rankMatches(items: AdoWorkItem[], text: string): (AdoWorkItem & { section?: string })[] {
+  if (/^\d+$/.test(text)) return items;
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const inTitle = (w: AdoWorkItem) => words.every((k) => w.title.toLowerCase().includes(k));
+  const title = items.filter(inTitle);
+  const body = items.filter((w) => !inTitle(w));
+  if (!body.length) return title;
+  return [...title.map((w) => ({ ...w, section: t("標題符合") })), ...body.map((w) => ({ ...w, section: t("內容符合") }))];
+}
+
 let seq = 0;
 let onPick: ((w: AdoWorkItem) => void) | null = null;
+let scopeOf: () => ParentScope = () => ({ project: "", area: null });
 let picker: Picker<AdoWorkItem & { section?: string }> | null = null;
 
-/** 找上層：沒打字時列出正在看的與指派給我的；打字時不限人、狀態，找標題或編號。 */
-function openPicker(pick: (w: AdoWorkItem) => void): void {
+/** 找上層：沒打字時列出正在看的與指派給我的；打字時不限人、狀態，找標題、內容或編號。都只列同一個區域的。 */
+function openPicker(pick: (w: AdoWorkItem) => void, scope: () => ParentScope): void {
   onPick = pick;
+  scopeOf = scope;
   picker ??= new Picker<AdoWorkItem & { section?: string }>({
     label: t("上層工作項目"),
     placeholder: t("上層項目：輸入標題關鍵字或編號"),
-    empty: t("找不到符合的工作項目"),
+    empty: t("這個區域裡找不到符合的工作項目"),
     async query(q) {
       if (!desktop) return [];
+      const where = scopeOf();
       const text = q.trim().replace(/^#/, "");
       if (!text) {
         const here = viewed();
-        const mine = app.pollItems.filter((w) => w.id !== here?.id);
+        const near = here && inScope(here, where) ? here : null;
+        const mine = app.pollItems.filter((w) => w.id !== here?.id && inScope(w, where));
         return [
-          ...(here ? [{ ...here, section: t("正在看的") }] : []),
+          ...(near ? [{ ...near, section: t("正在看的") }] : []),
           ...mine.map((w) => ({ ...w, section: t("指派給我的") })),
         ];
       }
       const mine = ++seq;
       await new Promise((r) => setTimeout(r, 250));
       if (mine !== seq) return [];
-      return (await desktop.adoWorkItems(text, { ...DEFAULT_WORK_ITEM_FILTER, person: "", state: "all" })).slice(0, 50);
+      const filter = {
+        ...DEFAULT_WORK_ITEM_FILTER,
+        person: "",
+        state: "all" as const,
+        projects: where.project ? [where.project] : [],
+        areas: where.area ? [where.area] : [],
+      };
+      // 伺服器找的是區域「底下」的（含子區域），這裡只留同一個區域的。
+      const found = (await desktop.adoWorkItems(text, filter)).filter((w) => inScope(w, where));
+      return rankMatches(found, text).slice(0, 50);
     },
     render: (w) => ({ title: w.title, detail: [`${w.kind} ${w.id}`, w.state].join("・"), icon: "square-kanban", section: w.section }),
     pick: (w) => onPick?.(w),
@@ -50,8 +86,11 @@ function openPicker(pick: (w: AdoWorkItem) => void): void {
   picker.open();
 }
 
-/** 上層的欄位：編號輸入框、「挑選…」、一鍵設成正在看的、選到的是哪一個。 */
-export function parentField(input: HTMLInputElement): HTMLElement {
+/**
+ * 上層的欄位：編號輸入框、「挑選…」、一鍵設成正在看的、選到的是哪一個。
+ * `scope`：要建立的工作項目現在選的專案與區域；改了專案或區域之後呼叫回傳的 `refresh`。
+ */
+export function parentField(input: HTMLInputElement, scope: () => ParentScope): { element: HTMLElement; refresh(): void } {
   const box = document.createElement("div");
   box.className = "wi-create-parent";
   const row = document.createElement("div");
@@ -64,14 +103,24 @@ export function parentField(input: HTMLInputElement): HTMLElement {
     note.textContent = text;
     note.hidden = !text;
   };
+  // 選到的是哪一個；不在同一個區域時註明（自己打的編號、之後換了區域）。
+  let chosen: AdoWorkItem | null = null;
+  const describe = (w: AdoWorkItem) => {
+    chosen = w;
+    const where = scope();
+    if (inScope(w, where)) return show(name(w));
+    const place = w.project === where.project ? (w.area ?? w.project) : w.project;
+    show(t("{name}：在「{place}」，和這個工作項目不在同一個區域", { name: name(w), place }));
+  };
   const set = (w: AdoWorkItem) => {
     input.value = String(w.id);
-    show(name(w));
+    describe(w);
     input.dispatchEvent(new Event("picked"));
   };
-  choose.addEventListener("click", () => openPicker(set));
+  choose.addEventListener("click", () => openPicker(set, scope));
   box.append(row);
   const here = viewed();
+  let syncQuick = () => {};
   if (here) {
     const quick = Object.assign(document.createElement("button"), {
       type: "button",
@@ -79,10 +128,11 @@ export function parentField(input: HTMLInputElement): HTMLElement {
       textContent: t("設成正在看的 {name}", { name: `${here.kind} ${here.id}` }),
     });
     quick.addEventListener("click", () => set(here));
-    // 已經是它了：不用再按。
-    const sync = () => (quick.hidden = input.value.trim().replace(/^#/, "") === String(here.id));
-    input.addEventListener("input", sync);
-    input.addEventListener("picked", sync);
+    // 已經是它了、或它在別的區域（不能當上層）：不用按。
+    syncQuick = () => (quick.hidden = input.value.trim().replace(/^#/, "") === String(here.id) || !inScope(here, scope()));
+    input.addEventListener("input", syncQuick);
+    input.addEventListener("picked", syncQuick);
+    syncQuick();
     box.append(quick);
   }
   box.append(note);
@@ -90,6 +140,7 @@ export function parentField(input: HTMLInputElement): HTMLElement {
   let lookup = 0;
   input.addEventListener("input", () => {
     lookup++;
+    chosen = null;
     show("");
   });
   input.addEventListener("change", () => {
@@ -97,12 +148,18 @@ export function parentField(input: HTMLInputElement): HTMLElement {
     if (!desktop || !Number.isInteger(id) || id <= 0) return;
     const mine = ++lookup;
     const known = knownWorkItem(id);
-    if (known) return show(name(known));
+    if (known) return describe(known);
     show(t("讀取中…"));
     void desktop
       .adoWorkItemsByIds([id])
-      .then(([w]) => mine === lookup && show(w ? name(w) : t("找不到工作項目 {id}", { id })))
+      .then(([w]) => mine === lookup && (w ? describe(w) : show(t("找不到工作項目 {id}", { id }))))
       .catch(() => mine === lookup && show(""));
   });
-  return box;
+  return {
+    element: box,
+    refresh() {
+      syncQuick();
+      if (chosen && input.value.trim().replace(/^#/, "") === String(chosen.id)) describe(chosen);
+    },
+  };
 }
