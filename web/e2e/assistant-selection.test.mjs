@@ -267,3 +267,28 @@ test("浮動格式列：AI 協作的快速動作寫出工具的名稱，和「�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("純文字檔（.txt）選取文字：浮出「✦ 助理」與 AI 協作，沒有 Markdown 的格式按鈕；右鍵選單也有「助理」", async () => {
+  const text = "下週三和李大同討論備份的事情。";
+  const { page, context, errors } = await open({
+    desktop: {
+      ...desktop({ ...ON, aiEnabled: true, aiTool: "codex" }),
+      startup_target: { kind: "file", path: `${ROOT}\\備忘.txt`, name: "備忘.txt", text, encoding: "utf-8" },
+    },
+  });
+  await page.locator(".cm-content").waitFor({ state: "visible" });
+  await page.locator(".cm-content").focus();
+  await page.keyboard.press("Control+A");
+  const bubble = page.locator(".cm-format-bubble");
+  await bubble.locator(".assistant-selection").waitFor();
+  assert.equal(await bubble.locator(".ai-tool-selection").textContent(), "Codex");
+  assert.equal(await bubble.locator("[data-keys-for=bold]").count(), 0, "純文字沒有粗體");
+  assert.equal(await bubble.locator(".format-sep").count(), 0);
+  const menu = await bubbleMenu(page);
+  assert.ok(await menu.locator("button", { hasText: "改寫" }).first().isVisible());
+  await page.keyboard.press("Escape");
+  const sub = await contextSubmenu(page);
+  assert.ok(await sub.locator("button", { hasText: "精簡" }).first().isVisible());
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -83,7 +83,7 @@ import { initAdoStatus } from "./app/ado-status.ts";
 import { gitPanel, initWorkItemUpdates } from "./app/work-item-updates.ts";
 import { reportError, showExternalChanges, switchBranch, initGitActions } from "./app/git-actions.ts";
 import { initAiTerminal } from "./app/ai-terminal.ts";
-import { contextMenu, copyCode, copyDiagram, formatBubble, openDiagram, openInsertMenu, openWelcome, refreshToc, showActivityLabels, slashSource, tabMenu, initActivityBar } from "./app/activity-bar.ts";
+import { contextMenu, copyCode, copyDiagram, formatBubble, textBubble, textBubbleAvailable, openDiagram, openInsertMenu, openWelcome, refreshToc, showActivityLabels, slashSource, tabMenu, initActivityBar } from "./app/activity-bar.ts";
 import { initImageActions } from "./app/image-actions.ts";
 import { previewHost } from "./app/preview-host.ts";
 import { showShortcuts } from "./app/shortcuts-dialog.ts";
@@ -969,6 +969,8 @@ function editorOptions(): EditorOptions {
         open: (anchor) => openInsertMenu(anchor.getBoundingClientRect()),
       }),
     ],
+    // 純文字檔（.txt、程式碼）選取文字時只浮出助理與 AI 協作（app/activity-bar.ts）。
+    textTools: selectionToolbar({ enabled: () => view !== "preview" && !review.active && textBubbleAvailable(), render: textBubble }),
     extra: [
       review.extension, cometFileGuard(), // COMET 的設定檔唯讀（app/comet-files.ts）
       assistantInline, // 助理的建議標在文件裡（app/assistant-inline.ts）

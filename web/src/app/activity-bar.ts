@@ -55,7 +55,7 @@ import { compareReady, openCompare } from "./assistant-compare.ts";
 import { initPhone } from "./phone.ts";
 import { initBackgroundChecks } from "./background-checks.ts";
 import { initNotifications } from "./notifications.ts";
-import { assistantSelectionButton, assistantSelectionSubmenu } from "./assistant-selection.ts";
+import { assistantSelectionAvailable, assistantSelectionButton, assistantSelectionSubmenu } from "./assistant-selection.ts";
 import { app } from "./context.ts";
 import { exportName } from "./export-target.ts";
 import { commands } from "./commands.ts";
@@ -353,10 +353,31 @@ export function formatBubble(): HTMLElement {
   more.addEventListener("mousedown", (e) => e.preventDefault());
   more.addEventListener("click", () => moreFormatMenu.open(more.getBoundingClientRect()));
   bar.append(more);
-  // 助理（Claude API）的選取文字動作（開了助理才有），和終端機 AI 的快速動作排在一起。
+  const ai = aiBubbleButtons();
+  if (ai.length) bar.append(separator("format-sep"), ...ai);
+  return bar;
+}
+
+const AI_COMMANDS = ["ai-actions", "send-to-terminal-ai"];
+
+/** 助理（Claude API）的選取文字動作（開了助理才有），和終端機 AI 的快速動作排在一起。 */
+function aiBubbleButtons(): HTMLElement[] {
   const assistant = assistantSelectionButton();
-  const aiButtons = ["ai-actions", "send-to-terminal-ai"].filter((id) => commands.get(id)?.when?.() ?? false);
-  if (assistant || aiButtons.length) bar.append(separator("format-sep"), ...(assistant ? [assistant] : []), ...aiButtons.map((id) => (id === "ai-actions" ? aiToolButton() : commandButton(id))));
+  const aiButtons = AI_COMMANDS.filter((id) => commands.get(id)?.when?.() ?? false);
+  return [...(assistant ? [assistant] : []), ...aiButtons.map((id) => (id === "ai-actions" ? aiToolButton() : commandButton(id)))];
+}
+
+/** 純文字檔（.txt、程式碼）選取文字時有沒有按鈕可以浮出：助理開著，或可以交給終端機的 AI。 */
+export function textBubbleAvailable(): boolean {
+  return assistantSelectionAvailable() || AI_COMMANDS.some((id) => commands.get(id)?.when?.() ?? false);
+}
+
+/** 純文字檔選取文字時浮出的按鈕：沒有 Markdown 的格式，只有助理與 AI 協作。 */
+export function textBubble(): HTMLElement {
+  const bar = document.createElement("div");
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", t("助理"));
+  bar.append(...aiBubbleButtons());
   return bar;
 }
 

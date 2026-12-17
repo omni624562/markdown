@@ -25,9 +25,9 @@ function hasSelection(): boolean {
   return app.view !== "preview" && !app.editor.view.state.selection.main.empty;
 }
 
-/** 可以對選取的文字用助理：助理開著、目前是 Markdown 文件。 */
+/** 可以對選取的文字用助理：助理開著、目前是 Markdown 或純文字（.txt、程式碼）文件（JSON 不算）。 */
 export function assistantSelectionAvailable(): boolean {
-  return assistantEnabled() && app.cur.kind === "markdown";
+  return assistantEnabled() && (app.cur.kind === "markdown" || app.cur.kind === "text");
 }
 
 /**
