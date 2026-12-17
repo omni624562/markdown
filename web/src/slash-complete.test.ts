@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { filterSlash } from "./slash-complete.ts";
+import { filterSlash, slashQuery } from "./slash-complete.ts";
 
 const ITEMS = [
   { id: "h1", title: "標題 1", keywords: "h1 heading" },
@@ -16,4 +16,14 @@ test("中文、英文都能篩選", () => {
   assert.deepEqual(filterSlash(ITEMS, "todo").map((i) => i.id), ["task"]);
   assert.deepEqual(filterSlash(ITEMS, "TAB").map((i) => i.id), ["table"]);
   assert.deepEqual(filterSlash(ITEMS, "zzz"), []);
+});
+
+test("助理輸入框：開頭的「/」才是指令，打了空白就不是", () => {
+  assert.equal(slashQuery("/"), "");
+  assert.equal(slashQuery("/摘要"), "摘要");
+  assert.equal(slashQuery("/sum"), "sum");
+  assert.equal(slashQuery("請看 /sum"), null);
+  assert.equal(slashQuery("/sum 這段"), null);
+  assert.equal(slashQuery("//"), null);
+  assert.equal(slashQuery("a/b"), null);
 });

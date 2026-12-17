@@ -33,6 +33,12 @@ export function filterSlash(items: readonly SlashItem[], query: string): SlashIt
     .map((x) => x.it);
 }
 
+/** 助理輸入框游標前面的「/篩選字」（輸入框開頭的「/」才算；打了空白就不是指令了）。 */
+export function slashQuery(before: string): string | null {
+  const m = /^\/([^\s/]{0,20})$/.exec(before);
+  return m ? m[1] : null;
+}
+
 export function slashCompletion(
   items: () => readonly SlashItem[],
   run: (id: string) => void,
