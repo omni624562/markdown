@@ -127,9 +127,9 @@ fn edge<'a>(node: Node<'a>) -> Option<Edge> {
             first: LATIN,
             last: LATIN,
         }),
-        NodeValue::Emph
-        | NodeValue::Strong
-        | NodeValue::Strikethrough
+        NodeValue::Emph(_)
+        | NodeValue::Strong(_)
+        | NodeValue::Strikethrough(_)
         | NodeValue::Link(_)
         | NodeValue::Image(_) => {
             let first = node.children().find_map(edge)?.first;

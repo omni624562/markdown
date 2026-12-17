@@ -54,3 +54,7 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "webview2-com"
         update-types: ["version-update:semver-major"]
+      # windows 也跟著 Tauri 用的版本（現在 0.62）：自己升到新版會讓桌面版同時編進兩份 windows（建置慢、檔案大），
+      # 和 Tauri 的 WebView2 型別也接不起來。等 Tauri 升級時和 windows-core 一起升。
+      - dependency-name: "windows"
+        update-types: ["version-update:semver-major"]
