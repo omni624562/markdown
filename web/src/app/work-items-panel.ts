@@ -58,6 +58,7 @@ import { createWikiPage } from "./ado-files.ts";
 import { groupItems, showWorkItem } from "./work-item-actions.ts";
 import { issueView, showWikiPage } from "./wiki-edit.ts";
 import { notificationsAccountChanged } from "./notifications.ts";
+import { checkPinnedWorkItems } from "./pin-cleanup.ts";
 import { noteWorkItems, pollWorkItems, renderWorkItemMarks, workItemSeen } from "./work-item-updates.ts";
 import { panelAvailable, panelUnavailable, showPanel, wikiPlacedRight } from "./workspace-ui.ts";
 import { reportError } from "./git-actions.ts";
@@ -846,6 +847,8 @@ export function addBarShortcut(item: Shortcut, index?: number): void {
   const added = !barShortcuts.some((s) => sameShortcut(s, item));
   setBarShortcuts(next);
   if (!added) return;
+  // 釘上工作項目：查一次狀態，之後結束了就自動拿掉（app/pin-cleanup.ts）。
+  if (isWorkItemShortcut(item)) void checkPinnedWorkItems();
   const name = shortcutName(item);
   announce(view ? t("已把「{name}」的篩選放到標題列：點一下套用，右鍵可以改名、移除。", { name }) : t("已把「{name}」放到左側圖示列：點一下開啟，右鍵可以移除。", { name }));
 }
