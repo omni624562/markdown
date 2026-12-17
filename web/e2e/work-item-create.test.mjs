@@ -289,6 +289,68 @@ test("上層工作項目：「挑選…」列出正在看的與指派給我的�
   await context.close();
 });
 
+test("專案清單讀得慢：上次選的專案、類型先放上去，反覆項目、區域不用等清單；清單到了也不換掉", async () => {
+  const fake = { ...desktop(), ado_work_item_filters: { $delay: 3000, value: { projects: ["Contoso", "產品"], kinds: ["Bug", "Task"] } } };
+  const { page, context, errors } = await open({ desktop: fake });
+  await page.evaluate(() => {
+    localStorage.setItem("md-editor:wi-create-project", "產品");
+    localStorage.setItem("md-editor:wi-create-kind", "Task");
+  });
+  await page.keyboard.press("Control+Shift+P");
+  await page.locator("dialog[open] input").first().fill("建立工作項目");
+  await page.keyboard.press("Enter");
+  const dialog = page.locator("dialog.wi-create[open]");
+  await dialog.waitFor();
+  const started = Date.now();
+  // 清單還沒到（3 秒）：專案、類型已經是上次的，反覆項目、區域讀到了，可以直接建立。
+  await page.waitForFunction(() => {
+    const d = document.querySelector("dialog.wi-create[open]");
+    const sels = [...(d?.querySelectorAll("select") ?? [])];
+    return sels.some((s) => s.value === "產品\\Sprint 105") && sels.some((s) => s.options.length === 3 && s.value === "產品");
+  });
+  assert.ok(Date.now() - started < 2500, "不用等專案清單");
+  const project = dialog.locator("select").first();
+  assert.equal(await project.inputValue(), "產品");
+  assert.equal(await dialog.locator("select").nth(1).inputValue(), "Task");
+  assert.equal(await dialog.locator("button.btn-primary").isDisabled(), false);
+  // 清單到了：完整的清單，選的不變。
+  await page.waitForFunction(() => document.querySelector("dialog.wi-create[open] select")?.options.length === 2);
+  assert.equal(await project.inputValue(), "產品");
+  assert.equal(await dialog.locator("select").nth(1).inputValue(), "Task");
+  assert.equal(await select(dialog, "反覆項目").inputValue(), "產品\\Sprint 105");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("專案清單讀得慢、沒建立過：用設定的預設專案與 Task 先填上，反覆項目、區域不用等清單；清單到了也不換掉", async () => {
+  const fake = { ...desktop(), ado_work_item_filters: { $delay: 3000, value: { projects: ["Contoso", "產品"], kinds: ["Bug", "Task"] } } };
+  const { page, context, errors } = await open({ desktop: { ...fake, load_settings: JSON.stringify({ adoDefaultProject: "產品" }) } });
+  await page.keyboard.press("Control+Shift+P");
+  await page.locator("dialog[open] input").first().fill("建立工作項目");
+  await page.keyboard.press("Enter");
+  const dialog = page.locator("dialog.wi-create[open]");
+  await dialog.waitFor();
+  const started = Date.now();
+  // 清單還沒到（3 秒）：專案、類型已經是上次的，反覆項目、區域讀到了，可以直接建立。
+  await page.waitForFunction(() => {
+    const d = document.querySelector("dialog.wi-create[open]");
+    const sels = [...(d?.querySelectorAll("select") ?? [])];
+    return sels.some((s) => s.value === "產品\\Sprint 105") && sels.some((s) => s.options.length === 3 && s.value === "產品");
+  });
+  assert.ok(Date.now() - started < 2500, "不用等專案清單");
+  const project = dialog.locator("select").first();
+  assert.equal(await project.inputValue(), "產品");
+  assert.equal(await dialog.locator("select").nth(1).inputValue(), "Task");
+  assert.equal(await dialog.locator("button.btn-primary").isDisabled(), false);
+  // 清單到了：完整的清單，選的不變。
+  await page.waitForFunction(() => document.querySelector("dialog.wi-create[open] select")?.options.length === 2);
+  assert.equal(await project.inputValue(), "產品");
+  assert.equal(await dialog.locator("select").nth(1).inputValue(), "Task");
+  assert.equal(await select(dialog, "反覆項目").inputValue(), "產品\\Sprint 105");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("上層工作項目只找同一個區域：清單只列這個區域的，標題符合的排前面；換了區域跟著換；別的區域的編號會註明", async () => {
   const base = { state: "Active", project: "產品", assignedTo: "王小明", changed: "2026-12-01T02:00:00Z", priority: 2 };
   const at = (id, kind, title, area) => ({ ...base, id, kind, title, area, webUrl: `https://ado.test/c/產品/_workitems/edit/${id}` });
