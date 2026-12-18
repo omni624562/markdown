@@ -5,7 +5,7 @@
  * - 新指派或有更新：和通知鈴鐺裡同一份（點了一樣算已讀）。
  * - 提到我：最近 30 天在討論裡 @提到我的工作項目（舊版伺服器不支援時寫出來）。
  * - 我進行中的工作：指派給我、還沒結束的（先顯示背景檢查記住的，再換上剛讀到的）。
- * - Wiki 最近的修改：常用的 Wiki（沒設定時是 Wiki 面板正在看的那一個）最近 7 天的修改。
+ * - Wiki 最近的修改：Wiki 面板勾選的 Wiki 最近 7 天的修改。
  *
  * 版面：日期、一排各區的數量（按了捲到那一區），下面一區接一區往下排；沒有內容的區塊縮成一行、排到最後面。
  * 每一區各自讀取（一起送出，不一個等一個），讀到之前先顯示「讀取中…」，讀不到時寫出原因；
@@ -16,14 +16,13 @@ import { classifyDue, dueLabel, queryBefore } from "../due-reminders.ts";
 import { errorMessage } from "../error-log.ts";
 import { timeAgo } from "../history-label.ts";
 import { currentLang, t } from "../i18n.ts";
-import * as storage from "../storage.ts";
 import { icon } from "../ui/icons.ts";
 import { DEFAULT_WORK_ITEM_FILTER } from "../work-item-filter.ts";
 import { stateTone } from "../work-item-state.ts";
 import { pageName } from "../wiki-text.ts";
 import { app } from "./context.ts";
 import { commands } from "./commands.ts";
-import { favoriteWikis } from "./favorite-lists.ts";
+import { selectedWikis } from "./favorite-lists.ts";
 import { openItem } from "./item-tabs.ts";
 import { todayNotices } from "./notifications.ts";
 import { openWorkItemById } from "./quick-open.ts";
@@ -132,12 +131,10 @@ const itemMeta = (w: AdoWorkItem, extra: string) => [t("{kind} {id}", { kind: w.
 const itemRow = (w: AdoWorkItem, extra = ""): Row => ({ title: w.title, meta: itemMeta(w, extra), tone: stateTone(w.state), open: () => void openWorkItemById(w.id) });
 const ago = (iso: string | null | undefined) => (iso ? timeAgo(new Date(iso).getTime() || Date.now()) : "");
 
-/** 要看哪幾個 Wiki：常用的；沒設定時是 Wiki 面板正在看的那一個。 */
+/** 要看哪幾個 Wiki：Wiki 面板勾選的。 */
 function wantedWikis(all: AdoWiki[]): AdoWiki[] {
-  const ids = favoriteWikis.load();
-  const last = storage.load("ado-wiki");
-  const picked = ids.length ? all.filter((w) => ids.includes(w.id)) : all.filter((w) => w.id === last);
-  return picked.slice(0, WIKI_MAX);
+  const ids = selectedWikis.load();
+  return all.filter((w) => ids.includes(w.id)).slice(0, WIKI_MAX);
 }
 
 /** 畫出總覽，各區一起開始讀取。 */
@@ -197,13 +194,13 @@ function draw(body: HTMLElement): void {
     .then((items) => showMine(items))
     .catch((e) => showMine(app.pollItems, t("讀不到指派給你的工作項目：{error}", { error: errorMessage(e) })));
 
-  // Wiki：常用的幾個一起讀，合在一起依時間排。
+  // Wiki：面板勾選的幾個一起讀，合在一起依時間排。
   wiki.fill(null);
   d.adoWikis()
     .then(async (all) => {
       const wikis = wantedWikis(all);
       if (!wikis.length) {
-        wiki.fill([], undefined, t("還沒有選常用的 Wiki：在設定 → Azure DevOps 選，或先在 Wiki 面板打開一個 Wiki"));
+        wiki.fill([], undefined, t("還沒有勾選 Wiki：在 Wiki 面板上方的選單勾選要看的 Wiki"));
         return;
       }
       const since = now.getTime() - WIKI_DAYS * 86_400_000;

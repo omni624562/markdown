@@ -38,7 +38,7 @@ import { markOf } from "../workitem-seen.ts";
 import { peekWorkItem } from "./ado-links.ts";
 import { pingAdo } from "./ado-status.ts";
 import { forgetListCopies, keepFreshness, withOfflineCopy } from "./offline-copies.ts";
-import { favoriteWikis } from "./favorite-lists.ts";
+import { collapsedWikis, selectedWikis } from "./favorite-lists.ts";
 import { app } from "./context.ts";
 import { findItemTab, moveTab } from "./item-tabs.ts";
 import { openWikiRecent } from "./wiki-history.ts";
@@ -1227,10 +1227,10 @@ export function initWorkItemsPanel(): void {
         wikis: (update) => withOfflineCopy("wikis", () => desktop!.adoWikis(), update),
         pages: (wiki, update) => withOfflineCopy(`wiki-pages:${wiki.id}`, () => desktop!.adoWikiPages(wiki), update),
         forget: () => forgetListCopies("wiki"),
-        favorites: favoriteWikis,
         open: (wiki, path) => showWikiPage(wiki, path),
-        load: () => storage.load("ado-wiki"),
-        save: (id) => storage.save("ado-wiki", id),
+        load: () => selectedWikis.load(),
+        save: (ids) => selectedWikis.save(ids),
+        collapsed: collapsedWikis,
         prefs(id) {
           const paths = (v: unknown) => (Array.isArray(v) ? v.filter((p): p is string => typeof p === "string") : []);
           try {
@@ -1266,7 +1266,7 @@ export function initWorkItemsPanel(): void {
         dragData: (wiki, path) => ({ [SHORTCUT_DRAG_TYPE]: JSON.stringify({ wiki: wiki.id, wikiName: wiki.name, path }) }),
         async searchContent(wiki, text) {
           const found = await desktop!.adoWikiSearch(wiki, text);
-          const pages = flattenPages(wikiPanel?.pages ?? []);
+          const pages = flattenPages(wikiPanel?.pagesOf(wiki.id) ?? []);
           const seen = new Set<string>();
           const results: { path: string; snippet: string }[] = [];
           for (const r of found.results) {

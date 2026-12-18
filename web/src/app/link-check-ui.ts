@@ -10,6 +10,8 @@ import { t } from "../i18n.ts";
 import { type LinkKind, type LinkProblem, planLinkCheck, wikiLinkProblems, wikiPageLinkCount } from "../link-check.ts";
 import { flattenPages, pageName } from "../wiki-text.ts";
 import { wikiPanel } from "./work-items-panel.ts";
+import { wikiPageTree } from "./ado-links.ts";
+import type { AdoWikiPage } from "../desktop.ts";
 import { Picker } from "../ui/picker.ts";
 import { toast } from "../ui/toast.ts";
 import type { IndexedDoc } from "../workspace-index.ts";
@@ -64,11 +66,12 @@ async function findBroken(docs: IndexedDoc[]): Promise<{ found: Found[]; checked
 }
 
 /** 正在看（或在分頁裡編輯）的 Wiki 頁面：路徑、內容與跳到某個連結的方法；不是 Wiki 頁面時是 null。 */
-function shownWikiPage(): { path: string; text: string; jump(p: LinkProblem): void } | null {
+function shownWikiPage(): { wikiId: string; path: string; text: string; jump(p: LinkProblem): void } | null {
   const view = issueView;
   if (view.isOpen) {
     if (!view.shownKey?.startsWith("wiki:") || !app.wikiPage) return null;
     return {
+      wikiId: app.wikiPage.wiki.id,
       path: app.wikiPage.path,
       text: view.markdown,
       jump: (p) => {
@@ -87,14 +90,15 @@ function shownWikiPage(): { path: string; text: string; jump(p: LinkProblem): vo
   }
   const wiki = app.active.wiki;
   if (!wiki) return null;
-  return { path: wiki.path, text: app.editor.text, jump: (p) => app.editor.reveal(p.line) };
+  return { wikiId: wiki.wikiId, path: wiki.path, text: app.editor.text, jump: (p) => app.editor.reveal(p.line) };
 }
 
 /** 檢查 Wiki 頁面裡連到其他頁面的連結（附件、圖片不檢查）。 */
-function checkWikiLinks(page: { path: string; text: string; jump(p: LinkProblem): void }): void {
-  const pages = flattenPages(wikiPanel?.pages ?? []);
+async function checkWikiLinks(page: { wikiId: string; path: string; text: string; jump(p: LinkProblem): void }): Promise<void> {
+  // Wiki 面板上有這個 Wiki 就用它的頁面樹（最新的），沒有時另外讀。
+  const pages = flattenPages(wikiPanel?.pagesOf(page.wikiId) ?? (await otherWikiPages(page.wikiId)));
   if (!pages.length) {
-    toast(t("還沒讀到 Wiki 的頁面清單，開啟左側的 Wiki 面板後再試一次。"), { tone: "error" });
+    toast(t("讀不到這個 Wiki 的頁面清單，請稍後再試一次。"), { tone: "error" });
     return;
   }
   const info = parseDoc(page.text, new Date().getFullYear()) as DocInfo;
@@ -126,6 +130,19 @@ function checkWikiLinks(page: { path: string; text: string; jump(p: LinkProblem)
     }),
     pick: (p) => page.jump(p),
   }).open();
+}
+
+async function otherWikiPages(wikiId: string): Promise<AdoWikiPage[]> {
+  try {
+    if (!app.wikiListCache) {
+      app.wikiListCache = desktop!.adoWikis();
+      app.wikiListCache.catch(() => (app.wikiListCache = null));
+    }
+    const wiki = (await app.wikiListCache).find((w) => w.id === wikiId);
+    return wiki ? await wikiPageTree(wiki) : [];
+  } catch {
+    return [];
+  }
 }
 
 export async function checkLinks(): Promise<void> {

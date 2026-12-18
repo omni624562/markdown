@@ -208,7 +208,7 @@ export async function moveWikiPage(wiki: AdoWiki, path: string, to?: WikiMoveTar
     toast(t("「{name}」或它的子頁面正在編輯，請先存回並關閉編輯的分頁，再改名或搬移。", { name: pageName(path) }), { tone: "error" });
     return;
   }
-  const tree = wikiPanel?.wiki?.id === wiki.id ? wikiPanel.pages : await wikiPageTree(wiki, true);
+  const tree = wikiPanel?.pagesOf(wiki.id) ?? (await wikiPageTree(wiki, true));
   const prep: Prepared = {
     pages: flattenPages(tree),
     sources: desktop!.adoWikiSources(wiki).then((s) => s.pages),
@@ -244,9 +244,9 @@ export async function moveWikiPage(wiki: AdoWiki, path: string, to?: WikiMoveTar
   const { done, failed } = relinks.length ? await relinkPages(wiki, prep, relinks, path, newPath) : { done: 0, failed: [] };
   forgetListCopies("wiki");
   wikiPagesCache.delete(wiki.id);
-  if (wikiPanel?.wiki?.id === wiki.id) {
+  if (wikiPanel?.has(wiki.id)) {
     await wikiPanel.refresh(true);
-    wikiPanel.select(newPath);
+    wikiPanel.reveal(wiki.id, newPath);
   }
   if (showing) showWikiPage(wiki, showing);
   const what =

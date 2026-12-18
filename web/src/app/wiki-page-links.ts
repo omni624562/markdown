@@ -30,9 +30,9 @@ function decoded(href: string): string {
   }
 }
 
-/** 開啟 `wiki` 的 `path` 這一頁，左側面板顯示的是同一個 Wiki 時一起選取。 */
+/** 開啟 `wiki` 的 `path` 這一頁，Wiki 面板上有這個 Wiki 時一起選取。 */
 function openPage(wiki: AdoWiki, path: string): void {
-  if (wikiPanel?.wiki?.id === wiki.id) wikiPanel.select(path);
+  if (wikiPanel?.has(wiki.id)) wikiPanel.reveal(wiki.id, path);
   showWikiPage(wiki, path);
 }
 
@@ -60,9 +60,10 @@ export function followWikiLink(wiki: AdoWiki, current: string, href: string): bo
     showRepoZip(wiki.projectId, wiki.repositoryId, image, wiki.version ?? null, decoded(imageName));
     return true;
   }
-  // 左側面板顯示的就是這個 Wiki：直接用它的頁面樹（最新的）。
-  if (wikiPanel?.wiki?.id === wiki.id) {
-    const target = resolvePageLink(raw, current, flattenPages(wikiPanel.pages));
+  // Wiki 面板上有這個 Wiki：直接用它的頁面樹（最新的）。
+  const shown = wikiPanel?.pagesOf(wiki.id);
+  if (shown) {
+    const target = resolvePageLink(raw, current, flattenPages(shown));
     if (target) {
       openPage(wiki, target);
       return true;
