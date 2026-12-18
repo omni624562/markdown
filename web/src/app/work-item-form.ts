@@ -95,14 +95,13 @@ export function workItemForm(
   const parentPart = parentField(parentInput, () => ({ project: project.value, area: extra.values().area }));
   for (const sel of [project, extra.element]) sel.addEventListener("change", () => parentPart.refresh());
 
-  // 專案與類型：正在看的工作項目的專案優先，再來是上次選的、設定的預設專案、篩選列選的專案。
+  // 專案與類型：正在看的工作項目的專案優先，再來是設定的預設專案、上次選的、篩選列選的專案（和設定 COMET 一樣）。
   const fill = (sel: HTMLSelectElement, values: string[], preferred: (string | null | undefined)[]) => {
     sel.replaceChildren(...values.map((v) => new Option(v, v)));
     const pick = preferred.find((p) => p && values.includes(p));
     if (pick) sel.value = pick;
   };
-  // 都沒有時用設定裡的預設專案，第一次打開也不用等清單。
-  const wantProject = [from?.project, storage.load("wi-create-project"), app.settings.value.adoDefaultProject, app.workItemFilter.projects[0]];
+    const wantProject = [from?.project, app.settings.value.adoDefaultProject, storage.load("wi-create-project"), app.workItemFilter.projects[0]];
   const wantKind = [storage.load("wi-create-kind"), "Task", "User Story"];
   // 清單要讀每個專案的類型（專案多時要好幾秒）：先放要選的那一個，反覆項目、區域、成員馬上開始讀，不用等清單。
   const firstProject = wantProject.find((p) => p);

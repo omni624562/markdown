@@ -117,9 +117,9 @@ export interface Settings {
   updateCheck: UpdateCheck;
   /** 工作項目類型的自訂顏色（類型名稱 → `#rrggbb`）；沒列到的用預設顏色（見 work-item-colors.ts）。 */
   workItemColors: Record<string, string>;
-  /** 設定 COMET 時先選的 Azure DevOps 專案（空字串是不指定：用上次選的）。 */
+  /** 建立工作項目、設定 COMET 時先選的 Azure DevOps 專案（空字串是不指定：用上次選的）。 */
   adoDefaultProject: string;
-  /** 預設專案裡先選的團隊名稱（空字串是專案在 Azure DevOps 設定的預設團隊）。 */
+  /** 預設專案裡工作項目的 Sprint 依的團隊、設定 COMET 時先選的團隊（空字串是不指定，見 sprintTeam 與 comet-setup.ts）。 */
   adoDefaultTeam: string;
   /** 工作項目篩選「人」選單裡的「我的成員」：常看的幾個人的名字（全部專案共用一份）。 */
   adoMembers: string[];

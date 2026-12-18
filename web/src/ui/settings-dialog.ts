@@ -1612,14 +1612,14 @@ export class SettingsDialog {
       // 沒連線時這一組都藏起來，連小標題一起（見 #hideEmptyGroups）。
       ...this.#group(t("通知"), [notifyRow, dueRow, dueAtRow, jumpRow]),
       ...this.#group(t("工作項目"), [viewNamesRow, colors.row, colors.grid]),
-      ...this.#group(t("COMET 設定"), defaults.rows),
+      ...this.#group(t("預設專案與團隊"), defaults.rows),
     );
     return { section, refresh };
   }
 
   /**
-   * 預設的 Azure DevOps 專案與團隊：設定 COMET（新專案、設定成 COMET 專案、重新設定）時先選這個，對話框裡還是可以改。
-   * 不指定專案時照舊用上次選的；不指定團隊時用專案在 Azure DevOps 設定的預設團隊。
+   * 預設的 Azure DevOps 專案與團隊：建立工作項目、設定 COMET（新專案、設定成 COMET 專案、重新設定）時先選這個專案，
+   * 還是可以改；工作項目的 Sprint 依這個團隊。不指定專案時照舊用上次選的；不指定團隊時見 sprintTeam 與 comet-setup.ts。
    * 設定打開著、已經連線時才讀伺服器上的專案與團隊。
    */
   #adoDefaults(ado: AdoSettingsHooks): { rows: HTMLElement[]; account(url: string | null): void } {
@@ -1676,8 +1676,8 @@ export class SettingsDialog {
     });
     render();
     const rows = [
-      this.#row("ado-default-project", t("預設專案"), t("設定 COMET 時先選這個專案，對話框裡還是可以改；不指定時用上次選的"), () => project),
-      this.#row("ado-default-team", t("預設團隊"), t("預設專案裡先選的團隊；不指定時用專案在 Azure DevOps 設定的預設團隊"), () => team),
+      this.#row("ado-default-project", t("預設專案"), t("建立工作項目、設定 COMET 時先選這個專案，還是可以改；不指定時用上次選的"), () => project),
+      this.#row("ado-default-team", t("預設團隊"), t("工作項目的 Sprint 依這個團隊，設定 COMET 時也先選它；不指定時 Sprint 依你所屬的團隊，設定 COMET 時先選專案的預設團隊"), () => team),
     ];
     return {
       rows,
