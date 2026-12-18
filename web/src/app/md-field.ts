@@ -376,3 +376,20 @@ export function mdField(opts: MdFieldOptions = {}): TextField {
   el.removeAttribute = (name: string) => (name.startsWith("aria-") ? view.contentDOM.removeAttribute(name) : removeAttr(name));
   return el;
 }
+
+/** @、# 的清單放在游標下面（內容很長時不會離打字的地方很遠）；算不出位置時照 CSS 接在框的下面。 */
+export function placeNearCaret(list: HTMLElement, field: TextField): void {
+  const parent = list.offsetParent as HTMLElement | null;
+  const pos = field.view.coordsAtPos(field.selectionStart);
+  if (!parent || !pos) {
+    list.style.top = "";
+    list.style.left = "";
+    return;
+  }
+  const r = parent.getBoundingClientRect();
+  // 下面放不下、上面比較寬時開在游標上面（清單一律留在視窗內）。
+  const h = list.offsetHeight;
+  const above = pos.bottom + 4 + h > window.innerHeight && pos.top - 4 - h >= 0;
+  list.style.top = `${Math.round((above ? pos.top - h - 4 : pos.bottom + 4) - r.top)}px`;
+  list.style.left = `${Math.round(Math.max(0, Math.min(pos.left - r.left - 8, r.width - list.offsetWidth)))}px`;
+}

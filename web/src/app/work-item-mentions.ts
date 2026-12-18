@@ -6,7 +6,7 @@ import { type AdoTeamMember, desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { type Mention, insertMention, mentionQuery } from "../mentions.ts";
 import { shortcutHue, shortcutInitial } from "../wiki-shortcuts.ts";
-import type { TextField } from "./md-field.ts";
+import { type TextField, placeNearCaret } from "./md-field.ts";
 
 /** 清單最多列幾個人。 */
 const MAX = 8;
@@ -121,6 +121,7 @@ export function mentionPicker(textarea: TextField, project: () => string, initia
     }
     const opening = list.hidden;
     list.hidden = false;
+    placeNearCaret(list, textarea);
     // 清單在輸入框下面：捲到看得到（草稿分頁裡內容框很高，清單可能在視窗外）。
     if (opening) list.scrollIntoView({ block: "nearest" });
     textarea.setAttribute("aria-expanded", "true");

@@ -18,7 +18,7 @@ import { workItemsPanel } from "./work-items-panel.ts";
 import { mentionPicker } from "./work-item-mentions.ts";
 import { hashPicker } from "./work-item-hash.ts";
 import { type TextField, mdField } from "./md-field.ts";
-import { type WorkItemLink, applyWorkItemLinks } from "../md-edit.ts";
+import { type WorkItemLink, applyWorkItemLinks, stripHeadingAnchors } from "../md-edit.ts";
 
 /** 專案與類型的清單（同一個伺服器只讀一次；讀失敗下次再讀）。 */
 let filters: { server: string; list: Promise<{ projects: string[]; kinds: string[] }> } | null = null;
@@ -148,7 +148,7 @@ export function workItemForm(
         project: project.value,
         kind: kind.value,
         title: name,
-        description: markdown ? applyWorkItemLinks(applyMentions(renderMarkdown(markdown, { kind: "markdown" }).html, people.mentions()), hashes.links()) : null,
+        description: markdown ? applyWorkItemLinks(applyMentions(stripHeadingAnchors(renderMarkdown(markdown, { kind: "markdown" }).html), people.mentions()), hashes.links()) : null,
         ...values,
         parent: parentId ? Number(parentId) : null,
       });
