@@ -351,21 +351,77 @@ fn conditions(search: &str, f: &WorkItemFilter, content: &[&str], p: &str) -> Ve
     if let Some(iterations) = any_of(&f.iterations) {
         cond.push(format!("{p}[System.IterationPath] IN ({iterations})"));
     }
-    if !q.is_empty() {
-        let mut any = vec![format!("{p}[System.Title] CONTAINS {}", wiql_string(q))];
-        for field in content {
-            any.push(format!("{p}[{field}] CONTAINS WORDS {}", wiql_string(q)));
-        }
-        cond.push(format!("({})", any.join(" OR ")));
-    }
+    cond.extend(text_conditions(q, content, p));
     cond
 }
 
-/// 依搜尋文字與篩選條件產生 WIQL；輸入的是編號（`123`、`#123`）時回傳 None，直接讀取那一個。
-pub(super) fn wiql_for(search: &str, f: &WorkItemFilter, content: &[&str]) -> Option<String> {
-    if id_search(search).is_some() {
-        return None;
+/// 搜尋文字的條件。
+/// - 數字（`1982`、`#1982`）：編號剛好是它、編號以它開頭（三位數以上才找，見 [`id_prefix_ranges`]），或標題裡有這個數字。
+/// - 其他：用空白分成幾個詞，每個詞都要出現在標題（部分符合）或內容裡，順序不拘（「預覽 hash」找得到「預覽指紋與附件 hash」）。
+fn text_conditions(q: &str, content: &[&str], p: &str) -> Vec<String> {
+    if q.is_empty() {
+        return vec![];
     }
+    if let Some(id) = id_search(q) {
+        let mut any = vec![format!("{p}[System.Id] = {id}")];
+        for (from, to) in id_prefix_ranges(q) {
+            any.push(format!(
+                "({p}[System.Id] >= {from} AND {p}[System.Id] <= {to})"
+            ));
+        }
+        any.push(format!("{p}[System.Title] CONTAINS {}", wiql_string(q)));
+        return vec![format!("({})", any.join(" OR "))];
+    }
+    q.split_whitespace()
+        .map(|word| {
+            let mut any = vec![format!("{p}[System.Title] CONTAINS {}", wiql_string(word))];
+            for field in content {
+                any.push(format!("{p}[{field}] CONTAINS WORDS {}", wiql_string(word)));
+            }
+            format!("({})", any.join(" OR "))
+        })
+        .collect()
+}
+
+/// 編號以 `digits` 開頭的範圍（多一到三位數，例如 `1982` → 19820–19829、198200–198299、1982000–1982999）。
+/// 少於三位數不找（範圍太大，找到的大多不相干）；工作項目的編號不會超過 32 位元的整數。
+pub(super) fn id_prefix_ranges(digits: &str) -> Vec<(u64, u64)> {
+    let Ok(n) = digits.parse::<u64>() else {
+        return vec![];
+    };
+    if digits.len() < 3 || digits.starts_with('0') {
+        return vec![];
+    }
+    let mut out = vec![];
+    let mut scale = 1u64;
+    for _ in 0..3 {
+        scale *= 10;
+        let from = n * scale;
+        let to = from + scale - 1;
+        if from > i32::MAX as u64 {
+            break;
+        }
+        out.push((from, to.min(i32::MAX as u64)));
+    }
+    out
+}
+
+/// 用編號搜尋時的排列：編號剛好是它的最前面，接著是編號以它開頭的，最後是標題裡有這個數字的（各自照原本的順序）。
+pub(super) fn rank_id_matches(items: &mut [WorkItem], digits: &str) {
+    items.sort_by_key(|w| {
+        let id = w.id.to_string();
+        if id == digits {
+            0
+        } else if id.starts_with(digits) {
+            1
+        } else {
+            2
+        }
+    });
+}
+
+/// 依搜尋文字與篩選條件產生 WIQL。
+pub(super) fn wiql_for(search: &str, f: &WorkItemFilter, content: &[&str]) -> Option<String> {
     let mut cond = conditions(search, f, content, "");
     if cond.is_empty() {
         cond.push("[System.Id] > 0".into());
@@ -481,9 +537,9 @@ pub async fn ado_work_items(
     let filter = filter.unwrap_or_default();
     crate::io::blocking_for(TIMEOUT, move || {
         let base = a.url;
-        let ids: Vec<u64> = if wiql_for(&search, &filter, &[]).is_none() {
-            vec![search.trim().trim_start_matches('#').parse().unwrap_or(0)]
-        } else {
+        // 打的是編號：那一個不管篩選條件都要列出來（放最前面），也找編號以它開頭、標題裡有這個數字的。
+        let exact = id_search(&search).filter(|id| *id <= i32::MAX as u64);
+        let mut ids: Vec<u64> = {
             let mut last = String::new();
             let mut found = None;
             // 有搜尋文字時先試全文搜尋內容，失敗（伺服器不支援）再退回較少的欄位。
@@ -510,7 +566,12 @@ pub async fn ado_work_items(
                     Err(e) => last = e,
                 }
             }
-            let res = found.ok_or(last)?;
+            // 打的是編號：查不到其他的（例如伺服器不接受這個查詢）也照樣開那一個。
+            let res = match found {
+                Some(res) => res,
+                None if exact.is_some() => Value::Null,
+                None => return Err(last),
+            };
             res.get("workItems")
                 .and_then(Value::as_array)
                 .map(|list| {
@@ -521,10 +582,19 @@ pub async fn ado_work_items(
                 })
                 .unwrap_or_default()
         };
+        if let Some(id) = exact {
+            ids.retain(|x| *x != id);
+            ids.insert(0, id);
+            ids.truncate(100);
+        }
         if ids.is_empty() {
             return Ok(vec![]);
         }
-        fetch_work_items(&base, &pat, &ids)
+        let mut items = fetch_work_items(&base, &pat, &ids)?;
+        if exact.is_some() {
+            rank_id_matches(&mut items, search.trim().trim_start_matches('#'));
+        }
+        Ok(items)
     })
     .await
 }

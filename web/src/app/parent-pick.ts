@@ -29,9 +29,17 @@ export interface ParentScope {
 /** 在同一個專案、同一個區域裡。 */
 export const inScope = (w: AdoWorkItem, s: ParentScope): boolean => w.project === s.project && (!s.area || w.area === s.area);
 
-/** 標題有關鍵字的排前面（「標題符合」），只有內容有的放後面（「內容符合」）；打的是編號時不分。 */
+/**
+ * 標題有所有關鍵字（順序不拘）的排前面（「標題符合」），只有內容有的放後面（「內容符合」）。
+ * 打的是編號：編號剛好是它或以它開頭的排前面（「編號符合」），標題裡有這個數字的放後面（「標題符合」）。
+ */
 export function rankMatches(items: AdoWorkItem[], text: string): (AdoWorkItem & { section?: string })[] {
-  if (/^\d+$/.test(text)) return items;
+  if (/^\d+$/.test(text)) {
+    const byId = items.filter((w) => String(w.id).startsWith(text)).sort((a, b) => Number(String(b.id) === text) - Number(String(a.id) === text));
+    const rest = items.filter((w) => !String(w.id).startsWith(text));
+    if (!byId.length || !rest.length) return [...byId, ...rest];
+    return [...byId.map((w) => ({ ...w, section: t("編號符合") })), ...rest.map((w) => ({ ...w, section: t("標題符合") }))];
+  }
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   const inTitle = (w: AdoWorkItem) => words.every((k) => w.title.toLowerCase().includes(k));
   const title = items.filter(inTitle);

@@ -497,7 +497,12 @@ fn builds_wiql_for_each_search() {
         .unwrap()
         .contains("[System.AssignedTo] = @Me"));
     assert!(wiql_for("", &mine, &[]).unwrap().contains("'已關閉'"));
-    assert_eq!(wiql_for("#123", &mine, &[]), None);
+    // 編號：剛好是它、以它開頭的，或標題裡有這個數字。
+    let by_id = wiql_for("#123", &mine, &[]).unwrap();
+    assert!(
+        by_id.contains("([System.Id] = 123 OR ([System.Id] >= 1230 AND [System.Id] <= 1239) OR ")
+    );
+    assert!(by_id.contains("OR [System.Title] CONTAINS '123')"));
     let all = WorkItemFilter {
         person: "".into(),
         state: "all".into(),
@@ -509,9 +514,14 @@ fn builds_wiql_for_each_search() {
     assert!(!q.contains("@Me") && !q.contains("[System.State]"));
     assert!(q.contains("[System.WorkItemType] IN ('Bug')"));
     assert!(q.contains("[System.TeamProject] IN ('產品')"));
+    // 每個詞各自要出現在標題或內容裡，順序不拘。
+    assert!(
+        q.contains("([System.Title] CONTAINS '登入' OR [System.Description] CONTAINS WORDS '登入'")
+    );
     assert!(q.contains(
-        "([System.Title] CONTAINS '登入 bug' OR [System.Description] CONTAINS WORDS '登入 bug'"
+        ") AND ([System.Title] CONTAINS 'bug' OR [System.Description] CONTAINS WORDS 'bug'"
     ));
+    assert!(!q.contains("'登入 bug'"));
     assert!(q.contains("[Microsoft.VSTS.Common.AcceptanceCriteria] CONTAINS WORDS"));
     let closed = WorkItemFilter {
         person: " ".into(),
@@ -2078,4 +2088,39 @@ fn mentioned_query_and_ids() {
         serde_json::json!({ "workItems": [{ "id": 7 }, { "id": 3 }, { "x": 1 }, { "id": 9 }] });
     assert_eq!(wiql_ids(&res, 2), vec![7, 3]);
     assert_eq!(wiql_ids(&serde_json::json!({}), 5), Vec::<u64>::new());
+}
+
+#[test]
+fn id_prefix_ranges_cover_longer_ids() {
+    assert_eq!(
+        id_prefix_ranges("1982"),
+        vec![(19820, 19829), (198200, 198299), (1982000, 1982999)]
+    );
+    assert!(id_prefix_ranges("12").is_empty(), "兩位數以下不找");
+    assert!(id_prefix_ranges("0123").is_empty());
+    // 不超過 32 位元整數。
+    assert_eq!(
+        id_prefix_ranges("214748364"),
+        vec![(2147483640, 2147483647)]
+    );
+}
+
+#[test]
+fn ranks_id_matches_exact_then_prefix_then_title() {
+    let item = |id: u64, title: &str| {
+        item_of(
+            "https://ado.test/c",
+            &json!({"id": id, "fields": {"System.Title": title}}),
+        )
+        .unwrap()
+    };
+    let mut items = vec![
+        item(7, "Sprint 1982 回顧"),
+        item(19825, "B"),
+        item(1982, "A"),
+        item(198201, "C"),
+    ];
+    rank_id_matches(&mut items, "1982");
+    let ids: Vec<u64> = items.iter().map(|w| w.id).collect();
+    assert_eq!(ids, vec![1982, 19825, 198201, 7]);
 }
