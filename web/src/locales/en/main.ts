@@ -1468,6 +1468,7 @@ export const main: Record<string, Translation> = {
   "游標診斷紀錄.txt": "Pointer diagnostic log.txt",
   "這個區域裡找不到符合的工作項目": "No matching work items in this area",
   "標題符合": "Title matches",
+  "編號符合": "ID matches",
   "{name}：在「{place}」，和這個工作項目不在同一個區域": "{name}: in “{place}”, not the same area as this work item",
   "{names} 已經結束，已從左側圖示列移除": "{names} is finished and was removed from the left activity bar",
 };

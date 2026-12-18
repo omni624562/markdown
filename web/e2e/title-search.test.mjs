@@ -113,6 +113,23 @@ test("有輸入時分區列出檔案、工作項目、Wiki，最後是「問助�
   await context.close();
 });
 
+test("# 加部分編號：第一項開啟那個編號，查到後補上編號以它開頭、標題有這個數字的", async () => {
+  const prefixed = { ...workItem, id: 12034, title: "釜山回程機票" };
+  const titled = { ...workItem, id: 77, title: "1203 會議紀錄整理" };
+  const { page, context, errors } = await open({ desktop: desktop({}, { ...ADO, ado_work_items: [[workItem, prefixed, titled]] }) });
+  await page.locator("#files-head").waitFor();
+  await page.keyboard.press("Control+P");
+  await input(page).fill("#1203");
+  await page.waitForFunction(() => document.querySelector("dialog[open] [role=option] .palette-title")?.textContent === "#1203");
+  // 伺服器的結果補在下面，不重複列出 #1203 本身。
+  await page.waitForFunction(() => document.querySelectorAll("dialog[open] [role=option]").length === 3);
+  assert.deepEqual((await rows(page)).filter((r) => !r.startsWith("【")), ["#1203", "釜山回程機票", "1203 會議紀錄整理"]);
+  const searched = (await calls(page)).filter((c) => c.cmd === "ado_work_items");
+  assert.equal(searched.at(-1).args.search, "1203");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("「問助理：…」和 ? 開頭：打開右側欄的助理並送出問題", async () => {
   const { page, context, errors } = await open({ desktop: desktop() });
   await page.locator("#files-head").waitFor();

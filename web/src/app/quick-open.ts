@@ -102,21 +102,25 @@ async function searchWorkItems(text: string): Promise<AdoWorkItem[] | null> {
 }
 
 /**
- * Ctrl+P 裡 `#` 開頭（連上 Azure DevOps 時）：`#123` 直接開啟那個工作項目，`#文字` 搜尋工作項目的標題。
+ * Ctrl+P 裡 `#` 開頭（連上 Azure DevOps 時）：`#123` 第一項直接開啟那個工作項目，下面列出編號以它開頭、
+ * 標題裡有這個數字的；`#文字` 搜尋工作項目（每個詞都要有，順序不拘）。
  */
-export async function quickRemoteItems(q: string): Promise<QuickItem[]> {
+export async function quickRemoteItems(q: string, more?: (items: QuickItem[]) => void): Promise<QuickItem[]> {
   const text = q.trim().replace(/^＃/, "#");
   if (!desktop || !app.ado?.account || !text.startsWith("#")) return [];
   const rest = text.slice(1).trim();
   if (/^\d+$/.test(rest)) {
     const id = Number(rest);
-    return [
-      {
-        title: `#${id}`,
-        detail: t("開啟 Azure DevOps 工作項目"),
-        remote: { icon: "square-kanban", open: () => void openWorkItemById(id) },
-      },
-    ];
+    const open: QuickItem = {
+      title: `#${id}`,
+      detail: t("開啟 Azure DevOps 工作項目"),
+      remote: { icon: "square-kanban", open: () => void openWorkItemById(id) },
+    };
+    // 「開啟 #123」馬上出現；編號以它開頭、標題有這個數字的查到後補在下面。
+    void searchWorkItems(rest).then((found) => {
+      if (found?.length) more?.([open, ...found.filter((w) => w.id !== id).slice(0, 30).map((w) => workItemRow(w))]);
+    });
+    return [open];
   }
   if (rest.length < 2) return [];
   return ((await searchWorkItems(rest)) ?? []).slice(0, 30).map((w) => workItemRow(w));
@@ -296,7 +300,7 @@ export const quickOpen = new Picker<QuickItem>({
     const { prefix, mode, rest } = splitPrefix(q);
     if (mode !== undefined) return quickModes[mode].available() ? quickModes[mode].query(rest) : [];
     // `#…` 只找工作項目（伺服器已經依相關程度排序）。
-    if (prefix === "#") return quickRemoteItems(q);
+    if (prefix === "#") return quickRemoteItems(q, more);
     app.stash();
     // 已開啟的分頁優先（工作項目等的分頁也算），目前分頁放最後（按 Enter 不會停在原地）。
     const current = selectedItemId();
