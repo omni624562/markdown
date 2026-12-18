@@ -292,3 +292,78 @@ test("純文字檔（.txt）選取文字：浮出「✦ 助理」與 AI 協作�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+/** 只看預覽時，用滑鼠在預覽裡選取 `el` 裡從 `from` 到 `to` 的字（同一個文字節點）。 */
+async function selectInPreview(page, selector, from, to) {
+  const box = await page.locator(selector).first().evaluate(
+    (el, [from, to]) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const node = walker.nextNode();
+      const r = document.createRange();
+      r.setStart(node, from);
+      r.setEnd(node, from + 1);
+      const a = r.getBoundingClientRect();
+      r.setStart(node, to - 1);
+      r.setEnd(node, to);
+      const b = r.getBoundingClientRect();
+      return { x1: a.left + 1, x2: b.right - 1, y: (a.top + a.bottom) / 2 };
+    },
+    [from, to],
+  );
+  await page.mouse.move(box.x1, box.y);
+  await page.mouse.down();
+  await page.mouse.move(box.x2, box.y, { steps: 5 });
+  await page.mouse.up();
+}
+
+test("只看預覽時在預覽裡選取文字：浮出「✦ 助理」，執行後切回即時預覽、選好原文，建議標在文件裡", async () => {
+  const { page, context, errors } = await open({ desktop: desktop(ON) });
+  await selectAll(page, "# 週會\n\n我們下週要討論備份的事情，王小明負責準備資料。\n\n李大同**明天**交報告。");
+  await page.locator('.statusbar [data-view="preview"], [role="radio"][data-view="preview"]').first().click();
+  await page.locator("#preview p").first().waitFor();
+  // 只看預覽時沒有編輯區的浮動格式列。
+  assert.equal(await page.locator(".cm-format-bubble").count(), 0);
+  await selectInPreview(page, "#preview p", 0, 13);
+  const button = page.locator("#view-selection-assistant");
+  await button.waitFor();
+  await button.click();
+  await page.getByRole("menuitem", { name: "改寫" }).click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "assistant_send"));
+  const [{ request }] = await sends(page);
+  assert.match(request.messages[0].content, /<selection>\n我們下週要討論備份的事情，\n<\/selection>/);
+  // 切回即時預覽，原文選好了。
+  await page.locator(".cm-content").waitFor({ state: "visible" });
+  assert.equal(await page.locator('[role="radio"][data-view="live"][aria-checked="true"]').count(), 1);
+  await reply(page, "下週我們要討論備份，");
+  await page.locator(".cm-ai-add").waitFor();
+  assert.equal(await page.locator(".cm-ai-add").textContent(), "下週我們要討論備份，");
+  await page.locator("#assistant-panel .assistant-card").getByRole("button", { name: "套用" }).click();
+  await page.locator(".cm-ai-suggest").waitFor({ state: "detached" });
+  assert.equal(await docText(page), "# 週會\n\n下週我們要討論備份，王小明負責準備資料。\n\n李大同**明天**交報告。");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("只看預覽時選的文字中間有粗體：對回原文的整段", async () => {
+  const { page, context, errors } = await open({ desktop: desktop(ON) });
+  await selectAll(page, "第一段。\n\n李大同**明天**交報告。");
+  await page.locator('[role="radio"][data-view="preview"]').first().click();
+  await page.locator("#preview p").nth(1).waitFor();
+  await page.locator("#preview p").nth(1).evaluate((p) => {
+    const r = document.createRange();
+    r.selectNodeContents(p);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+  });
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.up("Shift");
+  const button = page.locator("#view-selection-assistant");
+  await button.waitFor();
+  await button.click();
+  await page.getByRole("menuitem", { name: "精簡" }).click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "assistant_send"));
+  const [{ request }] = await sends(page);
+  assert.match(request.messages[0].content, /<selection>\n李大同\*\*明天\*\*交報告。\n<\/selection>/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

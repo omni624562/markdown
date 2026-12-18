@@ -33,13 +33,17 @@ export function assistantSelectionAvailable(): boolean {
 /**
  * 入口共用的項目：內建的在前，自訂的（有的話）在分隔線後面。每次打開選單時才產生（自訂動作可能改過）。
  * `when`：編輯區要有選取文字；檢視分頁的按鈕只在有選取時出現，不用再判斷。
+ * `prepare`：執行前先做的事（預覽裡選的文字要先對回原文），回傳 false 就不執行。
  */
-export function selectionEntries(when: () => boolean = () => assistantSelectionAvailable() && hasSelection()): MenuEntry[] {
+export function selectionEntries(
+  when: () => boolean = () => assistantSelectionAvailable() && hasSelection(),
+  prepare: () => boolean = () => true,
+): MenuEntry[] {
   const all = selectionActions(app.settings.value.assistantActions);
   // 地端模型不列出不適合的動作（例如改成口語）。
   const builtin = all.builtin.filter(localFits);
   const custom = all.custom;
-  const run = (a: AssistantAction) => () => runAssistantAction(a.id);
+  const run = (a: AssistantAction) => () => prepare() && runAssistantAction(a.id);
   const item = (a: AssistantAction): MenuEntry =>
     // 翻譯是子選單（子選單沒有 `when`：不能用時換成不列出的一般項目）。
     a.id === "translate" && when()

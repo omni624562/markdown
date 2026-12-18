@@ -5,12 +5,25 @@
  * - 只在助理讀得到這個分頁時出現（Azure DevOps 的內容要地端模型、設定允許；Office 文件要在專案裡）。
  * - 拖曳選取的過程中不出現，放開滑鼠（或用鍵盤選完）才出現；取消選取、換分頁、捲動時跟著收起或移動。
  * - 只有這一顆按鈕：格式按鈕在檢視分頁裡用不到。
+ * - 只看預覽的 Markdown 文件也用這顆按鈕（app/preview-selection.ts）：執行時對回原文、切回即時預覽，
+ *   建議標在文件裡，和在編輯區選取一樣。
  */
 import { setupMenu } from "../ui/menu.ts";
 import { assistantViewReady } from "./assistant.ts";
-import { assistantButton, selectionEntries } from "./assistant-selection.ts";
+import { assistantButton, assistantSelectionAvailable, selectionEntries } from "./assistant-selection.ts";
+import { app } from "./context.ts";
+import { issueView } from "./wiki-edit.ts";
+import { previewSelectable, selectPreviewInEditor, trackPreviewSelection } from "./preview-selection.ts";
 
 const BODY = ".issue-pane:not(.history-pane) .issue-body";
+
+/** 只看預覽的 Markdown 文件（沒有打開檢視分頁），助理開著。 */
+const inPreview = () => !issueView.isOpen && previewSelectable() && assistantSelectionAvailable();
+
+/** 選取文字的範圍：只看預覽時是預覽，否則是檢視分頁的內容。 */
+function scope(): Element | null {
+  return inPreview() ? app.previewEl : document.querySelector(BODY);
+}
 
 let bar: HTMLElement | null = null;
 let button: HTMLButtonElement | null = null;
@@ -20,7 +33,7 @@ let menuOpen = false;
 /** 檢視分頁裡選取的範圍（沒選、不在檢視分頁裡時是 null）。 */
 function selectedRange(): Range | null {
   const s = document.getSelection();
-  const body = document.querySelector(BODY);
+  const body = scope();
   if (!s || s.isCollapsed || !s.rangeCount || !body || !s.anchorNode || !body.contains(s.anchorNode)) return null;
   if (!s.toString().trim()) return null;
   return s.getRangeAt(0);
@@ -35,7 +48,8 @@ function ensureBar(): HTMLElement {
   button.id = "view-selection-assistant";
   // 按下去時不要取消選取。
   button.addEventListener("mousedown", (e) => e.preventDefault());
-  const menu = setupMenu(button, null, () => selectionEntries(() => true));
+  // 預覽：執行前先對回原文、切回即時預覽（對不回去就不執行）。
+  const menu = setupMenu(button, null, () => selectionEntries(() => true, () => !inPreview() || selectPreviewInEditor()));
   menu.addEventListener("toggle", (e) => {
     menuOpen = (e as ToggleEvent).newState === "open";
     if (!menuOpen) update();
@@ -52,9 +66,10 @@ function hide(): void {
 /** 依目前的選取顯示、收起或移動按鈕。 */
 function update(): void {
   const range = selectedRange();
-  if (!range || !assistantViewReady()) return hide();
+  if (!range) return hide();
+  if (inPreview() ? !trackPreviewSelection() : !assistantViewReady()) return hide();
   const rect = range.getBoundingClientRect();
-  const pane = document.querySelector(BODY)!.getBoundingClientRect();
+  const pane = scope()!.getBoundingClientRect();
   // 選取範圍整個捲出畫面：收起來。
   if (rect.bottom < pane.top || rect.top > pane.bottom) return hide();
   const el = ensureBar();
@@ -78,7 +93,9 @@ export function initViewSelectionBar(): void {
   };
   document.addEventListener("mousedown", (e) => {
     if (bar?.contains(e.target as Node)) return;
-    dragging = !!(e.target as Element | null)?.closest?.(BODY);
+    const el = e.target instanceof Element ? e.target : null;
+    const area = scope();
+    dragging = !!el && !!area && area.contains(el);
     hide();
   });
   document.addEventListener("mouseup", () => {
