@@ -9,7 +9,7 @@ import { DEFAULT_WORK_ITEM_FILTER } from "../work-item-filter.ts";
 import { kindKey } from "../work-item-colors.ts";
 import { app } from "./context.ts";
 import { rankMatches } from "./parent-pick.ts";
-import { type TextField, rememberWorkItem } from "./md-field.ts";
+import { type TextField, placeNearCaret, rememberWorkItem } from "./md-field.ts";
 
 /** 清單最多列幾個。 */
 const MAX = 8;
@@ -102,6 +102,7 @@ export function hashPicker(textarea: TextField, project: () => string, initial: 
     }
     const opening = list.hidden;
     list.hidden = false;
+    placeNearCaret(list, textarea);
     if (opening) list.scrollIntoView({ block: "nearest" });
     textarea.setAttribute("aria-expanded", "true");
     textarea.setAttribute("aria-controls", list.id);

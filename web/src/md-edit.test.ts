@@ -9,6 +9,7 @@ import {
   insertTable,
   insertTrigger,
   linkHashes,
+  stripHeadingAnchors,
   toggleCode,
   toggleInline,
   toggleList,
@@ -109,4 +110,18 @@ test("存回去時 #編號 換成工作項目連結：連結、程式碼裡的�
 test("預覽：#編號 變成 Markdown 連結，程式碼裡的不換", () => {
   const links = [{ id: 4302, url: "https://ado.test/x/4302" }];
   assert.equal(linkHashes("和 #4302 一起\n`#4302`\n```\n#4302\n```", links), "和 [#4302](https://ado.test/x/4302) 一起\n`#4302`\n```\n#4302\n```");
+});
+
+test("# 清單：只看游標前面這一段；前面幾行的 `(#標題)` 連結、Markdown 連結的目標都不算", () => {
+  const text = "## 背景[](#%e8%83%8c%e6%99%af)\n\n@王";
+  assert.equal(hashQuery(text, text.length), null);
+  const link = "看 [說明](#說";
+  assert.equal(hashQuery(link, link.length), null);
+  const ok = "請看 (#43";
+  assert.deepEqual(hashQuery(ok, ok.length), { start: 4, query: "43" });
+});
+
+test("存回去之前拿掉標題旁邊的錨點", () => {
+  const html = `<h2 id="要做的事">要做的事<a href="#要做的事" aria-label="Link to heading '要做的事'" data-heading-content="要做的事" class="anchor"></a></h2>\n<p><a href="https://ado.test/x">連結</a></p>`;
+  assert.equal(stripHeadingAnchors(html), `<h2 id="要做的事">要做的事</h2>\n<p><a href="https://ado.test/x">連結</a></p>`);
 });

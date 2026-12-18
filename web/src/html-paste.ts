@@ -163,6 +163,11 @@ function createService(keepImages = false): TurndownService {
     filter: (node) => node.nodeName === "A" && !!(node as El).getAttribute?.("data-vss-mention"),
     replacement: (content) => content,
   });
+  // 沒有文字也沒有圖片的連結（標題旁邊的錨點 `<a class="anchor"></a>` 等）：看不到，拿掉，不要變成 `[](#…)`。
+  td.addRule("empty-link", {
+    filter: (node) => node.nodeName === "A" && !(node.textContent ?? "").trim() && !(node as El).querySelector?.("img"),
+    replacement: () => "",
+  });
   // 危險或本機的連結只留文字。
   td.addRule("unsafe-link", {
     filter: (node) => node.nodeName === "A" && !SAFE_LINK.test(((node as El).getAttribute("href") ?? "").trim()),

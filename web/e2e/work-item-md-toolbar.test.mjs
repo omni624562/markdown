@@ -145,3 +145,29 @@ test("留言框：收成一行時沒有工具列，展開後有；行首打 # �
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("標題旁的錨點不會變成 [](#…)；前面幾行有 (#… 時打 @ 不會跳出 # 的清單", async () => {
+  const junk = '<h2>要做的事<a href="#%e8%a6%81" class="anchor"></a><a href="#%e8%a6%81"></a></h2><ul><li>先改輪播</li></ul>';
+  const { page, context, errors } = await open({ desktop: { ...desktop, ado_search_people: [[]], ado_work_item: { ...DETAIL, description: junk } } });
+  await openItem(page);
+  await page.locator('.ado-sec[data-kind="desc"] .ado-sec-edit').click();
+  const field = page.locator('.ado-sec[data-kind="desc"] .md-field');
+  await field.waitFor();
+  assert.equal(await field.evaluate((el) => el.value), "## 要做的事\n\n- 先改輪播");
+  // 就算內容裡留著舊的 `[](#…)`，在後面打 @ 也只跳出同事的清單。
+  await field.evaluate((el) => {
+    el.value = "## 背景[](#%e8%83%8c)\n\n";
+    el.setSelectionRange(el.value.length, el.value.length);
+  });
+  await field.locator(".cm-content").pressSequentially("@王");
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator(".wi-hash-list:not([hidden])").count(), 0);
+  // 存回去：標題旁沒有錨點。
+  await field.evaluate((el) => (el.value = "## 要做的事\n\n- 先改輪播圖"));
+  await field.locator(".cm-content").press("Control+Enter");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_update"));
+  const change = (await calls(page)).find((c) => c.cmd === "ado_work_item_update").args.change;
+  assert.doesNotMatch(change.description, /class="anchor"/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

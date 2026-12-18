@@ -90,3 +90,8 @@ test("文字裡的網址照原樣留著（不跳脫 _），連結才不會壞掉
   // 網址以外的文字照常跳脫。
   assert.equal(htmlToMarkdown("<div>a_b_c *星號*</div>"), "a\\_b\\_c \\*星號\\*");
 });
+
+test("沒有文字的連結（標題旁的錨點）拿掉，不會變成 [](#…)", () => {
+  const html = '<h2>要做的事<a href="#%e8%a6%81" class="anchor"></a><a href="#%e8%a6%81"></a></h2><p><a href="https://ado.test/x"><img src="https://ado.test/a.png" alt="圖"></a></p>';
+  assert.equal(htmlToMarkdown(html, { keepImages: true }), "## 要做的事\n\n[![圖](https://ado.test/a.png)](https://ado.test/x)");
+});

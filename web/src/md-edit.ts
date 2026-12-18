@@ -169,9 +169,12 @@ export function insertTrigger(text: string, start: number, end: number, ch: "@" 
  */
 export function hashQuery(text: string, caret: number): { start: number; query: string } | null {
   const before = text.slice(0, caret);
-  const m = /(^|[^A-Za-z0-9_&/#\\])#([^\s#]{0,40})$/m.exec(before);
+  // 只看游標前面這一段（不能用多行模式：`$` 會對到前面每一行的行尾，例如標題連結的 `(#…`）。
+  const m = /(^|[^A-Za-z0-9_&/#\\])#([^\s#]{0,40})$/.exec(before);
   if (!m) return null;
   const start = caret - m[2].length - 1;
+  // Markdown 連結的目標（`[文字](#標題)`）不是工作項目。
+  if (before.slice(start - 2, start) === "](") return null;
   const lineStart = before.lastIndexOf("\n", start - 1) + 1;
   if (start === lineStart && !m[2]) return null;
   return { start, query: m[2] };
@@ -216,6 +219,11 @@ export function applyWorkItemLinks(html: string, links: readonly WorkItemLink[])
       });
     })
     .join("");
+}
+
+/** 拿掉標題旁邊的錨點（`<a class="anchor"></a>`，本機預覽用的；存到 Azure DevOps 會變成看不到的空連結）。 */
+export function stripHeadingAnchors(html: string): string {
+  return html.replace(/<a\b[^>]*\bclass="anchor"[^>]*><\/a>/g, "");
 }
 
 /** HTML 裡已經有的工作項目連結（`#編號`）：編輯時保留，存回去還是連結。 */
