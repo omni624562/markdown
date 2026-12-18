@@ -4124,7 +4124,6 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-body .ado-edit { display: flex; flex-direction: column; gap: 6px; }
 .issue-body .ado-edit-note { display: flex; gap: 6px; align-items: center; margin: 0; padding: 6px 10px; border-radius: 6px; background: light-dark(#fff7e6, #3a2f1a); color: light-dark(#8a5a00, #f0c674); font-size: 12.5px; }
 .issue-body .ado-edit-note .icon { flex: none; width: 14px; height: 14px; }
-.issue-body .ado-edit-text { box-sizing: border-box; width: 100%; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; outline: 2px solid var(--accent-soft); background: var(--bg); color: var(--fg); font: 13px/1.6 var(--font-mono); resize: vertical; }
 .issue-body .ado-edit .ado-compose-actions { display: flex; }
 /* 留言框：在留言段落的最上面，平常一行，點一下展開。 */
 .issue-body .ado-compose { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; }
@@ -4140,15 +4139,26 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 :is(.issue-body, .wi-create) .mention-unique { overflow: hidden; color: var(--subtle); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
 .wi-create .pdf-field:has(> .mention-list) { position: relative; }
 .wi-create .pdf-field > .mention-list { top: 100%; }
-.issue-body .ado-compose textarea { box-sizing: border-box; display: block; width: 100%; height: 34px; padding: 6px 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); color: var(--fg); font: 13px/1.5 var(--font-ui); resize: none; }
-.issue-body .ado-compose.open textarea { height: auto; min-height: 84px; border-color: var(--accent); outline: 2px solid var(--accent-soft); resize: vertical; }
 .issue-body .ado-compose-actions { display: none; gap: 6px; align-items: center; margin-top: 6px; }
 .issue-body .ado-compose.open .ado-compose-actions { display: flex; }
 .issue-body .ado-compose-hint { margin-right: auto; color: var(--subtle); font-size: 12px; }
-/* 編輯框的格式工具列（app/md-toolbar.ts）：框線畫在外面，工具列在上、文字在下，右邊「編輯／預覽」。 */
+/* 編輯框的格式工具列（app/md-toolbar.ts）：框線畫在外面，工具列在上、文字在下。 */
 :is(.issue-body, .wi-create) .md-edit { position: relative; display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); }
 :is(.issue-body, .wi-create) .md-edit:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-:is(.issue-body, .wi-create) .md-edit > .md-edit-text.md-edit-text.md-edit-text { width: 100%; margin: 0; border: 0; border-radius: 0 0 8px 8px; outline: none; background: transparent; box-shadow: none; }
+/* 編輯框本身（app/md-field.ts，即時預覽的 CodeMirror）：太長時在框裡捲動；各處的最小高度不同。 */
+.md-field { width: 100%; max-height: 60vh; border-radius: 0 0 8px 8px; }
+.md-field .cm-scroller { overflow: auto; }
+.issue-body .ado-compose .md-field { --md-field-min: 84px; }
+.issue-body .ado-compose:not(.open) .md-field { --md-field-min: 0; }
+.wi-draft .md-field { --md-field-min: 220px; }
+.md-field.cm-editor.cm-lp .cm-line.cm-lp-codeblock { font-size: 0.86em; }
+.md-field .cm-lp-image img { max-height: 240px; }
+/* `#編號`：看得到類型顏色、編號與標題的標籤（存回去是工作項目連結）；選過的 @同事 標上顏色。 */
+.md-field-wi { display: inline-flex; gap: 5px; align-items: center; max-width: min(320px, 100%); height: 1.6em; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-raised, var(--bg)); font-size: 0.9em; line-height: 1; vertical-align: 0.05em; cursor: default; }
+.md-field-wi-kind { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--kind, var(--muted)); }
+.md-field-wi b { flex: none; color: var(--muted); font-weight: 500; }
+.md-field-wi-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.md-field-at { padding: 0 2px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 :is(.issue-body, .wi-create) .md-edit > [hidden] { display: none !important; }
 /* @、# 的清單：接在整個框的下面（框是直的 flex，不設 top 會跑到最上面蓋住工具列）。 */
 :is(.issue-body, .wi-create) .md-edit > .mention-list { top: 100%; }
@@ -4159,14 +4169,6 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .md-tool:disabled { opacity: 0.35; cursor: default; }
 .md-tool .icon { width: 16px; height: 16px; }
 .md-toolbar-sep { width: 1px; height: 16px; margin: 0 5px; background: var(--border); }
-.md-toolbar-gap { flex: 1; }
-.md-edit-mode { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--active-line, var(--bg)); box-shadow: inset 0 0 0 1px var(--border); }
-.md-edit-mode button { height: 22px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font: 12px var(--font-ui); cursor: pointer; }
-.md-edit-mode button[aria-pressed="true"] { background: var(--bg); color: var(--fg); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.1); }
-.md-edit-preview { box-sizing: border-box; padding: 8px 14px; overflow: auto; font-size: 14px; outline: none; }
-.md-edit-preview > :first-child { margin-top: 0; }
-.md-edit-preview > :last-child { margin-bottom: 0; }
-.md-edit-preview .md-edit-empty { color: var(--subtle); }
 /* 留言框收成一行時不顯示工具列。 */
 .issue-body .ado-compose:not(.open) .md-toolbar { display: none; }
 .issue-body .ado-compose:not(.open) .md-edit:not(:focus-within) { border-color: var(--border-strong); box-shadow: none; }
@@ -5078,8 +5080,6 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-body .wi-draft-content-head h2 { margin: 0; padding: 0; border: 0; font-size: 14px; color: var(--muted); }
 .wi-draft-body-box { position: relative; }
 .wi-draft-body-box > .mention-list { top: 100%; }
-.wi-draft textarea.wi-draft-body { min-height: 220px; font: 400 13.5px/1.6 var(--font-mono, monospace); }
-.wi-draft textarea.wi-draft-body[hidden] { display: none; }
 /* 編輯內容時：排版好的內容先藏起來，只看 Markdown。 */
 .issue-body.wi-draft-editing > :not(.wi-draft) { display: none; }
 .wiki-move .wiki-new-hint[hidden] { display: none; }
@@ -5096,7 +5096,6 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .tasks-filters select,
 .pdf-field input, .pdf-field select,
 .po-search,
-.issue-body .ado-compose textarea,
 .issue-find input,
 .settings-search,
 .gh-scope, .gh-search,

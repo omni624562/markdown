@@ -9,6 +9,7 @@ import { imageFiles } from "./image-paste.ts";
 import { pastedName } from "../attachments.ts";
 import { issueView } from "./wiki-edit.ts";
 import { reportError } from "./git-actions.ts";
+import type { TextField } from "./md-field.ts";
 
 /** Azure DevOps 預設的附件上限。 */
 export const MAX_ATTACHMENT = 60 * 1024 * 1024;
@@ -32,7 +33,7 @@ export async function uploadAttachments(project: string, files: File[]): Promise
 }
 
 /** 上傳圖片成附件，在編輯框（Markdown）游標的位置插入圖片。 */
-export function insertImages(textarea: HTMLTextAreaElement, project: string, files: File[]): void {
+export function insertImages(textarea: TextField, project: string, files: File[]): void {
   if (!files.length || !desktop) return;
   void uploadAttachments(project, files)
     .then((done) => {
@@ -40,13 +41,12 @@ export function insertImages(textarea: HTMLTextAreaElement, project: string, fil
       const md = done.map((d) => `![${d.name}](<${d.url}>)`).join("\n");
       textarea.focus();
       textarea.setRangeText(md, textarea.selectionStart, textarea.selectionEnd, "end");
-      textarea.dispatchEvent(new Event("input", { bubbles: true }));
     })
     .catch(reportError);
 }
 
 /** 說明、留言的編輯框（Markdown）：貼上圖片時上傳成附件，在游標位置插入圖片。 */
-export function pasteImagesInto(textarea: HTMLTextAreaElement, project: string): void {
+export function pasteImagesInto(textarea: TextField, project: string): void {
   textarea.addEventListener("paste", (e) => {
     const images = imageFiles(e.clipboardData?.files);
     if (!images.length || !desktop) return;

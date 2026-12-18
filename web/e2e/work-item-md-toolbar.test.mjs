@@ -1,6 +1,6 @@
 /**
- * 工作項目編輯框的格式工具列：說明的「編輯」有工具列（粗體、清單、連結…）、Ctrl+B / Ctrl+K 快捷鍵、
- * 「編輯／預覽」切換；打 # 跳出工作項目清單，選了插入「#編號」，存回去是工作項目連結。
+ * 工作項目編輯框：和改文件一樣的即時預覽（沒有游標的行藏起 ** 等符號），上方的格式工具列（粗體、清單、連結…）、
+ * Ctrl+B / Ctrl+K 快捷鍵；打 # 跳出工作項目清單，選了顯示成看得到標題的標籤，存回去是工作項目連結。
  * 留言框展開時也有同一條工具列。用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
  */
 import assert from "node:assert/strict";
@@ -39,12 +39,14 @@ async function openItem(page) {
   await page.locator('.ado-sec[data-kind="desc"] .ado-sec-edit').waitFor();
 }
 
-test("說明的編輯框：工具列、快捷鍵、預覽；打 # 選工作項目，存回去是工作項目連結", async () => {
+test("說明的編輯框：即時預覽、工具列、快捷鍵；打 # 選工作項目變成標籤，存回去是工作項目連結", async () => {
   const { page, context, errors } = await open({ desktop });
   await openItem(page);
   await page.locator('.ado-sec[data-kind="desc"] .ado-sec-edit').click();
   const box = page.locator('.ado-sec[data-kind="desc"] .md-edit');
-  const text = box.locator("textarea");
+  const field = box.locator(".md-field");
+  const text = field.locator(".cm-content");
+  const value = () => field.evaluate((el) => el.value);
   await text.waitFor();
   // 工具列：四組按鈕，名稱與快捷鍵在滑鼠提示。
   const labels = await box.locator(".md-tool").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
@@ -63,16 +65,16 @@ test("說明的編輯框：工具列、快捷鍵、預覽；打 # 選工作項�
     "提及同事（@）",
     "連結工作項目（#）",
   ]);
-  assert.equal(await text.inputValue(), "首頁圖片太大");
+  assert.equal(await value(), "首頁圖片太大");
 
   // 選「圖片」按粗體；再按 Ctrl+B 拿掉，Ctrl+Z 復原回粗體。
-  await text.evaluate((el) => el.setSelectionRange(2, 4));
+  await field.evaluate((el) => el.setSelectionRange(2, 4));
   await box.locator('[data-tool="bold"]').click();
-  assert.equal(await text.inputValue(), "首頁**圖片**太大");
+  assert.equal(await value(), "首頁**圖片**太大");
   await text.press("Control+b");
-  assert.equal(await text.inputValue(), "首頁圖片太大");
+  assert.equal(await value(), "首頁圖片太大");
   await text.press("Control+z");
-  assert.equal(await text.inputValue(), "首頁**圖片**太大");
+  assert.equal(await value(), "首頁**圖片**太大");
 
   // 下一行：項目清單，按 # 找工作項目（打標題的一部分），Enter 選。
   await text.press("End");
@@ -86,26 +88,35 @@ test("說明的編輯框：工具列、快捷鍵、預覽；打 # 選工作項�
   await list.locator("li .mention-name", { hasText: "首頁效能調整" }).waitFor();
   assert.deepEqual(await list.locator("li .mention-name").allTextContents(), ["首頁輪播圖在手機上跑版", "首頁效能調整"]);
   await text.press("Enter");
-  assert.equal(await text.inputValue(), "首頁**圖片**太大\n- 和#4302 ");
+  assert.equal(await value(), "首頁**圖片**太大\n- 和#4302 ");
 
   // Ctrl+K：選文字變成連結，選取「網址」。
   await text.pressSequentially("一起看");
-  const value = await text.inputValue();
-  await text.evaluate((el, n) => el.setSelectionRange(n - 3, n), value.length);
+  const len = (await value()).length;
+  await field.evaluate((el, n) => el.setSelectionRange(n - 3, n), len);
   await text.press("Control+k");
-  assert.equal(await text.inputValue(), "首頁**圖片**太大\n- 和#4302 [一起看](網址)");
-  assert.equal(await text.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd)), "網址");
+  assert.equal(await value(), "首頁**圖片**太大\n- 和#4302 [一起看](網址)");
+  assert.equal(await field.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd)), "網址");
   await text.press("Control+z");
 
-  // 預覽：排好的樣子，#4302 是連到工作項目的連結；工具列按鈕變灰；回到編輯。
-  await box.getByRole("button", { name: "預覽" }).click();
-  const preview = box.locator(".md-edit-preview");
-  await preview.locator("strong", { hasText: "圖片" }).waitFor();
-  assert.equal(await preview.locator('a[href$="/_workitems/edit/4302"]').textContent(), "#4302");
-  assert.equal(await text.isHidden(), true);
-  assert.equal(await box.locator('[data-tool="bold"]').isDisabled(), true);
-  await box.getByRole("button", { name: "編輯" }).click();
-  assert.equal(await text.isVisible(), true);
+  // 即時預覽：沒有游標的那一行看起來是排好的樣子（** 藏起來、粗體）；#4302 是看得到標題的標籤。
+  // 沒有另外的「預覽」切換。
+  await field.evaluate((el) => el.setSelectionRange(el.value.length, el.value.length));
+  assert.equal(await box.locator(".cm-line").first().textContent(), "首頁圖片太大");
+  await box.locator(".cm-line").first().locator(".cm-lp-strong", { hasText: "圖片" }).waitFor();
+  const chip = box.locator(".md-field-wi");
+  assert.equal(await chip.locator(".md-field-wi-title").textContent(), "首頁輪播圖在手機上跑版");
+  assert.equal(await chip.locator("b").textContent(), "4302");
+  assert.equal(await box.getByRole("button", { name: "預覽" }).count(), 0);
+  // 標籤是一整塊：退格一次整個刪掉，復原回來。
+  await field.evaluate((el) => {
+    const n = el.value.indexOf("#4302") + 5;
+    el.setSelectionRange(n, n);
+  });
+  await text.press("Backspace");
+  assert.equal(await value(), "首頁**圖片**太大\n- 和 一起看");
+  await text.press("Control+z");
+  assert.equal(await value(), "首頁**圖片**太大\n- 和#4302 一起看");
 
   // 儲存：#4302 存成工作項目連結（和網頁版打 # 選的一樣）。
   await text.press("Control+Enter");
@@ -122,7 +133,7 @@ test("留言框：收成一行時沒有工具列，展開後有；行首打 # �
   await openItem(page);
   const compose = page.locator(".ado-compose:not(.ado-comment-edit)");
   assert.equal(await compose.locator(".md-toolbar").isVisible(), false);
-  const text = compose.locator("textarea");
+  const text = compose.locator(".md-field .cm-content");
   await text.click();
   await compose.locator(".md-toolbar").waitFor();
   await text.pressSequentially("#");

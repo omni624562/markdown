@@ -1292,7 +1292,7 @@ test("郵件分頁：連上 Azure DevOps 時可以用主旨和內文建立工作
   const draft = page.locator(".issue-body .wi-draft");
   await draft.waitFor();
   assert.equal(await draft.locator(".wi-draft-title").inputValue(), "上線時程確認");
-  assert.match(await draft.locator("textarea").inputValue(), /大家好，上線時程如下。/);
+  assert.match(await draft.locator(".md-field").evaluate((el) => el.value), /大家好，上線時程如下。/);
   assert.equal(await page.locator(".tab", { hasText: "上線時程確認.msg" }).count(), 1);
   assert.deepEqual(errors, []);
   await context.close();

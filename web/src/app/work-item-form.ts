@@ -17,6 +17,7 @@ import { viewedWorkItem } from "./viewed-work-item.ts";
 import { workItemsPanel } from "./work-items-panel.ts";
 import { mentionPicker } from "./work-item-mentions.ts";
 import { hashPicker } from "./work-item-hash.ts";
+import { type TextField, mdField } from "./md-field.ts";
 import { type WorkItemLink, applyWorkItemLinks } from "../md-edit.ts";
 
 /** 專案與類型的清單（同一個伺服器只讀一次；讀失敗下次再讀）。 */
@@ -50,7 +51,7 @@ export interface WorkItemForm {
   row: HTMLElement;
   title: HTMLInputElement;
   /** 內容（Markdown）。 */
-  body: HTMLTextAreaElement;
+  body: TextField;
   /** 指派給、優先順序、反覆項目、區域、標籤、活動、原始估計。 */
   fields: HTMLElement;
   /** 上層工作項目。 */
@@ -81,10 +82,7 @@ export function workItemForm(
   title.type = "text";
   title.value = draft.title ?? "";
   title.maxLength = 255;
-  const body = document.createElement("textarea");
-  body.rows = 6;
-  body.value = draft.description ?? "";
-  body.placeholder = t("可以用 Markdown，打 @ 提到同事；送出時會轉成格式化的內容");
+  const body = mdField({ value: draft.description ?? "", placeholder: t("可以用 Markdown，打 @ 提到同事；送出時會轉成格式化的內容") });
   const parentInput = document.createElement("input");
   parentInput.type = "text";
   parentInput.inputMode = "numeric";

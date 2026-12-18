@@ -123,7 +123,6 @@ export function openWorkItemDraft(draft: { title?: string; description?: string 
   contentHead.className = "wi-draft-content-head";
   const editBtn = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-small" });
   contentHead.append(Object.assign(document.createElement("h2"), { textContent: t("內容") }), editBtn);
-  f.body.classList.add("wi-draft-body");
   // 空白建立（沒有帶內容）：直接打字，不用先按「編輯內容」。
   let editing = !draft.description;
   const showEditing = () => {

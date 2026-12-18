@@ -18,6 +18,7 @@ import { type Mention, applyMentions, mentionsIn } from "../mentions.ts";
 import { mentionPicker } from "./work-item-mentions.ts";
 import { hashPicker } from "./work-item-hash.ts";
 import { markdownTools } from "./md-toolbar.ts";
+import { mdField } from "./md-field.ts";
 import { type WorkItemLink, applyWorkItemLinks, workItemLinksIn } from "../md-edit.ts";
 import { rememberTags, tagPicker } from "./tag-picker.ts";
 import { editableDates } from "./work-item-dates.ts";
@@ -321,12 +322,9 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
       note.append(icon("history"), t("接著改上次還沒儲存的內容。"));
       editor.append(note);
     }
-    const textarea = document.createElement("textarea");
-    textarea.className = "ado-edit-text";
+    const textarea = mdField({ value: draft ?? markdown });
     pasteImagesInto(textarea, h.project);
-    textarea.value = draft ?? markdown;
     textarea.setAttribute("aria-label", name);
-    textarea.rows = Math.min(24, Math.max(6, textarea.value.split("\n").length + 2));
     // 打 @ 提及同事、# 連結工作項目（原本就有的存回去還是 @、連結）。要在編輯框自己的按鍵處理之前接上。
     const project = () => h.detail()?.project ?? h.project;
     const kept = draft !== undefined ? draftRefs.get(key) : undefined;
@@ -347,7 +345,7 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
     save.textContent = t("儲存");
     actions.append(hint, cancel, save);
     editor.append(textarea);
-    markdownTools(textarea, { project, preview: true, links: hashes.links });
+    markdownTools(textarea, { project });
     editor.append(actions);
     box.replaceChildren(editor);
     edit.hidden = true;
@@ -532,10 +530,8 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
   avatar.setAttribute("aria-hidden", "true");
   const main = document.createElement("div");
   main.className = "ado-compose-main";
-  const textarea = document.createElement("textarea");
+  const textarea = mdField({ placeholder: t("寫留言…（可以用 Markdown，打 @ 通知同事）") });
   pasteImagesInto(textarea, h.project);
-  textarea.rows = 1;
-  textarea.placeholder = t("寫留言…（可以用 Markdown，打 @ 通知同事）");
   textarea.setAttribute("aria-label", t("留言"));
   // 要在留言框自己的按鍵處理之前：清單開著時 Enter 是選人。
   const people = mentionPicker(textarea, () => h.detail()?.project ?? "");
@@ -555,7 +551,7 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
   send.textContent = t("送出留言");
   actions.append(hint, cancel, send);
   main.append(textarea);
-  markdownTools(textarea, { project: () => h.detail()?.project ?? h.project, preview: true, links: hashes.links });
+  markdownTools(textarea, { project: () => h.detail()?.project ?? h.project });
   main.append(actions);
   wrap.append(avatar, main);
   box.prepend(wrap);
@@ -692,12 +688,10 @@ function editComment(cardBody: HTMLElement, html: string, save: (html: string) =
   const original = [...cardBody.childNodes];
   const form = document.createElement("div");
   form.className = "ado-compose open ado-comment-edit";
-  const textarea = document.createElement("textarea");
-  textarea.value = htmlToMarkdown(html, { keepImages: true }).trim();
+  const textarea = mdField({ value: htmlToMarkdown(html, { keepImages: true }).trim() });
   // 原本的 @ 存回去還是 @；也可以再 @ 別人。
   const people = mentionPicker(textarea, project, mentionsIn(html));
   const hashes = hashPicker(textarea, project, workItemLinksIn(html));
-  textarea.rows = Math.min(12, Math.max(3, textarea.value.split("\n").length + 1));
   textarea.setAttribute("aria-label", t("編輯留言"));
   const actions = document.createElement("div");
   actions.className = "ado-compose-actions";
@@ -716,7 +710,7 @@ function editComment(cardBody: HTMLElement, html: string, save: (html: string) =
   const main = document.createElement("div");
   main.className = "ado-compose-main";
   main.append(textarea);
-  markdownTools(textarea, { project, preview: true, links: hashes.links });
+  markdownTools(textarea, { project });
   main.append(actions);
   form.append(main);
   cardBody.replaceChildren(form);

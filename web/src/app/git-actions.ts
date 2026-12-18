@@ -627,8 +627,10 @@ export function initGitActions(): void {
       if (target.closest(".terminal-panel") && !TERMINAL_KEYS.has(cmd.id)) return;
       // 焦點在助理裡時，字級快速鍵調整助理的字（assistant.ts 處理），不動編輯區。
       if (target.closest("#assistant-panel") && cmd.id.startsWith("font-")) return;
+      // 工作項目的編輯框（app/md-field.ts）雖然也是 CodeMirror，格式快捷鍵由它自己的工具列處理。
       const inField =
-        (target.matches("input, select, textarea") && !target.closest(".cm-editor")) || target.isContentEditable && !!target.closest(".cm-lp-table");
+        (target.matches("input, select, textarea") && !target.closest(".cm-editor")) ||
+        (target.isContentEditable && !!target.closest(".cm-lp-table, .md-field"));
       if (inField && (cmd.group === t("格式") || cmd.group === t("插入"))) return;
       e.preventDefault();
       e.stopPropagation();

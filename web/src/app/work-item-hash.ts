@@ -9,6 +9,7 @@ import { DEFAULT_WORK_ITEM_FILTER } from "../work-item-filter.ts";
 import { kindKey } from "../work-item-colors.ts";
 import { app } from "./context.ts";
 import { rankMatches } from "./parent-pick.ts";
+import { type TextField, rememberWorkItem } from "./md-field.ts";
 
 /** 清單最多列幾個。 */
 const MAX = 8;
@@ -24,8 +25,9 @@ export interface HashPicker {
  * 在編輯框加上 # 的清單。要在編輯框自己的按鍵處理之前呼叫：清單開著時 Enter、Tab 是選，Esc 是關清單。
  * `self`：正在編輯的工作項目（不列它自己）。
  */
-export function hashPicker(textarea: HTMLTextAreaElement, project: () => string, initial: WorkItemLink[] = [], self?: number): HashPicker {
+export function hashPicker(textarea: TextField, project: () => string, initial: WorkItemLink[] = [], self?: number): HashPicker {
   const chosen = new Map(initial.map((l) => [l.id, l]));
+  textarea.setLinks([...chosen.values()]);
   const list = document.createElement("ul");
   list.className = "mention-list wi-hash-list";
   list.id = `wi-hash-list-${++lists}`;
@@ -57,10 +59,11 @@ export function hashPicker(textarea: HTMLTextAreaElement, project: () => string,
     const r = insertHash(textarea.value, at.start, textarea.selectionStart, w.id);
     textarea.value = r.text;
     textarea.setSelectionRange(r.caret, r.caret);
+    rememberWorkItem(w);
     if (w.webUrl) chosen.set(w.id, { id: w.id, url: w.webUrl });
+    textarea.setLinks([...chosen.values()]);
     close();
     textarea.focus();
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
   };
   /** 畫出清單；`note` 是沒有結果時的說明（還在找時是「讀取中…」）。 */
   const show = (found: AdoWorkItem[], note: string) => {
