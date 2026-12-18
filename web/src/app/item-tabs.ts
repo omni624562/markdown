@@ -259,6 +259,8 @@ export function hideItem(): void {
 
 /** 關掉的項目分頁，記下來給「重新開啟關閉的分頁」用。 */
 function rememberClosed(tab: ItemTab): void {
+  // 工作項目的草稿：捨棄就是不要了，不放進「重新開啟關閉的分頁」。
+  if (tab.key.startsWith("ado-draft:")) return;
   const state = tab === shownItem && issueView.isOpen ? issueView.snapshot() : tab.state;
   app.rememberClosedItem({ name: tab.name, origin: tab.origin, icon: tab.icon, key: tab.key, state, ref: tab.ref });
 }
@@ -327,6 +329,17 @@ export function closeItem(id: string, force = false): void {
     }
   }
   changed();
+}
+
+/** 有沒有開著這個內容的分頁。 */
+export const hasItemKey = (key: string): boolean => itemTabs.some((x) => x.key === key);
+
+/** 關掉這個內容的分頁（例如草稿建立好了）；`ask`：有還沒存的內容時先問。 */
+export function closeItemKey(key: string, ask = false): void {
+  const tab = itemTabs.find((x) => x.key === key);
+  if (!tab) return;
+  if (ask) closeItem(tab.id);
+  else closeItems([tab], false);
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
  * 助理的「轉成工作項目草稿」（app/assistant-workitem.ts、workitem-draft.ts）：選一段文字執行動作，回答下面出現草稿卡片，
- * 按「建立工作項目…」打開現有的建立表單，標題與內容已經填好；使用者按「建立」之前不會呼叫建立工作項目的原生指令。
+ * 按「建立工作項目…」在新分頁打開草稿（app/work-item-draft.ts），標題與內容已經填好；使用者按「建立」之前不會呼叫建立工作項目的原生指令。
  * 送給 AI 的只有選取的文字與固定的提示：沒有文件的其他部分、之前的對話、Azure DevOps 的任何資料。
  * 沒連線 Azure DevOps 時草稿照樣產生，按鈕變灰並說明；回答沒照格式時整段當內容、標題留空。
  * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
@@ -57,7 +57,7 @@ async function runFromPanel(page) {
   return panel;
 }
 
-test("選取文字 → 草稿 → 「建立工作項目…」打開預填的表單；按「建立」才建立；送給 AI 的只有選取的文字", async () => {
+test("選取文字 → 草稿 → 「建立工作項目…」在新分頁打開預填的草稿；按「建立」才建立；送給 AI 的只有選取的文字", async () => {
   const { page, context, errors } = await open({ desktop: desktop(ADO) });
   await selectFirstLine(page);
   // 先問一題：之後的草稿不帶這段對話。
@@ -107,17 +107,22 @@ test("選取文字 → 草稿 → 「建立工作項目…」打開預填的表�
   const create = card.locator(".assistant-workitem-create");
   assert.equal(await create.isDisabled(), false);
   await create.click();
-  const dialog = page.locator("dialog.wi-create[open]");
+  const dialog = page.locator(".issue-body .wi-draft");
   await dialog.waitFor();
-  assert.equal(await dialog.locator("input[type=text]").first().inputValue(), "把 NAS 備份排程改到凌晨");
+  assert.equal(await dialog.locator(".wi-draft-title").inputValue(), "把 NAS 備份排程改到凌晨");
   const body = await dialog.locator("textarea").inputValue();
   assert.ok(body.startsWith("## 背景\n\n- 白天備份會拖慢 NAS"), body);
   assert.match(body, /## 驗收條件\n\n- 白天不再執行備份$/);
   assert.doesNotMatch(body, /^# /m, "標題不重複放進內容");
+  // 內容排版好顯示在草稿下面（像建好的工作項目），不是原始的 Markdown。
+  assert.equal(await page.locator(".issue-body > h2", { hasText: "驗收條件" }).count(), 1);
   // 專案、類型由使用者選（表單自己向 Azure DevOps 讀）；到這裡還沒有建立。
-  await page.waitForFunction(() => document.querySelector("dialog.wi-create select")?.value === "Contoso");
-  assert.deepEqual(await creates(page), [], "打開表單不會建立");
-  assert.equal((await sends(page)).length, 2, "打開表單不會再送東西給 AI");
+  await page.waitForFunction(() => document.querySelector(".wi-draft select")?.value === "Contoso");
+  assert.deepEqual(await creates(page), [], "打開草稿不會建立");
+  assert.equal((await sends(page)).length, 2, "打開草稿不會再送東西給 AI");
+  // 再按一次「建立工作項目…」：切回同一個草稿分頁，不會開第二個。
+  await create.click();
+  assert.equal(await page.locator(".wi-draft").count(), 1);
 
   await dialog.getByRole("button", { name: "建立", exact: true }).click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_create"));
@@ -128,6 +133,8 @@ test("選取文字 → 草稿 → 「建立工作項目…」打開預填的表�
   assert.match(input2.description, /<h2[^>]*>[\s\S]*?背景[\s\S]*?<\/h2>/);
   await page.waitForFunction(() => /已建立 Task 4321/.test(document.querySelector(".assistant-workitem .assistant-actions small")?.textContent ?? ""));
   assert.equal(await create.isDisabled(), true, "建立過了，不要讓人以為還要再按一次");
+  // 草稿分頁換成建好的工作項目。
+  await page.waitForFunction(() => !document.querySelector(".wi-draft"));
   assert.equal((await sends(page)).length, 2, "建立之後也沒有把 Azure DevOps 的結果送給 AI");
   assert.deepEqual(errors, []);
   await context.close();
@@ -181,7 +188,7 @@ test("沒有連線 Azure DevOps：草稿照樣產生，「建立工作項目…�
   await page.keyboard.press("Control+End");
   await panel.locator(".assistant-assistant .assistant-tools > button", { hasText: "加到最後" }).click();
   await page.waitForFunction(() => document.querySelector(".cm-content").textContent.includes("驗收條件"));
-  assert.equal(await page.locator("dialog.wi-create").count(), 0);
+  assert.equal(await page.locator(".wi-draft").count(), 0);
   assert.deepEqual(await creates(page), []);
   assert.deepEqual(errors, []);
   await context.close();
@@ -198,11 +205,11 @@ test("回答沒照格式：整段放進內容，標題留空讓使用者填；�
   await card.waitFor();
   assert.match(await card.locator(".assistant-workitem-title").textContent(), /回答裡找不到標題.*標題請在表單裡自己填/);
   await card.locator(".assistant-workitem-create").click();
-  const dialog = page.locator("dialog.wi-create[open]");
+  const dialog = page.locator(".issue-body .wi-draft");
   await dialog.waitFor();
-  assert.equal(await dialog.locator("input[type=text]").first().inputValue(), "");
+  assert.equal(await dialog.locator(".wi-draft-title").inputValue(), "");
   assert.equal(await dialog.locator("textarea").inputValue(), loose);
-  await page.waitForFunction(() => !document.querySelector("dialog.wi-create button[type=submit]").disabled);
+  await page.waitForFunction(() => !document.querySelector(".wi-draft button[type=submit]").disabled);
   await dialog.getByRole("button", { name: "建立", exact: true }).click();
   await dialog.locator(".wi-create-error:not([hidden])").waitFor();
   assert.equal(await dialog.locator(".wi-create-error").textContent(), "請輸入標題。");

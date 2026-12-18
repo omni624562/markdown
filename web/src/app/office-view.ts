@@ -940,8 +940,8 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
             bar.hidden = false;
             bar.append(
               barButton("square-plus", t("建立工作項目"), "office-view-workitem", async () => {
-                const { createWorkItemDialog } = await import("./new-work-item.ts");
-                createWorkItemDialog({ title: data.subject, description: data.text });
+                const { openWorkItemDraft } = await import("./work-item-draft.ts");
+                openWorkItemDraft({ title: data.subject, description: data.text });
               }),
             );
           }

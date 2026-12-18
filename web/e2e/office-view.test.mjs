@@ -1288,10 +1288,12 @@ test("郵件分頁：連上 Azure DevOps 時可以用主旨和內文建立工作
   const button = page.locator(".office-view-bar .office-view-workitem");
   await button.waitFor();
   await button.click();
-  const dialog = page.locator("dialog.wi-create[open]");
-  await dialog.waitFor();
-  assert.equal(await dialog.locator("input[type=text], input:not([type])").first().inputValue(), "上線時程確認");
-  assert.match(await dialog.locator("textarea").inputValue(), /大家好，上線時程如下。/);
+  // 草稿新開一個分頁，郵件的分頁留著。
+  const draft = page.locator(".issue-body .wi-draft");
+  await draft.waitFor();
+  assert.equal(await draft.locator(".wi-draft-title").inputValue(), "上線時程確認");
+  assert.match(await draft.locator("textarea").inputValue(), /大家好，上線時程如下。/);
+  assert.equal(await page.locator(".tab", { hasText: "上線時程確認.msg" }).count(), 1);
   assert.deepEqual(errors, []);
   await context.close();
 });

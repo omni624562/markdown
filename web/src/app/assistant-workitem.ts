@@ -43,15 +43,15 @@ export function workItemDraftCard(el: HTMLElement, answer: string): void {
     const on = connected();
     create.disabled = !on || !!done;
     // 沒連線時不能建立：說明原因，草稿照樣可以用上面的「複製」「插入」。
-    note.textContent = done || (on ? t("打開建立的表單，標題與內容已經填好；按「建立」之前不會建立任何東西。") : t("還沒連線 Azure DevOps，不能建立工作項目；草稿可以先複製或插入文件。"));
+    note.textContent = done || (on ? t("在新分頁打開草稿，標題與內容已經填好；按「建立」之前不會建立任何東西。") : t("還沒連線 Azure DevOps，不能建立工作項目；草稿可以先複製或插入文件。"));
     create.title = on ? "" : t("連線 Azure DevOps 之後才能建立工作項目");
     setup.hidden = on || !app.ado;
   };
   create.addEventListener("click", async () => {
     if (!connected()) return render();
     // 動態載入：new-work-item.ts 經由指令清單會繞回助理。
-    const { createWorkItemDialog } = await import("./new-work-item.ts");
-    createWorkItemDialog(draft, (w) => {
+    const { openWorkItemDraft } = await import("./work-item-draft.ts");
+    openWorkItemDraft(draft, (w) => {
       done = t("已建立 {kind} {id}「{title}」", { kind: w.kind, id: w.id, title: w.title });
       render();
     });
