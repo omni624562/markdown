@@ -29,8 +29,27 @@ function chipField(label: string, control: HTMLElement): HTMLLabelElement {
   // pdf-field：和對話框的欄位一樣找得到（例如標籤的建議清單、測試）。
   l.className = "pdf-field wi-chip";
   l.append(Object.assign(document.createElement("span"), { className: "wi-chip-name", textContent: label.replace(/（.*）$/, "") }), control);
-  if (control instanceof HTMLInputElement && control.type === "text" && label === t("標籤")) control.placeholder = t("加標籤");
   return l;
+}
+
+/**
+ * 小標籤的樣子跟著值：沒填的（標籤、活動、原始估計、上層）變成虛線的「＋ 名稱」，點了才展開；
+ * 下拉選單的全名放在滑鼠提示（很長的專案、區域會截斷）。選項是之後才讀到的，所以也看清單有沒有換。
+ */
+function syncChips(box: HTMLElement): void {
+  const sync = () => {
+    for (const chip of box.querySelectorAll<HTMLLabelElement>(".wi-chip")) {
+      const control = chip.querySelector<HTMLInputElement | HTMLSelectElement>("input, select");
+      if (!control) continue;
+      chip.classList.toggle("wi-chip-empty", !control.value.trim());
+      if (control instanceof HTMLSelectElement) chip.title = control.selectedOptions[0]?.text ?? "";
+    }
+  };
+  box.addEventListener("input", sync);
+  box.addEventListener("change", sync);
+  box.addEventListener("picked", sync);
+  new MutationObserver(sync).observe(box, { subtree: true, childList: true });
+  sync();
 }
 
 /** 已經開成分頁的草稿（同一份草稿再按一次「建立工作項目…」切回那個分頁，不會開第二個）。 */
@@ -81,8 +100,11 @@ export function openWorkItemDraft(draft: { title?: string; description?: string 
   const fields = document.createElement("div");
   fields.className = "wi-draft-fields";
   fields.append(f.row, f.fields, chipField(t("上層"), f.parent));
+  // 沒填的欄位只顯示「＋ 名稱」：輸入框不用再寫提示。
+  for (const input of fields.querySelectorAll<HTMLInputElement>(".wi-chip input")) input.placeholder = "";
   const parentInput = f.parent.querySelector("input");
   if (parentInput) parentInput.placeholder = t("工作項目編號");
+  syncChips(fields);
   // Task 的「剩餘工時會填成和原始估計一樣」：放進原始估計的滑鼠提示。
   const taskNote = f.fields.querySelector<HTMLElement>(".wi-create-task > .wi-create-note");
   const estimate = f.fields.querySelector<HTMLElement>(".wi-create-task input[type=number]")?.closest("label");
