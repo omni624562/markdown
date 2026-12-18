@@ -4965,7 +4965,6 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 }
 
 /* ---- 建立工作項目 ---- */
-.choice.wi-create { width: min(600px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
 /* 其他欄位（new-work-item-fields.ts）：「讀取中…」放在右上；Task 才有的活動、原始估計框成一塊。 */
 .wi-create-fields { position: relative; }
 .wi-create-status { position: absolute; top: -2px; right: 0; color: var(--subtle); font-size: 12px; }
@@ -5003,7 +5002,9 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .wi-draft-actions > small { flex: 1 1 220px; color: var(--subtle); font-size: 12px; }
 .wi-draft-content-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
 .issue-body .wi-draft-content-head h2 { margin: 0; padding: 0; border: 0; font-size: 14px; color: var(--muted); }
-.wi-draft textarea.wi-draft-body { min-height: 320px; font: 400 13.5px/1.6 var(--font-mono, monospace); }
+.wi-draft-body-box { position: relative; }
+.wi-draft-body-box > .mention-list { top: 100%; }
+.wi-draft textarea.wi-draft-body { min-height: 220px; font: 400 13.5px/1.6 var(--font-mono, monospace); }
 .wi-draft textarea.wi-draft-body[hidden] { display: none; }
 /* 編輯內容時：排版好的內容先藏起來，只看 Markdown。 */
 .issue-body.wi-draft-editing > :not(.wi-draft) { display: none; }

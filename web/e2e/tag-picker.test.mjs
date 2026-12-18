@@ -51,15 +51,13 @@ test("建立工作項目：標籤從清單挑（篩選、方向鍵、點選）�
   await page.keyboard.press("Control+Shift+P");
   await page.locator("dialog[open] input").first().fill("建立工作項目");
   await page.keyboard.press("Enter");
-  const dialog = page.locator("dialog.wi-create[open]");
+  const dialog = page.locator(".wi-draft");
   await dialog.waitFor();
   await page.waitForFunction(
     () =>
-      document.querySelector("dialog.wi-create[open] select")?.value === "產品",
+      document.querySelector(".wi-draft select")?.value === "產品",
   );
-  await dialog
-    .locator("label.pdf-field", { hasText: "標題" })
-    .locator("input")
+  await dialog.locator(".wi-draft-title")
     .fill("登入頁跑版");
   const tags = dialog
     .locator("label.pdf-field", { hasText: "標籤" })
@@ -203,11 +201,11 @@ for (const [server, expected, label] of [
     await page.keyboard.press("Control+Shift+P");
     await page.locator("dialog[open] input").first().fill("建立工作項目");
     await page.keyboard.press("Enter");
-    const dialog = page.locator("dialog.wi-create[open]");
+    const dialog = page.locator(".wi-draft");
     await dialog.waitFor();
     await page.waitForFunction(
       () =>
-        document.querySelector("dialog.wi-create[open] select")?.value ===
+        document.querySelector(".wi-draft select")?.value ===
         "產品",
     );
     await dialog

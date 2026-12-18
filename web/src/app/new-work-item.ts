@@ -1,7 +1,6 @@
 /**
  * 建立工作項目、格式工具列、剪貼簿操作。
  */
-import { type AdoWorkItem, desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import type { DocKind } from "../kinds.ts";
 import { toast } from "../ui/toast.ts";
@@ -10,63 +9,14 @@ import { imageFiles, insertImages } from "./image-paste.ts";
 import { app } from "./context.ts";
 import { commandButton, headingMenu, insertMenu, separator } from "./activity-bar.ts";
 import { reportError } from "./git-actions.ts";
-import { showWorkItem } from "./work-item-actions.ts";
-import { formField, workItemForm } from "./work-item-form.ts";
 import { openWorkItemDraft } from "./work-item-draft.ts";
-
-
-/**
- * 建立工作項目的對話框（欄位見 work-item-form.ts）。建立成功後呼叫 `created`（例如在文件裡補上連結）。
- * 帶著內容的（助理的草稿、選取的文字、郵件）開成草稿分頁，見 work-item-draft.ts。
- */
-export function createWorkItemDialog(draft: { title?: string; description?: string } = {}, created?: (w: AdoWorkItem) => void): void {
-  if (!desktop || !app.ado?.account) return;
-  const dialog = document.createElement("dialog");
-  dialog.className = "choice wi-create";
-  const form = document.createElement("form");
-  // 欄位的檢查自己做（錯誤顯示在對話框裡），不用瀏覽器的提示泡泡。
-  form.noValidate = true;
-  form.method = "dialog";
-  const h = document.createElement("h2");
-  h.textContent = t("建立工作項目");
-  const actions = document.createElement("div");
-  actions.className = "choice-actions";
-  const cancel = Object.assign(document.createElement("button"), { type: "button", className: "btn", textContent: t("取消") });
-  cancel.addEventListener("click", () => dialog.close());
-  const ok = Object.assign(document.createElement("button"), { type: "submit", className: "btn btn-primary", textContent: t("建立") });
-  actions.append(cancel, ok);
-  const f = workItemForm(draft, ok);
-  const fromNote = document.createElement("p");
-  fromNote.className = "wi-create-from";
-  fromNote.hidden = !f.from;
-  if (f.from) fromNote.textContent = t("專案、反覆項目、區域照 {name} 填好了。", { name: `${f.from.kind} ${f.from.id}` });
-  form.append(h, fromNote, f.row, formField(t("標題（必填）"), f.title), formField(t("內容"), f.body), f.fields, formField(t("上層工作項目"), f.parent), f.error, actions);
-  dialog.append(form);
-  dialog.addEventListener("close", () => dialog.remove());
-  document.body.append(dialog);
-  dialog.showModal();
-  f.title.focus();
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    void f.create().then((w) => {
-      if (!w) return;
-      dialog.close();
-      created?.(w);
-      toast(t("已建立 {kind} {id}「{title}」", { kind: w.kind, id: w.id, title: w.title }), {
-        tone: "success",
-        duration: 8000,
-        action: { label: t("開啟"), run: () => showWorkItem(w) },
-      });
-    });
-  });
-}
 
 /** 用選取的文字建立工作項目，建立後在那一行後面補上 `[#編號](網址)`。 */
 export function createWorkItemFromSelection(): void {
   const view = app.editor.view;
   const sel = view.state.selection.main;
   if (sel.empty) {
-    createWorkItemDialog();
+    openWorkItemDraft();
     return;
   }
   const doc = app.active;

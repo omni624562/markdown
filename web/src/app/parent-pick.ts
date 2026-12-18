@@ -43,11 +43,14 @@ export function rankMatches(items: AdoWorkItem[], text: string): (AdoWorkItem & 
 let seq = 0;
 let onPick: ((w: AdoWorkItem) => void) | null = null;
 let scopeOf: () => ParentScope = () => ({ project: "", area: null });
+/** 打開建立的草稿時正在看的工作項目（草稿分頁打開後，主要區域看的就是草稿了）。 */
+let hereOf: AdoWorkItem | null = null;
 let picker: Picker<AdoWorkItem & { section?: string }> | null = null;
 
 /** 找上層：沒打字時列出正在看的與指派給我的；打字時不限人、狀態，找標題、內容或編號。都只列同一個區域的。 */
-function openPicker(pick: (w: AdoWorkItem) => void, scope: () => ParentScope): void {
+function openPicker(pick: (w: AdoWorkItem) => void, scope: () => ParentScope, here: AdoWorkItem | null): void {
   onPick = pick;
+  hereOf = here;
   scopeOf = scope;
   picker ??= new Picker<AdoWorkItem & { section?: string }>({
     label: t("上層工作項目"),
@@ -58,7 +61,7 @@ function openPicker(pick: (w: AdoWorkItem) => void, scope: () => ParentScope): v
       const where = scopeOf();
       const text = q.trim().replace(/^#/, "");
       if (!text) {
-        const here = viewed();
+        const here = hereOf;
         const near = here && inScope(here, where) ? here : null;
         const mine = app.pollItems.filter((w) => w.id !== here?.id && inScope(w, where));
         return [
@@ -118,9 +121,10 @@ export function parentField(input: HTMLInputElement, scope: () => ParentScope): 
     describe(w);
     input.dispatchEvent(new Event("picked"));
   };
-  choose.addEventListener("click", () => openPicker(set, scope));
-  box.append(row);
+  // 正在看的工作項目：建立的欄位一做好就記下來（之後打開的草稿分頁會蓋過它）。
   const here = viewed();
+  choose.addEventListener("click", () => openPicker(set, scope, here));
+  box.append(row);
   let syncQuick = () => {};
   if (here) {
     const quick = Object.assign(document.createElement("button"), {

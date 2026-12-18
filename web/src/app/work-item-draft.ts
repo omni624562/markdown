@@ -1,8 +1,8 @@
 /**
- * 帶著內容建立工作項目（助理的「轉成工作項目草稿」、選取的文字、郵件）：開成一個草稿分頁，
+ * 建立工作項目（指令面板、工作項目面板的「＋」、助理的「轉成工作項目草稿」、選取的文字、郵件）：開成一個草稿分頁，
  * 樣子和建好的工作項目一樣（上面是類型、標題與欄位，下面是排版好的內容），不用在小對話框裡看原始的 Markdown。
  *
- * - 欄位和建立的對話框共用（work-item-form.ts）：指派給、反覆項目、區域等先帶好預設值。
+ * - 欄位見 work-item-form.ts：指派給、反覆項目、區域等先帶好預設值。
  * - 內容按「編輯內容」改 Markdown，按「完成」換回排版好的樣子。
  * - 按「建立」（或 Ctrl+Enter）才建立；建好後草稿分頁換成那個工作項目。
  * - 還沒建立就關分頁、結束 oMarker 時先問要不要捨棄。
@@ -27,7 +27,7 @@ let drafts = 0;
 const opened = new WeakMap<object, IssueSource>();
 
 /** 開一個工作項目的草稿分頁。建立成功後呼叫 `created`（例如在文件裡補上連結）。 */
-export function openWorkItemDraft(draft: { title?: string; description?: string }, created?: (w: AdoWorkItem) => void): void {
+export function openWorkItemDraft(draft: { title?: string; description?: string } = {}, created?: (w: AdoWorkItem) => void): void {
   if (!desktop || !app.ado?.account) return;
   // 從開著的分頁裡按的（例如郵件的「建立工作項目」）：草稿新開一個分頁，不要換掉那個分頁。
   issueView.takeInsideClick();
@@ -63,11 +63,16 @@ export function openWorkItemDraft(draft: { title?: string; description?: string 
   const fields = document.createElement("div");
   fields.className = "wi-draft-fields";
   fields.append(f.row, f.fields, formField(t("上層工作項目"), f.parent));
+  // 正在看別的工作項目時建立：專案、反覆項目、區域照它填（work-item-form.ts）。
+  const fromNote = document.createElement("p");
+  fromNote.className = "wi-create-from";
+  fromNote.hidden = !f.from;
+  if (f.from) fromNote.textContent = t("專案、反覆項目、區域照 {name} 填好了。", { name: `${f.from.kind} ${f.from.id}` });
   const discard = Object.assign(document.createElement("button"), { type: "button", className: "btn", textContent: t("捨棄") });
   const bar = document.createElement("div");
   bar.className = "wi-draft-actions";
   bar.append(Object.assign(document.createElement("small"), { textContent: t("按「建立」（Ctrl+Enter）之前不會建立任何東西。") }), discard, ok);
-  hero.append(kindRow, f.title, fields, f.error, bar);
+  hero.append(kindRow, f.title, fromNote, fields, f.error, bar);
 
   // 內容：平常是排版好的樣子（分頁的內容區），按「編輯內容」換成 Markdown。
   const contentHead = document.createElement("div");
@@ -75,7 +80,8 @@ export function openWorkItemDraft(draft: { title?: string; description?: string 
   const editBtn = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-small" });
   contentHead.append(Object.assign(document.createElement("h2"), { textContent: t("內容") }), editBtn);
   f.body.classList.add("wi-draft-body");
-  let editing = false;
+  // 空白建立（沒有帶內容）：直接打字，不用先按「編輯內容」。
+  let editing = !draft.description;
   const showEditing = () => {
     editBtn.textContent = editing ? t("完成") : t("編輯內容");
     f.body.hidden = !editing;
@@ -88,7 +94,11 @@ export function openWorkItemDraft(draft: { title?: string; description?: string 
     // 改完：用新的內容重畫。
     else void issueView.refresh(true);
   });
-  form.append(hero, contentHead, f.body);
+  // 包一層：@ 同事的清單（work-item-mentions.ts）接在內容框下面。
+  const bodyBox = document.createElement("div");
+  bodyBox.className = "wi-draft-body-box";
+  bodyBox.append(f.body);
+  form.append(hero, contentHead, bodyBox);
 
   let done = false;
   guardItemClose(key, {

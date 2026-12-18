@@ -15,7 +15,8 @@ import { Picker } from "../ui/picker.ts";
 import { toast } from "../ui/toast.ts";
 import { compareWithOld } from "./compare-old.ts";
 import { openGitHistory } from "./git-history.ts";
-import { createWorkItemDialog, createWorkItemFromSelection, copySelection, pasteFromClipboard } from "./new-work-item.ts";
+import { openWorkItemDraft } from "./work-item-draft.ts";
+import { createWorkItemFromSelection, copySelection, pasteFromClipboard } from "./new-work-item.ts";
 import { keptPicker, keptPages } from "./offline-copies.ts";
 import { recentFilesPicker } from "./recent-files.ts";
 import { openWikiHistory, openWikiRecent } from "./wiki-history.ts";
@@ -375,7 +376,7 @@ export function initGitActions(): void {
         ["ado-wiki", t("Azure DevOps：Wiki"), "book-open-text", () => showAdo("wiki"), () => !!app.ado?.account],
         ["ado-offline", t("Azure DevOps：保留離線的頁面…"), "download", () => keptPicker.open(), () => !!desktop && keptPages.length > 0],
         ["ado-connect", t("Azure DevOps：連線設定…"), "shield-check", () => settingsDialog.open("Azure DevOps"), () => !!app.ado],
-        ["ado-create-work-item", t("Azure DevOps：建立工作項目…"), "plus", () => createWorkItemDialog(), () => !!app.ado?.account],
+        ["ado-create-work-item", t("Azure DevOps：建立工作項目…"), "plus", () => openWorkItemDraft(), () => !!app.ado?.account],
         [
           "ado-create-from-selection",
           t("Azure DevOps：用選取的文字建立工作項目…"),

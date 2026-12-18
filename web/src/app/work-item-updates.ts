@@ -15,7 +15,7 @@ import { setErrorAction } from "../ui/toast.ts";
 import { type SeenMap, trimSeen, remember, markSeen, markOf, markAllSeen } from "../workitem-seen.ts";
 import { DEFAULT_WORK_ITEM_FILTER, workItemFilterKey } from "../work-item-filter.ts";
 import { openGitHistory, historyView } from "./git-history.ts";
-import { createWorkItemDialog } from "./new-work-item.ts";
+import { openWorkItemDraft } from "./work-item-draft.ts";
 import { forgetListCopies, refreshKeptPages, withOfflineCopy } from "./offline-copies.ts";
 import { workItemsPanel, wikiPanel, renderUnseenLine } from "./work-items-panel.ts";
 import { app } from "./context.ts";
@@ -258,7 +258,7 @@ export function initWorkItemUpdates(): void {
   adoNew.title = t("建立工作項目");
   adoNew.setAttribute("aria-label", t("建立工作項目"));
   adoNew.append(icon("plus"));
-  adoNew.addEventListener("click", () => createWorkItemDialog());
+  adoNew.addEventListener("click", () => openWorkItemDraft());
   app.$("#workitems-refresh").before(adoNew);
   window.addEventListener("online", () => {
     retryRemoteLoads(true);

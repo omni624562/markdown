@@ -115,7 +115,10 @@ export function mentionPicker(textarea: HTMLTextAreaElement, project: () => stri
       const none = Object.assign(document.createElement("li"), { className: "mention-none", textContent: t("找不到「{name}」", { name: at.query }) });
       list.append(none);
     }
+    const opening = list.hidden;
     list.hidden = false;
+    // 清單在輸入框下面：捲到看得到（草稿分頁裡內容框很高，清單可能在視窗外）。
+    if (opening) list.scrollIntoView({ block: "nearest" });
     textarea.setAttribute("aria-expanded", "true");
     textarea.setAttribute("aria-controls", list.id);
     highlight();

@@ -1,5 +1,5 @@
 /**
- * 建立工作項目的欄位與送出（對話框與草稿分頁共用，見 new-work-item.ts、work-item-draft.ts）：
+ * 建立工作項目的欄位與送出（草稿分頁用，見 work-item-draft.ts）：
  * 專案、類型、標題、內容（Markdown，送出時轉成 HTML；打 @ 選同事）、指派給、優先順序、反覆項目、區域、標籤、
  * Task 的活動與原始估計（見 new-work-item-fields.ts）、上層項目（可以挑選，見 parent-pick.ts）。
  * 正在看工作項目時，專案、反覆項目、區域照那個工作項目填。
