@@ -101,7 +101,7 @@ test("設定（桌面版）：Git 與 GitHub 同一頁、Azure DevOps 一行排�
   await context.close();
 });
 
-test("設定（桌面版）：Azure DevOps 的預設專案與團隊（設定 COMET 時先選這個）", async () => {
+test("設定（桌面版）：Azure DevOps 的預設專案與團隊（建立工作項目、設定 COMET 時先選這個）", async () => {
   const { page, context, errors } = await open({
     desktop: {
       ado_account: { url: "https://ado.test/c", name: "王小明", account: "CONTOSO\\wang" },
@@ -112,7 +112,7 @@ test("設定（桌面版）：Azure DevOps 的預設專案與團隊（設定 COM
   await desktopCommand(page, "設定");
   await page.click("dialog[open] [role=tab]:has-text('Azure DevOps')");
   const section = page.locator("dialog[open] section[data-current]");
-  await section.locator(".settings-group-title", { hasText: "COMET 設定" }).waitFor();
+  await section.locator(".settings-group-title", { hasText: "預設專案與團隊" }).waitFor();
   const project = page.locator("#setting-ado-default-project");
   const team = page.locator("#setting-ado-default-team");
   await page.waitForFunction(() => document.querySelectorAll("#setting-ado-default-project option").length === 3);
