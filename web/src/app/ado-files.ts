@@ -334,18 +334,19 @@ export async function createWikiPage(wiki: AdoWiki, parent: string | null): Prom
     toast(t("從程式碼儲存庫發佈的 Wiki 要在儲存庫裡新增 Markdown 檔（用 Git 提交）。"));
     return;
   }
-  // 這個 Wiki 的頁面（檢查同名、找共用的範本）：清單開著別的 Wiki 時另外讀。
+  // 這個 Wiki 的頁面（檢查同名、找共用的範本）：Wiki 面板上沒有這個 Wiki 時另外讀。
   const tree =
-    wikiPanel?.wiki?.id === wiki.id
-      ? wikiPanel.pages
-      : await withOfflineCopy(`wiki-pages:${wiki.id}`, () => desktop!.adoWikiPages(wiki)).catch(() => []);
+    wikiPanel?.pagesOf(wiki.id) ??
+    (await withOfflineCopy(`wiki-pages:${wiki.id}`, () => desktop!.adoWikiPages(wiki)).catch(() => []));
   const answer = await askNewWikiPage(wiki, parent, flattenPages(tree));
   if (!answer) return;
   const { path, title, body } = answer;
   await desktop!.adoWikiCreate(wiki, path, body);
   announce(t("已建立 Wiki 頁面「{name}」", { name: title }));
   forgetListCopies("wiki");
-  void wikiPanel?.refresh().then(() => wikiPanel?.select(path));
+  void wikiPanel?.refresh().then(() => {
+    if (wikiPanel?.has(wiki.id)) wikiPanel.reveal(wiki.id, path);
+  });
   await editWikiPage(wiki, path);
 }
 
@@ -353,11 +354,10 @@ export async function createWikiPage(wiki: AdoWiki, parent: string | null): Prom
 export async function deleteWikiPage(wiki: AdoWiki, path: string): Promise<void> {
   const name = pageName(path);
   const inside = (p: string) => p === path || p.startsWith(`${path}/`);
-  // 子頁面數：清單開著別的 Wiki 時另外讀這個 Wiki 的頁面樹（讀不到就不寫數字）。
+  // 子頁面數：Wiki 面板上沒有這個 Wiki 時另外讀它的頁面樹（讀不到就不寫數字）。
   const pages =
-    wikiPanel?.wiki?.id === wiki.id
-      ? wikiPanel.pages
-      : await withOfflineCopy(`wiki-pages:${wiki.id}`, () => desktop!.adoWikiPages(wiki)).catch(() => []);
+    wikiPanel?.pagesOf(wiki.id) ??
+    (await withOfflineCopy(`wiki-pages:${wiki.id}`, () => desktop!.adoWikiPages(wiki)).catch(() => []));
   const childPaths = flattenPages(pages).filter((p) => p.startsWith(`${path}/`));
   const children = childPaths.length;
   const editing = app.docs.filter((d) => d.wiki?.wikiId === wiki.id && inside(d.wiki.path));

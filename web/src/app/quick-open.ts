@@ -13,7 +13,6 @@ import { t } from "../i18n.ts";
 import { type RemotePage, encodeLinkPath } from "../link-complete.ts";
 import type { Doc } from "../main.ts";
 import { basename, dirname } from "../paths.ts";
-import * as storage from "../storage.ts";
 import { Picker, workItemRow as pickRow } from "../ui/picker.ts";
 import { toast } from "../ui/toast.ts";
 import { flattenPages, pageName, wikiPageLink, wikiPageUrl } from "../wiki-text.ts";
@@ -27,6 +26,7 @@ import { itemTabs, selectItem, selectedItemId } from "./item-tabs.ts";
 import { showWikiPage } from "./wiki-edit.ts";
 import { showWorkItem } from "./work-item-actions.ts";
 import { wikiPanel } from "./work-items-panel.ts";
+import { selectedWikis } from "./favorite-lists.ts";
 import { openPath } from "./workspace-ui.ts";
 
 
@@ -122,30 +122,40 @@ export async function quickRemoteItems(q: string): Promise<QuickItem[]> {
   return ((await searchWorkItems(rest)) ?? []).slice(0, 30).map((w) => workItemRow(w));
 }
 
-/** 目前 Wiki（Wiki 面板選的那個）的所有頁面（連上 Azure DevOps 時）。清單在背景讀取，讀到之前是空的。 */
+/** Wiki 面板勾選的 Wiki（還沒打開過面板時照存下來的；都沒有時是第一個）。 */
+function panelWikiIds(): string[] {
+  return wikiPanel?.wikis.map((w) => w.id) ?? selectedWikis.load();
+}
+
+/** Wiki 面板勾選的 Wiki 的所有頁面（連上 Azure DevOps 時，各 Wiki 一起讀）。清單在背景讀取，讀到之前是空的。 */
 async function quickWikiPages(wait: number): Promise<QuickItem[]> {
-  if (!desktop || !app.ado?.account) return [];
+  const d = desktop;
+  if (!d || !app.ado?.account) return [];
   if (!app.wikiListCache) {
-    app.wikiListCache = desktop.adoWikis();
+    app.wikiListCache = d.adoWikis();
     app.wikiListCache.catch(() => (app.wikiListCache = null));
   }
-  const wikis = await soon(app.wikiListCache, wait);
-  const id = wikiPanel?.wiki?.id ?? storage.load("ado-wiki");
-  const wiki = wikis?.find((w) => w.id === id) ?? wikis?.[0];
-  if (!wiki) return [];
-  let pages = wikiPagesCache.get(wiki.id);
-  if (!pages) {
-    pages = desktop.adoWikiPages(wiki);
-    wikiPagesCache.set(wiki.id, pages);
-    pages.catch(() => wikiPagesCache.delete(wiki.id));
-  }
-  const paths = flattenPages((await soon(pages, wait)) ?? []);
-  return paths.map((path) => ({
-    title: pageName(path),
-    detail: t("Wiki・{where}", { where: [wiki.name, path.slice(1, path.lastIndexOf("/"))].filter(Boolean).join(" › ") }),
-    remote: { icon: "book-open-text", open: () => showWikiPage(wiki, path) },
-    section: "Wiki",
-  }));
+  const wikis = (await soon(app.wikiListCache, wait)) ?? [];
+  const ids = panelWikiIds();
+  const picked = wikis.filter((w) => ids.includes(w.id));
+  const lists = await Promise.all(
+    (picked.length ? picked : wikis.slice(0, 1)).map(async (wiki) => {
+      let pages = wikiPagesCache.get(wiki.id);
+      if (!pages) {
+        pages = d.adoWikiPages(wiki);
+        wikiPagesCache.set(wiki.id, pages);
+        pages.catch(() => wikiPagesCache.delete(wiki.id));
+      }
+      const paths = flattenPages((await soon(pages, wait)) ?? []);
+      return paths.map((path) => ({
+        title: pageName(path),
+        detail: t("Wiki・{where}", { where: [wiki.name, path.slice(1, path.lastIndexOf("/"))].filter(Boolean).join(" › ") }),
+        remote: { icon: "book-open-text", open: () => showWikiPage(wiki, path) },
+        section: "Wiki",
+      }));
+    }),
+  );
+  return lists.flat();
 }
 
 /** 依符合程度排序（名稱符合的比只有說明符合的前面）。 */
@@ -158,7 +168,7 @@ function ranked(q: string, items: QuickItem[], limit: number): QuickItem[] {
     .map((x) => x.it);
 }
 
-/** 連結用的 Wiki 頁面：編輯 Wiki 頁面時是那個 Wiki，否則是 Wiki 面板選的那個。等不到 `wait` 毫秒就先不列。 */
+/** 連結用的 Wiki 頁面：編輯 Wiki 頁面時是那個 Wiki，否則是 Wiki 面板勾選的第一個。等不到 `wait` 毫秒就先不列。 */
 export async function wikiLinkPages(wait = 150): Promise<RemotePage[]> {
   if (!desktop || !app.ado?.account) return [];
   if (!app.wikiListCache) {
@@ -167,7 +177,7 @@ export async function wikiLinkPages(wait = 150): Promise<RemotePage[]> {
   }
   const wikis = await soon(app.wikiListCache, wait);
   const target = app.active.wiki;
-  const id = target?.wikiId ?? wikiPanel?.wiki?.id ?? storage.load("ado-wiki");
+  const id = target?.wikiId ?? panelWikiIds()[0];
   const wiki = wikis?.find((w) => w.id === id) ?? wikis?.[0];
   if (!wiki) return [];
   let pages = wikiPagesCache.get(wiki.id);

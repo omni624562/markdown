@@ -61,8 +61,8 @@ const SPECS: Record<FilterPanel, Spec> = {
     collapse: t("收合 Wiki 選單與搜尋"),
     expand: t("展開 Wiki 選單與搜尋"),
     parts: (host) => {
-      const select = host.querySelector<HTMLSelectElement>(":scope > .wiki-filters select");
-      const name = select?.selectedOptions[0]?.textContent?.trim() || "Wiki";
+      // 勾選的 Wiki（選單按鈕上的文字，例如「產品.wiki」「產品.wiki 等 3 項」）。
+      const name = host.querySelector(":scope > .wiki-filters .wiki-picker")?.textContent?.trim() || "Wiki";
       return [name, ...query(host, ":scope > .workitems-searchrow .workitems-search")];
     },
   },

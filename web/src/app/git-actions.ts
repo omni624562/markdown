@@ -463,11 +463,11 @@ export function initGitActions(): void {
       title: t("Wiki：最近修改…"),
       group: "Azure DevOps",
       icon: "history",
-      when: () => !!desktop && !!app.ado?.account && !!(wikiPanel?.wiki ?? app.wikiPage?.wiki),
+      when: () => !!desktop && !!app.ado?.account && !!(app.wikiPage?.wiki ?? wikiPanel?.wikis[0]),
       run: () => {
-        const wiki = app.wikiPage?.wiki ?? wikiPanel?.wiki;
+        const wiki = app.wikiPage?.wiki ?? wikiPanel?.wikis[0];
         // 和 Wiki 面板的「最近修改」一樣，只列樹狀目錄目前範圍裡的頁面。
-        if (wiki) openWikiRecent(wiki, wikiPanel?.wiki?.id === wiki.id ? wikiPanel.scope() : null);
+        if (wiki) openWikiRecent(wiki, wikiPanel?.scopeOf(wiki.id) ?? null);
       },
     },
     {
