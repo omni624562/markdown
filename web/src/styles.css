@@ -5006,25 +5006,41 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .wi-draft-fields { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .wi-draft-fields .wi-create-row, .wi-draft-fields .wi-create-fields, .wi-draft-fields .wi-create-task { display: contents; }
 .wi-draft-fields .wi-create-task[hidden], .wi-draft-fields .wi-create-task > .wi-create-note { display: none; }
-.wi-draft-fields .wi-create-status { position: static; order: 99; font-size: 12px; }
+.wi-draft-fields .wi-create-status { position: static; order: 99; color: var(--subtle); font-size: 12px; }
 .wi-draft-fields .wi-create-status:empty { display: none; }
-.wi-draft .pdf-field.wi-chip { display: inline-flex; gap: 2px; align-items: center; height: 28px; margin: 0; padding: 0 2px 0 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); font-weight: 400; transition: border-color 0.12s; }
+.wi-draft .pdf-field.wi-chip { position: relative; display: inline-flex; gap: 0; align-items: center; height: 28px; max-width: 100%; margin: 0; padding: 0 2px 0 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--fg); font-weight: 400; cursor: pointer; transition: border-color 0.12s, background-color 0.12s; }
 .wi-draft .pdf-field.wi-chip[hidden] { display: none; }
-.wi-draft .pdf-field.wi-chip:hover { border-color: var(--border-strong); }
-.wi-draft .pdf-field.wi-chip:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.wi-draft .wi-chip > .wi-chip-name { color: var(--subtle); font-size: 12.5px; white-space: nowrap; }
-.wi-draft .wi-chip :is(input, select) { width: auto; min-width: 3ch; max-width: 320px; height: 26px; padding: 0 6px; border: 0; border-radius: 12px; background-color: transparent; box-shadow: none; font-size: 13px; field-sizing: content; }
-.wi-draft .wi-chip select { padding-right: 22px; background-position: right 4px center; text-overflow: ellipsis; }
-.wi-draft .wi-chip :is(input, select):focus { box-shadow: none; }
+.wi-draft .pdf-field.wi-chip:hover { border-color: var(--border-strong); background: var(--bg); }
+.wi-draft .pdf-field.wi-chip:focus-within { border-color: var(--accent); background: var(--bg); box-shadow: 0 0 0 3px var(--accent-soft); }
+.wi-draft .wi-chip > .wi-chip-name { flex: none; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.wi-draft .wi-chip :is(input, select) { width: auto; min-width: 2ch; max-width: 260px; height: 26px; padding: 0 8px 0 6px; border: 0; border-radius: 12px; background-color: transparent; box-shadow: none; color: var(--fg); font-size: 13px; font-weight: 500; field-sizing: content; cursor: pointer; }
+.wi-draft .wi-chip input { cursor: text; }
+.wi-draft .wi-chip select { padding-right: 22px; background-position: right 5px center; text-overflow: ellipsis; }
+.wi-draft .wi-chip :is(input, select):hover { border: 0; }
+.wi-draft .wi-chip :is(input, select):focus { border: 0; box-shadow: none; outline: none; }
 .wi-draft .wi-chip input[type="number"] { min-width: 4ch; max-width: 8ch; }
-.wi-draft .wi-chip input::placeholder { color: var(--subtle); }
-/* 上層：編號、「挑選…」、選到的是哪一個、「設成正在看的」都在同一個標籤裡。 */
-.wi-draft .wi-chip .wi-create-parent { display: inline-flex; gap: 6px; align-items: center; min-width: 0; }
-.wi-draft .wi-chip .wi-create-parent-row { display: inline-flex; gap: 2px; align-items: center; }
-.wi-draft .wi-chip .wi-create-parent-row input { flex: none; max-width: 14ch; }
-.wi-draft .wi-chip .wi-create-parent-row .btn { min-height: 22px; height: 22px; padding: 0 8px; border: 0; border-radius: 11px; background: var(--surface); font-size: 12px; }
-.wi-draft .wi-chip .wi-create-parent .wi-create-note { max-width: 260px; overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
-.wi-draft .wi-chip .wi-create-parent-here { margin: 0 6px 0 0; white-space: nowrap; }
+/* 沒填的欄位：虛線的「＋ 名稱」，點了才展開輸入框；下拉選單蓋住整個標籤，點哪裡都會打開。 */
+.wi-draft .pdf-field.wi-chip.wi-chip-empty { padding-right: 10px; border-style: dashed; border-color: var(--border-strong); background: transparent; }
+.wi-draft .wi-chip-empty > .wi-chip-name::before { content: "＋ "; }
+.wi-draft .wi-chip-empty:not(:has(input:focus)) input { width: 1px; min-width: 0; margin-right: -1px; padding: 0; }
+.wi-draft .wi-chip-empty:not(:has(input:focus)) input::placeholder { color: transparent; }
+.wi-draft .wi-chip-empty:has(input:focus) { padding-right: 2px; }
+.wi-draft .wi-chip-empty > input:focus { min-width: 14ch; margin-right: 0; }
+.wi-draft .wi-chip-empty > select { position: absolute; inset: 0; width: 100%; max-width: none; opacity: 0; }
+/* 上層：編號、選到的是哪一個、「挑選…」排在同一個標籤裡，說明太長時截斷。 */
+.wi-draft .wi-chip .wi-create-parent { display: inline-flex; flex-direction: row; gap: 6px; align-items: center; min-width: 0; }
+.wi-draft .wi-chip .wi-create-parent-row { display: inline-flex; order: 2; gap: 0; align-items: center; }
+.wi-draft .wi-chip .wi-create-parent-row input { flex: none; max-width: 12ch; }
+.wi-draft .wi-chip-empty .wi-create-parent-row input:focus { min-width: 10ch; }
+.wi-draft .wi-chip .wi-create-parent-row .btn { min-height: 22px; height: 22px; padding: 0 9px; border: 0; border-radius: 11px; background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 400; }
+.wi-draft .wi-chip .wi-create-parent-row .btn:hover { color: var(--fg); background: var(--active-line, var(--bg)); }
+.wi-draft .wi-chip .wi-create-parent-row .btn:focus-visible { outline: none; box-shadow: none; color: var(--accent); background: var(--accent-soft); }
+.wi-draft .wi-chip .wi-create-parent .wi-create-note { order: 1; min-width: 0; max-width: 300px; overflow: hidden; color: var(--fg); font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
+.wi-draft .wi-chip .wi-create-parent .wi-create-note[hidden] { display: none; }
+.wi-draft .wi-chip:has(.wi-create-note:not([hidden])) .wi-create-parent-row input { order: 0; width: 1px; min-width: 0; margin-right: -1px; padding: 0; }
+.wi-draft .wi-chip:has(.wi-create-note:not([hidden])):has(.wi-create-parent-row input:focus) .wi-create-parent-row input { width: auto; min-width: 8ch; margin-right: 0; padding: 0 6px; }
+.wi-draft .wi-chip .wi-create-parent-here { order: 3; margin: 0 8px 0 0; font-size: 12px; white-space: nowrap; }
+.wi-draft .wi-chip:has(.wi-create-parent) > .wi-chip-name { margin-right: 6px; }
 .wi-draft .wi-create-from { margin: 6px 0 0; }
 .wi-draft .wi-create-error { margin: 8px 0 0; }
 .wi-draft-content-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
