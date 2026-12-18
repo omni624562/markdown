@@ -60,14 +60,19 @@ export interface WorkItemForm {
 
 /**
  * 做好建立工作項目的欄位（還沒放進畫面）。`ok` 是「建立」按鈕：專案還不知道時變灰，建立中顯示「建立中…」。
+ * `field` 把名稱和輸入框包成一個欄位（草稿分頁用小標籤，見 work-item-draft.ts）。
  */
-export function workItemForm(draft: { title?: string; description?: string }, ok: HTMLButtonElement): WorkItemForm {
+export function workItemForm(
+  draft: { title?: string; description?: string },
+  ok: HTMLButtonElement,
+  field: (label: string, control: HTMLElement) => HTMLLabelElement = formField,
+): WorkItemForm {
   const from = viewedWorkItem();
   const project = document.createElement("select");
   const kind = document.createElement("select");
   const row = document.createElement("div");
   row.className = "wi-create-row";
-  row.append(formField(t("專案"), project), formField(t("類型"), kind));
+  row.append(field(t("專案"), project), field(t("類型"), kind));
   const title = document.createElement("input");
   title.type = "text";
   title.value = draft.title ?? "";
@@ -80,7 +85,7 @@ export function workItemForm(draft: { title?: string; description?: string }, ok
   parentInput.type = "text";
   parentInput.inputMode = "numeric";
   parentInput.placeholder = t("編號，或按「挑選…」找（可以不填）");
-  const extra = workItemFields(project, kind, formField, from);
+  const extra = workItemFields(project, kind, field, from);
   // 內容打 @ 選同事（和留言一樣）：送出時換成 Azure DevOps 的 @，對方會收到通知。
   const people = mentionPicker(body, () => project.value);
   const error = document.createElement("p");

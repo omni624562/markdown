@@ -1294,6 +1294,8 @@ export const ui: Record<string, Translation> = {
   "建立工作項目…": "Create Work Item…",
   "在新分頁打開草稿，標題與內容已經填好；按「建立」之前不會建立任何東西。": "Opens the draft in a new tab with the title and description filled in; nothing is created until you click Create.",
   "還沒建立": "Not created yet",
+  "工作項目編號": "Work item ID",
+  "加標籤": "Add tags",
   "捨棄": "Discard",
   "編輯內容": "Edit description",
   "新工作項目": "New work item",

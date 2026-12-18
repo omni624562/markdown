@@ -19,9 +19,19 @@ import { app } from "./context.ts";
 import { closeItemKey, guardItemClose, hasItemKey } from "./item-tabs.ts";
 import { issueView } from "./wiki-edit.ts";
 import { showWorkItem } from "./work-item-actions.ts";
-import { formField, workItemForm } from "./work-item-form.ts";
+import { workItemForm } from "./work-item-form.ts";
 
 let drafts = 0;
+
+/** 草稿的欄位：一個小標籤（灰色的名稱接著值），不是上下兩行的大框。 */
+function chipField(label: string, control: HTMLElement): HTMLLabelElement {
+  const l = document.createElement("label");
+  // pdf-field：和對話框的欄位一樣找得到（例如標籤的建議清單、測試）。
+  l.className = "pdf-field wi-chip";
+  l.append(Object.assign(document.createElement("span"), { className: "wi-chip-name", textContent: label.replace(/（.*）$/, "") }), control);
+  if (control instanceof HTMLInputElement && control.type === "text" && label === t("標籤")) control.placeholder = t("加標籤");
+  return l;
+}
 
 /** 已經開成分頁的草稿（同一份草稿再按一次「建立工作項目…」切回那個分頁，不會開第二個）。 */
 const opened = new WeakMap<object, IssueSource>();
@@ -39,40 +49,50 @@ export function openWorkItemDraft(draft: { title?: string; description?: string 
   const key = `ado-draft:${++drafts}`;
   const form = document.createElement("form");
   form.className = "wi-create wi-draft";
+  form.id = `wi-draft-${drafts}`;
   form.noValidate = true;
-  const ok = Object.assign(document.createElement("button"), { type: "submit", className: "btn btn-primary wi-draft-create", textContent: t("建立") });
-  const f = workItemForm(draft, ok);
+  // 「建立」「捨棄」在分頁的標頭（和類型標籤同一列，不用往下找）：用 form 屬性連回這個表單。
+  const ok = Object.assign(document.createElement("button"), { type: "submit", className: "btn btn-small btn-primary wi-draft-create", textContent: t("建立") });
+  ok.setAttribute("form", form.id);
+  ok.title = t("按「建立」（Ctrl+Enter）之前不會建立任何東西。");
+  const f = workItemForm(draft, ok, chipField);
 
-  // 最上面一列（會搬到分頁的標頭）：類型標籤與「還沒建立」。
+  // 最上面一列（會搬到分頁的標頭）：類型（就是下拉選單，點了換類型）、「還沒建立」、建立與捨棄。
   const hero = document.createElement("header");
   hero.className = "ado-hero";
   const kindRow = document.createElement("div");
-  kindRow.className = "ado-hero-kind";
-  const badge = document.createElement("span");
-  badge.className = "ado-kind-badge";
-  const showKind = () => {
-    badge.textContent = f.kind.value;
-    badge.dataset.wiKind = kindKey(f.kind.value);
-  };
+  kindRow.className = "ado-hero-kind wi-draft-head";
+  const kindLabel = f.kind.closest("label");
+  f.kind.classList.add("ado-kind-badge", "wi-draft-kind");
+  f.kind.setAttribute("aria-label", t("類型"));
+  const showKind = () => (f.kind.dataset.wiKind = kindKey(f.kind.value));
   showKind();
   f.kind.addEventListener("change", showKind);
-  kindRow.append(badge, Object.assign(document.createElement("span"), { className: "wi-draft-state", textContent: t("還沒建立") }));
+  kindLabel?.remove();
+  const discard = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-small btn-ghost", textContent: t("捨棄") });
+  const actions = document.createElement("span");
+  actions.className = "wi-draft-actions";
+  actions.append(Object.assign(document.createElement("small"), { textContent: "Ctrl+Enter" }), discard, ok);
+  kindRow.append(f.kind, Object.assign(document.createElement("span"), { className: "wi-draft-state", textContent: t("還沒建立") }), actions);
   f.title.className = "wi-draft-title";
   f.title.placeholder = t("標題（必填）");
   f.title.setAttribute("aria-label", t("標題（必填）"));
+  // 欄位：和建好的工作項目一樣排成一列小標籤，點了就改；放不下時換行。
   const fields = document.createElement("div");
   fields.className = "wi-draft-fields";
-  fields.append(f.row, f.fields, formField(t("上層工作項目"), f.parent));
+  fields.append(f.row, f.fields, chipField(t("上層"), f.parent));
+  const parentInput = f.parent.querySelector("input");
+  if (parentInput) parentInput.placeholder = t("工作項目編號");
+  // Task 的「剩餘工時會填成和原始估計一樣」：放進原始估計的滑鼠提示。
+  const taskNote = f.fields.querySelector<HTMLElement>(".wi-create-task > .wi-create-note");
+  const estimate = f.fields.querySelector<HTMLElement>(".wi-create-task input[type=number]")?.closest("label");
+  if (taskNote && estimate) estimate.title = taskNote.textContent ?? "";
   // 正在看別的工作項目時建立：專案、反覆項目、區域照它填（work-item-form.ts）。
   const fromNote = document.createElement("p");
   fromNote.className = "wi-create-from";
   fromNote.hidden = !f.from;
   if (f.from) fromNote.textContent = t("專案、反覆項目、區域照 {name} 填好了。", { name: `${f.from.kind} ${f.from.id}` });
-  const discard = Object.assign(document.createElement("button"), { type: "button", className: "btn", textContent: t("捨棄") });
-  const bar = document.createElement("div");
-  bar.className = "wi-draft-actions";
-  bar.append(Object.assign(document.createElement("small"), { textContent: t("按「建立」（Ctrl+Enter）之前不會建立任何東西。") }), discard, ok);
-  hero.append(kindRow, f.title, fromNote, fields, f.error, bar);
+  hero.append(kindRow, f.title, fields, fromNote, f.error);
 
   // 內容：平常是排版好的樣子（分頁的內容區），按「編輯內容」換成 Markdown。
   const contentHead = document.createElement("div");

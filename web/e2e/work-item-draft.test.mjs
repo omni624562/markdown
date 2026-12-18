@@ -38,7 +38,7 @@ test("選取的文字開成草稿分頁：標題、排版好的內容；按「�
   const draft = await openDraft(page);
   assert.equal(await draft.locator(".wi-draft-title").inputValue(), "首頁圖片改用延遲載入");
   // 類型與「還沒建立」在標頭；內容排版好（粗體），不是原始的 Markdown。
-  assert.equal(await page.locator(".issue-head .ado-kind-badge").textContent(), "Task");
+  assert.equal(await page.locator(".issue-head select.wi-draft-kind").inputValue(), "Task");
   assert.equal(await page.locator(".issue-head .wi-draft-state").textContent(), "還沒建立");
   assert.equal(await page.locator(".issue-body > p strong").textContent(), "捲到才載入");
   assert.equal(await draft.locator("textarea").isVisible(), false);
@@ -56,8 +56,8 @@ test("選取的文字開成草稿分頁：標題、排版好的內容；按「�
   assert.equal(await body.isVisible(), false);
 
   // 換類型：標頭的標籤跟著換。
-  await draft.locator("label.pdf-field", { hasText: "類型" }).locator("select").selectOption("Bug");
-  assert.equal(await page.locator(".issue-head .ado-kind-badge").textContent(), "Bug");
+  await page.locator(".issue-head select.wi-draft-kind").selectOption("Bug");
+  assert.equal(await page.locator(".issue-head select.wi-draft-kind").getAttribute("data-wi-kind"), "bug");
 
   await draft.locator(".wi-draft-title").focus();
   await page.keyboard.press("Control+Enter");
@@ -85,7 +85,7 @@ test("還沒建立就關分頁、按「捨棄」：先問；取消就留著，�
   await ask.getByRole("button", { name: "取消" }).click();
   assert.equal(await draft.isVisible(), true, "取消就留著");
 
-  await draft.getByRole("button", { name: "捨棄" }).click();
+  await page.locator(".wi-draft-actions").getByRole("button", { name: "捨棄" }).click();
   await ask.waitFor();
   await ask.getByRole("button", { name: "捨棄" }).click();
   await page.waitForFunction(() => !document.querySelector(".wi-draft"));

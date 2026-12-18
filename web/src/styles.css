@@ -4986,20 +4986,47 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .wi-create-error[hidden] { display: none; }
 /* 工作項目的草稿分頁（work-item-draft.ts）：樣子和建好的工作項目一樣，標題是大的輸入框，欄位排成格子。 */
 .issue-body .wi-draft { margin: 0 0 8px; }
-.issue-body .wi-draft .ado-hero { margin: 0 0 18px; }
+.issue-body .wi-draft .ado-hero { margin: 0 0 16px; }
+/* 標頭那一列：類型（下拉選單長得像類型標籤）、還沒建立、右邊是 Ctrl+Enter、捨棄、建立。 */
+.issue-pane .issue-meta:has(.wi-draft-head) { flex: 1 1 auto; }
+.issue-pane:has(.wi-draft-head) .issue-head .issue-title { display: none; }
+.wi-draft-head { flex: 1; min-width: 0; }
+.wi-draft-actions { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
+.wi-draft-actions > small { color: var(--subtle); font-size: 12px; }
+.wi-draft-actions .btn.btn-small { min-height: 28px; }
+.wi-draft-actions .btn:not(.btn-primary) { border-color: transparent; background: transparent; color: var(--muted); }
+.wi-draft-actions .btn:not(.btn-primary):hover { background: var(--surface); color: var(--fg); }
+:is(.issue-head, .issue-body) select.wi-draft-kind { height: 22px; padding: 0 20px 0 8px; border: 0; border-radius: 5px; background: color-mix(in srgb, var(--kind) 14%, transparent) var(--chevron) no-repeat right 4px center / 12px; color: var(--kind); font: 600 12.5px var(--font-ui); appearance: none; cursor: pointer; field-sizing: content; }
+:is(.issue-head, .issue-body) select.wi-draft-kind:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .wi-draft-state { padding: 0 8px; border: 1px dashed var(--border-strong); border-radius: 5px; color: var(--muted); font-size: 12px; line-height: 18px; }
-.wi-draft .wi-draft-title { box-sizing: border-box; width: 100%; margin: 4px 0 12px; padding: 4px 8px; border: 1px solid transparent; border-radius: var(--ctl-radius); background: transparent; color: var(--fg); font: 600 1.35em/1.4 var(--font-ui); }
+.wi-draft .wi-draft-title { box-sizing: border-box; width: 100%; margin: 2px 0 10px -9px; padding: 2px 8px; border: 1px solid transparent; border-radius: var(--ctl-radius); background: transparent; color: var(--fg); font: 600 1.35em/1.4 var(--font-ui); width: calc(100% + 9px); }
 .wi-draft .wi-draft-title:hover { border-color: var(--border); }
 .wi-draft .wi-draft-title:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
-/* 專案、類型、指派給、反覆項目……全部攤平成同一個格子，寬的時候一列放三、四個。 */
-.wi-draft-fields { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0 12px; padding: 14px 14px 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
-.wi-draft-fields > .wi-create-row, .wi-draft-fields > .wi-create-fields, .wi-draft-fields > .wi-create-fields > .wi-create-row { display: contents; }
-.wi-draft-fields .wi-create-task { grid-column: 1 / -1; margin-top: 0; }
-.wi-draft-fields .wi-create-status { top: 4px; right: 14px; }
-.wi-draft-fields .pdf-field { margin-bottom: 10px; }
-.wi-draft .wi-create-error { margin: 10px 0 0; }
-.wi-draft-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 12px; }
-.wi-draft-actions > small { flex: 1 1 220px; color: var(--subtle); font-size: 12px; }
+/* 欄位：一列小標籤（灰色的名稱接著值），放不下時換行；和建好的工作項目的欄位標籤一樣。 */
+.wi-draft-fields { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.wi-draft-fields .wi-create-row, .wi-draft-fields .wi-create-fields, .wi-draft-fields .wi-create-task { display: contents; }
+.wi-draft-fields .wi-create-task[hidden], .wi-draft-fields .wi-create-task > .wi-create-note { display: none; }
+.wi-draft-fields .wi-create-status { position: static; order: 99; font-size: 12px; }
+.wi-draft-fields .wi-create-status:empty { display: none; }
+.wi-draft .pdf-field.wi-chip { display: inline-flex; gap: 2px; align-items: center; height: 28px; margin: 0; padding: 0 2px 0 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); font-weight: 400; transition: border-color 0.12s; }
+.wi-draft .pdf-field.wi-chip[hidden] { display: none; }
+.wi-draft .pdf-field.wi-chip:hover { border-color: var(--border-strong); }
+.wi-draft .pdf-field.wi-chip:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.wi-draft .wi-chip > .wi-chip-name { color: var(--subtle); font-size: 12.5px; white-space: nowrap; }
+.wi-draft .wi-chip :is(input, select) { width: auto; min-width: 3ch; max-width: 320px; height: 26px; padding: 0 6px; border: 0; border-radius: 12px; background-color: transparent; box-shadow: none; font-size: 13px; field-sizing: content; }
+.wi-draft .wi-chip select { padding-right: 22px; background-position: right 4px center; text-overflow: ellipsis; }
+.wi-draft .wi-chip :is(input, select):focus { box-shadow: none; }
+.wi-draft .wi-chip input[type="number"] { min-width: 4ch; max-width: 8ch; }
+.wi-draft .wi-chip input::placeholder { color: var(--subtle); }
+/* 上層：編號、「挑選…」、選到的是哪一個、「設成正在看的」都在同一個標籤裡。 */
+.wi-draft .wi-chip .wi-create-parent { display: inline-flex; gap: 6px; align-items: center; min-width: 0; }
+.wi-draft .wi-chip .wi-create-parent-row { display: inline-flex; gap: 2px; align-items: center; }
+.wi-draft .wi-chip .wi-create-parent-row input { flex: none; max-width: 14ch; }
+.wi-draft .wi-chip .wi-create-parent-row .btn { min-height: 22px; height: 22px; padding: 0 8px; border: 0; border-radius: 11px; background: var(--surface); font-size: 12px; }
+.wi-draft .wi-chip .wi-create-parent .wi-create-note { max-width: 260px; overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.wi-draft .wi-chip .wi-create-parent-here { margin: 0 6px 0 0; white-space: nowrap; }
+.wi-draft .wi-create-from { margin: 6px 0 0; }
+.wi-draft .wi-create-error { margin: 8px 0 0; }
 .wi-draft-content-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
 .issue-body .wi-draft-content-head h2 { margin: 0; padding: 0; border: 0; font-size: 14px; color: var(--muted); }
 .wi-draft-body-box { position: relative; }

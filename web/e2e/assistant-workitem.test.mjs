@@ -124,7 +124,7 @@ test("選取文字 → 草稿 → 「建立工作項目…」在新分頁打開�
   await create.click();
   assert.equal(await page.locator(".wi-draft").count(), 1);
 
-  await dialog.getByRole("button", { name: "建立", exact: true }).click();
+  await page.locator(".wi-draft-create").click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_create"));
   const [made] = await creates(page);
   const input2 = made.args.item;
@@ -209,8 +209,8 @@ test("回答沒照格式：整段放進內容，標題留空讓使用者填；�
   await dialog.waitFor();
   assert.equal(await dialog.locator(".wi-draft-title").inputValue(), "");
   assert.equal(await dialog.locator("textarea").inputValue(), loose);
-  await page.waitForFunction(() => !document.querySelector(".wi-draft button[type=submit]").disabled);
-  await dialog.getByRole("button", { name: "建立", exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector(".wi-draft-create").disabled);
+  await page.locator(".wi-draft-create").click();
   await dialog.locator(".wi-create-error:not([hidden])").waitFor();
   assert.equal(await dialog.locator(".wi-create-error").textContent(), "請輸入標題。");
   assert.deepEqual(await creates(page), []);
