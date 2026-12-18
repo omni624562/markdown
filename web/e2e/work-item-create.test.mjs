@@ -63,7 +63,7 @@ test("Task：指派給、優先順序、Sprint（預設目前的）、區域、�
   // 選項：我、團隊成員（自己不重複列）、不指派。
   const options = await assignee.locator("option").allTextContents();
   assert.deepEqual(options, ["我（王小明）", "李大同", "陳美玲", "不指派"]);
-  assert.equal(await dialog.locator(".wi-create-task").isVisible(), true);
+  assert.equal(await dialog.locator("label.pdf-field", { hasText: "原始估計" }).isVisible(), true);
 
   await dialog.locator(".wi-draft-title").fill("首頁圖片改用延遲載入");
   await assignee.selectOption({ label: "李大同" });
@@ -73,7 +73,7 @@ test("Task：指派給、優先順序、Sprint（預設目前的）、區域、�
   await input(dialog, "標籤").fill("效能，前端");
   await select(dialog, "活動").selectOption("Development");
   await input(dialog, "原始估計").fill("4");
-  await dialog.getByRole("button", { name: "建立", exact: true }).click();
+  await page.locator(".wi-draft-create").click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_create"));
   const [made] = await creates(page);
   assert.equal(made.assignToMe, false);
@@ -98,12 +98,12 @@ test("Task：指派給、優先順序、Sprint（預設目前的）、區域、�
 test("Bug 沒有活動、原始估計：那一塊收起來，送出時也不帶；選「不指派」就不指派", async () => {
   const { page, context, errors } = await open({ desktop: desktop() });
   const dialog = await openDialog(page);
-  await select(dialog, "類型").selectOption("Bug");
+  await page.locator("select.wi-draft-kind").selectOption("Bug");
   await page.waitForFunction(() => document.querySelector(".wi-draft .wi-create-task")?.hidden === true);
   assert.equal(await select(dialog, "優先順序").isVisible(), true);
   await dialog.locator(".wi-draft-title").fill("登入頁在手機上跑版");
   await select(dialog, "指派給").selectOption("");
-  await dialog.getByRole("button", { name: "建立", exact: true }).click();
+  await page.locator(".wi-draft-create").click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_create"));
   const [made] = await creates(page);
   assert.equal(made.kind, "Bug");
@@ -121,7 +121,7 @@ test("選了「專案預設」的反覆項目，下次打開還是專案預設",
   const dialog = await openDialog(page);
   await dialog.locator(".wi-draft-title").fill("整理部署說明");
   await select(dialog, "反覆項目").selectOption("");
-  await dialog.getByRole("button", { name: "建立", exact: true }).click();
+  await page.locator(".wi-draft-create").click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_create"));
   const [made] = await creates(page);
   assert.equal(made.iteration, null);
@@ -136,12 +136,12 @@ test("原始估計填負數：顯示錯誤、不送出", async () => {
   const dialog = await openDialog(page);
   await dialog.locator(".wi-draft-title").fill("補上單元測試");
   await input(dialog, "原始估計").fill("-2");
-  await dialog.getByRole("button", { name: "建立", exact: true }).click();
+  await page.locator(".wi-draft-create").click();
   await dialog.locator(".wi-create-error", { hasText: "原始估計要填 0 以上的數字。" }).waitFor();
   assert.deepEqual(await creates(page), []);
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("type")), "number");
   await input(dialog, "原始估計").fill("1.25");
-  await dialog.getByRole("button", { name: "建立", exact: true }).click();
+  await page.locator(".wi-draft-create").click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_create"));
   assert.equal((await creates(page))[0].originalEstimate, 1.25, "不限 0.5 的倍數");
   assert.deepEqual(errors, []);
@@ -169,7 +169,7 @@ test("內容打 @ 選同事：清單在內容框下面，選了插入「@名字�
   await list.locator("li").first().waitFor();
   await page.keyboard.press("Escape");
   assert.equal(await dialog.isVisible(), true);
-  await dialog.getByRole("button", { name: "建立", exact: true }).click();
+  await page.locator(".wi-draft-create").click();
   await dialog.waitFor({ state: "detached" });
   const [item] = await creates(page);
   assert.match(item.description, /<a href="#" data-vss-mention="version:2.0,2">@李大同<\/a> 幫忙看/);
@@ -208,7 +208,7 @@ test("正在看工作項目時建立：專案、反覆項目、區域照那個�
   assert.equal(await select(dialog, "反覆項目").inputValue(), "Contoso\\Sprint 7", "不是團隊選用的 Sprint 也照樣列出來");
   assert.equal(await select(dialog, "區域").inputValue(), "Contoso\\後端");
   await dialog.locator(".wi-draft-title").fill("結帳按鈕的文字");
-  await dialog.getByRole("button", { name: "建立", exact: true }).click();
+  await page.locator(".wi-draft-create").click();
   await dialog.waitFor({ state: "detached" });
   const [item] = await creates(page);
   assert.equal(item.project, "Contoso");
@@ -251,7 +251,7 @@ test("上層工作項目：「挑選…」列出正在看的與指派給我的�
   await page.keyboard.press("Enter");
   const dialog = page.locator(".wi-draft");
   await dialog.waitFor();
-  const parent = input(dialog, "上層工作項目").first();
+  const parent = input(dialog, "上層").first();
   const note = dialog.locator(".wi-create-parent .wi-create-note");
 
   // 一鍵設成正在看的。
@@ -286,7 +286,7 @@ test("上層工作項目：「挑選…」列出正在看的與指派給我的�
   await page.waitForFunction(() => document.querySelector(".wi-create-parent .wi-create-note")?.textContent === "Feature 4300「會員中心的通知設定」");
 
   await dialog.locator(".wi-draft-title").fill("運費的單元測試");
-  await dialog.getByRole("button", { name: "建立", exact: true }).click();
+  await page.locator(".wi-draft-create").click();
   await dialog.waitFor({ state: "detached" });
   const [item] = await creates(page);
   assert.equal(item.parent, 4300);
@@ -316,12 +316,12 @@ test("專案清單讀得慢：上次選的專案、類型先放上去，反覆�
   assert.ok(Date.now() - started < 2500, "不用等專案清單");
   const project = dialog.locator("select").first();
   assert.equal(await project.inputValue(), "產品");
-  assert.equal(await dialog.locator("select").nth(1).inputValue(), "Task");
-  assert.equal(await dialog.locator("button.btn-primary").isDisabled(), false);
+  assert.equal(await page.locator("select.wi-draft-kind").inputValue(), "Task");
+  assert.equal(await page.locator(".wi-draft-create").isDisabled(), false);
   // 清單到了：完整的清單，選的不變。
   await page.waitForFunction(() => document.querySelector(".wi-draft select")?.options.length === 2);
   assert.equal(await project.inputValue(), "產品");
-  assert.equal(await dialog.locator("select").nth(1).inputValue(), "Task");
+  assert.equal(await page.locator("select.wi-draft-kind").inputValue(), "Task");
   assert.equal(await select(dialog, "反覆項目").inputValue(), "產品\\Sprint 105");
   assert.deepEqual(errors, []);
   await context.close();
@@ -345,12 +345,12 @@ test("專案清單讀得慢、沒建立過：用設定的預設專案與 Task �
   assert.ok(Date.now() - started < 2500, "不用等專案清單");
   const project = dialog.locator("select").first();
   assert.equal(await project.inputValue(), "產品");
-  assert.equal(await dialog.locator("select").nth(1).inputValue(), "Task");
-  assert.equal(await dialog.locator("button.btn-primary").isDisabled(), false);
+  assert.equal(await page.locator("select.wi-draft-kind").inputValue(), "Task");
+  assert.equal(await page.locator(".wi-draft-create").isDisabled(), false);
   // 清單到了：完整的清單，選的不變。
   await page.waitForFunction(() => document.querySelector(".wi-draft select")?.options.length === 2);
   assert.equal(await project.inputValue(), "產品");
-  assert.equal(await dialog.locator("select").nth(1).inputValue(), "Task");
+  assert.equal(await page.locator("select.wi-draft-kind").inputValue(), "Task");
   assert.equal(await select(dialog, "反覆項目").inputValue(), "產品\\Sprint 105");
   assert.deepEqual(errors, []);
   await context.close();
@@ -381,7 +381,7 @@ test("上層工作項目只找同一個區域：清單只列這個區域的，�
   await page.keyboard.press("Enter");
   await page.waitForSelector(".ado-hero");
   const dialog = await openDialog(page);
-  const parent = input(dialog, "上層工作項目").first();
+  const parent = input(dialog, "上層").first();
   const note = dialog.locator(".wi-create-parent .wi-create-note");
   const quick = dialog.locator(".wi-create-parent-here");
   const area = select(dialog, "區域");
