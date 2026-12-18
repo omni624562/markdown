@@ -4965,7 +4965,6 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 }
 
 /* ---- 建立工作項目 ---- */
-.choice.wi-create { width: min(600px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
 /* 其他欄位（new-work-item-fields.ts）：「讀取中…」放在右上；Task 才有的活動、原始估計框成一塊。 */
 .wi-create-fields { position: relative; }
 .wi-create-status { position: absolute; top: -2px; right: 0; color: var(--subtle); font-size: 12px; }
@@ -4985,6 +4984,30 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .wi-create .pdf-field input { height: 36px; }
 .wi-create-error { margin: 0 0 10px; color: var(--danger); font-size: 13px; }
 .wi-create-error[hidden] { display: none; }
+/* 工作項目的草稿分頁（work-item-draft.ts）：樣子和建好的工作項目一樣，標題是大的輸入框，欄位排成格子。 */
+.issue-body .wi-draft { margin: 0 0 8px; }
+.issue-body .wi-draft .ado-hero { margin: 0 0 18px; }
+.wi-draft-state { padding: 0 8px; border: 1px dashed var(--border-strong); border-radius: 5px; color: var(--muted); font-size: 12px; line-height: 18px; }
+.wi-draft .wi-draft-title { box-sizing: border-box; width: 100%; margin: 4px 0 12px; padding: 4px 8px; border: 1px solid transparent; border-radius: var(--ctl-radius); background: transparent; color: var(--fg); font: 600 1.35em/1.4 var(--font-ui); }
+.wi-draft .wi-draft-title:hover { border-color: var(--border); }
+.wi-draft .wi-draft-title:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+/* 專案、類型、指派給、反覆項目……全部攤平成同一個格子，寬的時候一列放三、四個。 */
+.wi-draft-fields { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0 12px; padding: 14px 14px 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.wi-draft-fields > .wi-create-row, .wi-draft-fields > .wi-create-fields, .wi-draft-fields > .wi-create-fields > .wi-create-row { display: contents; }
+.wi-draft-fields .wi-create-task { grid-column: 1 / -1; margin-top: 0; }
+.wi-draft-fields .wi-create-status { top: 4px; right: 14px; }
+.wi-draft-fields .pdf-field { margin-bottom: 10px; }
+.wi-draft .wi-create-error { margin: 10px 0 0; }
+.wi-draft-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 12px; }
+.wi-draft-actions > small { flex: 1 1 220px; color: var(--subtle); font-size: 12px; }
+.wi-draft-content-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.issue-body .wi-draft-content-head h2 { margin: 0; padding: 0; border: 0; font-size: 14px; color: var(--muted); }
+.wi-draft-body-box { position: relative; }
+.wi-draft-body-box > .mention-list { top: 100%; }
+.wi-draft textarea.wi-draft-body { min-height: 220px; font: 400 13.5px/1.6 var(--font-mono, monospace); }
+.wi-draft textarea.wi-draft-body[hidden] { display: none; }
+/* 編輯內容時：排版好的內容先藏起來，只看 Markdown。 */
+.issue-body.wi-draft-editing > :not(.wi-draft) { display: none; }
 .wiki-move .wiki-new-hint[hidden] { display: none; }
 .wiki-move-relink { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; font-size: 13px; }
 
