@@ -152,7 +152,7 @@ test("內容打 @ 選同事：清單在內容框下面，選了插入「@名字�
   const { page, context, errors } = await open({ viewport: { width: 1000, height: 560 }, desktop: { ...desktop(), ado_search_people: [[]] } });
   const dialog = await openDialog(page);
   await dialog.locator(".wi-draft-title").fill("結帳頁面的錯誤訊息");
-  const body = dialog.locator("textarea");
+  const body = dialog.locator(".md-field .cm-content");
   await body.click();
   await body.pressSequentially("請 @李");
   const list = dialog.locator(".mention-list");
@@ -163,7 +163,7 @@ test("內容打 @ 選同事：清單在內容框下面，選了插入「@名字�
   await page.keyboard.press("Enter");
   assert.equal(await list.isHidden(), true);
   await body.pressSequentially("幫忙看");
-  assert.equal(await body.inputValue(), "請 @李大同 幫忙看");
+  assert.equal(await body.evaluate((el) => el.closest(".md-field").value), "請 @李大同 幫忙看");
   // Esc 只關清單，不關草稿。
   await body.pressSequentially(" @");
   await list.locator("li").first().waitFor();

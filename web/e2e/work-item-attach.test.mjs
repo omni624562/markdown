@@ -89,15 +89,15 @@ test("附件：在留言框貼上圖片，上傳後插入圖片，送出的留�
   const img = "https://ado.test/c/_apis/wit/attachments/img1?fileName=image.png";
   const { page, context, errors } = await open({ desktop: { ...desktop, ado_attachment_upload: img } });
   await openItem(page);
-  const box = page.locator(".ado-compose textarea").first();
+  const box = page.locator(".ado-compose .md-field .cm-content").first();
   await box.click();
   await box.evaluate((el) => {
     const dt = new DataTransfer();
     dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], "image.png", { type: "image/png" }));
     el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }));
   });
-  await page.waitForFunction(() => document.querySelector(".ado-compose textarea")?.value.includes("![image-"));
-  assert.match(await box.inputValue(), /!\[image-\d{8}-\d{6}\.png\]\(<https:\/\/ado\.test\/c\/_apis\/wit\/attachments\/img1\?fileName=image\.png>\)/);
+  await page.waitForFunction(() => document.querySelector(".ado-compose .md-field")?.value.includes("![image-"));
+  assert.match(await box.evaluate((el) => el.closest(".md-field").value), /!\[image-\d{8}-\d{6}\.png\]\(<https:\/\/ado\.test\/c\/_apis\/wit\/attachments\/img1\?fileName=image\.png>\)/);
   assert.equal((await updates(page)).length, 0, "貼上圖片不會掛成工作項目的附件");
   await page.keyboard.press("Control+Enter");
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_update"));

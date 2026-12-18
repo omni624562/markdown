@@ -65,7 +65,7 @@ test("留言 @ 同事：先列團隊成員，打字後補上搜尋到的人，�
   assert.match(await card.textContent(), /@李大同 好了嗎/);
   assert.equal(await card.locator('a[href="#"]').count(), 0);
 
-  const box = page.locator(".ado-compose:not(.ado-comment-edit) textarea");
+  const box = page.locator(".ado-compose:not(.ado-comment-edit) .md-field .cm-content");
   await box.click();
   await box.pressSequentially("請 @");
   await page.locator(".mention-list:not([hidden]) li").first().waitFor();
@@ -77,7 +77,7 @@ test("留言 @ 同事：先列團隊成員，打字後補上搜尋到的人，�
   // 往下選第二個，Enter 選人（不是換行），接著打字。
   await box.press("ArrowDown");
   await box.press("Enter");
-  assert.equal(await box.inputValue(), "請 @王大文 ");
+  assert.equal(await box.evaluate((el) => el.closest(".md-field").value), "請 @王大文 ");
   assert.equal(await page.locator(".mention-list:not([hidden])").count(), 0);
   await box.pressSequentially("看一下");
   await box.press("Control+Enter");
@@ -94,20 +94,20 @@ test("留言 @ 同事：先列團隊成員，打字後補上搜尋到的人，�
 test("留言 @ 同事：Esc 關清單不收起留言框；找不到人時說明；編輯留言時原本的 @ 保留", async () => {
   const { page, context, errors } = await open({ desktop: { ...desktop, ado_search_people: [[]] } });
   await openItem(page);
-  const box = page.locator(".ado-compose:not(.ado-comment-edit) textarea");
+  const box = page.locator(".ado-compose:not(.ado-comment-edit) .md-field .cm-content");
   await box.click();
   await box.pressSequentially("@zz");
   await page.locator(".mention-list:not([hidden]) .mention-none", { hasText: "找不到「zz」" }).waitFor();
   await box.press("Escape");
   assert.equal(await page.locator(".mention-list:not([hidden])").count(), 0);
-  assert.equal(await page.evaluate(() => document.activeElement?.tagName), "TEXTAREA", "Esc 只關清單");
-  assert.equal(await box.inputValue(), "@zz");
+  assert.equal(await page.evaluate(() => !!document.activeElement?.closest(".ado-compose .md-field")), true, "Esc 只關清單");
+  assert.equal(await box.evaluate((el) => el.closest(".md-field").value), "@zz");
 
   const card = page.locator(".ado-comment[data-index='0']");
   await card.hover();
   await card.locator("button[aria-label='編輯留言']").click();
-  const edit = card.locator(".ado-comment-edit textarea");
-  assert.equal(await edit.inputValue(), "@李大同 好了嗎");
+  const edit = card.locator(".ado-comment-edit .md-field .cm-content");
+  assert.equal(await edit.evaluate((el) => el.closest(".md-field").value), "@李大同 好了嗎");
   await edit.fill("@李大同 好了嗎？");
   await edit.press("Control+Enter");
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_comment_update"));

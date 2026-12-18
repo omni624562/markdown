@@ -38,7 +38,7 @@ import { findMarks } from "./ui/find-marks.ts";
 import { createFindPanel } from "./ui/find-panel.ts";
 
 /** 顏色全部走 CSS 變數，深淺色主題只要在 styles.css 切換變數即可。 */
-const syntaxColors = HighlightStyle.define([
+export const syntaxColors = HighlightStyle.define([
   { tag: tags.heading, fontWeight: "700", color: "var(--syn-heading)" },
   { tag: tags.strong, fontWeight: "700" },
   { tag: tags.emphasis, fontStyle: "italic" },

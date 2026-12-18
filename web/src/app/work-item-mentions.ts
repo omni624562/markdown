@@ -6,6 +6,7 @@ import { type AdoTeamMember, desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { type Mention, insertMention, mentionQuery } from "../mentions.ts";
 import { shortcutHue, shortcutInitial } from "../wiki-shortcuts.ts";
+import type { TextField } from "./md-field.ts";
 
 /** 清單最多列幾個人。 */
 const MAX = 8;
@@ -41,8 +42,10 @@ export interface MentionPicker {
  * 在留言框加上 @ 的清單。要在留言框自己的按鍵處理之前呼叫：清單開著時 Enter、Tab 是選人，Esc 是關清單。
  * `initial` 是原本就有的 @（編輯留言時）。
  */
-export function mentionPicker(textarea: HTMLTextAreaElement, project: () => string, initial: Mention[] = []): MentionPicker {
+export function mentionPicker(textarea: TextField, project: () => string, initial: Mention[] = []): MentionPicker {
   const chosen = new Map(initial.map((m) => [m.id, m]));
+  const mark = () => textarea.setMentions([...chosen.values()].map((m) => m.name));
+  mark();
   const list = document.createElement("ul");
   list.className = "mention-list";
   list.id = `mention-list-${++lists}`;
@@ -76,6 +79,7 @@ export function mentionPicker(textarea: HTMLTextAreaElement, project: () => stri
     textarea.value = r.text;
     textarea.setSelectionRange(r.caret, r.caret);
     chosen.set(m.id, { name: m.name, id: m.id });
+    mark();
     close();
     textarea.focus();
   };

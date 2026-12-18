@@ -110,7 +110,7 @@ test("選取文字 → 草稿 → 「建立工作項目…」在新分頁打開�
   const dialog = page.locator(".issue-body .wi-draft");
   await dialog.waitFor();
   assert.equal(await dialog.locator(".wi-draft-title").inputValue(), "把 NAS 備份排程改到凌晨");
-  const body = await dialog.locator("textarea").inputValue();
+  const body = await dialog.locator(".md-field").evaluate((el) => el.value);
   assert.ok(body.startsWith("## 背景\n\n- 白天備份會拖慢 NAS"), body);
   assert.match(body, /## 驗收條件\n\n- 白天不再執行備份$/);
   assert.doesNotMatch(body, /^# /m, "標題不重複放進內容");
@@ -208,7 +208,7 @@ test("回答沒照格式：整段放進內容，標題留空讓使用者填；�
   const dialog = page.locator(".issue-body .wi-draft");
   await dialog.waitFor();
   assert.equal(await dialog.locator(".wi-draft-title").inputValue(), "");
-  assert.equal(await dialog.locator("textarea").inputValue(), loose);
+  assert.equal(await dialog.locator(".md-field").evaluate((el) => el.value), loose);
   await page.waitForFunction(() => !document.querySelector(".wi-draft-create").disabled);
   await page.locator(".wi-draft-create").click();
   await dialog.locator(".wi-create-error:not([hidden])").waitFor();

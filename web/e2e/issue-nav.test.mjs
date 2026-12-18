@@ -58,10 +58,10 @@ test("< > 回上一頁、下一頁；在輸入框裡照常打字", async () => {
   await page.keyboard.press(">");
   await page.waitForFunction(() => document.querySelector(".ado-hero h1")?.textContent?.includes("第二個項目"));
   // 在留言框裡按 < 是打字，不換頁。
-  const box = page.locator(".ado-compose textarea");
+  const box = page.locator(".ado-compose .md-field .cm-content");
   await box.click();
   await page.keyboard.press("<");
-  assert.equal(await box.inputValue(), "<");
+  assert.equal(await box.evaluate((el) => el.closest(".md-field").value), "<");
   assert.match(await title(page), /第二個項目/);
   assert.deepEqual(errors, []);
   await context.close();

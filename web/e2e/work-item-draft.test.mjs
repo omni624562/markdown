@@ -41,16 +41,16 @@ test("選取的文字開成草稿分頁：標題、排版好的內容；按「�
   assert.equal(await page.locator(".issue-head select.wi-draft-kind").inputValue(), "Task");
   assert.equal(await page.locator(".issue-head .wi-draft-state").textContent(), "還沒建立");
   assert.equal(await page.locator(".issue-body > p strong").textContent(), "捲到才載入");
-  assert.equal(await draft.locator("textarea").isVisible(), false);
+  assert.equal(await draft.locator(".md-field").isVisible(), false);
   assert.equal(await page.locator(".tab.tab-item[aria-selected=true]").textContent(), "首頁圖片改用延遲載入");
   assert.deepEqual(await creates(page), []);
 
   // 改內容：切成 Markdown，改完按「完成」換回排版好的樣子。
   await draft.getByRole("button", { name: "編輯內容" }).click();
-  const body = draft.locator("textarea");
+  const body = draft.locator(".md-field .cm-content");
   assert.equal(await body.isVisible(), true);
   assert.equal(await page.locator(".issue-body > p strong").isVisible(), false, "編輯時藏起排版好的內容");
-  await body.fill("首頁的圖片太大，**捲到才載入**。\n\n- 先改輪播");
+  await body.evaluate((el) => (el.closest(".md-field").value = "首頁的圖片太大，**捲到才載入**。\n\n- 先改輪播"));
   await draft.getByRole("button", { name: "完成" }).click();
   await page.locator(".issue-body > ul li", { hasText: "先改輪播" }).waitFor();
   assert.equal(await body.isVisible(), false);

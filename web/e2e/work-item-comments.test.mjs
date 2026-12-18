@@ -57,8 +57,8 @@ test("留言：只有自己的留言有編輯、刪除；改完用 Markdown 轉�
   assert.equal(await theirs.locator(".ado-comment-tools button").count(), 0);
   await mine.hover();
   await mine.locator("button[aria-label='編輯留言']").click();
-  const box = mine.locator(".ado-comment-edit textarea");
-  assert.equal(await box.inputValue(), "我的留言");
+  const box = mine.locator(".ado-comment-edit .md-field .cm-content");
+  assert.equal(await box.evaluate((el) => el.closest(".md-field").value), "我的留言");
   await box.fill("改過的**留言**");
   await box.press("Control+Enter");
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_comment_update"));
