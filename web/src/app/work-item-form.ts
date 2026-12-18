@@ -16,6 +16,8 @@ import { parentField } from "./parent-pick.ts";
 import { viewedWorkItem } from "./viewed-work-item.ts";
 import { workItemsPanel } from "./work-items-panel.ts";
 import { mentionPicker } from "./work-item-mentions.ts";
+import { hashPicker } from "./work-item-hash.ts";
+import { type WorkItemLink, applyWorkItemLinks } from "../md-edit.ts";
 
 /** 專案與類型的清單（同一個伺服器只讀一次；讀失敗下次再讀）。 */
 let filters: { server: string; list: Promise<{ projects: string[]; kinds: string[] }> } | null = null;
@@ -53,6 +55,8 @@ export interface WorkItemForm {
   fields: HTMLElement;
   /** 上層工作項目。 */
   parent: HTMLElement;
+  /** 內容裡打 # 連到的工作項目。 */
+  links(): WorkItemLink[];
   error: HTMLParagraphElement;
   /** 檢查欄位並建立；有問題時顯示在 `error`、回傳 null。 */
   create(): Promise<AdoWorkItem | null>;
@@ -88,6 +92,8 @@ export function workItemForm(
   const extra = workItemFields(project, kind, field, from);
   // 內容打 @ 選同事（和留言一樣）：送出時換成 Azure DevOps 的 @，對方會收到通知。
   const people = mentionPicker(body, () => project.value);
+  // 打 # 連結工作項目：送出時換成工作項目連結。
+  const hashes = hashPicker(body, () => project.value);
   const error = document.createElement("p");
   error.className = "wi-create-error";
   error.hidden = true;
@@ -144,7 +150,7 @@ export function workItemForm(
         project: project.value,
         kind: kind.value,
         title: name,
-        description: markdown ? applyMentions(renderMarkdown(markdown, { kind: "markdown" }).html, people.mentions()) : null,
+        description: markdown ? applyWorkItemLinks(applyMentions(renderMarkdown(markdown, { kind: "markdown" }).html, people.mentions()), hashes.links()) : null,
         ...values,
         parent: parentId ? Number(parentId) : null,
       });
@@ -160,5 +166,5 @@ export function workItemForm(
       return fail(err instanceof Error ? err.message : String(err));
     }
   };
-  return { from, project, kind, row, title, body, fields: extra.element, parent: parentPart.element, error, create };
+  return { from, project, kind, row, title, body, fields: extra.element, parent: parentPart.element, links: hashes.links, error, create };
 }

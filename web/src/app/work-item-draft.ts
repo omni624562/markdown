@@ -20,6 +20,8 @@ import { closeItemKey, guardItemClose, hasItemKey } from "./item-tabs.ts";
 import { issueView } from "./wiki-edit.ts";
 import { showWorkItem } from "./work-item-actions.ts";
 import { workItemForm } from "./work-item-form.ts";
+import { markdownTools } from "./md-toolbar.ts";
+import { linkHashes } from "../md-edit.ts";
 
 let drafts = 0;
 
@@ -126,7 +128,7 @@ export function openWorkItemDraft(draft: { title?: string; description?: string 
   let editing = !draft.description;
   const showEditing = () => {
     editBtn.textContent = editing ? t("完成") : t("編輯內容");
-    f.body.hidden = !editing;
+    bodyBox.hidden = !editing;
     form.closest(".issue-body")?.classList.toggle("wi-draft-editing", editing);
   };
   editBtn.addEventListener("click", () => {
@@ -140,6 +142,8 @@ export function openWorkItemDraft(draft: { title?: string; description?: string 
   const bodyBox = document.createElement("div");
   bodyBox.className = "wi-draft-body-box";
   bodyBox.append(f.body);
+  // 格式工具列（和說明、留言的編輯框一樣）；排好的樣子按「完成」看。
+  markdownTools(f.body, { project: () => f.project.value });
   form.append(hero, contentHead, bodyBox);
 
   let done = false;
@@ -181,7 +185,7 @@ export function openWorkItemDraft(draft: { title?: string; description?: string 
     },
     webUrl: "",
     fileName: "",
-    load: async () => f.body.value,
+    load: async () => linkHashes(f.body.value, f.links()),
     decorate: (body) => {
       // 類型標籤那一列每次畫完都會被搬到標頭：放回來，下次重畫才找得到。
       hero.prepend(kindRow);

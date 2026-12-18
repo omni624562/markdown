@@ -14,8 +14,11 @@ import { htmlToMarkdown } from "../html-paste.ts";
 import { pasteImagesInto } from "./work-item-attach.ts";
 import { type Iteration, type LongField, iterationGroups, longFields, lossyHtml, parseTags } from "../work-item-fields.ts";
 import { app } from "./context.ts";
-import { applyMentions, mentionsIn } from "../mentions.ts";
+import { type Mention, applyMentions, mentionsIn } from "../mentions.ts";
 import { mentionPicker } from "./work-item-mentions.ts";
+import { hashPicker } from "./work-item-hash.ts";
+import { markdownTools } from "./md-toolbar.ts";
+import { type WorkItemLink, applyWorkItemLinks, workItemLinksIn } from "../md-edit.ts";
 import { rememberTags, tagPicker } from "./tag-picker.ts";
 import { editableDates } from "./work-item-dates.ts";
 import { showStateGraph } from "./state-graph-panel.ts";
@@ -258,6 +261,8 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
 
 /** 長文字段落沒有存的修改（切換分頁、重新讀取時內容會重畫，回來時接著改）：`編號:欄位` → Markdown。 */
 const drafts = new Map<string, string>();
+/** 還沒儲存的修改裡選過的 @ 與 # （重畫後接著改，存回去還是 @、連結）。 */
+const draftRefs = new Map<string, { people: Mention[]; links: WorkItemLink[] }>();
 
 /** 說明、驗收條件、重現步驟：段落標題列有「編輯」，在卡片裡用 Markdown 改，存回時轉成 HTML。 */
 function editableLongFields(body: HTMLElement, h: WorkItemEditHooks): void {
@@ -322,11 +327,16 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
     textarea.value = draft ?? markdown;
     textarea.setAttribute("aria-label", name);
     textarea.rows = Math.min(24, Math.max(6, textarea.value.split("\n").length + 2));
+    // 打 @ 提及同事、# 連結工作項目（原本就有的存回去還是 @、連結）。要在編輯框自己的按鍵處理之前接上。
+    const project = () => h.detail()?.project ?? h.project;
+    const kept = draft !== undefined ? draftRefs.get(key) : undefined;
+    const people = mentionPicker(textarea, project, [...mentionsIn(html), ...(kept?.people ?? [])]);
+    const hashes = hashPicker(textarea, project, [...workItemLinksIn(html), ...(kept?.links ?? [])], h.detail()?.id);
     const actions = document.createElement("div");
     actions.className = "ado-compose-actions";
     const hint = document.createElement("span");
     hint.className = "ado-compose-hint";
-    hint.textContent = t("可以用 Markdown；Ctrl+Enter 儲存，Esc 取消");
+    hint.textContent = t("可以貼上圖片；Ctrl+Enter 儲存，Esc 取消");
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.className = "btn btn-small";
@@ -336,11 +346,16 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
     save.className = "btn btn-small btn-primary";
     save.textContent = t("儲存");
     actions.append(hint, cancel, save);
-    editor.append(textarea, actions);
+    editor.append(textarea);
+    markdownTools(textarea, { project, preview: true, links: hashes.links });
+    editor.append(actions);
     box.replaceChildren(editor);
     edit.hidden = true;
     textarea.focus();
-    textarea.addEventListener("input", () => drafts.set(key, textarea.value));
+    textarea.addEventListener("input", () => {
+      drafts.set(key, textarea.value);
+      draftRefs.set(key, { people: people.mentions(), links: hashes.links() });
+    });
     const close = () => {
       drafts.delete(key);
       box.replaceChildren(...old);
@@ -351,7 +366,7 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
       // 沒有改：直接收起來（不要把原本的 HTML 換成轉換過的版本）。
       if (text === markdown.trim()) return close();
       save.disabled = true;
-      const value = text ? renderMarkdown(text, { kind: "markdown" }).html : "";
+      const value = text ? applyWorkItemLinks(applyMentions(renderMarkdown(text, { kind: "markdown" }).html, people.mentions()), hashes.links()) : "";
       // 存成功後內容會重畫：先拿掉暫存，免得重畫時又打開編輯；沒存成功（編輯框還在）再放回去。
       drafts.delete(key);
       if (!(await h.apply({ [f.field]: value }, t("已更新「{name}」", { name })))) {
@@ -524,6 +539,7 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
   textarea.setAttribute("aria-label", t("留言"));
   // 要在留言框自己的按鍵處理之前：清單開著時 Enter 是選人。
   const people = mentionPicker(textarea, () => h.detail()?.project ?? "");
+  const hashes = hashPicker(textarea, () => h.detail()?.project ?? "", [], h.detail()?.id);
   const actions = document.createElement("div");
   actions.className = "ado-compose-actions";
   const hint = document.createElement("span");
@@ -538,7 +554,9 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
   send.className = "btn btn-small btn-primary";
   send.textContent = t("送出留言");
   actions.append(hint, cancel, send);
-  main.append(textarea, actions);
+  main.append(textarea);
+  markdownTools(textarea, { project: () => h.detail()?.project ?? h.project, preview: true, links: hashes.links });
+  main.append(actions);
   wrap.append(avatar, main);
   box.prepend(wrap);
   const open = (on: boolean) => wrap.classList.toggle("open", on);
@@ -557,7 +575,7 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
     const text = textarea.value.trim();
     if (!text) return textarea.focus();
     send.disabled = true;
-    const html = applyMentions(renderMarkdown(text, { kind: "markdown" }).html, people.mentions());
+    const html = applyWorkItemLinks(applyMentions(renderMarkdown(text, { kind: "markdown" }).html, people.mentions()), hashes.links());
     if (await h.apply({ comment: html }, t("已新增留言"))) {
       textarea.value = "";
       open(false);
@@ -678,6 +696,7 @@ function editComment(cardBody: HTMLElement, html: string, save: (html: string) =
   textarea.value = htmlToMarkdown(html, { keepImages: true }).trim();
   // 原本的 @ 存回去還是 @；也可以再 @ 別人。
   const people = mentionPicker(textarea, project, mentionsIn(html));
+  const hashes = hashPicker(textarea, project, workItemLinksIn(html));
   textarea.rows = Math.min(12, Math.max(3, textarea.value.split("\n").length + 1));
   textarea.setAttribute("aria-label", t("編輯留言"));
   const actions = document.createElement("div");
@@ -696,7 +715,9 @@ function editComment(cardBody: HTMLElement, html: string, save: (html: string) =
   actions.append(hint, cancel, ok);
   const main = document.createElement("div");
   main.className = "ado-compose-main";
-  main.append(textarea, actions);
+  main.append(textarea);
+  markdownTools(textarea, { project, preview: true, links: hashes.links });
+  main.append(actions);
   form.append(main);
   cardBody.replaceChildren(form);
   textarea.focus();
@@ -705,7 +726,7 @@ function editComment(cardBody: HTMLElement, html: string, save: (html: string) =
     const text = textarea.value.trim();
     if (!text) return textarea.focus();
     ok.disabled = true;
-    if (!(await save(applyMentions(renderMarkdown(text, { kind: "markdown" }).html, people.mentions())))) ok.disabled = false;
+    if (!(await save(applyWorkItemLinks(applyMentions(renderMarkdown(text, { kind: "markdown" }).html, people.mentions()), hashes.links())))) ok.disabled = false;
   };
   cancel.addEventListener("click", close);
   ok.addEventListener("click", () => void submit());
