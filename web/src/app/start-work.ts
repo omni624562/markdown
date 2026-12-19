@@ -11,6 +11,7 @@ import { app } from "./context.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { showPanel } from "./workspace-ui.ts";
 import { openToday } from "./today.ts";
+import { openSprintReview } from "./sprint-review.ts";
 
 /** 背景檢查的結果：還沒讀過（null）、讀到了（""）、讀不到的原因。 */
 let state: string | null = null;
@@ -23,6 +24,7 @@ function fill(page: HTMLElement): void {
     open: (id) => void openWorkItemById(id),
     all: () => showPanel("workitems"),
     today: () => void openToday(),
+    sprint: () => void openSprintReview(),
   });
 }
 

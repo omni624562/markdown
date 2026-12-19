@@ -653,24 +653,39 @@ let checkedAt = 0;
 /** 鈴鐺要列的 Sprint 提醒（沒有就是 null）。 */
 export const sprintReminder = (): SprintReminder | null => reminder;
 
+/** 目前 Sprint 的進度（「今天」總覽的卡片、鈴鐺提醒用）：只算選的區域。 */
+export interface SprintSnapshot {
+  sprint: AdoTeamIteration;
+  /** 還剩幾個工作天（含今天；沒有結束日期時是 null）。 */
+  left: number | null;
+  done: number;
+  total: number;
+  /** 我還沒完成的、團隊還沒完成的。 */
+  mine: number;
+  open: number;
+}
+
+/** 讀目前的 Sprint（設定的預設專案與團隊）；沒有進行中的 Sprint 時是 null，讀不到時丟出錯誤。 */
+export async function sprintSnapshot(now = new Date()): Promise<SprintSnapshot | null> {
+  const scope = await loadScope();
+  const sprint = view.sprint ? currentSprint(scope.sprints, now) : scope.sprint;
+  if (!sprint) return null;
+  const data = await desktop!.adoSprintItems(scope.project, sprint.path);
+  const areas = chosenAreas(scope.project, scope.areas);
+  const s = summarize(data, now, (w) => inAreas(w.area, areas));
+  const me = app.ado?.account?.name ?? "";
+  return { sprint, left: workdaysLeft(sprint.finish, now), done: s.done, total: s.counted.length, mine: s.warnings.open.filter((w) => w.assignedTo === me).length, open: s.warnings.open.length };
+}
+
 /** 背景檢查時看一次（半小時內看過就不再問伺服器）：目前的 Sprint 快結束了，算出我的、團隊還沒完成的件數。 */
 export async function checkSprintReminder(): Promise<boolean> {
   if (!available() || Date.now() - checkedAt < 30 * 60_000) return false;
   checkedAt = Date.now();
   const before = JSON.stringify(reminder);
   try {
-    const scope = await loadScope();
-    const sprint = scope.sprint;
-    const now = new Date();
-    const left = sprint ? workdaysLeft(sprint.finish, now) : null;
-    if (!sprint || left === null || left < 1 || left > REMIND_WORKDAYS) reminder = null;
-    else {
-      const data = await desktop!.adoSprintItems(scope.project, sprint.path);
-      const areas = chosenAreas(scope.project, scope.areas);
-      const s = summarize(data, now, (w) => inAreas(w.area, areas));
-      const me = app.ado?.account?.name ?? "";
-      reminder = { key: `sprint:${sprint.path}`, sprint: sprint.name, left, mine: s.warnings.open.filter((w) => w.assignedTo === me).length, team: s.warnings.open.length };
-    }
+    const snap = await sprintSnapshot();
+    const left = snap?.left ?? null;
+    reminder = snap && left !== null && left >= 1 && left <= REMIND_WORKDAYS ? { key: `sprint:${snap.sprint.path}`, sprint: snap.sprint.name, left, mine: snap.mine, team: snap.open } : null;
   } catch {
     // 讀不到（權限、沒有團隊）：不提醒，下次再看。
   }

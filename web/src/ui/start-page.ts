@@ -185,6 +185,8 @@ export interface StartWork {
   all(): void;
   /** 「今天」總覽：到期、有更新、提到我、Wiki 最近的修改一起看。 */
   today?(): void;
+  /** Sprint 收尾檢查。 */
+  sprint?(): void;
 }
 
 /** 起始頁最多列幾個工作項目（其餘按「全部工作項目…」看）。 */
@@ -205,6 +207,11 @@ export function fillStartWork(page: HTMLElement, w: StartWork): void {
     const today = button("start-action start-work-today", icon("sun"), t("今天：到期、有更新、提到我"));
     today.addEventListener("click", () => w.today!());
     rows.push(today);
+  }
+  if (w.sprint) {
+    const sprint = button("start-action start-work-sprint", icon("list-checks"), t("Sprint 收尾檢查：完成了多少、還剩哪些"));
+    sprint.addEventListener("click", () => w.sprint!());
+    rows.push(sprint);
   }
   const note = (text: string) => Object.assign(document.createElement("p"), { className: "start-work-note", textContent: text });
   if (w.items === null) rows.push(note(t("讀取中…")));
