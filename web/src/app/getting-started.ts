@@ -45,6 +45,11 @@ function doneSteps(): string[] {
   }
 }
 
+/** 做過了某一步（導覽的按鈕用來打勾）。 */
+export function stepDone(id: string): boolean {
+  return doneSteps().includes(id);
+}
+
 /** 記下做過了某一步（例如打開過快速鍵一覽，不管是從清單還是按 F1）。 */
 export function markStep(id: string): void {
   const done = doneSteps();
