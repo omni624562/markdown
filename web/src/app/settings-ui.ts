@@ -17,7 +17,7 @@ import { sureFixes } from "../terms.ts";
 import type { SettingsDialog } from "../ui/settings-dialog.ts";
 import { SIDEBAR_WIDTH, clampSidebarWidth, rightPanelMax, setupSidebarResize } from "../ui/sidebar-resize.ts";
 import { setupSplitter } from "../ui/splitter.ts";
-import { announce, toast } from "../ui/toast.ts";
+import { busy, announce, toast } from "../ui/toast.ts";
 import { versionLabel, versionDetail, versionTooltip } from "../updater.ts";
 import { applyActivityLayout, openUrl, openWelcome, openChangelog, panelOrder, PANEL_LABELS, PANEL_ICONS, addActivityCommand } from "./activity-bar.ts";
 import { showShortcuts } from "./shortcuts-dialog.ts";
@@ -143,12 +143,12 @@ export function applySettings(s: Readonly<Settings>, changed?: (keyof Settings)[
 /** 簡體轉繁體：有選取時只轉選取範圍，否則轉整份文件。程式碼與網址不轉。 */
 export async function convertToTraditional(ranges?: readonly { from: number; to: number }[]): Promise<void> {
   const doc = app.active;
-  const loading = window.setTimeout(() => toast(t("正在載入簡繁轉換詞庫…")), 300);
+  const loading = busy(t("正在載入簡繁轉換詞庫…"), { delay: 300 });
   let convert: Convert;
   try {
     convert = await loadConverter();
   } finally {
-    clearTimeout(loading);
+    loading.dismiss();
   }
   if (app.active !== doc) return;
   const state = app.editor.view.state;

@@ -141,7 +141,7 @@ export async function openBatchDialog(folder: string): Promise<void> {
       .then((batch) => {
         dialog.close();
         upsert(batch);
-        toast(t("已送出批次：{n} 份文件。處理完會存成原檔旁邊的新檔；進度在助理面板下方的「批次」。", { n: batch.total }), { tone: "success", duration: 8000 });
+        toast(t("已送出批次（{n} 份文件），進度在助理面板的「批次」。", { n: batch.total }), { tone: "success", duration: 8000 });
         schedule();
       })
       .catch((e) => {

@@ -7,7 +7,7 @@ import { ago, repoNameFrom } from "./github-text.ts";
 import { t } from "./i18n.ts";
 import { askText, choose } from "./ui/choice.ts";
 import { Picker } from "./ui/picker.ts";
-import { toast, announce } from "./ui/toast.ts";
+import { busy, toast, announce } from "./ui/toast.ts";
 
 export interface GitHubHooks {
   /** 目前開啟的資料夾。 */
@@ -120,7 +120,7 @@ export class GitHub {
   }
 
   async #clone(repo: GitHubRepo): Promise<void> {
-    const wait = toast(t("正在下載「{name}」…", { name: repo.fullName }), { duration: 600000 });
+    const wait = busy(t("正在下載「{name}」…", { name: repo.fullName }), { duration: 600000 });
     try {
       const folder = await this.#d.githubClone(repo.fullName);
       wait.dismiss();
@@ -160,7 +160,7 @@ export class GitHub {
       ],
     );
     if (visibility !== "public" && visibility !== "private") return;
-    const wait = toast(t("正在上傳到 GitHub…"), { duration: 600000 });
+    const wait = busy(t("正在上傳到 GitHub…"), { duration: 600000 });
     try {
       const url = await this.#d.githubPublish(name, visibility === "private");
       wait.dismiss();

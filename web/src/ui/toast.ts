@@ -197,3 +197,55 @@ export function copied(button: Element | null = document.activeElement): void {
   button.classList.add("just-copied");
   window.setTimeout(() => button.classList.remove("just-copied"), 1500);
 }
+
+/** 狀態列上「處理中」的那一項（同時有好幾件在做時顯示最新的一件）。 */
+const busyNow: { message: string; id: number }[] = [];
+let busyIds = 0;
+let busyEl: HTMLElement | null = null;
+
+function renderBusy(): void {
+  const bar = document.querySelector(".statusbar .status-items");
+  const top = busyNow.at(-1);
+  if (!top || !bar) {
+    busyEl?.remove();
+    busyEl = null;
+    return;
+  }
+  if (!busyEl) {
+    busyEl = document.createElement("span");
+    busyEl.className = "status-busy";
+    busyEl.append(Object.assign(document.createElement("span"), { className: "status-busy-spin" }), document.createElement("span"));
+    busyEl.querySelector(".status-busy-spin")!.setAttribute("aria-hidden", "true");
+  }
+  const label = busyEl.lastElementChild as HTMLElement;
+  label.textContent = busyNow.length > 1 ? t("{message}（還有 {n} 件）", { message: top.message, n: busyNow.length - 1 }) : top.message;
+  busyEl.title = busyNow.map((b) => b.message).join("\n");
+  if (busyEl.parentElement !== bar) bar.prepend(busyEl);
+}
+
+/**
+ * 要等一下的工作（下載、上傳、連線…）：不跳通知，在狀態列左邊顯示一個轉圈與說明，做完呼叫 `dismiss()` 收起來。
+ * 很快就做完的（`delay` 毫秒內）不顯示，免得一閃而過。`duration` 毫秒後一定收起來（呼叫的地方忘了收或卡住時）。
+ * 失敗、或結果在畫面上看不到時，另外用 {@link toast} 說。
+ */
+export function busy(message: string, opts: { delay?: number; duration?: number } = {}): { dismiss(): void } {
+  const id = ++busyIds;
+  let shown = false;
+  const show = window.setTimeout(() => {
+    shown = true;
+    busyNow.push({ message, id });
+    renderBusy();
+    announce(message);
+  }, opts.delay ?? 400);
+  const dismiss = () => {
+    clearTimeout(show);
+    clearTimeout(limit);
+    if (!shown) return;
+    shown = false;
+    const i = busyNow.findIndex((b) => b.id === id);
+    if (i >= 0) busyNow.splice(i, 1);
+    renderBusy();
+  };
+  const limit = window.setTimeout(dismiss, opts.duration ?? 600_000);
+  return { dismiss };
+}

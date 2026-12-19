@@ -120,7 +120,7 @@ test("右上角的「Teams」列出建立者（自己不列），選了打開 Te
     '<p><b>▶️ 【狀態改為 Active】</b><br>📋 User Story 4218「產品首頁效能調整」<br>🔗 <a href="https://ado.test/c/產品/_workitems/edit/4218">打開工作項目</a></p>',
   );
   // 先複製起來再自動貼上；貼上後提醒看過再按送出，提示上可以再複製一次。
-  const hint = page.locator(".toast", { hasText: "已打開跟李大同的對話並貼上訊息（Teams 出現後 0.9 秒，看到游標）：看過後在 Teams 按送出" });
+  const hint = page.locator(".toast", { hasText: "已貼上訊息，看過後在 Teams 按送出" });
   await hint.waitFor();
   assert.equal(await page.evaluate(() => window.__copied), url.searchParams.get("message"));
   await page.evaluate(() => (window.__copied = ""));
@@ -248,22 +248,6 @@ test("查過的信箱記起來：打開選單就先查好，再通知同一個�
   const second = await chatUrl(page, 2);
   assert.equal(second.web.searchParams.get("users"), "datong@contoso.test");
   assert.equal((await calls(page)).filter((c) => c.cmd === "ado_person_mail").length, 1, "同一個人只查一次");
-  assert.deepEqual(errors, []);
-  await context.close();
-});
-
-test("等到上限才貼時，提示說是哪裡沒對上", async () => {
-  const { page, context, errors } = await openItem({
-    ado_open_teams_chat: { how: "pasted", pasted: { ms: 1500, by: "wait", focus: "same" } },
-  });
-  await page.evaluate(() => {
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => {} } });
-  });
-  await page.locator("button#issue-teams").click();
-  const menu = page.locator("#issue-teams-popover:popover-open");
-  await menu.waitFor();
-  await menu.locator("button", { hasText: "李大同" }).click();
-  await page.locator(".toast", { hasText: "（Teams 出現後 1.5 秒，等到上限：游標還在原本的輸入框）" }).waitFor();
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -18,7 +18,7 @@ import { fenceLanguage, isMarkdownName } from "../repo-links.ts";
 import { icon } from "../ui/icons.ts";
 import type { IssueSource } from "../ui/issue-view.ts";
 import type { LightboxItem } from "../ui/lightbox.ts";
-import { toast } from "../ui/toast.ts";
+import { busy, toast } from "../ui/toast.ts";
 import {
   type ZipEntry,
   type ZipListing,
@@ -128,7 +128,7 @@ async function openImage(source: ZipSource, entry: ZipEntry, listing: ZipListing
 
 /** PDF、Office 文件、郵件：解到暫存資料夾，開成檢視分頁（沒有「用預設的程式開啟」，改成「另存到電腦…」）。 */
 async function openDoc(source: ZipSource, entry: ZipEntry): Promise<void> {
-  const waiting = toast(t("正在解開「{name}」…", { name: entry.name }), { duration: 600_000 });
+  const waiting = busy(t("正在解開「{name}」…", { name: entry.name }), { duration: 600_000 });
   try {
     const path = await withZip(source, (id) => desktop!.zipViewFile(id, entry.index!));
     const opts = { label: t("「{name}」裡的檔案", { name: source.name }), linkable: false, contained: { saveAs: () => saveEntry(source, entry) } };
