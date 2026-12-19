@@ -1,6 +1,7 @@
 /**
  * 工作項目：在主要區域開啟，內容上方的欄位直接改（狀態、指派、優先順序、Sprint、標題、標籤），留言框在留言段落。
  */
+import { rememberAvatars } from "../ui/avatars.ts";
 import { attachmentEditable, editAttachment } from "./attachment-edit.ts";
 import { type AdoWorkItem, type AdoWorkItemChange, type AdoWorkItemDetail, desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
@@ -214,6 +215,7 @@ export function showWorkItem(item: AdoWorkItem): void {
     unchanged: async () => !!detail && detail.rev !== null && (await desktop!.adoWorkItemRev(item.id)) === detail.rev,
     load: async () => {
       const d = await desktop!.adoWorkItem(item.id);
+      rememberAvatars(d.avatars);
       workItemLoaded(d);
       stateGraphLoaded(d);
       noteWorkItemDetail(d);

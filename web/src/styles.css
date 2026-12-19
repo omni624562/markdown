@@ -6105,3 +6105,7 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 /* 建議的文字和上面原本的文字對齊（框的左右比文字多出 13px：邊框加內距）。 */
 .cm-editor.cm-lp .cm-ai-suggest { margin-inline: calc(var(--lp-pad) - 13px); }
 .cm-editor:has(.cm-gutters > .cm-lineNumbers) .cm-ai-suggest { margin-inline: 0 7px; }
+
+/* 大頭貼：有照片時蓋在字上面（見 ui/avatars.ts）。 */
+:is(.ado-avatar, .ado-fact-avatar, .mention-avatar, .wih-avatar).has-photo { position: relative; overflow: hidden; background: transparent; color: transparent; }
+:is(.ado-avatar, .ado-fact-avatar, .mention-avatar, .wih-avatar) > .avatar-photo { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }

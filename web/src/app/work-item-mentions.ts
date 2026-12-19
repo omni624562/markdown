@@ -6,6 +6,7 @@ import { type AdoTeamMember, desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { type Mention, insertMention, mentionQuery } from "../mentions.ts";
 import { shortcutHue, shortcutInitial } from "../wiki-shortcuts.ts";
+import { fillAvatar, rememberAvatars } from "../ui/avatars.ts";
 import { type TextField, placeNearCaret } from "./md-field.ts";
 
 /** 清單最多列幾個人。 */
@@ -17,7 +18,10 @@ const teams = new Map<string, Promise<AdoTeamMember[]>>();
 export function projectMembers(project: string): Promise<AdoTeamMember[]> {
   let members = teams.get(project);
   if (!members) {
-    members = desktop!.adoProjectMembers(project).catch(() => {
+    members = desktop!.adoProjectMembers(project).then((list) => {
+      rememberAvatars(list.flatMap((m): [string, string][] => (m.image ? [[m.name, m.image]] : [])));
+      return list;
+    }).catch(() => {
       teams.delete(project);
       return [];
     });
@@ -98,6 +102,7 @@ export function mentionPicker(textarea: TextField, project: () => string, initia
         avatar.textContent = shortcutInitial(m.name);
         avatar.style.setProperty("--hue", String(shortcutHue(m.name)));
         avatar.setAttribute("aria-hidden", "true");
+        fillAvatar(avatar, m.name);
         const name = Object.assign(document.createElement("span"), { className: "mention-name", textContent: m.name });
         const who = Object.assign(document.createElement("span"), { className: "mention-unique", textContent: m.unique });
         li.append(avatar, name, who);

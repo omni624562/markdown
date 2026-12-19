@@ -10,6 +10,7 @@ import { type MenuEntry, setupMenu } from "../ui/menu.ts";
 import { icon } from "../ui/icons.ts";
 import { choose } from "../ui/choice.ts";
 import { shortcutHue, shortcutInitial } from "../wiki-shortcuts.ts";
+import { fillAvatar } from "../ui/avatars.ts";
 import { htmlToMarkdown } from "../html-paste.ts";
 import { pasteImagesInto } from "./work-item-attach.ts";
 import { type Iteration, type LongField, iterationGroups, longFields, lossyHtml, parseTags } from "../work-item-fields.ts";
@@ -528,6 +529,7 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
   avatar.textContent = me ? shortcutInitial(me) : "?";
   avatar.style.setProperty("--hue", String(shortcutHue(me)));
   avatar.setAttribute("aria-hidden", "true");
+  fillAvatar(avatar, me);
   const main = document.createElement("div");
   main.className = "ado-compose-main";
   const textarea = mdField({ placeholder: t("寫留言…（可以用 Markdown，打 @ 通知同事）") });

@@ -1302,12 +1302,14 @@ fn reads_people_from_identity_search() {
             TeamMember {
                 name: "王小明".into(),
                 unique: "CORP\\ming".into(),
-                id: "id-1".into()
+                id: "id-1".into(),
+                image: String::new(),
             },
             TeamMember {
                 name: "Wang Da".into(),
                 unique: "da@corp.test".into(),
-                id: "id-2".into()
+                id: "id-2".into(),
+                image: String::new(),
             },
         ]
     );
@@ -2123,4 +2125,44 @@ fn ranks_id_matches_exact_then_prefix_then_title() {
     rank_id_matches(&mut items, "1982");
     let ids: Vec<u64> = items.iter().map(|w| w.id).collect();
     assert_eq!(ids, vec![1982, 19825, 198201, 7]);
+}
+
+#[test]
+fn avatars_of_people() {
+    use super::workitems::{comment_avatars, person_image};
+    // 新版：_links.avatar；舊版：imageUrl；沒有網址或不是 http(s) 的略過。
+    let p = json!({"displayName": "王小明", "imageUrl": "https://ado.test/old",
+        "_links": {"avatar": {"href": "https://ado.test/_apis/GraphProfile/MemberAvatars/a1"}}});
+    assert_eq!(
+        person_image(Some(&p)),
+        Some((
+            "王小明".into(),
+            "https://ado.test/_apis/GraphProfile/MemberAvatars/a1".into()
+        ))
+    );
+    let p = json!({"displayName": "李大同", "imageUrl": "https://ado.test/_api/_common/identityImage?id=b2"});
+    assert_eq!(
+        person_image(Some(&p)).unwrap().1,
+        "https://ado.test/_api/_common/identityImage?id=b2"
+    );
+    assert_eq!(person_image(Some(&json!({"displayName": "陳美玲"}))), None);
+    assert_eq!(
+        person_image(Some(
+            &json!({"displayName": "陳美玲", "imageUrl": "javascript:x"})
+        )),
+        None
+    );
+    let c = json!({"comments": [
+        {"createdBy": {"displayName": "王小明", "imageUrl": "https://ado.test/a"}},
+        {"revisedBy": {"displayName": "李大同", "imageUrl": "https://ado.test/b"}}
+    ]});
+    assert_eq!(comment_avatars(&c).len(), 2);
+    let v = json!({"id": 7, "fields": {
+        "System.Title": "大頭貼", "System.State": "New", "System.WorkItemType": "Task",
+        "System.AssignedTo": {"displayName": "王小明", "imageUrl": "https://ado.test/a"},
+        "System.CreatedBy": {"displayName": "李大同"}
+    }});
+    let d = detail_of("https://ado.test", &v).unwrap();
+    assert_eq!(d.avatars.len(), 1);
+    assert_eq!(d.avatars["王小明"], "https://ado.test/a");
 }
