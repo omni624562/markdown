@@ -59,8 +59,10 @@ function label(b: HTMLElement): void {
   const cmd = commands.get(b.dataset.command!);
   if (!cmd) return;
   const name = cmd.tip?.() ?? cmd.title;
+  const reason = cmd.unavailable?.();
   b.setAttribute("aria-label", name);
-  b.title = app.withKeys(name, cmd.keys);
+  b.title = app.withKeys(name, cmd.keys) + (reason ? `\n${reason}` : "");
+  b.classList.toggle("pin-muted", !!reason);
 }
 
 /** 執行釘選的指令；Git 歷史開著時再按一次是關閉。按鈕和「⋯」裡的項目結果一樣。 */
@@ -237,6 +239,15 @@ export function renderTitlePins(): void {
   syncViewsButton();
   refreshTitlePins();
 }
+
+// 要先選取文字的指令（例如 AI 快速動作）：選取改變時跟著變淡或恢復。
+let relabel = 0;
+document.addEventListener("selectionchange", () => {
+  cancelAnimationFrame(relabel);
+  relabel = requestAnimationFrame(() => {
+    for (const b of pins()) if (commands.get(b.dataset.command!)?.unavailable) label(b);
+  });
+});
 
 /** 指令能不能用會隨著開啟的資料夾、Git 狀態改變（例如沒有 Git 儲存庫時不顯示 Git 歷史）。 */
 export function refreshTitlePins(): void {

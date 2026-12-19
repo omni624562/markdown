@@ -191,3 +191,18 @@ test("今天的筆記：連上 Azure DevOps 時多一段指派給我、還沒結
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("還沒開資料夾：指令面板的「今天的筆記」先寫出原因；照樣可以按，按了提示開資料夾", async () => {
+  const { page, context, errors } = await open({ desktop: {} });
+  await page.keyboard.press("Control+Shift+P");
+  const input = page.locator("dialog[open] input").first();
+  await input.waitFor();
+  await input.fill("今天的筆記");
+  const option = page.locator("dialog[open] [role=option]", { hasText: "今天的筆記" }).first();
+  await option.waitFor();
+  assert.match(await option.textContent(), /先開啟一個資料夾/);
+  await page.keyboard.press("Enter");
+  await page.locator(".toast button", { hasText: "開啟資料夾…" }).waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -260,6 +260,7 @@ export function initGitActions(): void {
       icon: "sparkles",
       keys: "Mod-j",
       when: () => !!app.ai?.enabled && app.view !== "preview",
+      unavailable: () => (app.editor.view.state.selection.main.empty ? t("請先選取要處理的文字。") : undefined),
       run() {
         const { from, to } = app.editor.view.state.selection.main;
         if (from === to) toast(t("請先選取要處理的文字。"));
@@ -529,8 +530,10 @@ export function initGitActions(): void {
         title: t("AI：在終端機啟動 {tool}", { tool: tool === "claude" ? "Claude Code" : "Codex" }),
         group: t("AI 與終端機"),
         icon: "sparkles",
-        // 沒開啟 AI 協作或沒安裝時也列出來，按下去說明怎麼開始，而不是找不到這個功能。
+        // 沒開啟 AI 協作或沒安裝時也列出來（字變淡），按下去說明怎麼開始，而不是找不到這個功能。
         when: () => !!app.terminal,
+        unavailable: () =>
+          !app.ai?.enabled ? t("要先在設定開啟「啟用 AI 協作」，才能在終端機使用 {name}。", { name: tool === "claude" ? "Claude Code" : "Codex" }) : undefined,
         run: () => void startAiTool(tool),
       }),
     ),
@@ -596,6 +599,7 @@ export function initGitActions(): void {
       icon: "square-terminal",
       keys: "Mod-Alt-j",
       when: () => terminalAiReady() && app.view !== "preview",
+      unavailable: () => (!app.cur.fileHandle && app.editor.view.state.selection.main.empty ? t("請先存檔，或選取要傳送的文字。") : undefined),
       run: () => sendSelectionToAi(),
     },
     {

@@ -6109,3 +6109,6 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 /* 大頭貼：有照片時蓋在字上面（見 ui/avatars.ts）。 */
 :is(.ado-avatar, .ado-fact-avatar, .mention-avatar, .wih-avatar).has-photo { position: relative; overflow: hidden; background: transparent; color: transparent; }
 :is(.ado-avatar, .ado-fact-avatar, .mention-avatar, .wih-avatar) > .avatar-photo { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+
+/* 釘到標題列的指令現在用不上（例如要先選取文字）：淡一點，滑鼠移上去說明原因（app/title-pins.ts）。 */
+.title-pins .pin-muted { opacity: 0.45; }

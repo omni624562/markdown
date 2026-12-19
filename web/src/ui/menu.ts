@@ -224,6 +224,11 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
         if (checked !== undefined) item.setAttribute("aria-checked", String(checked));
         if (cmd.icon) item.append(leadIcon(cmd.icon));
         item.append(Object.assign(document.createElement("span"), { textContent: menuTitle(cmd.title, parent) }));
+        const reason = cmd.unavailable?.();
+        if (reason) {
+          item.classList.add("menu-muted");
+          item.title = reason;
+        }
         const note = cmd.note?.();
         if (note) item.append(Object.assign(document.createElement("small"), { className: "menu-note", textContent: note }));
         const keys = cmd.keys ?? cmd.shownKeys;

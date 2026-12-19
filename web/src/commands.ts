@@ -15,6 +15,11 @@ export interface Command {
   shownKeys?: string;
   /** 回傳 false 時不顯示於指令面板、快速鍵也不觸發。 */
   when?: () => boolean;
+  /**
+   * 現在用不上（例如要先選取文字）時回傳原因：選單裡字變淡、滑鼠移上去顯示原因，指令面板的右邊寫出原因。
+   * 照樣可以執行（按了由指令自己說明要怎麼做），所以不用 `when` 藏起來。
+   */
+  unavailable?: () => string | undefined;
   /** 單選的其中一項（例如「主題：深色」）：選單裡打勾標出目前選的那一項。 */
   checked?: () => boolean;
   /** 選單與指令面板裡名稱右邊的淡色小字（例如「還沒登入」）；沒有時回傳 undefined。 */
