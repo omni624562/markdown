@@ -12,6 +12,7 @@
 import { t } from "../i18n.ts";
 import { keepTitleBrackets } from "../title-wrap.ts";
 import { shortcutHue, shortcutInitial } from "../wiki-shortcuts.ts";
+import { fillAvatar } from "./avatars.ts";
 import { kindKey } from "../work-item-colors.ts";
 import { splitWorkItemTitle } from "./work-item-look.ts";
 
@@ -104,6 +105,7 @@ function entry(li: HTMLLIElement): void {
   const avatar = span("wih-avatar", shortcutInitial(name));
   avatar.style.setProperty("--hue", String(shortcutHue(name)));
   avatar.setAttribute("aria-hidden", "true");
+  fillAvatar(avatar, name);
   const who = document.createElement("div");
   who.className = "wih-who";
   who.append(span("wih-name", name));

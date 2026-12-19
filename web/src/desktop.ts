@@ -437,6 +437,8 @@ export interface AdoWorkItemDetail extends AdoWorkItem {
   comments: { id: number | null; author: string; created: string | null; text: string }[];
   /** 修訂版本（更新時用來確認這段時間沒有被別人改過）。 */
   rev: number | null;
+  /** 看得到的人（建立者、指派給、最後修改、留言的人）的大頭貼網址，以顯示名稱為鍵；舊的離線副本沒有。 */
+  avatars?: Record<string, string>;
   /** 相關的工作項目；讀不到時是空的。 */
   relations: AdoWorkItemRelation[];
   /** 附件（舊的離線副本沒有）。 */
@@ -497,6 +499,8 @@ export interface AdoTeamMember {
   unique: string;
   /** 身分的編號：留言裡 @ 人用（舊版伺服器沒給時是空字串）。 */
   id: string;
+  /** 大頭貼網址（身分搜尋的結果沒有）。 */
+  image?: string;
 }
 
 export interface AdoWorkItemAttachment {

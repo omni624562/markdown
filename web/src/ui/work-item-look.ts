@@ -15,6 +15,7 @@ import { t } from "../i18n.ts";
 import { stateTone } from "../issue-doc.ts";
 import { keepTitleBrackets } from "../title-wrap.ts";
 import { shortcutHue, shortcutInitial } from "../wiki-shortcuts.ts";
+import { fillAvatar } from "./avatars.ts";
 import { kindKey } from "../work-item-colors.ts";
 import { icon } from "./icons.ts";
 
@@ -239,6 +240,7 @@ function decorateFields(body: HTMLElement): void {
     avatar.className = "ado-fact-avatar";
     avatar.textContent = shortcutInitial(assignee);
     avatar.style.setProperty("--hue", String(shortcutHue(assignee)));
+    fillAvatar(avatar, assignee);
     fact(t("指派給"), avatar, assignee).dataset.field = "assignee";
   }
   const priority = text(t("優先順序"));
@@ -404,6 +406,7 @@ function comment(h3: HTMLElement, content: Element[], opts: WorkItemLookOptions)
   avatar.textContent = shortcutInitial(name);
   avatar.style.setProperty("--hue", String(shortcutHue(name)));
   avatar.setAttribute("aria-hidden", "true");
+  fillAvatar(avatar, name);
   const card = document.createElement("details");
   card.className = "ado-card";
   const head = document.createElement("summary");

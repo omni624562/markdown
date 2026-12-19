@@ -117,3 +117,44 @@ test("留言裡直接貼的附件網址（檔名有底線）：在 oMarker 裡�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// 1×1 的 PNG（紅、藍）。
+const RED = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
+const BLUE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+const avatars = { 王小明: "https://ado.test/c/_api/_common/identityImage?id=a", 李大同: "https://ado.test/c/_api/_common/identityImage?id=b" };
+
+test("大頭貼：有上傳照片的人顯示照片，讀不到的照舊是字", async () => {
+  const { page, context, errors } = await open({
+    desktop: {
+      ...desktop,
+      ado_work_item: { ...DETAIL, avatars },
+      ado_image: { $by: "url", values: { [avatars.王小明]: RED } },
+    },
+  });
+  await openItem(page);
+  await page.locator(".ado-comment[data-index='0'] .ado-avatar.has-photo img.avatar-photo").waitFor();
+  // 留言框是自己（王小明）。
+  await page.locator(".ado-compose .ado-avatar.has-photo").waitFor();
+  const theirs = page.locator(".ado-comment[data-index='1'] .ado-avatar");
+  assert.equal(await theirs.locator("img").count(), 0);
+  assert.equal(await theirs.textContent(), "李");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("大頭貼：兩個人是同一張圖（伺服器的預設圖）就當作沒有照片", async () => {
+  const { page, context, errors } = await open({
+    desktop: {
+      ...desktop,
+      ado_work_item: { ...DETAIL, avatars },
+      ado_image: { $by: "url", values: { [avatars.王小明]: BLUE, [avatars.李大同]: BLUE } },
+    },
+  });
+  await openItem(page);
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_image").length >= 2);
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator(".ado-comment img.avatar-photo").count(), 0);
+  assert.equal(await page.locator(".ado-comment[data-index='0'] .ado-avatar").textContent(), "王");
+  assert.deepEqual(errors, []);
+  await context.close();
+});

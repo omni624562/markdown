@@ -62,6 +62,8 @@ pub struct WorkItemDetail {
     pub(super) relations: Vec<WorkItemRelation>,
     /// 附件（上傳到工作項目的檔案）。
     pub(super) attachments: Vec<WorkItemAttachment>,
+    /// 看得到的人（建立者、指派給、最後修改、留言的人）的大頭貼網址，以顯示名稱為鍵。
+    pub(super) avatars: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -516,6 +518,32 @@ pub(super) fn item_of(base: &str, v: &Value) -> Option<WorkItem> {
 }
 
 /// 指派對象：新版是物件（取 displayName），舊版是「名字 <網域\帳號>」字串。
+/// 人員欄位的大頭貼網址（`_links.avatar.href`，沒有時用 `imageUrl`）與顯示名稱。
+pub(super) fn person_image(v: Option<&Value>) -> Option<(String, String)> {
+    let v = v?;
+    let name = str_of(v, "displayName")?.trim();
+    let url = v
+        .get("_links")
+        .and_then(|l| l.get("avatar"))
+        .and_then(|a| str_of(a, "href"))
+        .or_else(|| str_of(v, "imageUrl"))?
+        .trim();
+    (!name.is_empty() && (url.starts_with("https://") || url.starts_with("http://")))
+        .then(|| (name.to_string(), url.to_string()))
+}
+
+/// 留言的人的大頭貼（`comments_of` 列出的那些）。
+pub(super) fn comment_avatars(v: &Value) -> Vec<(String, String)> {
+    v.get("comments")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter_map(|c| {
+            person_image(c.get("createdBy")).or_else(|| person_image(c.get("revisedBy")))
+        })
+        .collect()
+}
+
 pub(super) fn person(v: Option<&Value>) -> Option<String> {
     let v = v?;
     let name = match v {
@@ -1345,6 +1373,7 @@ pub async fn ado_work_item(app: AppHandle, id: u64) -> Result<WorkItemDetail, St
         for (version, editable) in comment_versions(known) {
             if let Ok(c) = get_version(&a.url, &pat, &path, Some(version), &tr!("讀取留言")) {
                 d.comments = comments_of(&c, *editable);
+                d.avatars.extend(comment_avatars(&c));
                 *COMMENTS_EDITABLE.lock() = Some((a.url.clone(), *editable));
                 break;
             }

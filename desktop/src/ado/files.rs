@@ -648,5 +648,9 @@ pub(super) fn detail_of(base: &str, v: &Value) -> Option<WorkItemDetail> {
         details: html("Microsoft.VSTS.Common.AcceptanceCriteria")
             .or_else(|| html("Microsoft.VSTS.TCM.ReproSteps")),
         system_info: html("Microsoft.VSTS.TCM.SystemInfo"),
+        avatars: ["System.CreatedBy", "System.AssignedTo", "System.ChangedBy"]
+            .iter()
+            .filter_map(|f| super::workitems::person_image(field(v, f)))
+            .collect(),
     })
 }

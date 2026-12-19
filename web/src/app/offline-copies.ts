@@ -11,6 +11,10 @@ import { Picker } from "../ui/picker.ts";
 import { toast, announce } from "../ui/toast.ts";
 import { wikiMarkdown } from "../wiki-text.ts";
 import { CopyCache } from "../copy-cache.ts";
+import { rememberAvatars } from "../ui/avatars.ts";
+import type { AdoWorkItemDetail } from "../desktop.ts";
+
+const remembered = (d: AdoWorkItemDetail): AdoWorkItemDetail => (rememberAvatars(d.avatars), d);
 export { type Freshness, freshnessOf, keepFreshness } from "../copy-cache.ts";
 import { app } from "./context.ts";
 import { commands } from "./commands.ts";
@@ -91,7 +95,7 @@ export async function refreshKeptPages(): Promise<void> {
       const ref = page.ref;
       const markdown =
         ref.type === "ado"
-          ? workItemMarkdown(await desktop.adoWorkItem(ref.item.id))
+          ? workItemMarkdown(remembered(await desktop.adoWorkItem(ref.item.id)))
           : wikiMarkdown((await desktop.adoWikiPage(ref.wiki, ref.path)).content);
       if (!isKept(page.key)) continue;
       await desktop.offlinePut(`page:${page.key}`, pageCopy(markdown), true);

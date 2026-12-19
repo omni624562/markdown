@@ -93,6 +93,9 @@ pub struct TeamMember {
     pub(super) unique: String,
     /// 身分的編號：留言裡 @ 人要用這個，對方才會收到通知（舊版伺服器沒給時是空字串）。
     pub(super) id: String,
+    /// 大頭貼的網址（身分搜尋的結果沒有，是空字串）。
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub(super) image: String,
 }
 
 /// 專案預設團隊的成員（留言 @ 人時先列出這些人）。
@@ -232,6 +235,7 @@ pub(super) fn picked_people(res: &Value) -> Vec<TeamMember> {
                 name: name.to_string(),
                 unique,
                 id: id.to_string(),
+                image: String::new(),
             });
         }
     }
@@ -251,6 +255,9 @@ pub(super) fn team_members_of(res: &Value) -> Vec<TeamMember> {
                 name: str_of(who, "displayName")?.to_string(),
                 unique: str_of(who, "uniqueName")?.to_string(),
                 id: str_of(who, "id").unwrap_or_default().to_string(),
+                image: super::workitems::person_image(Some(who))
+                    .map(|(_, url)| url)
+                    .unwrap_or_default(),
             })
         })
         .collect();
