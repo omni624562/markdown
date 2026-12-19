@@ -6110,6 +6110,9 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 :is(.ado-avatar, .ado-fact-avatar, .mention-avatar, .wih-avatar).has-photo { position: relative; overflow: hidden; background: transparent; color: transparent; }
 :is(.ado-avatar, .ado-fact-avatar, .mention-avatar, .wih-avatar) > .avatar-photo { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 
+/* 釘到標題列的指令現在用不上（例如要先選取文字）：淡一點，滑鼠移上去說明原因（app/title-pins.ts）。 */
+.title-pins .pin-muted { opacity: 0.45; }
+
 /* 狀態列的「處理中」（ui/toast.ts 的 busy）：轉圈＋說明，太長時省略。 */
 .status-busy { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 40ch; padding: 0 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .status-busy > span:last-child { overflow: hidden; text-overflow: ellipsis; }

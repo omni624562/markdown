@@ -189,6 +189,7 @@ export function initCommands(): void {
       icon: "calendar",
       keys: "Mod-Alt-d",
       when: () => !!desktop,
+      unavailable: () => (app.workspaceRoot ? undefined : t("先開啟一個資料夾：每日筆記會存在資料夾裡。")),
       run: () => openDailyNote(),
     },
     {
