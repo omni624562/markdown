@@ -12,7 +12,7 @@ import * as storage from "../storage.ts";
 import { choose } from "../ui/choice.ts";
 import type { IssueSource } from "../ui/issue-view.ts";
 import { type LightboxItem, openGallery, openLightbox } from "../ui/lightbox.ts";
-import { announce, toast } from "../ui/toast.ts";
+import { busy, announce, toast } from "../ui/toast.ts";
 import { recentEditor } from "../wiki-coedit.ts";
 import { isWikiShortcut } from "../wiki-shortcuts.ts";
 import { wikiPageLink, pageName, flattenPages } from "../wiki-text.ts";
@@ -78,7 +78,7 @@ export function openAttachment(href: string, owner?: { id: number; project: stri
     });
   } else if (officeKind(link.name)) {
     // Word、Excel、PowerPoint：下載後在分頁裡檢視。工作項目的 Excel、Word 附件（.xlsx、.docx）可以修改，存檔時換掉原本的附件。
-    toast(t("正在下載「{name}」…", { name: link.name }));
+    const wait = busy(t("正在下載「{name}」…", { name: link.name }));
     void Promise.all([desktop!.adoAttachmentView(link.url, link.name), owner && /\.(xlsx|docx)$/i.test(link.name) ? import("./attachment-sheet.ts") : null])
       .then(([path, saver]) =>
         showOffice(path, {
@@ -88,33 +88,36 @@ export function openAttachment(href: string, owner?: { id: number; project: stri
           saveSheet: saver && owner ? saver.attachmentSaver(owner, link.url, link.name, edit) : undefined,
         }),
       )
-      .catch(reportError);
+      .catch(reportError)
+      .finally(wait.dismiss);
   } else if (/\.pdf$/i.test(link.name)) {
     // PDF：下載後在分頁裡檢視；「用預設的程式開啟」重新下載後交給 Windows。
-    toast(t("正在下載「{name}」…", { name: link.name }));
+    const wait = busy(t("正在下載「{name}」…", { name: link.name }));
     void desktop!
       .adoAttachmentView(link.url, link.name)
       .then((path) =>
         showPdf(path, { label: t("附件"), linkable: false, openExternally: () => desktop!.adoAttachmentOpen(link.url, link.name) }),
       )
-      .catch(reportError);
+      .catch(reportError)
+      .finally(wait.dismiss);
   } else {
-    toast(t("正在下載「{name}」…", { name: link.name }));
-    void desktop!.adoAttachmentOpen(link.url, link.name).catch(reportError);
+    const wait = busy(t("正在下載「{name}」…", { name: link.name }));
+    void desktop!.adoAttachmentOpen(link.url, link.name).catch(reportError).finally(wait.dismiss);
   }
   return true;
 }
 
 /** 儲存庫裡的 PDF、Office 文件、郵件（例如 Wiki 的附件）：下載後在分頁裡檢視。 */
 export function viewRepoDoc(project: string, repo: string, path: string, version: string | null, name: string): void {
-  toast(t("正在下載「{name}」…", { name }));
+  const wait = busy(t("正在下載「{name}」…", { name }));
   void desktop!
     .adoRepoFileView(project, repo, path, version)
     .then((local) => {
       const opts = { label: t("附件"), linkable: false, openExternally: () => desktop!.openWithDefault(local) };
       return /\.pdf$/i.test(name) ? showPdf(local, opts) : showOffice(local, opts);
     })
-    .catch(reportError);
+    .catch(reportError)
+    .finally(wait.dismiss);
 }
 
 /** 附件另存新檔。 */

@@ -31,7 +31,7 @@ import { type MenuEntry, setupMenu } from "../ui/menu.ts";
 import { sortByGroup } from "../ui/palette.ts";
 import { Picker } from "../ui/picker.ts";
 import type { SymbolPicker } from "../ui/symbol-picker.ts";
-import { announce, toast } from "../ui/toast.ts";
+import { busy, announce, toast } from "../ui/toast.ts";
 import { setupWindowControls } from "../ui/window-controls.ts";
 import { isFileShortcut, isViewShortcut, isWorkItemShortcut, reorderShortcuts } from "../wiki-shortcuts.ts";
 import { aiFound } from "./ai-terminal.ts";
@@ -532,7 +532,15 @@ const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingm
 
 /** 轉換 Word 檔：`mdPath` 是要存成的 Markdown 檔（桌面版選檔匯入），null 時開成未存檔的新分頁、圖片內嵌。 */
 export async function importDocxData(name: string, data: ArrayBuffer, mdPath: string | null): Promise<void> {
-  toast(t("正在轉換「{name}」…", { name }));
+  const wait = busy(t("正在轉換「{name}」…", { name }));
+  try {
+    await convertDocx(name, data, mdPath);
+  } finally {
+    wait.dismiss();
+  }
+}
+
+async function convertDocx(name: string, data: ArrayBuffer, mdPath: string | null): Promise<void> {
   const { docxToMarkdown, imageExtension } = await import("../docx-import.ts");
   let skipped = 0;
   const result = await docxToMarkdown(data, async (bytes, type) => {
@@ -564,11 +572,17 @@ export async function importDocxData(name: string, data: ArrayBuffer, mdPath: st
     app.indexStale = true;
     await openPath(mdPath);
     void app.fileTree?.refresh([dirname(mdPath)]);
-    toast(t("已匯入「{name}」，存成「{file}」。{notes}", { name, file: basename(mdPath), notes: notes.join(t("；")) }), { tone: "success", duration: notes.length ? 10000 : undefined });
+    imported(t("已匯入「{name}」，存成「{file}」。{notes}", { name, file: basename(mdPath), notes: notes.join(t("；")) }), notes.length > 0);
   } else {
     app.openDocument(replaceExtension(name, ".md"), result.markdown, null, { kind: "markdown", fromFile: false });
-    toast(t("已匯入「{name}」，存檔時再選擇位置。{notes}", { name, notes: notes.join(t("；")) }), { tone: "success", duration: notes.length ? 10000 : undefined });
+    imported(t("已匯入「{name}」，存檔時再選擇位置。{notes}", { name, notes: notes.join(t("；")) }), notes.length > 0);
   }
+}
+
+/** 匯入好了：文件已經打開，看得到；有略過的東西（`notes`）才跳通知說明。 */
+function imported(message: string, notes: boolean): void {
+  if (notes) toast(message, { tone: "success", duration: 10000 });
+  else announce(message);
 }
 
 /**
@@ -702,8 +716,8 @@ export async function copyRich(): Promise<void> {
   if (!(await writeRichClipboard(selected || app.editor.text))) return;
   toast(
     selected
-      ? t("已複製選取範圍的格式文字，可以貼到 Word、Outlook、Teams")
-      : t("已複製整份文件的格式文字，可以貼到 Word、Outlook、Teams"),
+      ? t("已複製選取範圍（含格式）")
+      : t("已複製整份文件（含格式）"),
     { tone: "success", duration: 1500 },
   );
   app.editor.view.focus();

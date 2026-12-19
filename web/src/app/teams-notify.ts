@@ -12,7 +12,7 @@
 import { type AdoWorkItemDetail, desktop, type TeamsOpened } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { teamsAppUrl, teamsChatUrl, teamsPeople } from "../teams-link.ts";
-import { toast } from "../ui/toast.ts";
+import { busy, toast } from "../ui/toast.ts";
 import { icon } from "../ui/icons.ts";
 import * as storage from "../storage.ts";
 import type { MenuEntry } from "../ui/menu.ts";
@@ -119,35 +119,6 @@ async function copyMessage(message: string, html: string): Promise<void> {
   }
 }
 
-/** 提示裡說看到什麼才貼；等到上限時說是哪裡沒對上（方便回報）。 */
-function pastedBy(p: TeamsOpened["pasted"]): string {
-  if (p?.by === "focus") return t("看到游標");
-  if (p?.by === "name") return t("已經在這個對話");
-  if (p?.by === "title") return t("看到標題");
-  const why =
-    p?.focus === "none"
-      ? t("讀不到游標")
-      : p?.focus === "other"
-        ? t("游標不在輸入框")
-        : p?.focus === "same"
-          ? t("游標還在原本的輸入框")
-          : "";
-  return why ? t("等到上限：{why}", { why }) : t("等到上限");
-}
-
-const sec = (ms: number) => (ms / 1000).toFixed(1);
-
-/** 各段花的時間（方便回報慢在哪裡）：Teams 出現後標題、游標各在第幾秒對上，打開連結到 Teams 出現花了幾秒。 */
-function pastedTimes(p: TeamsOpened["pasted"]): string {
-  if (!p) return "";
-  const seen = [
-    p.title_ms != null ? t("標題 {s} 秒", { s: sec(p.title_ms) }) : "",
-    p.focus_ms != null ? t("游標 {s} 秒", { s: sec(p.focus_ms) }) : "",
-  ].filter(Boolean);
-  const parts = [seen.join(t("、")), p.front_ms != null ? t("開 Teams 花 {s} 秒", { s: sec(p.front_ms) }) : ""];
-  return parts.filter(Boolean).join(t("；"));
-}
-
 /** 打開 Teams 跟 `name` 的對話，訊息先寫好。 */
 export async function notifyInTeams(
   name: string,
@@ -165,17 +136,15 @@ export async function notifyInTeams(
     );
   // 查過或先查好的信箱馬上有；還要等伺服器時才顯示「正在找…」。
   const looking = personMail(name);
-  let finding: { dismiss(): void } | null = null;
-  const slow = setTimeout(() => (finding = toast(t("正在找{name}的 Teams 帳號…", { name }), { duration: 60_000 })), 300);
+  const finding = busy(t("正在找{name}的 Teams 帳號…", { name }), { delay: 300, duration: 60_000 });
   const mail = await looking;
-  clearTimeout(slow);
-  (finding as { dismiss(): void } | null)?.dismiss();
+  finding.dismiss();
   const copied = await copying;
   if (mail) {
     const nonce = Date.now().toString(36);
     // 複製好了：開 App 的連結不帶訊息，由原生端等 Teams 到最前面後自動貼上（Teams 有時也會帶入，帶了又貼就重複）。
     const appUrl = copied ? teamsAppUrl(mail, "", nonce) : teamsAppUrl(mail, message, nonce);
-    const opening = copied ? toast(t("正在打開 Teams，對話出現後會自動貼上訊息…"), { duration: 20_000 }) : null;
+    const opening = copied ? busy(t("正在打開 Teams，對話出現後會自動貼上訊息…"), { duration: 20_000 }) : null;
     let opened: TeamsOpened;
     try {
       opened = await desktop!.adoOpenTeamsChat(appUrl, teamsChatUrl(mail, message, nonce), copied, name);
@@ -194,11 +163,7 @@ export async function notifyInTeams(
     // 貼上了：提醒看過再按送出（oMarker 不會替你送出）。沒貼上：說清楚怎麼補。
     toast(
       how === "pasted"
-        ? t("已打開跟{name}的對話並貼上訊息（Teams 出現後 {s} 秒，{by}）：看過後在 Teams 按送出。", {
-            name,
-            s: sec(pasted?.ms ?? 0),
-            by: [pastedBy(pasted), pastedTimes(pasted)].filter(Boolean).join(t("；")),
-          })
+        ? t("已貼上訊息，看過後在 Teams 按送出。")
         : !copied
           ? t("已打開跟{name}的對話。輸入框是空的話，按「複製訊息」再貼上。", { name })
           : how === "app"

@@ -303,7 +303,8 @@ export const main: Record<string, Translation> = {
   "表格：對齊目前的表格": "Table: Align Current Table",
   "表格：複製整個表格": "Table: Copy Whole Table",
   "複製整個表格（貼到 Word、Outlook、Teams 是表格）": "Copy the whole table (pastes as a table into Word, Outlook and Teams)",
-  "已複製表格，可以貼到 Word、Outlook、Teams": "Table copied. You can paste it into Word, Outlook or Teams",
+  "已複製表格": "Table copied",
+  "{message}（還有 {n} 件）": "{message} ({n} more)",
   "表格：在下方插入一列": "Table: Insert Row Below",
   "表格：在上方插入一列": "Table: Insert Row Above",
   "表格：在左側插入一欄": "Table: Insert Column to the Left",
@@ -349,8 +350,7 @@ export const main: Record<string, Translation> = {
   "文件類型改為 {kind}": "Change Document Type to {kind}",
 
   // AI 協作、Claude Code 工作流程
-  "偵測到 {tool}。開啟 AI 協作後，可以在下方的終端機使用它讀取、修改目前的文件。":
-    "{tool} detected. Turn on AI Collaboration to use it in the terminal below to read and edit the current document.",
+  "偵測到 {tool}，開啟 AI 協作就能使用。": "{tool} detected. Turn on AI Collaboration to use it.",
   "開啟 AI 協作": "Turn On AI Collaboration",
   "請先存檔，或選取要傳送的文字。": "Save first, or select the text to send.",
   "加入 Claude Code 自動校對": "Add Claude Code Auto Proofreading",
@@ -544,10 +544,8 @@ export const main: Record<string, Translation> = {
 
   // 剪貼簿、流程圖
   "無法寫入剪貼簿。": "Couldn't write to the clipboard.",
-  "已複製選取範圍的格式文字，可以貼到 Word、Outlook、Teams":
-    "Copied the selection as formatted text. You can paste it into Word, Outlook, or Teams.",
-  "已複製整份文件的格式文字，可以貼到 Word、Outlook、Teams":
-    "Copied the whole document as formatted text. You can paste it into Word, Outlook, or Teams.",
+  "已複製選取範圍（含格式）": "Copied the selection with formatting",
+  "已複製整份文件（含格式）": "Copied the whole document with formatting",
   "無法把流程圖複製成圖片。": "Couldn't copy the diagram as an image.",
   "已把流程圖複製成圖片": "Diagram copied as an image.",
   "無法寫入剪貼簿，請按 Ctrl+{key}。": "Couldn't write to the clipboard. Press Ctrl+{key} instead.",
@@ -583,8 +581,7 @@ export const main: Record<string, Translation> = {
 
   // 圖片
   "只有 Markdown 文件可以插入圖片。": "Images can only be inserted into Markdown documents.",
-  "已自動縮小圖片（{before} → {after}）。不想壓縮可以在設定的「編輯」關閉。":
-    "Images were shrunk automatically ({before} → {after}). To turn this off, go to Settings → Editing.",
+  "已縮小圖片（{before} → {after}）": "Image shrunk ({before} → {after})",
   "圖片超過 2 MB，網頁版無法內嵌。桌面版會把圖片另存成檔案，沒有這個限制。":
     "Images over 2 MB can't be embedded in the web version. The desktop app saves images as separate files and has no such limit.",
   "網頁版無法把圖片另存成檔案。要直接內嵌在文件裡嗎？（文件會變大）":
@@ -1122,19 +1119,8 @@ export const main: Record<string, Translation> = {
   "已打開跟{name}的對話。輸入框是空的話，按「複製訊息」再貼上。": "Opened a chat with {name}. If the box is empty, select Copy Message and paste it.",
   "再複製一次": "Copy Again",
   "正在打開 Teams，對話出現後會自動貼上訊息…": "Opening Teams. The message will be pasted when the chat appears…",
-  "已打開跟{name}的對話並貼上訊息（Teams 出現後 {s} 秒，{by}）：看過後在 Teams 按送出。": "Opened a chat with {name} and pasted the message ({s} s after Teams appeared, {by}). Review it, then send it in Teams.",
-  "看到游標": "cursor seen",
-  "看到標題": "title seen",
-  "等到上限": "waited",
+  "已貼上訊息，看過後在 Teams 按送出。": "Message pasted. Review it, then send it in Teams.",
   "沒有其他人可以通知：建立者和被指派的人只有你自己": "No one else to notify: you are the only creator and assignee",
-  "已經在這個對話": "already in this chat",
-  "讀不到游標": "cursor unreadable",
-  "游標不在輸入框": "cursor not in the message box",
-  "游標還在原本的輸入框": "cursor still in the earlier message box",
-  "等到上限：{why}": "waited: {why}",
-  "標題 {s} 秒": "title at {s} s",
-  "游標 {s} 秒": "cursor at {s} s",
-  "開 Teams 花 {s} 秒": "Teams took {s} s to appear",
   "已打開跟{name}的對話。訊息已經複製：在 Teams 的輸入框按 Ctrl+V 貼上。": "Opened a chat with {name}. The message is copied; press Ctrl+V in the Teams message box.",
   "複製訊息": "Copy Message",
   "訊息已經複製，在 Teams 的輸入框按 Ctrl+V 貼上。": "Message copied. Press Ctrl+V in the Teams message box.",
