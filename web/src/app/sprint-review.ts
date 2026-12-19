@@ -1,0 +1,654 @@
+/**
+ * Sprint 收尾檢查（連上 Azure DevOps 時）：Sprint 結束前，一個分頁看完 Task 完成了沒。資料的規則在 sprint-review.ts。
+ *
+ * - 上方：Sprint 的日期、還剩幾個工作天；三張卡片：完成幾件（算件數、不看工時）、各狀態、要注意的（點一下只看那些）。
+ * - 依 Story（預設）：每個上層項目一張卡，進度條與「完成 3／5」，底下列出各項；都完成的收起來。
+ *   底下都完成、自己還沒關的上層有「關閉」按鈕。依人：每個人還沒完成的，沒有指派的放最後（可以全部指派給我）。
+ * - 每一列就是工作項目：狀態、指派點一下就改，標題點一下在 oMarker 裡打開。
+ * - 要注意的清單可以勾選好幾件一起改（沿用工作項目面板的「一起改」），或移到下一個 Sprint（先列出來確認）。
+ * - 團隊與 Sprint：設定的預設專案與團隊（和工作項目面板的 Sprint 篩選一樣，見 sprintTeam），預設是目前的 Sprint。
+ * - 入口：工作項目面板上方的按鈕、指令面板「Azure DevOps：Sprint 收尾檢查」（可以釘到標題列）、
+ *   Sprint 結束前 2 個工作天鈴鐺提醒一次（`checkSprintReminder`）。
+ */
+import { type AdoTeamIteration, type AdoWorkItem, type AdoWorkItemChange, desktop } from "../desktop.ts";
+import { errorMessage } from "../error-log.ts";
+import { timeAgo } from "../history-label.ts";
+import { currentLang, t } from "../i18n.ts";
+import {
+  REMIND_WORKDAYS,
+  STALE_DAYS,
+  type SprintData,
+  type SprintSummary,
+  type Warning,
+  byPerson,
+  currentSprint,
+  isDone,
+  nextSprint,
+  sprintDay,
+  staleDays,
+  summarize,
+  workdaysLeft,
+} from "../sprint-review.ts";
+import * as storage from "../storage.ts";
+import { fillAvatar } from "../ui/avatars.ts";
+import { icon } from "../ui/icons.ts";
+import { type MenuEntry, setupMenu } from "../ui/menu.ts";
+import { progressBar } from "../ui/progress-bar.ts";
+import { announce, toast } from "../ui/toast.ts";
+import { shortcutHue, shortcutInitial } from "../wiki-shortcuts.ts";
+import { sprintTeam } from "../work-item-filter.ts";
+import { progressOf } from "../work-item-progress.ts";
+import { stateTone } from "../work-item-state.ts";
+import { commands } from "./commands.ts";
+import { app } from "./context.ts";
+import { openItem } from "./item-tabs.ts";
+import { openWorkItemById } from "./quick-open.ts";
+import { bulkEditWorkItems } from "./work-item-bulk.ts";
+import { workItemsPanel } from "./work-items-panel.ts";
+
+export const available = (): boolean => !!desktop && !!app.ado?.account;
+
+const GROUP_KEY = "sprint-review-group";
+type GroupMode = "story" | "person";
+
+/** 這次執行期間的選擇（切到別的分頁再回來還在）。 */
+const view = {
+  /** 選了別的 Sprint（路徑）；null 是目前的。 */
+  sprint: null as string | null,
+  who: "all" as "all" | "me",
+  filter: null as Warning | null,
+  selected: new Set<number>(),
+};
+
+interface Loaded {
+  project: string;
+  team: string;
+  sprints: AdoTeamIteration[];
+  sprint: AdoTeamIteration;
+  data: SprintData;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function button(className: string, text: string, run: () => void): HTMLButtonElement {
+  const b = el("button", className, text);
+  b.type = "button";
+  b.addEventListener("click", run);
+  return b;
+}
+
+const groupMode = (): GroupMode => (storage.load(GROUP_KEY) === "person" ? "person" : "story");
+
+/** 預設專案（沒設定時用第一個專案）、團隊與團隊的 Sprint。 */
+async function loadScope(): Promise<Omit<Loaded, "data" | "sprint"> & { sprint: AdoTeamIteration | null }> {
+  const d = desktop!;
+  const settings = app.settings.value;
+  const project = settings.adoDefaultProject || (await d.adoWorkItemFilters()).projects[0];
+  if (!project) throw new Error(t("找不到專案：請先在「設定 → Azure DevOps」選預設專案"));
+  const team = sprintTeam(await d.adoTeams(project), project, settings);
+  if (!team) throw new Error(t("「{project}」沒有團隊，看不到 Sprint", { project }));
+  const sprints = await d.adoTeamIterations(project, team.id);
+  const chosen = view.sprint ? sprints.find((s) => s.path === view.sprint) : undefined;
+  return { project, team: team.name, sprints, sprint: chosen ?? currentSprint(sprints, new Date()) };
+}
+
+/** 各類型可以設定的狀態（每個類型讀一次）。 */
+const statesCache = new Map<string, Promise<string[]>>();
+function statesOf(project: string, kind: string): Promise<string[]> {
+  const key = `${project}|${kind}`;
+  let p = statesCache.get(key);
+  if (!p) {
+    p = desktop!.adoWorkItemStates(project, kind);
+    statesCache.set(key, p);
+    p.catch(() => statesCache.delete(key));
+  }
+  return p;
+}
+
+const dayText = (iso: string | null) => {
+  const day = sprintDay(iso);
+  return day ? new Date(`${day}T12:00:00`).toLocaleDateString(currentLang(), { month: "numeric", day: "numeric", weekday: "short" }) : "";
+};
+
+function avatar(name: string | null, size = ""): HTMLElement {
+  const a = el("span", `ado-avatar sr-avatar ${size}`.trim());
+  if (!name) {
+    a.classList.add("none");
+    a.textContent = "?";
+    a.title = t("沒有指派");
+    return a;
+  }
+  a.textContent = shortcutInitial(name);
+  a.style.setProperty("--hue", String(shortcutHue(name)));
+  a.title = name;
+  fillAvatar(a, name);
+  return a;
+}
+
+/** 一個工作項目的一列：編號、標題（點了打開）、要注意的標記、狀態與指派（點了改）、更新時間。 */
+function itemRow(w: AdoWorkItem, ctx: Ctx, opts: { check?: boolean } = {}): HTMLElement {
+  const row = el("div", "sr-row");
+  row.dataset.id = String(w.id);
+  row.classList.toggle("done", isDone(w));
+  if (opts.check) {
+    const box = el("input", "sr-check");
+    box.type = "checkbox";
+    box.checked = view.selected.has(w.id);
+    box.setAttribute("aria-label", t("選取 {id}", { id: w.id }));
+    box.addEventListener("change", () => {
+      if (box.checked) view.selected.add(w.id);
+      else view.selected.delete(w.id);
+      ctx.rerender();
+    });
+    row.append(box);
+  }
+  const open = button("sr-open", "", () => void openWorkItemById(w.id));
+  open.title = t("在 oMarker 裡打開");
+  open.append(el("span", "sr-id", `#${w.id}`), el("span", "sr-title", w.title));
+  row.append(open);
+  if (!isDone(w)) {
+    const days = staleDays(w, ctx.now);
+    if (!w.assignedTo) row.append(el("span", "sr-note hot", t("沒有指派")));
+    if (days !== null && days >= STALE_DAYS) row.append(el("span", "sr-note", t("{n} 天沒更新", { n: days })));
+  }
+  // 狀態：點一下選新的狀態。
+  const state = el("button", "sr-state");
+  state.type = "button";
+  state.append(el("span", `ado-state-dot ${stateTone(w.state)}`), w.state);
+  state.title = t("改狀態");
+  const states: string[] = [];
+  void statesOf(w.project, w.kind)
+    .then((list) => states.push(...list))
+    .catch(() => {});
+  setupMenu(state, null, (): MenuEntry[] =>
+    states.length
+      ? states.map((s) => ({ label: s, checked: () => s === w.state, run: () => void ctx.update([w], { state: s }) }))
+      : [{ heading: t("讀取中…") }],
+  );
+  // 指派：指派給我或取消指派。
+  const who = el("button", "sr-who");
+  who.type = "button";
+  who.append(avatar(w.assignedTo));
+  who.title = w.assignedTo ? t("指派給 {name}", { name: w.assignedTo }) : t("沒有指派");
+  setupMenu(who, null, (): MenuEntry[] => [
+    { heading: w.assignedTo ? t("指派給 {name}", { name: w.assignedTo }) : t("沒有指派") },
+    { label: t("改成指派給我"), icon: "user-check", when: () => w.assignedTo !== ctx.me, run: () => void ctx.update([w], { assignToMe: true }) },
+    { label: t("取消指派"), icon: "user-x", when: () => !!w.assignedTo, run: () => void ctx.update([w], { assignedTo: "" }) },
+  ]);
+  const when = el("span", "sr-when", w.changed ? timeAgo(Date.parse(w.changed)) : "");
+  row.append(state, who, when);
+  return row;
+}
+
+interface Ctx {
+  now: Date;
+  me: string;
+  loaded: Loaded;
+  summary: SprintSummary;
+  next: AdoTeamIteration | null;
+  rerender(): void;
+  update(items: AdoWorkItem[], change: AdoWorkItemChange, step?: (i: number) => void): Promise<void>;
+  reload(): void;
+}
+
+/** 把上層項目關閉：用這個類型「完成」那一類的第一個狀態。 */
+async function closeParent(w: AdoWorkItem, ctx: Ctx): Promise<void> {
+  const states = await statesOf(w.project, w.kind);
+  const closed = states.find((s) => stateTone(s) === "closed");
+  if (!closed) {
+    toast(t("找不到「{kind}」完成的狀態", { kind: w.kind }), { tone: "error" });
+    return;
+  }
+  await ctx.update([w], { state: closed });
+}
+
+function progress(items: AdoWorkItem[], done: number): HTMLElement {
+  const box = el("span", "sr-progress");
+  box.append(progressBar(progressOf(items), false), el("span", "", t("完成 {done}／{total}", { done, total: items.length })));
+  return box;
+}
+
+/** 依 Story：每個上層一張卡；都完成的收在最後的「已經完成的」裡。 */
+function storyList(ctx: Ctx): HTMLElement[] {
+  const cards: HTMLElement[] = [];
+  const finished: HTMLElement[] = [];
+  const closable = new Set(ctx.summary.closable.map((w) => w.id));
+  for (const g of ctx.summary.groups) {
+    const card = el("section", "sr-card");
+    const head = el("div", "sr-card-head");
+    if (g.parent) {
+      const p = g.parent;
+      card.dataset.id = String(p.id);
+      const open = button("sr-open sr-parent", "", () => void openWorkItemById(p.id));
+      open.title = t("在 oMarker 裡打開");
+      open.append(el("span", "sr-kind", p.kind), el("span", "sr-id", `#${p.id}`), el("span", "sr-title", p.title));
+      head.append(open);
+      if (closable.has(p.id)) {
+        head.append(el("span", "sr-note ok", t("底下都完成了")));
+        const close = button("btn btn-primary sr-close", t("關閉 {kind}", { kind: p.kind }), () => void closeParent(p, ctx).catch(() => {}));
+        head.append(close);
+      }
+      head.append(progress(g.items, g.done), avatar(p.assignedTo));
+    } else {
+      head.append(el("span", "sr-loose", t("沒有上層的項目")), progress(g.items, g.done));
+    }
+    card.append(head);
+    const rows = el("div", "sr-rows");
+    rows.append(...g.items.map((w) => itemRow(w, ctx)));
+    card.append(rows);
+    if (g.done === g.items.length && !closable.has(g.parent?.id ?? -1)) finished.push(card);
+    else cards.push(card);
+  }
+  if (finished.length) {
+    const fold = el("details", "sr-finished");
+    fold.append(el("summary", "", t("已經完成的 {n} 組", { n: finished.length })), ...finished);
+    cards.push(fold);
+  }
+  return cards;
+}
+
+/** 依人：每個人還沒完成的；全部完成的人只留一行。沒有指派的放最後。 */
+function personList(ctx: Ctx): HTMLElement[] {
+  return byPerson(ctx.summary.counted).map((p) => {
+    const card = el("section", "sr-card");
+    const head = el("div", "sr-card-head");
+    head.append(avatar(p.name), el("span", "sr-person", p.name ?? t("沒有指派")));
+    const open = p.items.filter((w) => !isDone(w));
+    if (!p.name && open.length) {
+      head.append(button("btn sr-take", t("全部指派給我"), () => void ctx.update(open, { assignToMe: true })));
+    }
+    head.append(progress(p.items, p.done));
+    card.append(head);
+    if (open.length) {
+      const rows = el("div", "sr-rows");
+      rows.append(...open.map((w) => itemRow(w, ctx)));
+      card.append(rows);
+    } else card.classList.add("all-done");
+    return card;
+  });
+}
+
+const WARNINGS: [Warning, () => string, boolean][] = [
+  ["open", () => t("還沒完成"), false],
+  ["unassigned", () => t("沒有指派"), true],
+  ["closable", () => t("可以關閉的上層"), false],
+  ["stale", () => t("{n} 天沒更新", { n: STALE_DAYS }), true],
+];
+
+/** 要注意的清單：平鋪成一張，可以勾選好幾件一起改或移到下一個 Sprint。 */
+function warningList(ctx: Ctx, filter: Warning): HTMLElement[] {
+  const list = ctx.summary.warnings[filter];
+  for (const id of [...view.selected]) if (!list.some((w) => w.id === id)) view.selected.delete(id);
+  const picked = list.filter((w) => view.selected.has(w.id));
+  const bar = el("div", "sr-bulk");
+  const all = el("input", "sr-check");
+  all.type = "checkbox";
+  all.checked = !!list.length && picked.length === list.length;
+  all.indeterminate = !!picked.length && picked.length < list.length;
+  all.setAttribute("aria-label", t("全選"));
+  all.addEventListener("change", () => {
+    view.selected.clear();
+    if (all.checked) for (const w of list) view.selected.add(w.id);
+    ctx.rerender();
+  });
+  bar.append(all, el("span", "sr-bulk-count", picked.length ? t("已選 {n} 件", { n: picked.length }) : t("勾選要一起改的項目")));
+  const edit = button("btn", t("一起改…"), () =>
+    bulkEditWorkItems(picked, () => {
+      view.selected.clear();
+      ctx.reload();
+    }),
+  );
+  edit.disabled = !picked.length;
+  const move = moveButton(ctx, () => picked);
+  move.disabled ||= !picked.length;
+  bar.append(edit, move);
+  const card = el("section", "sr-card");
+  const rows = el("div", "sr-rows");
+  rows.append(...list.map((w) => itemRow(w, ctx, { check: filter !== "closable" })));
+  card.append(rows);
+  if (filter === "closable") {
+    // 可以關閉的上層：每一列旁邊直接有「關閉」。
+    for (const w of list) {
+      const row = rows.querySelector<HTMLElement>(`[data-id="${w.id}"]`);
+      row?.querySelector(".sr-state")?.before(button("btn btn-primary sr-close", t("關閉 {kind}", { kind: w.kind }), () => void closeParent(w, ctx).catch(() => {})));
+    }
+    return [card];
+  }
+  return [bar, card];
+}
+
+/** 「移到下一個 Sprint…」：沒有下一個 Sprint 時變灰並說明。 */
+function moveButton(ctx: Ctx, items: () => AdoWorkItem[]): HTMLButtonElement {
+  const next = ctx.next;
+  const b = button("btn btn-primary sr-move", next ? t("移到 {sprint}…", { sprint: next.name }) : t("移到下一個 Sprint…"), () => {
+    if (next) moveDialog(ctx, next, items());
+  });
+  if (!next) {
+    b.disabled = true;
+    b.title = t("團隊還沒有下一個 Sprint：先在 Azure DevOps 建立");
+  }
+  return b;
+}
+
+/** 移到下一個 Sprint：先列出會移哪些（可以取消勾選），按了才一個一個改。 */
+function moveDialog(ctx: Ctx, next: AdoTeamIteration, items: AdoWorkItem[]): void {
+  const dialog = el("dialog", "choice sr-move-dialog");
+  const form = el("form", "");
+  form.method = "dialog";
+  const h = el("h2", "", t("移到 {sprint}", { sprint: next.name }));
+  const intro = el("p", "", t("勾選的工作項目會改成 {sprint}（{start} 起）。", { sprint: next.name, start: dayText(next.start) || t("沒有日期") }));
+  const list = el("div", "sr-move-list");
+  const boxes = items.map((w) => {
+    const label = el("label", "sr-move-item");
+    const box = el("input", "");
+    box.type = "checkbox";
+    box.checked = true;
+    label.append(box, el("span", "sr-id", `#${w.id}`), el("span", "sr-title", w.title), el("span", "sr-move-state", w.state));
+    list.append(label);
+    return { w, box };
+  });
+  const actions = el("div", "choice-actions");
+  const cancel = button("btn", t("取消"), () => dialog.close());
+  const ok = el("button", "btn btn-primary", "");
+  ok.type = "submit";
+  const count = () => boxes.filter((b) => b.box.checked).length;
+  const label = () => {
+    ok.textContent = t("移過去（{n} 件）", { n: count() });
+    ok.disabled = !count();
+  };
+  list.addEventListener("change", label);
+  label();
+  actions.append(cancel, ok);
+  form.append(h, intro, list, actions);
+  dialog.append(form);
+  let running = false;
+  dialog.addEventListener("cancel", (e) => {
+    if (running) e.preventDefault();
+  });
+  dialog.addEventListener("close", () => dialog.remove());
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (running) return;
+    running = true;
+    ok.disabled = cancel.disabled = true;
+    const picked = boxes.filter((b) => b.box.checked).map((b) => b.w);
+    void ctx
+      .update(picked, { iteration: next.path }, (i) => {
+        ok.textContent = t("移動中… {done}／{total}", { done: i, total: picked.length });
+      })
+      .finally(() => {
+        running = false;
+        view.selected.clear();
+        dialog.close();
+      });
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+  ok.focus();
+}
+
+/** 上方：標題、日期、剩幾個工作天；右邊選 Sprint、依 Story／依人、所有人／只看我。 */
+function header(ctx: Ctx | null, scope: { team: string; sprint: AdoTeamIteration | null; sprints: AdoTeamIteration[] } | null, redraw: () => void): HTMLElement {
+  const head = el("div", "sr-head");
+  const titles = el("div", "sr-titles");
+  const sprint = scope?.sprint;
+  titles.append(el("h1", "", sprint ? t("{sprint} 收尾檢查", { sprint: sprint.name }) : t("Sprint 收尾檢查")));
+  const sub = scope ? [scope.team, sprint && [dayText(sprint.start), dayText(sprint.finish)].filter(Boolean).join(" – ")].filter(Boolean).join(" · ") : t("讀取中…");
+  titles.append(el("div", "sr-sub", sub));
+  head.append(titles);
+  const left = sprint ? workdaysLeft(sprint.finish, ctx?.now ?? new Date()) : null;
+  if (left !== null) {
+    const pill = el("span", "sr-left", left > 0 ? t("還剩 {n} 個工作天", { n: left }) : t("已經結束"));
+    pill.classList.toggle("soon", left > 0 && left <= REMIND_WORKDAYS);
+    head.append(pill);
+  }
+  head.append(el("span", "sr-gap"));
+  if (scope?.sprints.length) {
+    const pick = el("select", "sr-sprint");
+    pick.setAttribute("aria-label", t("Sprint"));
+    for (const s of scope.sprints) pick.append(new Option(s.current ? t("{name}（目前）", { name: s.name }) : s.name, s.path, false, s.path === sprint?.path));
+    pick.addEventListener("change", () => {
+      view.sprint = pick.value;
+      view.filter = null;
+      view.selected.clear();
+      redraw();
+    });
+    head.append(pick);
+  }
+  const seg = el("div", "sr-seg");
+  seg.setAttribute("role", "radiogroup");
+  seg.setAttribute("aria-label", t("分組"));
+  for (const [mode, label] of [
+    ["story", t("依上層")],
+    ["person", t("依人")],
+  ] as const) {
+    const b = button("", label, () => {
+      storage.save(GROUP_KEY, mode);
+      view.filter = null;
+      ctx?.rerender();
+    });
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(groupMode() === mode));
+    seg.append(b);
+  }
+  const who = el("select", "sr-who-pick");
+  who.setAttribute("aria-label", t("看誰的"));
+  who.append(new Option(t("所有人"), "all", false, view.who === "all"), new Option(t("只看我"), "me", false, view.who === "me"));
+  who.addEventListener("change", () => {
+    view.who = who.value === "me" ? "me" : "all";
+    ctx?.rerender();
+  });
+  head.append(seg, who);
+  // 篩選「要注意的」時用下面那一列的按鈕（移勾選的），上面不再放一個一樣的。
+  if (ctx?.next && !view.filter) head.append(moveButton(ctx, () => [...ctx.summary.warnings.open, ...ctx.summary.groups.map((g) => g.parent).filter((p): p is AdoWorkItem => !!p && !isDone(p) && ctx.loaded.data.items.some((w) => w.id === p.id))]));
+  return head;
+}
+
+/** 三張卡片：完成、各狀態、要注意。 */
+function cards(ctx: Ctx): HTMLElement {
+  const s = ctx.summary;
+  const box = el("div", "sr-cards");
+  const done = el("div", "sr-stat");
+  const pct = s.counted.length ? Math.round((s.done / s.counted.length) * 100) : 0;
+  const big = el("div", "sr-big");
+  big.append(el("b", "", String(s.done)), el("span", "", t("／ {n} 件", { n: s.counted.length })), el("em", "", `${pct}%`));
+  const bar = el("div", "sr-done-bar");
+  bar.append(el("i", ""));
+  bar.style.setProperty("--pct", `${pct}%`);
+  done.append(el("div", "sr-stat-label", t("完成（算件數，不看工時）")), big, bar);
+  const states = el("div", "sr-stat");
+  const legend = el("div", "sr-legend");
+  for (const [name, n] of s.states) {
+    const item = el("span", "");
+    item.append(el("span", `ado-state-dot ${stateTone(name)}`), `${name} ${n}`);
+    legend.append(item);
+  }
+  states.append(el("div", "sr-stat-label", t("各狀態")), progressBar(progressOf(s.counted), false), legend);
+  const warn = el("div", "sr-stat");
+  const chips = el("div", "sr-chips");
+  for (const [key, label, hot] of WARNINGS) {
+    const n = s.warnings[key].length;
+    const chip = button("sr-chip", "", () => {
+      view.filter = view.filter === key ? null : key;
+      view.selected.clear();
+      ctx.rerender();
+    });
+    chip.dataset.warning = key;
+    chip.append(el("span", "", label()), el("b", hot && n ? "hot" : "", String(n)));
+    chip.classList.toggle("on", view.filter === key);
+    chip.setAttribute("aria-pressed", String(view.filter === key));
+    chip.disabled = !n && view.filter !== key;
+    chips.append(chip);
+  }
+  warn.append(el("div", "sr-stat-label", t("要注意（點一下只看這些）")), chips);
+  box.append(done, states, warn);
+  return box;
+}
+
+/** 只看我：我的項目，加上它們的上層（上層照樣分組用）。 */
+function onlyMine(data: SprintData, me: string): SprintData {
+  const parentIds = new Set(data.links.map(([, p]) => p));
+  return { ...data, items: data.items.filter((w) => w.assignedTo === me || parentIds.has(w.id)) };
+}
+
+/** 畫出收尾檢查，開始讀取。 */
+function draw(body: HTMLElement): void {
+  if (!desktop) return;
+  const page = el("div", "sr-page");
+  body.replaceChildren(page);
+  const redraw = () => draw(body);
+  page.append(header(null, null, redraw), el("p", "sr-note-line", t("讀取中…")));
+  let scope: Awaited<ReturnType<typeof loadScope>> | null = null;
+  let loaded: Loaded | null = null;
+
+  const render = () => {
+    if (!loaded || !page.isConnected) return;
+    const now = new Date();
+    const me = app.ado?.account?.name ?? "";
+    const data = view.who === "me" ? onlyMine(loaded.data, me) : loaded.data;
+    const ctx: Ctx = {
+      now,
+      me,
+      loaded,
+      summary: summarize(data, now),
+      next: nextSprint(loaded.sprints, loaded.sprint),
+      rerender: render,
+      reload: () => void fetchItems(),
+      update: async (items, change, step) => {
+        const failed: string[] = [];
+        for (const [i, w] of items.entries()) {
+          step?.(i + 1);
+          try {
+            await desktop!.adoWorkItemUpdate(w.id, change);
+          } catch (e) {
+            failed.push(t("{id}：{reason}", { id: w.id, reason: errorMessage(e) }));
+          }
+        }
+        if (failed.length) toast(t("改好 {ok} 個，{fail} 個沒改成：{details}", { ok: items.length - failed.length, fail: failed.length, details: failed.join(t("；")) }), { tone: "error", duration: 15000 });
+        else announce(t("已修改 {n} 個工作項目", { n: items.length }));
+        void workItemsPanel?.refresh(true);
+        await fetchItems();
+      },
+    };
+    const out: HTMLElement[] = [header(ctx, loaded, redraw), cards(ctx)];
+    if (loaded.data.truncated) out.push(el("p", "sr-note-line", t("這個 Sprint 的工作項目太多，只列出前 600 個")));
+    if (!ctx.summary.counted.length) out.push(el("p", "sr-note-line", view.who === "me" ? t("這個 Sprint 沒有指派給你的工作項目") : t("這個 Sprint 還沒有工作項目")));
+    else if (view.filter) out.push(...warningList(ctx, view.filter));
+    else out.push(...(groupMode() === "person" ? personList(ctx) : storyList(ctx)));
+    const keep = body.closest<HTMLElement>(".issue-scroll, .issue-body")?.scrollTop ?? 0;
+    page.replaceChildren(...out);
+    const scroller = body.closest<HTMLElement>(".issue-scroll, .issue-body");
+    if (scroller) scroller.scrollTop = keep;
+  };
+
+  const fail = (e: unknown) => {
+    if (!page.isConnected) return;
+    page.replaceChildren(header(null, scope, redraw), el("p", "sr-note-line sr-error", errorMessage(e)));
+  };
+
+  const fetchItems = async () => {
+    if (!scope?.sprint) return;
+    const sprint = scope.sprint;
+    try {
+      const data = await desktop!.adoSprintItems(scope.project, sprint.path);
+      loaded = { project: scope.project, team: scope.team, sprints: scope.sprints, sprint, data };
+      render();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  void loadScope()
+    .then((s) => {
+      scope = s;
+      if (!page.isConnected) return;
+      if (!s.sprint) {
+        page.replaceChildren(header(null, s, redraw), el("p", "sr-note-line", t("「{team}」現在沒有進行中的 Sprint：在上面選一個", { team: s.team })));
+        return;
+      }
+      // 先顯示知道的（團隊、Sprint、日期），工作項目讀到再補上。
+      page.replaceChildren(header(null, s, redraw), el("p", "sr-note-line", t("讀取中…")));
+      return fetchItems();
+    })
+    .catch(fail);
+}
+
+/** 打開 Sprint 收尾檢查（已經開著就切過去並重新讀取）。 */
+export function openSprintReview(): Promise<void> {
+  return openItem({
+    key: "sprint-review",
+    origin: { kind: "sprint", icon: "list-checks", text: t("Sprint 收尾檢查") },
+    label: "Azure DevOps",
+    title: t("Sprint 收尾檢查"),
+    webUrl: "",
+    fileName: t("Sprint 收尾檢查") + ".md",
+    load: () => Promise.resolve(""),
+    decorate: (body) => draw(body),
+  });
+}
+
+// ---- 鈴鐺提醒：Sprint 結束前 2 個工作天，提醒一次 -----------------------------------
+
+export interface SprintReminder {
+  /** 已讀的鍵（同一個 Sprint 只提醒一次）。 */
+  key: string;
+  sprint: string;
+  left: number;
+  mine: number;
+  team: number;
+}
+
+let reminder: SprintReminder | null = null;
+let checkedAt = 0;
+
+/** 鈴鐺要列的 Sprint 提醒（沒有就是 null）。 */
+export const sprintReminder = (): SprintReminder | null => reminder;
+
+/** 背景檢查時看一次（半小時內看過就不再問伺服器）：目前的 Sprint 快結束了，算出我的、團隊還沒完成的件數。 */
+export async function checkSprintReminder(): Promise<boolean> {
+  if (!available() || Date.now() - checkedAt < 30 * 60_000) return false;
+  checkedAt = Date.now();
+  const before = JSON.stringify(reminder);
+  try {
+    const scope = await loadScope();
+    const sprint = scope.sprint;
+    const now = new Date();
+    const left = sprint ? workdaysLeft(sprint.finish, now) : null;
+    if (!sprint || left === null || left < 1 || left > REMIND_WORKDAYS) reminder = null;
+    else {
+      const data = await desktop!.adoSprintItems(scope.project, sprint.path);
+      const s = summarize(data, now);
+      const me = app.ado?.account?.name ?? "";
+      reminder = { key: `sprint:${sprint.path}`, sprint: sprint.name, left, mine: s.warnings.open.filter((w) => w.assignedTo === me).length, team: s.warnings.open.length };
+    }
+  } catch {
+    // 讀不到（權限、沒有團隊）：不提醒，下次再看。
+  }
+  return JSON.stringify(reminder) !== before;
+}
+
+export function initSprintReview(): void {
+  commands.register({
+    id: "ado-sprint-review",
+    title: t("Azure DevOps：Sprint 收尾檢查"),
+    group: "Azure DevOps",
+    icon: "list-checks",
+    when: available,
+    run: () => void openSprintReview(),
+  });
+  const refresh = document.getElementById("workitems-refresh");
+  if (!refresh) return;
+  const b = el("button", "btn icon-only");
+  b.type = "button";
+  b.id = "workitems-sprint-review";
+  b.title = t("Sprint 收尾檢查：這個 Sprint 完成了多少、還剩哪些");
+  b.setAttribute("aria-label", t("Sprint 收尾檢查"));
+  b.append(icon("list-checks"));
+  b.addEventListener("click", () => void openSprintReview());
+  refresh.before(b);
+}

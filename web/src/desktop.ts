@@ -12,6 +12,7 @@ import { adoOnline } from "./ado-online.ts";
 import { t } from "./i18n.ts";
 import type { WikiPageInfo } from "./wiki-coedit.ts";
 import type { Iteration } from "./work-item-fields.ts";
+import type { SprintData } from "./sprint-review.ts";
 import type { KindStates } from "./work-item-filter.ts";
 
 interface TauriCore {
@@ -1307,6 +1308,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
       core.invoke<TeamsOpened>("ado_open_teams_chat", { appUrl, webUrl, paste, name }),
     /** 團隊選用的 Sprint（依開始日期排）。 */
     adoTeamIterations: (project: string, team: string) => core.invoke<AdoTeamIteration[]>("ado_team_iterations", { project, team }),
+    /** 一個 Sprint 的全部工作項目（最多 600 個）、其中的上下層關係，與不在 Sprint 裡的上層。 */
+    adoSprintItems: (project: string, iteration: string) => core.invoke<SprintData>("ado_sprint_items", { project, iteration }),
     /** 專案的反覆項目（Sprint），第一個是專案本身。 */
     adoIterations: (project: string) => core.invoke<Iteration[]>("ado_iterations", { project }),
     adoWikis: () => core.invoke<AdoWiki[]>("ado_wikis"),

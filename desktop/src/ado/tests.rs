@@ -1947,6 +1947,19 @@ fn builds_the_due_query() {
 }
 
 #[test]
+fn builds_the_sprint_query() {
+    let q = sprint_wiql("產品", "產品\\Sprint 24");
+    // 整個團隊的（不限指派給誰、不限狀態），反覆項目剛好是這個 Sprint 的。
+    assert_eq!(
+        q,
+        "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = '產品' AND [System.IterationPath] = '產品\\Sprint 24' ORDER BY [System.Id] ASC"
+    );
+    assert!(!q.contains("AssignedTo"));
+    // 名稱裡的單引號不會跑出字串。
+    assert!(sprint_wiql("O'Neil", "x").contains("'O''Neil'"));
+}
+
+#[test]
 fn filter_kinds_merges_projects_in_order_without_duplicates() {
     let new_state = json!([{"name": "New", "category": "Proposed"}]);
     let contoso = json!({"value": [

@@ -93,6 +93,7 @@ pub static EN: &[(&str, &str)] = &[
     ("調整 Wiki 頁面順序", "Reordering the wiki page"),
     ("搬移 Wiki 頁面", "Moving the wiki page"),
     ("讀取上層項目", "Loading parent work items"),
+    ("讀取 Sprint 的工作項目", "Loading the Sprint's work items"),
     ("讀取子項目", "Loading child work items"),
     ("看不懂的關聯種類：{kind}", "Unknown link type: {kind}"),
     ("不能把工作項目連到自己", "A work item can't be linked to itself"),

@@ -2,6 +2,7 @@
  * 左側圖示列：面板圖示的順序與顯示（釘選的指令在標題列，見 title-pins.ts）；也包含右鍵選單、插入選單、Word 匯入匯出、範本、圖表複製。
  */
 import { initToday } from "./today.ts";
+import { initSprintReview } from "./sprint-review.ts";
 import { initFocus } from "./focus.ts";
 import type { CompletionContext, CompletionResult } from "../../node_modules/@codemirror/autocomplete/dist/index.ts";
 import { imageUrls, render as renderMarkdown } from "../../pkg/md_wasm.js";
@@ -759,6 +760,7 @@ export function initActivityBar(): void {
   initAssistantButton();
   initNotifications();
   initToday();
+  initSprintReview();
   initFocus();
   initPhone();
   initBackgroundChecks();

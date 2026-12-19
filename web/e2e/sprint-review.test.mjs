@@ -1,0 +1,144 @@
+/**
+ * Sprint 收尾檢查（app/sprint-review.ts）：Sprint 結束前 2 個工作天鈴鐺提醒一次，點了打開收尾檢查的分頁；
+ * 上面是完成幾件、各狀態、要注意的，下面依上層（預設）或依人分組；可以關閉底下都完成的上層、把還沒完成的移到下一個 Sprint。
+ * 用假的原生端（見 helpers.mjs），時間固定在台灣時間 2026-12-03（週四），Sprint 48 到 12/4（週五）為止。
+ * 先執行 `npm run build`，再 `npm run test:e2e`。
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { calls, open } from "./helpers.mjs";
+
+const TZ = "Asia/Taipei";
+const NOW = new Date("2026-12-03T09:30:00+08:00");
+
+const item = (id, title, more = {}) => ({
+  id,
+  title,
+  state: "Active",
+  kind: "Task",
+  project: "產品",
+  assignedTo: "王小明",
+  changed: "2026-12-02T08:00:00Z",
+  priority: 2,
+  webUrl: `https://ado.test/c/產品/_workitems/edit/${id}`,
+  ...more,
+});
+const sprint = (n, start, finish, current = false) => ({ id: `it-${n}`, name: `Sprint ${n}`, path: `產品\\Sprint ${n}`, start, finish, current });
+
+const STORY = item(500, "結帳流程改版", { kind: "User Story", assignedTo: "李大同" });
+const DONE_STORY = item(510, "會員中心的大頭貼", { kind: "User Story", assignedTo: "陳美玲" });
+const ITEMS = [
+  STORY,
+  item(501, "畫結帳頁的設計稿", { state: "Closed" }),
+  item(502, "串接付款服務", { changed: "2026-11-25T08:00:00Z" }),
+  item(503, "補結帳流程的測試", { state: "New", assignedTo: null }),
+  item(511, "上傳大頭貼", { state: "Closed", assignedTo: "陳美玲" }),
+  item(512, "裁切大頭貼", { state: "Closed", assignedTo: "陳美玲" }),
+  item(520, "登入頁在窄螢幕跑版", { kind: "Bug", assignedTo: "李大同" }),
+];
+const DATA = {
+  items: ITEMS,
+  links: [
+    [501, 500],
+    [502, 500],
+    [503, 500],
+    [511, 510],
+    [512, 510],
+  ],
+  parents: [DONE_STORY],
+  truncated: false,
+};
+
+const desktop = (more = {}) => ({
+  ado_account: { url: "https://ado.test/c", name: "王小明" },
+  ado_work_items: [[]],
+  ado_work_item_filters: { projects: ["產品"], kinds: ["Task", "Bug", "User Story"] },
+  ado_teams: [[{ id: "team-1", name: "產品團隊", default: true, mine: true }]],
+  ado_team_iterations: [[sprint(47, "2026-11-09T00:00:00Z", "2026-11-20T00:00:00Z"), sprint(48, "2026-11-23T00:00:00Z", "2026-12-04T00:00:00Z", true), sprint(49, "2026-12-07T00:00:00Z", "2026-12-18T00:00:00Z")]],
+  ado_sprint_items: [DATA],
+  ado_work_item_states: { $by: "kind", values: { "User Story": ["New", "Active", "Resolved", "Closed", "Removed"], Task: ["New", "Active", "Closed", "Removed"], Bug: ["New", "Active", "Resolved", "Closed"] } },
+  ...more,
+});
+
+/** 從鈴鐺的 Sprint 提醒打開。 */
+async function openReview(more) {
+  const opened = await open({ desktop: desktop(more), timezoneId: TZ, now: NOW });
+  const { page } = opened;
+  await page.locator("#top-notifications").click();
+  const notice = page.locator("#notif-sprint");
+  await notice.waitFor();
+  const view = page.locator(".sr-page");
+  return { ...opened, notice, view };
+}
+
+const updates = async (page) => (await calls(page)).filter((c) => c.cmd === "ado_work_item_update").map((c) => [c.args.id, c.args.change]);
+
+test("Sprint 收尾檢查：鈴鐺提醒、完成幾件與要注意的、依上層分組，關閉底下都完成的上層", async () => {
+  const { page, context, errors, notice, view } = await openReview();
+  assert.match(await notice.textContent(), /Sprint 48 還剩 2 個工作天/);
+  assert.match(await notice.textContent(), /你還有 1 件沒完成・團隊共 3 件/);
+  await notice.locator(".notif-open").click();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  assert.equal(await view.locator("h1").textContent(), "Sprint 48 收尾檢查");
+  assert.equal(await view.locator(".sr-left").textContent(), "還剩 2 個工作天");
+  // 算 Task 與 Bug（底下沒有子項目的），上層不算：6 件完成 3 件。
+  assert.equal(await view.locator(".sr-big b").textContent(), "3");
+  assert.equal(await view.locator(".sr-big em").textContent(), "50%");
+  const chips = await view.locator(".sr-chip").evaluateAll((list) => list.map((b) => `${b.dataset.warning}=${b.querySelector("b").textContent}`));
+  assert.deepEqual(chips, ["open=3", "unassigned=1", "closable=1", "stale=1"]);
+  // 依上層：還有沒完成的在前；底下都完成、自己還沒關的上層有「關閉」；沒有上層的放最後。
+  const cards = await view.locator(":scope > .sr-card").evaluateAll((list) => list.map((c) => c.dataset.id ?? "-"));
+  assert.deepEqual(cards, ["500", "510", "-"]);
+  const first = view.locator('.sr-card[data-id="500"]');
+  assert.match(await first.locator(".sr-progress").textContent(), /完成 1／3/);
+  assert.match(await first.locator('.sr-row[data-id="502"]').textContent(), /8 天沒更新/);
+  assert.match(await first.locator('.sr-row[data-id="503"]').textContent(), /沒有指派/);
+  await view.locator('.sr-card[data-id="510"] .sr-close').click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_update"));
+  assert.deepEqual(await updates(page), [[510, { state: "Closed", rev: null }]]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("Sprint 收尾檢查：只看還沒完成的，全選移到下一個 Sprint（先列出來確認）", async () => {
+  const { page, context, errors, notice, view } = await openReview();
+  await notice.locator(".notif-open").click();
+  await view.locator('.sr-chip[data-warning="open"]').click();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-page .sr-row").length === 3);
+  assert.equal(await view.locator(".sr-bulk-count").textContent(), "勾選要一起改的項目");
+  await view.locator(".sr-bulk .sr-check").check();
+  assert.equal(await view.locator(".sr-bulk-count").textContent(), "已選 3 件");
+  await view.locator(".sr-bulk .sr-move").click();
+  const dialog = page.locator("dialog.sr-move-dialog[open]");
+  await dialog.waitFor();
+  assert.equal(await dialog.locator("h2").textContent(), "移到 Sprint 49");
+  assert.equal(await dialog.locator(".sr-move-item").count(), 3);
+  // 取消勾選一項：只移兩項。
+  await dialog.locator(".sr-move-item", { hasText: "登入頁在窄螢幕跑版" }).locator("input").uncheck();
+  assert.equal(await dialog.locator("button[type=submit]").textContent(), "移過去（2 件）");
+  await dialog.locator("button[type=submit]").click();
+  await dialog.waitFor({ state: "detached" });
+  assert.deepEqual(await updates(page), [
+    [502, { iteration: "產品\\Sprint 49", rev: null }],
+    [503, { iteration: "產品\\Sprint 49", rev: null }],
+  ]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("Sprint 收尾檢查：依人分組，沒有指派的放最後，可以全部指派給我；從指令面板打開", async () => {
+  const { page, context, errors, view } = await openReview();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+Shift+P");
+  await page.locator("dialog.palette[open] input").fill("Sprint 收尾檢查");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  await view.locator(".sr-seg button", { hasText: "依人" }).click();
+  const people = await view.locator(".sr-person").allTextContents();
+  assert.deepEqual(people, ["王小明", "李大同", "陳美玲", "沒有指派"]);
+  await view.locator(".sr-take").click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_update"));
+  assert.deepEqual(await updates(page), [[503, { assignToMe: true, rev: null }]]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -49,6 +49,7 @@ import { openWorkItemById } from "./quick-open.ts";
 import { patLabel } from "../pat-expiry.ts";
 import { settingsDialog } from "./settings-ui.ts";
 import { barShortcuts, toggleWorkItemShortcut } from "./work-items-panel.ts";
+import { checkSprintReminder, openSprintReview, sprintReminder } from "./sprint-review.ts";
 import { sameShortcut } from "../wiki-shortcuts.ts";
 
 type Due = DueEntry<AdoWorkItem>;
@@ -121,11 +122,17 @@ function unreadGroups(now: Date): [string, number][] {
   const pat = patEntry(now);
   const groups: [string, number][] = [
     [t("權杖快到期"), pat && !read.has(patReadKey(pat, now)) ? 1 : 0],
+    [t("Sprint 快結束了"), sprintUnread() ? 1 : 0],
     [t("今天到期"), due.filter((e) => e.when === "today").length],
     [t("已過期"), due.filter((e) => e.when === "overdue").length],
     [t("新指派或有更新"), fresh.length],
   ];
   return groups.filter(([, n]) => n > 0);
+}
+
+function sprintUnread(): boolean {
+  const s = sprintReminder();
+  return !!s && !read.has(s.key);
 }
 
 function unreadCount(now = new Date()): number {
@@ -244,6 +251,8 @@ function schedule(now: Date): void {
 export async function checkDue(fetch = true): Promise<void> {
   if (!available()) return renderBell();
   remindPat();
+  // Sprint 快結束：半小時內看過就不再問伺服器（和目標日期的提醒分開，關掉目標日期提醒也照樣提醒）。
+  void checkSprintReminder().then((changed) => changed && render());
   if (!dueOn()) {
     clearTimeout(timer);
     return render();
@@ -297,6 +306,8 @@ function markAllRead(): void {
   for (const e of entries(now)) read.add(dueReadKey(e, now));
   const pat = patEntry(now);
   if (pat) read.add(patReadKey(pat, now));
+  const sprint = sprintReminder();
+  if (sprint) read.add(sprint.key);
   for (const n of notices) for (const k of noticeKeys(n)) read.add(k);
   saveRead();
   render();
@@ -518,6 +529,18 @@ function fill(): void {
     });
     item.id = "notif-pat";
     group("pat", t("權杖快到期"), [item]);
+  }
+  // Sprint 快結束：還剩幾個工作天、我的與團隊還沒完成的，點了打開收尾檢查。
+  const sprint = sprintReminder();
+  if (sprint) {
+    const title = t("{sprint} 還剩 {n} 個工作天", { sprint: sprint.sprint, n: sprint.left });
+    const meta = sprint.team ? t("你還有 {mine} 件沒完成・團隊共 {team} 件", { mine: sprint.mine, team: sprint.team }) : t("都完成了・按一下看收尾檢查");
+    const item = row(title, meta, !read.has(sprint.key), () => {
+      markRead(sprint.key);
+      void openSprintReview();
+    });
+    item.id = "notif-sprint";
+    group("sprint", t("Sprint 快結束了"), [item]);
   }
   const list = entries(now);
   const of = (when: Due["when"]) => list.filter((e) => e.when === when).map((e) => dueRow(e, now));
