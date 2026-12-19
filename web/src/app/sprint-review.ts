@@ -22,6 +22,7 @@ import {
   type Warning,
   byPerson,
   currentSprint,
+  inAreas,
   isDone,
   nextSprint,
   sprintDay,
@@ -33,6 +34,7 @@ import * as storage from "../storage.ts";
 import { fillAvatar } from "../ui/avatars.ts";
 import { icon } from "../ui/icons.ts";
 import { type MenuEntry, setupMenu } from "../ui/menu.ts";
+import { MultiSelect } from "../ui/multi-select.ts";
 import { progressBar } from "../ui/progress-bar.ts";
 import { announce, toast } from "../ui/toast.ts";
 import { shortcutHue, shortcutInitial } from "../wiki-shortcuts.ts";
@@ -63,6 +65,8 @@ const view = {
 interface Loaded {
   project: string;
   team: string;
+  /** 專案的區域（讀不到時是空的，不顯示區域的選單）。 */
+  areas: string[];
   sprints: AdoTeamIteration[];
   sprint: AdoTeamIteration;
   data: SprintData;
@@ -84,17 +88,58 @@ function button(className: string, text: string, run: () => void): HTMLButtonEle
 
 const groupMode = (): GroupMode => (storage.load(GROUP_KEY) === "person" ? "person" : "story");
 
-/** 預設專案（沒設定時用第一個專案）、團隊與團隊的 Sprint。 */
-async function loadScope(): Promise<Omit<Loaded, "data" | "sprint"> & { sprint: AdoTeamIteration | null }> {
+type Scope = Omit<Loaded, "data" | "sprint"> & { sprint: AdoTeamIteration | null };
+
+/** 預設專案（沒設定時用第一個專案）、團隊與團隊的 Sprint、專案的區域（團隊與區域一起問）。 */
+async function loadScope(): Promise<Scope> {
   const d = desktop!;
   const settings = app.settings.value;
   const project = settings.adoDefaultProject || (await d.adoWorkItemFilters()).projects[0];
   if (!project) throw new Error(t("找不到專案：請先在「設定 → Azure DevOps」選預設專案"));
-  const team = sprintTeam(await d.adoTeams(project), project, settings);
+  const [teams, scope] = await Promise.all([d.adoTeams(project), d.adoWorkItemScope(project).catch(() => ({ areas: [] as string[] }))]);
+  const team = sprintTeam(teams, project, settings);
   if (!team) throw new Error(t("「{project}」沒有團隊，看不到 Sprint", { project }));
   const sprints = await d.adoTeamIterations(project, team.id);
   const chosen = view.sprint ? sprints.find((s) => s.path === view.sprint) : undefined;
-  return { project, team: team.name, sprints, sprint: chosen ?? currentSprint(sprints, new Date()) };
+  return { project, team: team.name, areas: scope.areas, sprints, sprint: chosen ?? currentSprint(sprints, new Date()) };
+}
+
+// ---- 區域：記住每個專案上次選的（含子區域）；鈴鐺提醒也只算選的區域 ----
+
+const areasKey = (project: string) => `sprint-review-areas:${project}`;
+
+/** 這個專案選的區域（已經不存在的拿掉）；沒選是所有區域。 */
+function chosenAreas(project: string, all: readonly string[]): string[] {
+  try {
+    const saved: unknown = JSON.parse(storage.load(areasKey(project)) ?? "[]");
+    return Array.isArray(saved) ? saved.filter((a): a is string => typeof a === "string" && (!all.length || all.includes(a))) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 區域的選單：整個程式共用一個（換 Sprint、重畫時把同一個按鈕放回標題列）。 */
+let areaPick: MultiSelect | null = null;
+let areaProject = "";
+let areaChanged: (() => void) | null = null;
+
+function areaButton(project: string, areas: readonly string[]): HTMLElement {
+  areaPick ??= new MultiSelect({
+    label: t("區域"),
+    all: t("所有區域"),
+    onChange: (v) => {
+      storage.save(areasKey(areaProject), JSON.stringify(v));
+      view.filter = null;
+      view.selected.clear();
+      areaChanged?.();
+    },
+  });
+  areaProject = project;
+  // 區域路徑的第一層是專案本身：省略（專案的根就寫專案名稱）。
+  areaPick.setOptions(areas.map((a): [string, string] => [a, a === project ? project : a.slice(project.length + 1)]));
+  areaPick.value = chosenAreas(project, areas);
+  areaPick.el.classList.add("sr-area");
+  return areaPick.el;
 }
 
 /** 各類型可以設定的狀態（每個類型讀一次）。 */
@@ -393,7 +438,7 @@ function moveDialog(ctx: Ctx, next: AdoTeamIteration, items: AdoWorkItem[]): voi
 }
 
 /** 上方：標題、日期、剩幾個工作天；右邊選 Sprint、依 Story／依人、所有人／只看我。 */
-function header(ctx: Ctx | null, scope: { team: string; sprint: AdoTeamIteration | null; sprints: AdoTeamIteration[] } | null, redraw: () => void): HTMLElement {
+function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => void): HTMLElement {
   const head = el("div", "sr-head");
   const titles = el("div", "sr-titles");
   const sprint = scope?.sprint;
@@ -443,6 +488,7 @@ function header(ctx: Ctx | null, scope: { team: string; sprint: AdoTeamIteration
     view.who = who.value === "me" ? "me" : "all";
     ctx?.rerender();
   });
+  if (scope?.areas.length) head.append(areaButton(scope.project, scope.areas));
   head.append(seg, who);
   // 篩選「要注意的」時用下面那一列的按鈕（移勾選的），上面不再放一個一樣的。
   if (ctx?.next && !view.filter) head.append(moveButton(ctx, () => [...ctx.summary.warnings.open, ...ctx.summary.groups.map((g) => g.parent).filter((p): p is AdoWorkItem => !!p && !isDone(p) && ctx.loaded.data.items.some((w) => w.id === p.id))]));
@@ -490,12 +536,6 @@ function cards(ctx: Ctx): HTMLElement {
   return box;
 }
 
-/** 只看我：我的項目，加上它們的上層（上層照樣分組用）。 */
-function onlyMine(data: SprintData, me: string): SprintData {
-  const parentIds = new Set(data.links.map(([, p]) => p));
-  return { ...data, items: data.items.filter((w) => w.assignedTo === me || parentIds.has(w.id)) };
-}
-
 /** 畫出收尾檢查，開始讀取。 */
 function draw(body: HTMLElement): void {
   if (!desktop) return;
@@ -503,19 +543,23 @@ function draw(body: HTMLElement): void {
   body.replaceChildren(page);
   const redraw = () => draw(body);
   page.append(header(null, null, redraw), el("p", "sr-note-line", t("讀取中…")));
-  let scope: Awaited<ReturnType<typeof loadScope>> | null = null;
+  let scope: Scope | null = null;
   let loaded: Loaded | null = null;
+  // 換了區域：重畫目前開著的這一頁（不用再問伺服器）。
+  areaChanged = () => render();
 
   const render = () => {
     if (!loaded || !page.isConnected) return;
     const now = new Date();
     const me = app.ado?.account?.name ?? "";
-    const data = view.who === "me" ? onlyMine(loaded.data, me) : loaded.data;
+    const areas = chosenAreas(loaded.project, loaded.areas);
+    // 只看我、選的區域：上下層照全部的資料判斷（見 summarize）。
+    const keep = (w: AdoWorkItem) => (view.who !== "me" || w.assignedTo === me) && inAreas(w.area, areas);
     const ctx: Ctx = {
       now,
       me,
       loaded,
-      summary: summarize(data, now),
+      summary: summarize(loaded.data, now, keep),
       next: nextSprint(loaded.sprints, loaded.sprint),
       rerender: render,
       reload: () => void fetchItems(),
@@ -537,13 +581,13 @@ function draw(body: HTMLElement): void {
     };
     const out: HTMLElement[] = [header(ctx, loaded, redraw), cards(ctx)];
     if (loaded.data.truncated) out.push(el("p", "sr-note-line", t("這個 Sprint 的工作項目太多，只列出前 600 個")));
-    if (!ctx.summary.counted.length) out.push(el("p", "sr-note-line", view.who === "me" ? t("這個 Sprint 沒有指派給你的工作項目") : t("這個 Sprint 還沒有工作項目")));
+    if (!ctx.summary.counted.length) out.push(el("p", "sr-note-line", view.who === "me" ? t("這個 Sprint 沒有指派給你的工作項目") : areas.length ? t("選的區域在這個 Sprint 沒有工作項目") : t("這個 Sprint 還沒有工作項目")));
     else if (view.filter) out.push(...warningList(ctx, view.filter));
     else out.push(...(groupMode() === "person" ? personList(ctx) : storyList(ctx)));
-    const keep = body.closest<HTMLElement>(".issue-scroll, .issue-body")?.scrollTop ?? 0;
+    const top = body.closest<HTMLElement>(".issue-scroll, .issue-body")?.scrollTop ?? 0;
     page.replaceChildren(...out);
     const scroller = body.closest<HTMLElement>(".issue-scroll, .issue-body");
-    if (scroller) scroller.scrollTop = keep;
+    if (scroller) scroller.scrollTop = top;
   };
 
   const fail = (e: unknown) => {
@@ -556,7 +600,7 @@ function draw(body: HTMLElement): void {
     const sprint = scope.sprint;
     try {
       const data = await desktop!.adoSprintItems(scope.project, sprint.path);
-      loaded = { project: scope.project, team: scope.team, sprints: scope.sprints, sprint, data };
+      loaded = { project: scope.project, team: scope.team, areas: scope.areas, sprints: scope.sprints, sprint, data };
       render();
     } catch (e) {
       fail(e);
@@ -622,7 +666,8 @@ export async function checkSprintReminder(): Promise<boolean> {
     if (!sprint || left === null || left < 1 || left > REMIND_WORKDAYS) reminder = null;
     else {
       const data = await desktop!.adoSprintItems(scope.project, sprint.path);
-      const s = summarize(data, now);
+      const areas = chosenAreas(scope.project, scope.areas);
+      const s = summarize(data, now, (w) => inAreas(w.area, areas));
       const me = app.ado?.account?.name ?? "";
       reminder = { key: `sprint:${sprint.path}`, sprint: sprint.name, left, mine: s.warnings.open.filter((w) => w.assignedTo === me).length, team: s.warnings.open.length };
     }

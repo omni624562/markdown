@@ -1571,4 +1571,5 @@ export const ui: Record<string, Translation> = {
   "「{team}」現在沒有進行中的 Sprint：在上面選一個": "“{team}” has no current Sprint: pick one above",
   "Azure DevOps：Sprint 收尾檢查": "Azure DevOps: Sprint review",
   "Sprint 收尾檢查：這個 Sprint 完成了多少、還剩哪些": "Sprint review: how much of this Sprint is done and what’s left",
+  "選的區域在這個 Sprint 沒有工作項目": "The chosen areas have no work items in this Sprint",
 };

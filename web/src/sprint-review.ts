@@ -65,13 +65,26 @@ export function staleDays(w: AdoWorkItem, now: Date): number | null {
   return Math.max(0, days(localDay(now)) - days(localDay(new Date(at))));
 }
 
-export function summarize(data: SprintData, now: Date): SprintSummary {
+/** 區域在選的其中一個底下（含子區域）；沒有選是不限。 */
+export function inAreas(area: string | null | undefined, areas: readonly string[]): boolean {
+  if (!areas.length) return true;
+  return !!area && areas.some((a) => area === a || area.startsWith(`${a}\\`));
+}
+
+/**
+ * 整理一個 Sprint。`keep` 只看其中一部分（只看我、選的區域）：上下層照全部的資料判斷
+ * （上層不會因為子項目沒列出來就被當成 Task 算進去），「可以關閉的上層」也看它底下全部的項目。
+ */
+export function summarize(data: SprintData, now: Date, keep: (w: AdoWorkItem) => boolean = () => true): SprintSummary {
   const live = data.items.filter((w) => !isRemoved(w));
   const inSprint = new Map(live.map((w) => [w.id, w]));
   const parentOf = new Map(data.links.map(([child, parent]) => [child, parent]));
   // 有子項目在這個 Sprint 的：上層，本身不算。
   const hasChildren = new Set(live.map((w) => parentOf.get(w.id)).filter((p): p is number => p !== undefined && inSprint.has(p)));
-  const counted = live.filter((w) => !hasChildren.has(w.id));
+  const leaves = live.filter((w) => !hasChildren.has(w.id));
+  // 底下還有沒完成的上層（包括沒列出來的那些）：不算可以關閉。
+  const unfinished = new Set(leaves.filter((w) => !isDone(w)).map((w) => parentOf.get(w.id)));
+  const counted = leaves.filter(keep);
   const states = new Map<string, number>();
   for (const w of counted) states.set(w.state, (states.get(w.state) ?? 0) + 1);
 
@@ -94,7 +107,7 @@ export function summarize(data: SprintData, now: Date): SprintSummary {
     if ((ra === 1) !== (rb === 1)) return ra === 1 ? 1 : -1;
     return (a.parent?.id ?? 0) - (b.parent?.id ?? 0);
   });
-  const closable = list.filter((g) => g.parent && g.done === g.items.length && !isDone(g.parent) && !isRemoved(g.parent)).map((g) => g.parent!);
+  const closable = list.filter((g) => g.parent && !unfinished.has(g.parent.id) && !isDone(g.parent) && !isRemoved(g.parent)).map((g) => g.parent!);
   const open = counted.filter((w) => !isDone(w));
   return {
     counted,

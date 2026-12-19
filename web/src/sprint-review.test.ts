@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { byPerson, currentSprint, nextSprint, summarize, workdaysLeft } from "./sprint-review.ts";
+import { byPerson, currentSprint, inAreas, nextSprint, summarize, workdaysLeft } from "./sprint-review.ts";
 
 const NOW = new Date("2026-12-17T10:00:00+08:00"); // 週四
 const item = (id: number, state: string, more: Record<string, unknown> = {}) => ({
@@ -116,4 +116,44 @@ test("目前的 Sprint 與下一個 Sprint", () => {
   assert.equal(nextSprint(list, list[2]), null);
   const undated = [sprint(1, null, null), sprint(2, null, null)];
   assert.equal(nextSprint(undated, undated[0])?.name, "Sprint 2");
+});
+
+test("區域：選的區域含子區域；沒選是不限", () => {
+  assert.equal(inAreas("產品\\前端", ["產品\\前端"]), true);
+  assert.equal(inAreas("產品\\前端\\結帳", ["產品\\前端"]), true);
+  assert.equal(inAreas("產品\\前端組", ["產品\\前端"]), false, "名字開頭一樣的不算子區域");
+  assert.equal(inAreas("產品\\後端", ["產品\\前端"]), false);
+  assert.equal(inAreas(null, ["產品\\前端"]), false);
+  assert.equal(inAreas(null, []), true);
+});
+
+test("只看一部分（區域、只看我）：上層照全部的資料判斷，底下有沒列出的未完成項目時不算可以關閉", () => {
+  const data = {
+    items: [
+      item(1, "Active", { kind: "User Story" }),
+      item(2, "Closed", { area: "產品\\前端" }),
+      item(3, "Active", { area: "產品\\後端" }),
+      item(4, "Closed", { area: "產品\\前端" }),
+    ],
+    links: [
+      [2, 1],
+      [3, 1],
+    ] as [number, number][],
+    parents: [],
+  };
+  const s = summarize(data, NOW, (w) => inAreas(w.area, ["產品\\前端"]));
+  assert.deepEqual(
+    s.counted.map((w) => w.id),
+    [2, 4],
+    "上層（1）不會因為子項目被篩掉就算成一件",
+  );
+  assert.equal(s.done, 2);
+  assert.deepEqual(s.closable, [], "後端的 3 還沒完成：上層不能關");
+  assert.deepEqual(
+    s.groups.map((g) => [g.parent?.id ?? null, g.items.map((w) => w.id)]),
+    [
+      [1, [2]],
+      [null, [4]],
+    ],
+  );
 });
