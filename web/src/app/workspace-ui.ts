@@ -31,7 +31,7 @@ import { icon } from "../ui/icons.ts";
 import { HOSTKEY_DECLINED, SshDialog, jumpPasswordHost } from "../ui/ssh-dialog.ts";
 import { TagsPanel } from "../ui/tags-panel.ts";
 import { TasksPanel } from "../ui/tasks-panel.ts";
-import { busy,  announce, progressToast, toast } from "../ui/toast.ts";
+import { busy, announce, progressToast, toast } from "../ui/toast.ts";
 import { WebDavDialog } from "../ui/webdav-dialog.ts";
 import { WorkspaceIndex, type OpenDoc, type IndexedDoc } from "../workspace-index.ts";
 import { refreshTitlePins } from "./title-pins.ts";

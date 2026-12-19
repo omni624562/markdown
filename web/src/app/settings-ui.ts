@@ -17,7 +17,7 @@ import { sureFixes } from "../terms.ts";
 import type { SettingsDialog } from "../ui/settings-dialog.ts";
 import { SIDEBAR_WIDTH, clampSidebarWidth, rightPanelMax, setupSidebarResize } from "../ui/sidebar-resize.ts";
 import { setupSplitter } from "../ui/splitter.ts";
-import { busy,  announce, toast } from "../ui/toast.ts";
+import { busy, announce, toast } from "../ui/toast.ts";
 import { versionLabel, versionDetail, versionTooltip } from "../updater.ts";
 import { applyActivityLayout, openUrl, openWelcome, openChangelog, panelOrder, PANEL_LABELS, PANEL_ICONS, addActivityCommand } from "./activity-bar.ts";
 import { showShortcuts } from "./shortcuts-dialog.ts";
@@ -160,11 +160,11 @@ export async function convertToTraditional(ranges?: readonly { from: number; to:
     return;
   }
   app.editor.view.dispatch({ changes, userEvent: "input.s2t" });
-  toast(
+  // 文字已經換了，看得到：只讓螢幕閱讀器念。
+  announce(
     targets.length
       ? t("已轉成繁體（選取範圍，{n} 處；可以按 Ctrl+Z 復原）。", { n: changes.length })
       : t("已轉成繁體（整份文件，{n} 處；可以按 Ctrl+Z 復原）。", { n: changes.length }),
-    { tone: "success" },
   );
 }
 

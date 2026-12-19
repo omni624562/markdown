@@ -18,7 +18,7 @@ import { fenceLanguage, isMarkdownName } from "../repo-links.ts";
 import { icon } from "../ui/icons.ts";
 import type { IssueSource } from "../ui/issue-view.ts";
 import type { LightboxItem } from "../ui/lightbox.ts";
-import { busy,  toast } from "../ui/toast.ts";
+import { busy, toast } from "../ui/toast.ts";
 import {
   type ZipEntry,
   type ZipListing,

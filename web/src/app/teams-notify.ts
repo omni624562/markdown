@@ -12,7 +12,7 @@
 import { type AdoWorkItemDetail, desktop, type TeamsOpened } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { teamsAppUrl, teamsChatUrl, teamsPeople } from "../teams-link.ts";
-import { busy,  toast } from "../ui/toast.ts";
+import { busy, toast } from "../ui/toast.ts";
 import { icon } from "../ui/icons.ts";
 import * as storage from "../storage.ts";
 import type { MenuEntry } from "../ui/menu.ts";

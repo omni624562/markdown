@@ -12,7 +12,7 @@ import { t } from "../i18n.ts";
 import { basename } from "../paths.ts";
 import { askText } from "../ui/choice.ts";
 import { Picker } from "../ui/picker.ts";
-import { busy,  toast } from "../ui/toast.ts";
+import { announce, busy, toast } from "../ui/toast.ts";
 import { compareWithOld } from "./compare-old.ts";
 import { openGitHistory } from "./git-history.ts";
 import { openWorkItemDraft } from "./work-item-draft.ts";
@@ -158,7 +158,8 @@ async function checkoutBranch(name: string): Promise<void> {
     toast(t("有分頁還沒存檔，請先存檔再切換分支。"), { tone: "error" });
     return;
   }
-  toast(await desktop.gitCheckout(name), { tone: "success" });
+  // 狀態列與原始碼控制會顯示新的分支：只讓螢幕閱讀器念。
+  announce(await desktop.gitCheckout(name));
   await gitPanel?.refresh();
   await app.fileTree?.refresh();
 }
@@ -167,7 +168,7 @@ async function createBranch(): Promise<string | null> {
   if (!desktop) return null;
   const name = await askText(t("建立新分支"), t("分支名稱（例如 draft、fix-typo，不能有空白）："), "", t("建立"));
   if (!name?.trim()) return null;
-  toast(await desktop.gitCreateBranch(name.trim()), { tone: "success" });
+  announce(await desktop.gitCreateBranch(name.trim()));
   await gitPanel?.refresh();
   return name.trim();
 }

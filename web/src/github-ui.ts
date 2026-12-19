@@ -7,7 +7,7 @@ import { ago, repoNameFrom } from "./github-text.ts";
 import { t } from "./i18n.ts";
 import { askText, choose } from "./ui/choice.ts";
 import { Picker } from "./ui/picker.ts";
-import { busy,  toast, announce } from "./ui/toast.ts";
+import { busy, toast, announce } from "./ui/toast.ts";
 
 export interface GitHubHooks {
   /** 目前開啟的資料夾。 */
@@ -126,12 +126,9 @@ export class GitHub {
       wait.dismiss();
       if (!folder) return;
       await this.#hooks.openFolder(folder);
-      toast(
-        folder.existing
-          ? t("「{name}」之前已經下載過，已直接開啟", { name: folder.name })
-          : t("已下載並開啟「{name}」，之後在「原始碼控制」就能同步", { name: folder.name }),
-        { tone: "success", duration: 8000 },
-      );
+      // 打開的資料夾看得到：新下載的不跳通知；之前下載過的說一聲（沒有重新下載）。
+      if (folder.existing) toast(t("「{name}」之前已經下載過，已直接開啟", { name: folder.name }), { tone: "success", duration: 8000 });
+      else announce(t("已下載並開啟「{name}」，之後在「原始碼控制」就能同步", { name: folder.name }));
       this.#hooks.changed();
     } catch (e) {
       wait.dismiss();

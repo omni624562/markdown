@@ -6,7 +6,7 @@
 import { desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { choose } from "../ui/choice.ts";
-import { busy,  toast } from "../ui/toast.ts";
+import { busy, toast } from "../ui/toast.ts";
 import type { SheetSaver } from "./sheet-edit.ts";
 
 /** 比對附件網址用：不分大小寫、不看 `?fileName=` 這類參數。 */

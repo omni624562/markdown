@@ -12,7 +12,7 @@ import * as storage from "../storage.ts";
 import { choose } from "../ui/choice.ts";
 import type { IssueSource } from "../ui/issue-view.ts";
 import { type LightboxItem, openGallery, openLightbox } from "../ui/lightbox.ts";
-import { busy,  announce, toast } from "../ui/toast.ts";
+import { busy, announce, toast } from "../ui/toast.ts";
 import { recentEditor } from "../wiki-coedit.ts";
 import { isWikiShortcut } from "../wiki-shortcuts.ts";
 import { wikiPageLink, pageName, flattenPages } from "../wiki-text.ts";

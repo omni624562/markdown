@@ -8,7 +8,7 @@ import { compressImage, formatBytes } from "../image-compress.ts";
 import { markdownUrl } from "../paths.ts";
 import type { PreviewPlugin } from "../preview.ts";
 import type { WikiTarget } from "../session.ts";
-import { busy,  announce, toast } from "../ui/toast.ts";
+import { busy, announce, toast } from "../ui/toast.ts";
 import { imageRepoPath } from "../wiki-text.ts";
 import { app } from "./context.ts";
 import { offlineImage } from "./offline-copies.ts";

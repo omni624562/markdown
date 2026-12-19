@@ -10,7 +10,7 @@ import { changelogVersions, notesBetween } from "./release-notes.ts";
 import type { SettingsStore } from "./settings.ts";
 import * as storage from "./storage.ts";
 import { showRelease } from "./ui/release-dialog.ts";
-import { busy,  announce, toast } from "./ui/toast.ts";
+import { busy, announce, toast } from "./ui/toast.ts";
 
 const FIRST_CHECK_DELAY = 8000;
 /** 更新後列出改動時最多列幾個版本（從很舊的版本更新上來時不要列一大串）。 */

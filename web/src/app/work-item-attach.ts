@@ -4,7 +4,7 @@
  */
 import { desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
-import { busy,  toast } from "../ui/toast.ts";
+import { busy, toast } from "../ui/toast.ts";
 import { imageFiles } from "./image-paste.ts";
 import { pastedName } from "../attachments.ts";
 import { issueView } from "./wiki-edit.ts";
