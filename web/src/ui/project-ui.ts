@@ -385,8 +385,8 @@ export class ProjectUi {
           duration: 8000,
         });
       } else {
+        // Claude 的視窗會自己出現，不用再說一次。
         await this.#d.projectOpenClaude(p.path);
-        toast(t("正在用 Claude 開啟「{name}」", { name: p.label }));
       }
     } catch (e) {
       toast(message(e), { tone: "error", duration: 10000 });

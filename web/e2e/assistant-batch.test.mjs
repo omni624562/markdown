@@ -79,7 +79,7 @@ test("資料夾右鍵送出批次：顯示份數與費用，每份文件一則�
   assert.match(await dialog.textContent(), /例如「筆記\.摘要\.md」.*不會改到原檔/);
   assert.match(await dialog.textContent(), /會送到 Anthropic.*費用是平常的一半/);
   await dialog.getByRole("button", { name: "送出批次" }).click();
-  await page.locator(".toast", { hasText: "已送出批次：2 份文件" }).waitFor();
+  await page.locator(".toast", { hasText: "已送出批次（2 份文件）" }).waitFor();
   const [{ args }] = await called(page, "assistant_batch_create");
   assert.equal(args.request.folder, DIR);
   assert.equal(args.request.action, "摘要");

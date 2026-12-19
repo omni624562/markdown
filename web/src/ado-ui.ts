@@ -8,7 +8,7 @@ import { adoRepoNameFrom, isInsecureUrl } from "./ado-text.ts";
 import { t } from "./i18n.ts";
 import { askText, choose } from "./ui/choice.ts";
 import { Picker } from "./ui/picker.ts";
-import { toast, announce } from "./ui/toast.ts";
+import { busy,  toast, announce } from "./ui/toast.ts";
 
 export interface AdoHooks {
   /** 下載完成後開啟資料夾。 */
@@ -95,7 +95,7 @@ export class Ado {
       );
       if (ok !== "go") return false;
     }
-    const wait = toast(t("正在連線到 Azure DevOps…"), { duration: 60000 });
+    const wait = busy(t("正在連線到 Azure DevOps…"), { duration: 60000 });
     try {
       const account = await this.#d.adoConnect(url, pat);
       wait.dismiss();
@@ -140,7 +140,7 @@ export class Ado {
   async openRepo(): Promise<void> {
     if (!(await this.#ensure())) return;
     let repos: AdoRepo[];
-    const wait = toast(t("正在讀取儲存庫清單…"), { duration: 60000 });
+    const wait = busy(t("正在讀取儲存庫清單…"), { duration: 60000 });
     try {
       repos = await this.#d.adoRepos();
     } catch (e) {
@@ -177,7 +177,7 @@ export class Ado {
       return false;
     }
     if (!(await this.#ensure())) return false;
-    const wait = toast(t("正在讀取 Azure DevOps 專案…"), { duration: 60000 });
+    const wait = busy(t("正在讀取 Azure DevOps 專案…"), { duration: 60000 });
     let projects: string[];
     let repos: Promise<AdoRepo[]>;
     try {
@@ -237,7 +237,7 @@ export class Ado {
       name = repo?.name ?? null;
     }
     if (!name) return false;
-    const uploading = toast(t("正在上傳到 Azure DevOps…"), { duration: 600000 });
+    const uploading = busy(t("正在上傳到 Azure DevOps…"), { duration: 600000 });
     try {
       const url = await this.#d.adoPublish(project, name, where === "existing");
       uploading.dismiss();
@@ -258,7 +258,7 @@ export class Ado {
   }
 
   async #clone(repo: AdoRepo): Promise<void> {
-    const wait = toast(t("正在下載「{name}」…", { name: repo.name }), { duration: 600000 });
+    const wait = busy(t("正在下載「{name}」…", { name: repo.name }), { duration: 600000 });
     try {
       const folder = await this.#d.adoClone(repo.cloneUrl, repo.name);
       wait.dismiss();

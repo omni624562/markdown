@@ -4,7 +4,7 @@
  */
 import { desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
-import { toast } from "../ui/toast.ts";
+import { busy,  toast } from "../ui/toast.ts";
 import { imageFiles } from "./image-paste.ts";
 import { pastedName } from "../attachments.ts";
 import { issueView } from "./wiki-edit.ts";
@@ -22,7 +22,7 @@ export async function uploadAttachments(project: string, files: File[]): Promise
     return false;
   });
   if (!ok.length) return [];
-  const progress = toast(t("上傳中…（{n} 個檔案）", { n: ok.length }), { duration: 600_000 });
+  const progress = busy(t("上傳中…（{n} 個檔案）", { n: ok.length }));
   try {
     const out: { name: string; url: string }[] = [];
     for (const f of ok) out.push({ name: f.name, url: await desktop!.adoAttachmentUpload(project, f.name, await f.arrayBuffer()) });

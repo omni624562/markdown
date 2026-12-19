@@ -79,7 +79,8 @@ test("「☰」→「專案」→「在 Codex／Claude Code 開啟這個專案�
   await page.locator(".toast", { hasText: "請按左上角的「ChatGPT」切到「Codex」" }).waitFor();
   sub = await projectMenu(page);
   await sub.locator(":scope > button", { hasText: CLAUDE }).click();
-  await page.locator(".toast", { hasText: "正在用 Claude 開啟「產品筆記」" }).waitFor();
+  // Claude 的視窗會自己出現：不再跳提示。
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "project_open_claude"));
   const opened = (await calls(page)).filter((c) => c.cmd === "project_open_codex" || c.cmd === "project_open_claude");
   assert.deepEqual(opened, [
     { cmd: "project_open_codex", args: { path: ROOT } },
@@ -101,7 +102,7 @@ test("切換專案的「動作」與指令面板也有；原生端失敗時顯�
   assert.equal(await page.locator(".toast", { hasText: "正在用 Codex 開啟" }).count(), 0);
   await page.keyboard.press("Control+Alt+P");
   await page.locator("dialog[open] [role=option]", { hasText: CLAUDE }).click();
-  await page.locator(".toast", { hasText: "正在用 Claude 開啟「產品筆記」" }).waitFor();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "project_open_claude"));
   const claude = (await calls(page)).filter((c) => c.cmd === "project_open_claude");
   assert.deepEqual(claude.map((c) => c.args), [{ path: ROOT }]);
   assert.deepEqual(errors, []);

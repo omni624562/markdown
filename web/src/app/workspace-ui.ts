@@ -31,7 +31,7 @@ import { icon } from "../ui/icons.ts";
 import { HOSTKEY_DECLINED, SshDialog, jumpPasswordHost } from "../ui/ssh-dialog.ts";
 import { TagsPanel } from "../ui/tags-panel.ts";
 import { TasksPanel } from "../ui/tasks-panel.ts";
-import { announce, progressToast, toast } from "../ui/toast.ts";
+import { busy,  announce, progressToast, toast } from "../ui/toast.ts";
 import { WebDavDialog } from "../ui/webdav-dialog.ts";
 import { WorkspaceIndex, type OpenDoc, type IndexedDoc } from "../workspace-index.ts";
 import { refreshTitlePins } from "./title-pins.ts";
@@ -719,7 +719,7 @@ export async function openPath(path: string, line?: number, column?: number): Pr
 /** 從電腦上傳檔案到遠端資料夾（SSH、WebDAV）。 */
 export async function uploadFiles(dir: string, files: File[]): Promise<void> {
   if (!desktop || !app.fileTree || !files.length) return;
-  const progress = toast(t("上傳中…（{n} 個檔案）", { n: files.length }), { duration: 600_000 });
+  const progress = busy(t("上傳中…（{n} 個檔案）", { n: files.length }));
   let done = 0;
   try {
     for (const f of files) {

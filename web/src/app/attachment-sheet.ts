@@ -6,7 +6,7 @@
 import { desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { choose } from "../ui/choice.ts";
-import { toast } from "../ui/toast.ts";
+import { busy,  toast } from "../ui/toast.ts";
 import type { SheetSaver } from "./sheet-edit.ts";
 
 /** 比對附件網址用：不分大小寫、不看 `?fileName=` 這類參數。 */
@@ -31,7 +31,7 @@ export async function replaceAttachment(owner: { id: number; project: string }, 
     );
     if (choice !== "add") return null;
   }
-  const progress = toast(t("正在上傳「{name}」…", { name }), { duration: 600_000 });
+  const progress = busy(t("正在上傳「{name}」…", { name }), { duration: 600_000 });
   let next: string;
   try {
     next = await d.adoAttachmentUpload(owner.project, name, bytes.slice().buffer);
