@@ -500,6 +500,7 @@ fn main() {
             ado::ado_wiki_search,
             ado::ado_work_items_by_ids,
             ado::ado_work_item_parents,
+            ado::ado_sprint_items,
             ado::ado_work_item_children,
             ado::ado_attachment_upload,
             ado::ado_work_item_history,

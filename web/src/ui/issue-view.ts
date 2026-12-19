@@ -18,7 +18,7 @@ const BODY_CLASS = "markdown-body issue-body";
 const NO_ONE_TO_NOTIFY = (): string => t("沒有其他人可以通知：建立者和被指派的人只有你自己");
 
 export interface IssueOrigin {
-  kind: "ado" | "wiki" | "repo" | "image" | "pdf" | "office" | "today";
+  kind: "ado" | "wiki" | "repo" | "image" | "pdf" | "office" | "today" | "sprint";
   icon: string;
   text: string;
   /** 可以在這裡修改並存回（Excel、Word、PowerPoint 的內建檢視）：狀態列不標「唯讀」。 */

@@ -833,29 +833,7 @@ pub async fn ado_work_item_parents(
         });
     }
     crate::io::blocking_for(TIMEOUT, move || {
-        let list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
-        let what = tr!("讀取上層項目");
-        let links: Vec<(u64, u64)> = match get(
-            &a.url,
-            &pat,
-            &format!(
-                "/_apis/wit/workitems?ids={list}&fields=System.Id,System.Parent&errorPolicy=omit"
-            ),
-            &what,
-        ) {
-            Ok(res) => values(&res).iter().filter_map(parent_field).collect(),
-            Err(e) if e.contains("401") || e.contains("403") => return Err(e),
-            // 沒有 System.Parent 欄位的伺服器：改讀關聯（會帶回所有欄位，比較慢）。
-            Err(_) => {
-                let res = get(
-                    &a.url,
-                    &pat,
-                    &format!("/_apis/wit/workitems?ids={list}&$expand=relations&errorPolicy=omit"),
-                    &what,
-                )?;
-                values(&res).iter().filter_map(parent_relation).collect()
-            }
-        };
+        let links = parent_links(&a.url, &pat, &ids)?;
         let mut parent_ids: Vec<u64> = links.iter().map(|(_, p)| *p).collect();
         parent_ids.sort_unstable();
         parent_ids.dedup();
@@ -865,6 +843,108 @@ pub async fn ado_work_item_parents(
             fetch_work_items(&a.url, &pat, &parent_ids)?
         };
         Ok(WorkItemParents { links, parents })
+    })
+    .await
+}
+
+/// 這些工作項目（最多 200 個）各自的上層：(項目, 上層)。
+fn parent_links(base: &str, pat: &str, ids: &[u64]) -> Result<Vec<(u64, u64)>, String> {
+    let list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+    let what = tr!("讀取上層項目");
+    match get(
+        base,
+        pat,
+        &format!("/_apis/wit/workitems?ids={list}&fields=System.Id,System.Parent&errorPolicy=omit"),
+        &what,
+    ) {
+        Ok(res) => Ok(values(&res).iter().filter_map(parent_field).collect()),
+        Err(e) if e.contains("401") || e.contains("403") => Err(e),
+        // 沒有 System.Parent 欄位的伺服器：改讀關聯（會帶回所有欄位，比較慢）。
+        Err(_) => {
+            let res = get(
+                base,
+                pat,
+                &format!("/_apis/wit/workitems?ids={list}&$expand=relations&errorPolicy=omit"),
+                &what,
+            )?;
+            Ok(values(&res).iter().filter_map(parent_relation).collect())
+        }
+    }
+}
+
+/// Sprint 收尾檢查最多讀幾個工作項目（一個團隊一個 Sprint 很少超過）。
+const SPRINT_LIMIT: usize = 600;
+
+/// 一個 Sprint 的工作項目：專案裡反覆項目剛好是這個 Sprint 的（和清單的 Sprint 篩選一樣，不含底下的反覆項目）。
+pub(super) fn sprint_wiql(project: &str, iteration: &str) -> String {
+    format!(
+        "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = {} AND [System.IterationPath] = {} ORDER BY [System.Id] ASC",
+        wiql_string(project),
+        wiql_string(iteration)
+    )
+}
+
+/// Sprint 收尾檢查：Sprint 裡的工作項目、各自的上層（`links` 是 (項目, 上層)），
+/// 與不在這個 Sprint 裡的上層項目本身；超過上限時 `truncated` 是 true。
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SprintItems {
+    pub(super) items: Vec<WorkItem>,
+    pub(super) links: Vec<(u64, u64)>,
+    pub(super) parents: Vec<WorkItem>,
+    pub(super) truncated: bool,
+}
+
+/// Sprint 收尾檢查用：一個 Sprint 裡所有的工作項目（不只指派給我的，最多 600 個），連同上層項目。
+#[tauri::command]
+pub async fn ado_sprint_items(
+    app: AppHandle,
+    project: String,
+    iteration: String,
+) -> Result<SprintItems, String> {
+    let (a, pat) = require(&app)?;
+    crate::io::blocking_for(TIMEOUT, move || {
+        let res = post(
+            &a.url,
+            &pat,
+            &format!("/_apis/wit/wiql?$top={}", SPRINT_LIMIT + 1),
+            &serde_json::json!({ "query": sprint_wiql(&project, &iteration) }),
+            &tr!("讀取 Sprint 的工作項目"),
+        )?;
+        let mut ids: Vec<u64> = res
+            .get("workItems")
+            .and_then(Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter_map(|w| w.get("id").and_then(Value::as_u64))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let truncated = ids.len() > SPRINT_LIMIT;
+        ids.truncate(SPRINT_LIMIT);
+        let mut items = vec![];
+        let mut links = vec![];
+        for chunk in ids.chunks(200) {
+            items.extend(fetch_work_items(&a.url, &pat, chunk)?);
+            links.extend(parent_links(&a.url, &pat, chunk)?);
+        }
+        let mut outside: Vec<u64> = links
+            .iter()
+            .map(|(_, p)| *p)
+            .filter(|p| !ids.contains(p))
+            .collect();
+        outside.sort_unstable();
+        outside.dedup();
+        let mut parents = vec![];
+        for chunk in outside.chunks(200) {
+            parents.extend(fetch_work_items(&a.url, &pat, chunk)?);
+        }
+        Ok(SprintItems {
+            items,
+            links,
+            parents,
+            truncated,
+        })
     })
     .await
 }

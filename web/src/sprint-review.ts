@@ -1,0 +1,163 @@
+/**
+ * Sprint 收尾檢查的資料（畫面在 app/sprint-review.ts）：都是純函式，「現在」由呼叫端給。
+ *
+ * - 算件數、不看工時：算的是 Sprint 裡「沒有子項目在這個 Sprint 的」工作項目（通常是 Task、Bug）；
+ *   Story 這種上層項目本身不算，它底下的才算。移除的（Removed）不算。
+ * - 完成：狀態是完成那一類（Closed、Done…，`stateTone`）。
+ * - 要注意：還沒完成、沒有指派（還沒完成的）、好幾天沒更新（還沒完成的）、可以關閉的上層（底下都完成了、自己還沒關）。
+ * - 工作天只看週一到週五（不知道各地的假日），和到期提醒一樣。
+ */
+import type { AdoTeamIteration, AdoWorkItem } from "./desktop.ts";
+import { addDays, localDay } from "./due-reminders.ts";
+import { stateTone } from "./work-item-state.ts";
+
+/** 幾天沒更新算「要注意」。 */
+export const STALE_DAYS = 3;
+/** Sprint 結束前幾個工作天在鈴鐺提醒。 */
+export const REMIND_WORKDAYS = 2;
+
+export interface SprintData {
+  items: AdoWorkItem[];
+  /** (項目, 上層)。 */
+  links: [number, number][];
+  /** 不在這個 Sprint 裡的上層項目。 */
+  parents: AdoWorkItem[];
+  truncated?: boolean;
+}
+
+export type Warning = "open" | "unassigned" | "stale" | "closable";
+
+export interface SprintGroup {
+  /** 上層項目；沒有上層的放在一組（null）。 */
+  parent: AdoWorkItem | null;
+  items: AdoWorkItem[];
+  done: number;
+}
+
+export interface SprintPerson {
+  /** 指派給誰；沒有指派是 null。 */
+  name: string | null;
+  items: AdoWorkItem[];
+  done: number;
+}
+
+export interface SprintSummary {
+  /** 算進來的工作項目。 */
+  counted: AdoWorkItem[];
+  done: number;
+  /** 各狀態的件數（照第一次出現的順序）。 */
+  states: [string, number][];
+  groups: SprintGroup[];
+  /** 可以關閉的上層：底下在這個 Sprint 的都完成了，自己還沒關。 */
+  closable: AdoWorkItem[];
+  warnings: Record<Warning, AdoWorkItem[]>;
+}
+
+export const isDone = (w: { state: string }): boolean => stateTone(w.state) === "closed";
+const isRemoved = (w: { state: string }): boolean => stateTone(w.state) === "removed";
+
+/** 幾天沒更新（不足一天是 0）；沒有更新時間時是 null。 */
+export function staleDays(w: AdoWorkItem, now: Date): number | null {
+  const at = w.changed ? Date.parse(w.changed) : NaN;
+  if (Number.isNaN(at)) return null;
+  // 照日曆天算（和旁邊的「8 天前」一致）：昨天晚上改的算 1 天。
+  const days = (day: string) => Date.parse(`${day}T00:00:00Z`) / 86_400_000;
+  return Math.max(0, days(localDay(now)) - days(localDay(new Date(at))));
+}
+
+export function summarize(data: SprintData, now: Date): SprintSummary {
+  const live = data.items.filter((w) => !isRemoved(w));
+  const inSprint = new Map(live.map((w) => [w.id, w]));
+  const parentOf = new Map(data.links.map(([child, parent]) => [child, parent]));
+  // 有子項目在這個 Sprint 的：上層，本身不算。
+  const hasChildren = new Set(live.map((w) => parentOf.get(w.id)).filter((p): p is number => p !== undefined && inSprint.has(p)));
+  const counted = live.filter((w) => !hasChildren.has(w.id));
+  const states = new Map<string, number>();
+  for (const w of counted) states.set(w.state, (states.get(w.state) ?? 0) + 1);
+
+  const outside = new Map(data.parents.map((w) => [w.id, w]));
+  const groups = new Map<number | null, SprintGroup>();
+  for (const w of counted) {
+    const pid = parentOf.get(w.id);
+    const parent = (pid !== undefined && (inSprint.get(pid) ?? outside.get(pid))) || null;
+    const key = parent?.id ?? null;
+    let g = groups.get(key);
+    if (!g) groups.set(key, (g = { parent, items: [], done: 0 }));
+    g.items.push(w);
+    if (isDone(w)) g.done++;
+  }
+  // 上層的排序：還沒完成的在前（完成比例低的在前），同樣時依編號；沒有上層的放最後。
+  const list = [...groups.values()].sort((a, b) => {
+    if (!a.parent !== !b.parent) return a.parent ? -1 : 1;
+    const ra = a.done / a.items.length;
+    const rb = b.done / b.items.length;
+    if ((ra === 1) !== (rb === 1)) return ra === 1 ? 1 : -1;
+    return (a.parent?.id ?? 0) - (b.parent?.id ?? 0);
+  });
+  const closable = list.filter((g) => g.parent && g.done === g.items.length && !isDone(g.parent) && !isRemoved(g.parent)).map((g) => g.parent!);
+  const open = counted.filter((w) => !isDone(w));
+  return {
+    counted,
+    done: counted.length - open.length,
+    states: [...states.entries()],
+    groups: list,
+    closable,
+    warnings: {
+      open,
+      unassigned: open.filter((w) => !w.assignedTo),
+      stale: open.filter((w) => (staleDays(w, now) ?? 0) >= STALE_DAYS),
+      closable,
+    },
+  };
+}
+
+/** 依人分：有指派的依名字排，沒有指派的放最後；每個人的項目還沒完成的在前。 */
+export function byPerson(counted: readonly AdoWorkItem[]): SprintPerson[] {
+  const map = new Map<string | null, SprintPerson>();
+  for (const w of counted) {
+    const name = w.assignedTo || null;
+    let p = map.get(name);
+    if (!p) map.set(name, (p = { name, items: [], done: 0 }));
+    p.items.push(w);
+    if (isDone(w)) p.done++;
+  }
+  return [...map.values()].sort((a, b) => (!a.name !== !b.name ? (a.name ? -1 : 1) : (a.name ?? "").localeCompare(b.name ?? "")));
+}
+
+const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
+
+/** Sprint 的日期（伺服器給的是 UTC 午夜）取日期的部分。 */
+export const sprintDay = (iso: string | null): string | null => (iso ? iso.slice(0, 10) : null);
+
+/**
+ * 還剩幾個工作天：今天（是工作天的話）到結束那天（含）的週一到週五。結束日已經過了是 0；不知道結束日是 null。
+ */
+export function workdaysLeft(finish: string | null, now: Date): number | null {
+  const end = sprintDay(finish);
+  if (!end) return null;
+  let day = localDay(now);
+  let n = 0;
+  for (let guard = 0; day <= end && guard < 400; guard++) {
+    const wd = weekday(day);
+    if (wd !== 0 && wd !== 6) n++;
+    day = addDays(day, 1);
+  }
+  return n;
+}
+
+/** 目前的 Sprint（沒有標目前的時候，挑今天在日期之間的）。 */
+export function currentSprint(list: readonly AdoTeamIteration[], now: Date): AdoTeamIteration | null {
+  const today = localDay(now);
+  return list.find((s) => s.current) ?? list.find((s) => (sprintDay(s.start) ?? "") <= today && today <= (sprintDay(s.finish) ?? "")) ?? null;
+}
+
+/** 下一個 Sprint：開始日在這個 Sprint 結束之後、最早的一個；沒有日期時取清單上的下一個。 */
+export function nextSprint(list: readonly AdoTeamIteration[], current: AdoTeamIteration): AdoTeamIteration | null {
+  const end = sprintDay(current.finish);
+  if (end) {
+    const later = list.filter((s) => (sprintDay(s.start) ?? "") > end).sort((a, b) => (sprintDay(a.start) ?? "").localeCompare(sprintDay(b.start) ?? ""));
+    if (later.length) return later[0];
+  }
+  const i = list.findIndex((s) => s.path === current.path);
+  return i >= 0 && i + 1 < list.length ? list[i + 1] : null;
+}
