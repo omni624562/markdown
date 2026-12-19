@@ -1572,4 +1572,13 @@ export const ui: Record<string, Translation> = {
   "Azure DevOps：Sprint 收尾檢查": "Azure DevOps: Sprint review",
   "Sprint 收尾檢查：這個 Sprint 完成了多少、還剩哪些": "Sprint review: how much of this Sprint is done and what’s left",
   "選的區域在這個 Sprint 沒有工作項目": "The chosen areas have no work items in this Sprint",
+  "Sprint 收尾": "Sprint review",
+  "收尾檢查": "Review",
+  "完成 {done}／{total}（{pct}%）": "{done}/{total} done ({pct}%)",
+  "你還有 {n} 件沒完成": "{n} of yours still open",
+  "團隊共 {n} 件沒完成": "{n} open for the team",
+  "都完成了": "All done",
+  "{sprint} 收尾檢查：{meta}": "{sprint} review: {meta}",
+  "讀不到 Sprint：{error}": "Couldn’t load the Sprint: {error}",
+  "Sprint 收尾檢查：完成了多少、還剩哪些": "Sprint review: what’s done and what’s left",
 };

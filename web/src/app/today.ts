@@ -28,6 +28,8 @@ import { todayNotices } from "./notifications.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { showWikiPage } from "./wiki-edit.ts";
 import { showPanel } from "./workspace-ui.ts";
+import { openSprintReview, sprintSnapshot } from "./sprint-review.ts";
+import { REMIND_WORKDAYS } from "../sprint-review.ts";
 
 /** 每一區最多列幾項（其餘到工作項目面板、Wiki 面板看）。 */
 const LIMIT = 10;
@@ -161,7 +163,7 @@ function draw(body: HTMLElement): void {
   // 下面一區接一區往下排（單欄）。
   const column = el("div", "today-column");
   column.append(...all.map((x) => x.box));
-  page.append(top, summary, column);
+  page.append(top, sprintCard(), summary, column);
   body.replaceChildren(page);
 
   // 新指派或有更新：手上就有（通知鈴鐺的清單）。
@@ -222,6 +224,49 @@ function draw(body: HTMLElement): void {
       wiki.fill(rows, failed ? t("有些 Wiki 讀不到：{error}", { error: errorMessage(failed.reason) }) : undefined, t("最近 {n} 天沒有修改", { n: WIKI_DAYS }));
     })
     .catch((e) => wiki.fill([], t("讀不到 Wiki：{error}", { error: errorMessage(e) })));
+}
+
+/**
+ * 目前 Sprint 的進度：Sprint、還剩幾個工作天、完成幾件（和收尾檢查一樣只算選的區域），點了打開 Sprint 收尾檢查。
+ * 沒有進行中的 Sprint（或專案沒有團隊）時不顯示。
+ */
+function sprintCard(): HTMLElement {
+  const card = el("button", "today-sprint");
+  card.type = "button";
+  card.addEventListener("click", () => void openSprintReview());
+  const head = el("span", "today-sprint-head");
+  const name = el("b", "today-sprint-name", t("Sprint"));
+  const left = el("span", "today-sprint-left");
+  const go = el("span", "today-sprint-go");
+  go.append(t("收尾檢查"), icon("arrow-right"));
+  head.append(icon("list-checks"), name, left, go);
+  const bar = el("span", "sr-done-bar");
+  bar.append(el("i", ""));
+  const meta = el("span", "today-sprint-meta", t("讀取中…"));
+  card.append(head, bar, meta);
+  card.setAttribute("aria-label", t("Sprint 收尾檢查"));
+  void sprintSnapshot()
+    .then((s) => {
+      if (!s) return card.remove();
+      name.textContent = s.sprint.name;
+      left.textContent = s.left === null ? "" : s.left > 0 ? t("還剩 {n} 個工作天", { n: s.left }) : t("已經結束");
+      left.classList.toggle("soon", s.left !== null && s.left > 0 && s.left <= REMIND_WORKDAYS);
+      const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
+      bar.style.setProperty("--pct", `${pct}%`);
+      meta.textContent = [
+        t("完成 {done}／{total}（{pct}%）", { done: s.done, total: s.total, pct }),
+        s.mine ? t("你還有 {n} 件沒完成", { n: s.mine }) : "",
+        s.open ? t("團隊共 {n} 件沒完成", { n: s.open }) : t("都完成了"),
+      ]
+        .filter(Boolean)
+        .join("・");
+      card.setAttribute("aria-label", t("{sprint} 收尾檢查：{meta}", { sprint: s.sprint.name, meta: meta.textContent }));
+    })
+    .catch((e) => {
+      meta.textContent = t("讀不到 Sprint：{error}", { error: errorMessage(e) });
+      meta.classList.add("today-error");
+    });
+  return card;
 }
 
 /** 打開「今天」總覽（已經開著就切過去並重新讀取）。 */
