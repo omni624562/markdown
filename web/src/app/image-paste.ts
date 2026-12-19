@@ -8,7 +8,7 @@ import { compressImage, formatBytes } from "../image-compress.ts";
 import { markdownUrl } from "../paths.ts";
 import type { PreviewPlugin } from "../preview.ts";
 import type { WikiTarget } from "../session.ts";
-import { announce, toast } from "../ui/toast.ts";
+import { busy,  announce, toast } from "../ui/toast.ts";
 import { imageRepoPath } from "../wiki-text.ts";
 import { app } from "./context.ts";
 import { offlineImage } from "./offline-copies.ts";
@@ -74,9 +74,7 @@ export async function insertImages(original: File[]): Promise<void> {
     if (changed.length) {
       const before = changed.reduce((n, c) => n + c.before, 0);
       const after = changed.reduce((n, c) => n + c.file.size, 0);
-      toast(t("已自動縮小圖片（{before} → {after}）。不想壓縮可以在設定的「編輯」關閉。", { before: formatBytes(before), after: formatBytes(after) }), {
-        duration: 6000,
-      });
+      toast(t("已縮小圖片（{before} → {after}）", { before: formatBytes(before), after: formatBytes(after) }));
     }
   }
   if (!desktop) {
@@ -137,7 +135,7 @@ async function insertWikiImages(files: File[]): Promise<void> {
   if (skipped.length) toast(t("Wiki 只接受 PNG、JPG、GIF、WebP、BMP 圖片，已略過 {n} 張。", { n: skipped.length }), { tone: "error" });
   const ok = files.filter((f) => WIKI_IMAGE_EXT.has(IMAGE_EXT[f.type]));
   if (!ok.length) return;
-  const progress = toast(t("正在上傳圖片到 Wiki…"), { duration: 60000 });
+  const progress = busy(t("正在上傳圖片到 Wiki…"), { duration: 60000 });
   const links: string[] = [];
   try {
     for (const file of ok) {

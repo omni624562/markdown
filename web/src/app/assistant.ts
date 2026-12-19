@@ -1167,7 +1167,7 @@ async function attachPdf(f: File): Promise<boolean> {
   pdfs.push({ mediaType: PDF_TYPE, data: base64(bytes), name, bytes: f.size, pages: pdfPages(bytes) });
   newPdfs++;
   // 第一次附 PDF 時說明一次：會一直帶著、依頁數計費。
-  if (first) toast(t("PDF 會跟著之後的問題一起送出，依頁數計費（每頁大約 2,500 token）；不需要時按 × 拿掉。"), { duration: 8000 });
+  if (first) toast(t("PDF 依頁數計費（每頁約 2,500 token），不需要時按 × 拿掉。"), { duration: 8000 });
   return true;
 }
 

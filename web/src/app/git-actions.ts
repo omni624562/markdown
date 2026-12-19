@@ -12,7 +12,7 @@ import { t } from "../i18n.ts";
 import { basename } from "../paths.ts";
 import { askText } from "../ui/choice.ts";
 import { Picker } from "../ui/picker.ts";
-import { toast } from "../ui/toast.ts";
+import { busy,  toast } from "../ui/toast.ts";
 import { compareWithOld } from "./compare-old.ts";
 import { openGitHistory } from "./git-history.ts";
 import { openWorkItemDraft } from "./work-item-draft.ts";
@@ -204,7 +204,7 @@ export async function createPullRequest(): Promise<void> {
   }
   const title = await askText(t("建立 Pull Request"), t("標題："), "", t("建立"));
   if (!title?.trim()) return;
-  const wait = toast(t("正在推送並建立 Pull Request…"), { duration: 600000 });
+  const wait = busy(t("正在推送並建立 Pull Request…"), { duration: 600000 });
   try {
     const url = await desktop.gitCreatePr(title.trim(), t("由 oMarker 建立"), newBranch?.trim() || null);
     wait.dismiss();

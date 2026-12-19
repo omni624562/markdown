@@ -10,7 +10,7 @@ import { changelogVersions, notesBetween } from "./release-notes.ts";
 import type { SettingsStore } from "./settings.ts";
 import * as storage from "./storage.ts";
 import { showRelease } from "./ui/release-dialog.ts";
-import { announce, toast } from "./ui/toast.ts";
+import { busy,  announce, toast } from "./ui/toast.ts";
 
 const FIRST_CHECK_DELAY = 8000;
 /** 更新後列出改動時最多列幾個版本（從很舊的版本更新上來時不要列一大串）。 */
@@ -217,7 +217,7 @@ export class Updater {
     this.#notify();
     let slow: { dismiss(): void } | null = null;
     const timer = setTimeout(() => {
-      slow = toast(t("正在檢查有沒有新版本…"), { duration: 60000 });
+      slow = busy(t("正在檢查有沒有新版本…"), { duration: 60000 });
     }, SLOW_CHECK);
     const done = () => {
       clearTimeout(timer);

@@ -37,7 +37,7 @@ async function refreshAiTools(): Promise<void> {
   storage.save("ai-hint", "shown");
   const tool = aiFound.claude ? "claude" : "codex";
   toast(
-    t("偵測到 {tool}。開啟 AI 協作後，可以在下方的終端機使用它讀取、修改目前的文件。", { tool: tool === "claude" ? "Claude Code" : "Codex" }),
+    t("偵測到 {tool}，開啟 AI 協作就能使用。", { tool: tool === "claude" ? "Claude Code" : "Codex" }),
     { duration: 20000, action: { label: t("開啟 AI 協作"), run: () => app.settings.update({ aiEnabled: true, aiTool: tool }) } },
   );
 }

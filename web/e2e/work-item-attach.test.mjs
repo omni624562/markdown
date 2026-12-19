@@ -63,6 +63,22 @@ test("附件：沒有附件也有「加入附件…」，選檔案上傳後掛�
   await context.close();
 });
 
+test("附件：上傳比較久時，狀態列顯示「上傳中…」（不跳通知），完成後收起來", async () => {
+  const { page, context, errors } = await open({ desktop: { ...desktop, ado_attachment_upload: { $delay: 1500, value: URL } } });
+  await openItem(page);
+  const sec = page.locator('.ado-sec[data-kind="attachments"]');
+  const chooser = page.waitForEvent("filechooser");
+  await sec.locator(".ado-attach-add").click();
+  await (await chooser).setFiles([{ name: "log.txt", mimeType: "text/plain", buffer: Buffer.from("錯誤記錄") }]);
+  const busy = page.locator(".statusbar .status-busy", { hasText: "上傳中…（1 個檔案）" });
+  await busy.waitFor();
+  assert.equal(await page.locator(".toast", { hasText: "上傳中" }).count(), 0);
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_update"));
+  await busy.waitFor({ state: "detached" });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("附件：把檔案拖到工作項目上就加入附件，不會開成文件", async () => {
   const { page, context, errors } = await open({ desktop });
   await openItem(page);
