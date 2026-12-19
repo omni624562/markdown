@@ -20,6 +20,7 @@ const item = (id, title, more = {}) => ({
   assignedTo: "王小明",
   changed: "2026-12-02T08:00:00Z",
   priority: 2,
+  area: "產品\\前端",
   webUrl: `https://ado.test/c/產品/_workitems/edit/${id}`,
   ...more,
 });
@@ -34,7 +35,7 @@ const ITEMS = [
   item(503, "補結帳流程的測試", { state: "New", assignedTo: null }),
   item(511, "上傳大頭貼", { state: "Closed", assignedTo: "陳美玲" }),
   item(512, "裁切大頭貼", { state: "Closed", assignedTo: "陳美玲" }),
-  item(520, "登入頁在窄螢幕跑版", { kind: "Bug", assignedTo: "李大同" }),
+  item(520, "登入頁在窄螢幕跑版", { kind: "Bug", assignedTo: "李大同", area: "產品\\後端" }),
 ];
 const DATA = {
   items: ITEMS,
@@ -53,6 +54,7 @@ const desktop = (more = {}) => ({
   ado_account: { url: "https://ado.test/c", name: "王小明" },
   ado_work_items: [[]],
   ado_work_item_filters: { projects: ["產品"], kinds: ["Task", "Bug", "User Story"] },
+  ado_work_item_scope: { areas: ["產品", "產品\\前端", "產品\\後端"], people: ["王小明", "李大同"] },
   ado_teams: [[{ id: "team-1", name: "產品團隊", default: true, mine: true }]],
   ado_team_iterations: [[sprint(47, "2026-11-09T00:00:00Z", "2026-11-20T00:00:00Z"), sprint(48, "2026-11-23T00:00:00Z", "2026-12-04T00:00:00Z", true), sprint(49, "2026-12-07T00:00:00Z", "2026-12-18T00:00:00Z")]],
   ado_sprint_items: [DATA],
@@ -139,6 +141,35 @@ test("Sprint 收尾檢查：依人分組，沒有指派的放最後，可以全�
   await view.locator(".sr-take").click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_update"));
   assert.deepEqual(await updates(page), [[503, { assignToMe: true, rev: null }]]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("Sprint 收尾檢查：選區域（含子區域）只看那些，下次打開還記得", async () => {
+  const { page, context, errors, notice, view } = await openReview();
+  await notice.locator(".notif-open").click();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  const area = view.locator(".sr-area");
+  assert.equal(await area.textContent(), "所有區域");
+  await area.click();
+  const pop = page.locator(".multi-select-pop:popover-open");
+  // 區域路徑省略專案那一層。
+  assert.deepEqual((await pop.locator(".multi-select-list .multi-select-item").allTextContents()).map((s) => s.replace("只選這個", "")), ["產品", "前端", "後端"]);
+  // 沒選時全部勾著：用「只選這個」。
+  const row = pop.locator(".multi-select-item", { hasText: "後端" });
+  await row.hover();
+  await row.locator(".multi-select-only").click();
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.querySelector(".sr-big b")?.textContent === "0");
+  assert.equal(await view.locator(".sr-big span").textContent(), "／ 1 件");
+  // 上層的子項目都在前端：不會出現；後端的 Bug 在「沒有上層的項目」。
+  assert.deepEqual(await view.locator(".sr-row").evaluateAll((rows) => rows.map((r) => r.dataset.id)), ["520"]);
+  // 再打開一次（重新讀取）：還是只看後端。
+  await page.keyboard.press("Control+Shift+P");
+  await page.locator("dialog.palette[open] input").fill("Sprint 收尾檢查");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector(".sr-big b")?.textContent === "0");
+  assert.equal(await page.locator(".sr-area").textContent(), "後端");
   assert.deepEqual(errors, []);
   await context.close();
 });
