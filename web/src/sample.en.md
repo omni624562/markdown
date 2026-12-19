@@ -1,66 +1,104 @@
+[✎ Edit this guide](#do:edit)
+
 # oMarker in 3 Minutes
 
-This is a sample document you can edit freely. Take three minutes to read it and you'll know your way around. To start writing, press "+" at the top for a new document, or just delete this text.
+Try as you read: the buttons at the end of each section do what they say. Close this whenever you like, and reopen it from "☰ → Help → Get Started".
 
-## 1. Switch views
+## Writing and views
 
-Switch between four views at the bottom of the window:
-
-- **Live Preview** (default): see the formatted result as you type; the line with the cursor shows its Markdown source
-- **Split**: Markdown on the left, preview on the right, scrolled together
-- **Source** and **Preview**: just one side
-
-## 2. Insert things
-
+- Switch between four views at the bottom: **Live Preview** (formatted as you type; the line with the cursor shows its source), **Split** (source on the left, preview on the right, scrolled together), **Source** and **Preview**
 - Type `/` on an empty line to insert a table, image, task list, math, diagram, date…
-- Select text to get formatting buttons, or use shortcuts: bold `Ctrl+B`, italic `Ctrl+I`, link `Ctrl+K`
+- Select text to get formatting buttons; bold <kbd>Ctrl</kbd>+<kbd>B</kbd>, italic <kbd>Ctrl</kbd>+<kbd>I</kbd>, link <kbd>Ctrl</kbd>+<kbd>K</kbd>
 - Paste a screenshot and the image is saved to an `assets` folder next to the document
 
-## 3. Find every feature
+[▶ Switch to Split view](#do:view-split) [▶ Start a new document](#do:new)
 
-- **Command palette** `Ctrl+Shift+P`: search any feature by name, e.g. "export", "Git", "SSH"
-- **Keyboard shortcuts** `F1`
-- The "☰" menu at the top left: projects, import & export, Git, AI & terminal, settings
+## Find every feature
 
-## 4. Folders and projects
+- **Command Palette** <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>: find any feature by name, e.g. "export", "Git", "SSH"; the search box in the title bar works too
+- Pin the commands you use most to the title bar (📌) for one-click access
+- The "☰" menu at the top left has seven groups: Project, Git, Import & Export, Edit & Tools, AI & Terminal, Appearance, Help
+- **Keyboard shortcuts** <kbd>F1</kbd>
 
-- After "Open Folder", a file tree appears on the left; `Ctrl+P` opens a file quickly and `Ctrl+Shift+F` searches the whole folder
-- Each folder is a project that remembers its own tabs; switch projects with `Ctrl+Alt+P` or the project name above the file panel
-- You can also edit folders on a NAS (WebDAV) or a Linux host (SSH) directly
+[▶ Open the Command Palette](#do:palette) [▶ See keyboard shortcuts](#do:show-shortcuts)
 
-## 5. Save, sync and export
+<!-- if:desktop -->
+## Projects and files
 
-- Saved files are saved automatically, and every save is kept in version history so you can compare and restore
-- When the folder is a Git repository, `Ctrl+Shift+G` opens source control to commit and sync to GitHub in one click
-- Export to PDF, Word (.docx) or HTML (saved next to the original by default), or present it as a slideshow
+- After "Open Folder" a file tree appears on the left; every folder is a project that remembers its own tabs
+- <kbd>Ctrl</kbd>+<kbd>P</kbd> opens a file quickly, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> searches the whole folder
+- Word, Excel, PowerPoint, PDF, Outlook messages and ZIP files open right in a tab
+- You can also edit folders on a NAS (WebDAV) or a Linux host (SSH)
 
-## 6. Teamwork and AI
+[▶ Open Folder…](#do:open-folder)
 
-- Once connected to Azure DevOps, the activity bar on the left shows work items and lets you edit the Wiki without switching to a browser
-- Turn on "Settings → AI Collaboration" to use Claude Code or Codex in the terminal below; when AI edits a document, each change is highlighted for you to accept or not
-- On a personal computer you can turn on the assistant on the right in "Settings → Claude API Assistant" (`Ctrl+Shift+L`) to ask questions, summarize, rewrite and translate; keep it off on work computers
-- COMET projects: "☰" → "Projects" → "New Project…" and pick "COMET project" to set it up without the terminal; files COMET generates are read-only by default so they aren't changed by accident
+<!-- end -->
+## Saving and exporting
 
-## Supported syntax
+- Saved files save automatically, and every save is kept in the history so you can compare and restore
+- When the folder is a Git repository, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> commits and syncs
+- Export to PDF, Word (.docx) or HTML, saved next to the original by default; or play it as a presentation
+
+[▶ Export PDF…](#do:export-pdf)
+
+<!-- if:desktop -->
+## Everyday tools
+
+- <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>D</kbd> opens today's note: made from a template, with your assigned work items as tasks
+- Focus mode keeps only the paragraph you're writing
+- Check regional terms, typos and punctuation, and convert Simplified to Traditional Chinese in one go
+- Save formats you write often as templates and apply them to new documents
+
+[▶ Open today's note](#do:daily-note)
+
+<!-- end -->
+<!-- if:ado -->
+## Teamwork (Azure DevOps)
+
+- See **work items** from the bar on the left: descriptions and discussions are written in Markdown, `@` mentions a colleague, `#` links another work item
+- 🔔 New assignments and updates are notified (also as Windows notifications); "Notify in Teams" reminds a colleague
+- Edit the **Wiki** directly, compare versions, and keep a copy for offline reading
+
+[▶ Open work items assigned to me](#do:workitems) [▶ Open the Wiki](#do:wiki)
+
+<!-- end -->
+<!-- if:no-ado -->
+## Teamwork (Azure DevOps)
+
+Connect to your company's Azure DevOps to read and edit work items and the Wiki in oMarker, without switching to a browser. [▶ Connect to Azure DevOps…](#do:ado)
+
+<!-- end -->
+<!-- if:desktop -->
+## AI
+
+- **AI collaboration**: use Claude Code or Codex in the terminal below; when AI changes a document, each change is marked and you decide whether to apply it
+- **Assistant** <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>: a chat on the right to ask questions, summarize, rewrite and translate
+- On a work computer, check your company's policy before turning it on
+
+[▶ AI Collaboration Settings…](#do:ai-settings)
+
+<!-- end -->
+<details>
+<summary>Supported syntax (click to expand)</summary>
 
 - [x] Tables, strikethrough (~~like this~~), autolinks: https://example.com
-- [x] Task lists, footnotes[^1], `[[other document]]` links, `#tags`
+- [x] Task lists, footnotes, `[[Other document]]` links, `#tags`
 - [x] Math: $E = mc^2$
 - [x] Diagrams (Mermaid)
 
-| Action | Windows / Linux | macOS |
+| Feature | Windows / Linux | macOS |
 | --- | --- | --- |
-| Command palette | `Ctrl+Shift+P` | `⌘⇧P` |
-| Quick open | `Ctrl+P` | `⌘P` |
+| Command Palette | `Ctrl+Shift+P` | `⌘⇧P` |
+| Quick Open | `Ctrl+P` | `⌘P` |
 | Save | `Ctrl+S` | `⌘S` |
-| Find and replace | `Ctrl+F` | `⌘F` |
+| Find and Replace | `Ctrl+F` | `⌘F` |
 
 > [!TIP]
-> Bold text right next to Chinese characters is recognized correctly, with no spaces needed around the asterisks.
+> Bold text right next to CJK characters is recognized correctly, no extra spaces needed.
 
 ```mermaid
 graph LR
   Write --> Preview --> Export
 ```
 
-[^1]: Footnotes appear at the bottom of the document. You can reopen this document later with "Help: oMarker in 3 Minutes" in the command palette.
+</details>

@@ -29,8 +29,6 @@ import { tablesPlugin } from "./plugins/tables.ts";
 import { mermaidPlugin, mermaidTheme, renderMermaid, setMermaidBlockRemote } from "./plugins/mermaid.ts";
 import { blockRemoteImages, blockRemoteImagesInHtml } from "./remote-images.ts";
 import { Preview, type PreviewPlugin } from "./preview.ts";
-import sampleEn from "./sample.en.md?raw";
-import sampleZh from "./sample.md?raw";
 import { type BlockRef, collectBlocks, offsetForLineLazy } from "./scroll-sync.ts";
 import { SPELL_IGNORE_LIMIT, TERM_IGNORE_LIMIT, SettingsStore } from "./settings.ts";
 import { smartPasteText } from "./app/table-paste.ts";
@@ -96,6 +94,7 @@ import { saveWikiPage } from "./app/ado-files.ts";
 import { saveAttachmentDoc } from "./app/attachment-edit.ts";
 import { assistantInline } from "./app/assistant-inline.ts";
 import { followLink } from "./app/follow-link.ts";
+import { guidePlugin, isGuide, leftGuide } from "./app/guide.ts";
 import { markdownFiles, openWiki, wikiExists } from "./app/wiki-links.ts";
 import { renderSaveState, updateActiveHeading, initOutline, markBlankTab, onlyBlankDoc } from "./app/outline.ts";
 import { docName, docTooltip, renumber, saveFileName } from "./app/doc-names.ts";
@@ -123,7 +122,6 @@ import { posAt } from "./editor-pos.ts";
 type ThemePref = "system" | "light" | "dark";
 
 /** 範例文件（英文介面用英文版）。 */
-const sample = currentLang() === "en" ? sampleEn : sampleZh;
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const workspace = $(".workspace");
 /** 顯示中的預覽元素：切換文件時換成留著的那一個（app/preview-host.ts）。 */
@@ -466,9 +464,6 @@ const app = {
   },
   set rightOutlineShown(v: typeof rightOutlineShown) {
     rightOutlineShown = v;
-  },
-  get sample() {
-    return sample;
   },
   get save() {
     return save;
@@ -830,6 +825,7 @@ const preview = new Preview(previewEl, [
     skip: (lang) => (lang === "mermaid" && settings.value.mermaid) || (lang === "math" && settings.value.math),
   }),
   docLinksPlugin({ wikiExists: (target) => wikiExists(target) }),
+  guidePlugin,
   ...(desktop
     ? [
         localImagesPlugin(() => (cur.fileHandle?.path ? dirname(cur.fileHandle.path) : null), desktop.fileUrl, (p) => davImageCached(p)),
@@ -2045,6 +2041,7 @@ function activate(doc: Doc): void {
   }
   ai?.scheduleSync();
   refreshIndexPanels(100);
+  leftGuide(doc);
 }
 
 /** 新增一個分頁並切換過去（不會寫入內容，呼叫端負責）。 */
@@ -2200,7 +2197,7 @@ function openDocument(
   // 目前分頁是空白、未存成檔案的新文件時直接沿用，否則開新分頁。
   // 沒動過的範例文件也直接換掉，免得每次開檔都多一個「未命名」分頁。
   // 編輯中的 Wiki 頁面（空白的也一樣）不沿用：沿用了會帶著 Wiki 的資訊，Ctrl+S 把檔案的內容存回 Wiki。
-  const untouched = !cur.fileBacked && !active.wiki && !active.attachment && (editor.text === "" || (editor.text === sample && !active.dirty));
+  const untouched = !cur.fileBacked && !active.wiki && !active.attachment && (editor.text === "" || (isGuide(active) && !active.dirty));
   // 沿用的空白分頁也一樣收起蓋在上面的工作項目、Git 歷史（addTab 換分頁時本來就會），不然要點兩次才看得到。
   if (!untouched) addTab(makeDoc({ name, kind: docKind ?? kindFromFileName(name) }));
   else activate(active);

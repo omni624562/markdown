@@ -10,6 +10,7 @@ import { toast } from "../ui/toast.ts";
 import { openRepoFileLink } from "./ado-files.ts";
 import { openRemoteLink } from "./ado-links.ts";
 import { app } from "./context.ts";
+import { runGuideAction } from "./guide.ts";
 import { openPath } from "./workspace-ui.ts";
 
 function decodeHref(part: string): string {
@@ -22,6 +23,7 @@ function decodeHref(part: string): string {
 
 /** 點預覽中的連結：錨點在文件內捲動、外部網址用瀏覽器開啟、相對路徑的文件開成分頁。 */
 export async function followLink(href: string): Promise<void> {
+  if (runGuideAction(href)) return;
   if (href.startsWith("#")) {
     app.scrollToAnchor(decodeHref(href.slice(1)));
     return;
