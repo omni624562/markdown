@@ -12,7 +12,7 @@ import { desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { choose } from "../ui/choice.ts";
 import type { IssueSource } from "../ui/issue-view.ts";
-import { toast } from "../ui/toast.ts";
+import { announce } from "../ui/toast.ts";
 import { kindKey } from "../work-item-colors.ts";
 import { showIssue } from "./ado-files.ts";
 import { app } from "./context.ts";
@@ -171,7 +171,8 @@ export function openWorkItemDraft(draft: { title?: string; description?: string 
       created?.(w);
       issueView.takeInsideClick();
       showWorkItem(w);
-      toast(t("已建立 {kind} {id}「{title}」", { kind: w.kind, id: String(w.id), title: w.title }), { tone: "success" });
+      // 建好就打開了：只讓螢幕閱讀器念。
+      announce(t("已建立 {kind} {id}「{title}」", { kind: w.kind, id: String(w.id), title: w.title }));
     });
   });
 

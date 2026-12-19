@@ -68,7 +68,7 @@ import { isDefaultWorkItemFilter, parseWorkItemFilter } from "./work-item-filter
 import type { AdoWiki, AdoWorkItem, AdoWorkItemFilter, GitStatus } from "./desktop.ts";
 import { urlAt } from "./remote-links.ts";
 import { insertHandle, selectionToolbar } from "./inline-tools.ts";
-import { toast } from "./ui/toast.ts";
+import { announce, toast } from "./ui/toast.ts";
 import { imageFiles, insertImages, wikiEditImage, wikiEditImagesPlugin } from "./app/image-paste.ts";
 import { initFileDrop } from "./app/file-drop.ts";
 import { pasteLink } from "./app/paste-link.ts";
@@ -2307,7 +2307,8 @@ async function saveNow(saveAs: boolean, force: boolean): Promise<{ name: string;
   setFileName(out.name);
   // 存回原本的檔案不跳通知（分頁上的圓點消失就代表存好了）；存成新檔案、下載才說存到哪裡。
   if (!out.handle) toast(t("已下載「{name}」", { name: out.name }), { tone: "success" });
-  else if (saveAs || out.handle.path !== before) toast(t("已存檔為「{name}」", { name: out.name }), { tone: "success" });
+  // 存成新檔案：分頁標題已經換成新名稱，只讓螢幕閱讀器念。
+  else if (saveAs || out.handle.path !== before) announce(t("已存檔為「{name}」", { name: out.name }));
 }
 
 initOfflineDrive();

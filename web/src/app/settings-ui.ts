@@ -160,11 +160,11 @@ export async function convertToTraditional(ranges?: readonly { from: number; to:
     return;
   }
   app.editor.view.dispatch({ changes, userEvent: "input.s2t" });
-  toast(
+  // 文字已經換了，看得到：只讓螢幕閱讀器念。
+  announce(
     targets.length
       ? t("已轉成繁體（選取範圍，{n} 處；可以按 Ctrl+Z 復原）。", { n: changes.length })
       : t("已轉成繁體（整份文件，{n} 處；可以按 Ctrl+Z 復原）。", { n: changes.length }),
-    { tone: "success" },
   );
 }
 
