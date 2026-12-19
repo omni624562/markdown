@@ -387,6 +387,16 @@ kbd {
 }
 .today-page { max-width: 920px; margin: 0 auto; padding: 4px 0 32px; font-family: var(--font-ui); }
 .today-date { margin: 0 0 12px; color: var(--muted); font-size: 15px; }
+.today-sprint { display: flex; flex-direction: column; gap: 8px; width: 100%; margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.today-sprint:hover, .today-sprint:focus-visible { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.today-sprint-head { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.today-sprint-head > .icon { flex: none; width: 17px; height: 17px; color: var(--accent); }
+.today-sprint-left { padding: 1px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.today-sprint-left:empty { display: none; }
+.today-sprint-left.soon { background: var(--danger-soft); color: var(--danger); }
+.today-sprint-go { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--accent); font-size: 13px; }
+.today-sprint-go .icon { width: 14px; height: 14px; }
+.today-sprint-meta { color: var(--muted); font-size: 13px; }
 .today-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
 .today-chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--fg); font: inherit; font-size: 14px; cursor: pointer; }
 .today-chip .icon { width: 16px; height: 16px; color: var(--muted); }

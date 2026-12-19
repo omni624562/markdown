@@ -173,3 +173,28 @@ test("Sprint 收尾檢查：選區域（含子區域）只看那些，下次打�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("Sprint 收尾檢查的入口：起始頁、鈴鐺下面、今天總覽的 Sprint 卡片（進度）", async () => {
+  const { page, context, errors, view } = await openReview({ ado_work_items_due: [[]], ado_work_items_mentioned: [[]], ado_wikis: [[]] });
+  await page.keyboard.press("Escape");
+  // 起始頁：「今天」的下一行。
+  const start = page.locator(".start-work-sprint");
+  await start.waitFor();
+  assert.deepEqual(await page.locator(".start-work .start-action").evaluateAll((list) => list.slice(0, 2).map((b) => b.className.split(" ").pop())), ["start-work-today", "start-work-sprint"]);
+  await start.click();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  // 鈴鐺下面：今天總覽、Sprint 收尾、通知設定。
+  await page.locator("#top-notifications").click();
+  assert.deepEqual(await page.locator(".notif-foot > button").evaluateAll((list) => list.map((b) => b.id)), ["notif-today", "notif-sprint-review", "notif-settings"]);
+  await page.locator("#notif-today").click();
+  // 今天總覽：Sprint 卡片寫出還剩幾個工作天與完成幾件，點了打開收尾檢查。
+  const card = page.locator(".today-sprint");
+  await page.waitForFunction(() => document.querySelector(".today-sprint-name")?.textContent === "Sprint 48");
+  assert.equal(await card.locator(".today-sprint-left").textContent(), "還剩 2 個工作天");
+  assert.equal(await card.locator(".today-sprint-meta").textContent(), "完成 3／6（50%）・你還有 1 件沒完成・團隊共 3 件沒完成");
+  await card.click();
+  await view.waitFor();
+  assert.equal(await view.locator("h1").textContent(), "Sprint 48 收尾檢查");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
