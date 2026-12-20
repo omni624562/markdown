@@ -475,7 +475,8 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
   const head = el("div", "sr-head");
   const titles = el("div", "sr-titles");
   const sprint = scope?.sprint;
-  titles.append(el("h1", "", sprint ? t("{sprint} 收尾檢查", { sprint: sprint.name }) : t("Sprint 收尾檢查")));
+  // 大標題捲出畫面時，上方的標頭在「Azure DevOps」後面帶出這個標題（和工作項目、Wiki 一樣，見 issue-view.ts 的 PAGE_HERO）。
+  titles.append(el("h1", "page-hero", sprint ? t("{sprint} 收尾檢查", { sprint: sprint.name }) : t("Sprint 收尾檢查")));
   const sub = scope ? [scope.team, sprint && [dayText(sprint.start), dayText(sprint.finish)].filter(Boolean).join(" – ")].filter(Boolean).join(" · ") : t("讀取中…");
   titles.append(el("div", "sr-sub", sub));
   head.append(titles);
@@ -563,10 +564,12 @@ function stickyBar(ctx: Ctx): { wrap: HTMLElement; bar: HTMLElement; areaSlot: H
   bar.setAttribute("aria-hidden", "true");
   bar.inert = true;
   const s = ctx.summary;
+  // 標題由上方的標頭帶出（「Azure DevOps › Sprint 105 收尾檢查」），這裡只放進度、還剩幾天和切換的按鈕。
   const row1 = el("div", "sr-sticky-row");
-  const sprint = ctx.loaded.sprint;
-  row1.append(el("b", "sr-sticky-title", t("{sprint} 收尾檢查", { sprint: sprint.name })));
-  const left = workdaysLeft(sprint.finish, ctx.now);
+  const done = el("span", "sr-sticky-done");
+  done.append(el("b", "", t("{done}／{total}", { done: s.done, total: s.counted.length })), t("完成・{pct}%", { pct: percent(s) }));
+  row1.append(done, progressBar(progressOf(s.counted), false));
+  const left = workdaysLeft(ctx.loaded.sprint.finish, ctx.now);
   if (left !== null) {
     const pill = el("span", "sr-left", left > 0 ? t("還剩 {n} 個工作天", { n: left }) : t("已經結束"));
     pill.classList.toggle("soon", left > 0 && left <= REMIND_WORKDAYS);
@@ -575,9 +578,7 @@ function stickyBar(ctx: Ctx): { wrap: HTMLElement; bar: HTMLElement; areaSlot: H
   const areaSlot = el("span", "sr-area-slot");
   row1.append(el("span", "sr-grow"), areaSlot, groupSeg(ctx), whoPick(ctx));
   const row2 = el("div", "sr-sticky-row");
-  const done = el("span", "sr-sticky-done");
-  done.append(el("b", "", t("{done}／{total}", { done: s.done, total: s.counted.length })), t("完成・{pct}%", { pct: percent(s) }));
-  row2.append(done, progressBar(progressOf(s.counted), false), el("span", "sr-sticky-sep"), chipRow(ctx));
+  row2.append(chipRow(ctx));
   bar.append(row1, row2);
   wrap.append(bar);
   return { wrap, bar, areaSlot };
@@ -611,6 +612,7 @@ function watchSticky(scroller: HTMLElement | null, summary: HTMLElement, sticky:
 function draw(body: HTMLElement): void {
   if (!desktop) return;
   const page = el("div", "sr-page");
+  page.dataset.pageHero = "";
   body.replaceChildren(page);
   const redraw = () => draw(body);
   page.append(header(null, null, redraw), el("p", "sr-note-line", t("讀取中…")));
