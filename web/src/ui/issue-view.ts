@@ -229,6 +229,12 @@ const DOM_LIMIT = 12;
 /** 「更多」選單的一個動作；`id` 是指令面板裡的指令編號（沒有的只放在選單裡）。 */
 export type ItemAction = Extract<MenuEntry, { run(): void }> & { id?: string };
 
+/**
+ * 頁面最上面的大標題（Wiki 的頁名；自己畫畫面的頁面在外層加 `data-page-hero`，例如 Sprint 收尾檢查）：
+ * 標頭只留位置一列，捲過大標題時在位置後面帶出標題。
+ */
+const PAGE_HERO = ":scope > h1.page-hero, :scope > [data-page-hero] h1.page-hero";
+
 export class IssueView {
   #workspace: HTMLElement;
   #h: IssueViewHooks;
@@ -570,6 +576,11 @@ export class IssueView {
 
   get isOpen(): boolean {
     return !this.#pane.hidden;
+  }
+
+  /** 正顯示自己畫的畫面（沒有 Markdown 內容：今天總覽、Sprint 收尾檢查、PDF、Office）。 */
+  get drawsItself(): boolean {
+    return this.isOpen && !this.#markdown && !!this.#source?.decorate;
   }
 
   /** 顯示中的內容有伺服器上的修改紀錄（Wiki 頁面、工作項目）。 */
@@ -966,7 +977,7 @@ export class IssueView {
     this.#h.restored?.(this.#body, kept.data);
     // 「Teams」按鈕：換回留著的畫面不會再跑 #decorate()，這裡也要更新（否則切回分頁後按鈕不見）。
     this.#updateTeams();
-    const page = !this.#meta.firstChild && !!this.#body.querySelector(":scope > h1.page-hero");
+    const page = !this.#meta.firstChild && !!this.#body.querySelector(PAGE_HERO);
     this.#pane.classList.toggle("issue-hero", !!this.#meta.firstChild || page);
     this.#pane.classList.toggle("issue-page-hero", page);
     this.#h.facts?.(this.#source?.facts?.() ?? []);
@@ -1021,7 +1032,7 @@ export class IssueView {
     // Wiki 頁面（內容最上面是頁名的大標題 `h1.page-hero`）：標頭只留位置一列，捲過大標題時在位置後面帶出頁名。
     const kind = this.#body.querySelector<HTMLElement>(".ado-hero > .ado-hero-kind");
     if (kind) this.#meta.replaceChildren(kind);
-    const page = !kind && !!this.#body.querySelector(":scope > h1.page-hero");
+    const page = !kind && !!this.#body.querySelector(PAGE_HERO);
     this.#pane.classList.toggle("issue-hero", !!kind || page);
     this.#pane.classList.toggle("issue-page-hero", page);
     this.#scheduleHeroHead();
@@ -1042,7 +1053,12 @@ export class IssueView {
 
   #updateHeroHead(): void {
     const hero = this.#pane.classList.contains("issue-hero");
-    const h1 = hero ? this.#body.querySelector<HTMLElement>(".ado-hero h1, :scope > h1.page-hero") : null;
+    const h1 = hero ? this.#body.querySelector<HTMLElement>(`.ado-hero h1, ${PAGE_HERO}`) : null;
+    // 頁面自己畫的大標題（例如「Sprint 105 收尾檢查」）可能比分頁的標題完整：標頭帶出的跟大標題一樣。
+    if (h1 && this.#pane.classList.contains("issue-page-hero")) {
+      const text = h1.textContent?.trim();
+      if (text && this.#title.textContent !== text) this.#title.textContent = this.#title.title = text;
+    }
     const heading = this.#heading;
     if (h1 && !this.#pane.hidden) {
       // padding 在 heading 裡面，不影響它自己的位置：直接量兩者左邊的距離。

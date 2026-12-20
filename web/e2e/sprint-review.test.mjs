@@ -218,9 +218,25 @@ test("Sprint 收尾檢查：往下捲時表頭固定在最上面（區域、分�
   assert.equal(await view.locator(".sr-sticky .sr-area").count(), 1);
   assert.equal(await view.locator(".sr-head .sr-area").count(), 0);
   assert.match(await sticky.locator(".sr-sticky-done").textContent(), /^3／6完成・50%$/);
+  // 上方的標頭和工作項目、Wiki 一樣，在「Azure DevOps」後面帶出大標題。
+  await page.waitForFunction(() => document.querySelector(".issue-pane:not([hidden])")?.classList.contains("issue-title-away"));
+  assert.equal(await page.locator(".issue-pane:not([hidden]) .issue-head .issue-title").textContent(), "Sprint 48 收尾檢查");
+  assert.equal(await sticky.locator(".sr-sticky-title").count(), 0);
   // 點固定表頭裡的「還沒完成」：和上面的一樣，只看那些。
   await sticky.locator('.sr-chip[data-warning="open"]').click();
   await page.waitForFunction(() => document.querySelectorAll(".sr-page .sr-rows .sr-row").length === 3);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("Sprint 收尾檢查：系統換深淺色時畫面留著，不會變空白", async () => {
+  const { page, context, errors, notice, view } = await openReview();
+  await notice.locator(".notif-open").click();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.waitForTimeout(300);
+  assert.equal(await view.locator("h1").textContent(), "Sprint 48 收尾檢查");
+  assert.equal(await view.locator(":scope > .sr-card").count(), 3);
   assert.deepEqual(errors, []);
   await context.close();
 });
