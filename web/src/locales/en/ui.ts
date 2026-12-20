@@ -1581,4 +1581,9 @@ export const ui: Record<string, Translation> = {
   "{sprint} 收尾檢查：{meta}": "{sprint} review: {meta}",
   "讀不到 Sprint：{error}": "Couldn’t load the Sprint: {error}",
   "Sprint 收尾檢查：完成了多少、還剩哪些": "Sprint review: what’s done and what’s left",
+  "／ {n} 件完成（算件數，不看工時）": "/ {n} done (by count, not hours)",
+  "要注意": "Needs attention",
+  "完成・{pct}%": "done · {pct}%",
+  "選的區域在這個 Sprint 超過 600 個工作項目，只算了前 600 個": "The chosen areas have more than 600 work items in this Sprint; only the first 600 are counted",
+  "這個 Sprint 超過 600 個工作項目，只算了前 600 個：選區域可以縮小範圍": "This Sprint has more than 600 work items; only the first 600 are counted. Choose areas to narrow it down",
 };

@@ -875,10 +875,22 @@ fn parent_links(base: &str, pat: &str, ids: &[u64]) -> Result<Vec<(u64, u64)>, S
 /// Sprint 收尾檢查最多讀幾個工作項目（一個團隊一個 Sprint 很少超過）。
 const SPRINT_LIMIT: usize = 600;
 
-/// 一個 Sprint 的工作項目：專案裡反覆項目剛好是這個 Sprint 的（和清單的 Sprint 篩選一樣，不含底下的反覆項目）。
-pub(super) fn sprint_wiql(project: &str, iteration: &str) -> String {
+/// 一個 Sprint 的工作項目：專案裡反覆項目剛好是這個 Sprint 的（和清單的 Sprint 篩選一樣，不含底下的反覆項目）；
+/// 有選區域時只查那些區域（含子區域），一個大專案好幾個團隊共用 Sprint 時才不會超過上限。
+pub(super) fn sprint_wiql(project: &str, iteration: &str, areas: &[String]) -> String {
+    let areas: Vec<String> = areas
+        .iter()
+        .map(|a| a.trim())
+        .filter(|a| !a.is_empty())
+        .map(|a| format!("[System.AreaPath] UNDER {}", wiql_string(a)))
+        .collect();
+    let area = if areas.is_empty() {
+        String::new()
+    } else {
+        format!(" AND ({})", areas.join(" OR "))
+    };
     format!(
-        "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = {} AND [System.IterationPath] = {} ORDER BY [System.Id] ASC",
+        "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = {} AND [System.IterationPath] = {}{area} ORDER BY [System.Id] ASC",
         wiql_string(project),
         wiql_string(iteration)
     )
@@ -901,14 +913,16 @@ pub async fn ado_sprint_items(
     app: AppHandle,
     project: String,
     iteration: String,
+    areas: Option<Vec<String>>,
 ) -> Result<SprintItems, String> {
+    let areas = areas.unwrap_or_default();
     let (a, pat) = require(&app)?;
     crate::io::blocking_for(TIMEOUT, move || {
         let res = post(
             &a.url,
             &pat,
             &format!("/_apis/wit/wiql?$top={}", SPRINT_LIMIT + 1),
-            &serde_json::json!({ "query": sprint_wiql(&project, &iteration) }),
+            &serde_json::json!({ "query": sprint_wiql(&project, &iteration, &areas) }),
             &tr!("讀取 Sprint 的工作項目"),
         )?;
         let mut ids: Vec<u64> = res
