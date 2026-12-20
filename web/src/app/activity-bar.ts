@@ -3,6 +3,7 @@
  */
 import { initToday } from "./today.ts";
 import { initSprintReview } from "./sprint-review.ts";
+import { initFileTypes } from "./file-types.ts";
 import { initFocus } from "./focus.ts";
 import type { CompletionContext, CompletionResult } from "../../node_modules/@codemirror/autocomplete/dist/index.ts";
 import { imageUrls, render as renderMarkdown } from "../../pkg/md_wasm.js";
@@ -761,6 +762,7 @@ export function initActivityBar(): void {
   initNotifications();
   initToday();
   initSprintReview();
+  initFileTypes();
   initFocus();
   initPhone();
   initBackgroundChecks();

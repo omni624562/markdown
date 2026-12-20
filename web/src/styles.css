@@ -6254,3 +6254,36 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .guide kbd { font-size: 11.5px; vertical-align: 1px; }
 .guide details { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--border); }
 .guide details > summary { cursor: pointer; font-weight: 700; }
+
+/* 設定的「檔案類型」（見 app/file-types.ts）。 */
+.ft-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 16px; padding: 10px 14px; border-radius: 10px; font-size: 13px; line-height: 1.55; }
+.ft-banner[hidden] { display: none; }
+.ft-banner > span { flex: 1 1 240px; }
+.ft-banner > .icon { flex: none; width: 16px; height: 16px; }
+.ft-banner.ok { border: 1px solid color-mix(in srgb, var(--success) 35%, transparent); background: color-mix(in srgb, var(--success) 9%, var(--bg)); color: var(--fg); }
+.ft-banner.ok > .icon { color: var(--success); }
+.ft-banner.warn { border: 1px solid color-mix(in srgb, var(--git-modified) 40%, transparent); background: color-mix(in srgb, var(--git-modified) 10%, var(--bg)); color: var(--fg); }
+.ft-banner.warn > .icon { color: var(--git-modified); }
+.ft-list { overflow: hidden; margin-top: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-raised); box-shadow: 0 1px 2px light-dark(rgba(20, 22, 26, 0.04), rgba(0, 0, 0, 0.2)); }
+.ft-row { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 8px 16px; cursor: pointer; }
+.ft-row + .ft-row { border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent); }
+.ft-row input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.ft-row .ft-ext { flex: none; width: 92px; color: var(--fg); font: 600 13px var(--font-mono); background: none; padding: 0; }
+.ft-row .ft-name { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; color: var(--fg); font-size: 14px; }
+.ft-row .ft-name small { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.ft-row.done .ft-ext, .ft-row.done .ft-name { color: var(--muted); }
+.ft-tag { flex: none; max-width: 200px; overflow: hidden; padding: 3px 10px; border-radius: 11px; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ft-tag.ok { background: color-mix(in srgb, var(--success) 14%, var(--bg)); color: var(--success); }
+.ft-tag.warn { background: color-mix(in srgb, var(--git-modified) 15%, var(--bg)); color: var(--git-modified); }
+.ft-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; }
+.ft-hint { color: var(--muted); font-size: 12.5px; }
+.ft-grow { flex: 1; }
+.ft-actions .btn:not(.btn-primary) { border-color: var(--border-strong); background: var(--bg); }
+.ft-where { overflow-wrap: anywhere; }
+/* 常開 .md、還不是預設程式時只問一次的提示列（編輯區上方）。 */
+.file-type-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 12px; border-bottom: 1px solid color-mix(in srgb, var(--git-modified) 40%, transparent); background: color-mix(in srgb, var(--git-modified) 10%, var(--bg)); font-size: 13px; }
+.file-type-bar > .icon { flex: none; width: 16px; height: 16px; color: var(--git-modified); }
+.file-type-bar-text { flex: 1 1 220px; }
+.file-type-bar .btn:not(.btn-primary) { background: var(--bg); }
+.settings-row.ft-page { display: block; min-height: 0; padding: 0; }
+.settings-row.ft-page + .settings-row { border-top: 0; }

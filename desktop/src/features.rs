@@ -293,6 +293,11 @@ mod tests {
         "update_check",
         "update_install",
         "update_restart",
+        "file_types",
+        "file_types_set",
+        "file_types_choose",
+        "file_types_fix",
+        "file_types_settings",
     ];
 
     /// main.rs 註冊的每個原生指令都要分好類，新的指令不會因為名稱沒對上而關不掉。

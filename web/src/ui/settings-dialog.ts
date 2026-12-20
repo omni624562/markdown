@@ -33,6 +33,13 @@ export interface LookHooks {
   setAccent(value: string): void;
 }
 
+/** 「檔案類型」那一頁（只有 Windows 桌面版，見 app/file-types.ts）：打開設定時重新查狀態。 */
+export interface FileTypesHooks {
+  desc: string;
+  content: HTMLElement[];
+  refresh(): void;
+}
+
 /** 桌面版提供：偵測已安裝的 AI 工具、取得手動註冊 MCP 伺服器的指令。 */
 export interface AiHooks {
   available(): Promise<{ claude: string | null; codex: string | null }>;
@@ -356,6 +363,7 @@ export class SettingsDialog {
   #store: SettingsStore;
 
   #ai: AiHooks | null;
+  #fileTypes: FileTypesHooks | null = null;
   #actions!: HTMLElement;
   /** 重新整理 Git 與 Azure DevOps 頁的帳號狀態（登入、登出、連線後）。 */
   #refreshGit = () => {};
@@ -376,7 +384,9 @@ export class SettingsDialog {
     ado: AdoSettingsHooks | null = null,
     about: AboutHooks | null = null,
     activityHooks: ActivityHooks | null = null,
+    fileTypes: FileTypesHooks | null = null,
   ) {
+    this.#fileTypes = fileTypes;
     this.#ai = ai;
     this.#store = store;
     if (activityHooks) commandTitle = (id) => activityHooks.command(id)?.title ?? id;
@@ -486,6 +496,12 @@ export class SettingsDialog {
     );
     body.append(general);
 
+    // 檔案類型：檔案總管按兩下用 oMarker 開啟哪些副檔名（Windows）。
+    if (fileTypes) {
+      const page = this.#section(t("檔案類型"), "file-type", fileTypes.desc, [t("預設開啟"), t("預設應用程式")]);
+      page.append(...fileTypes.content);
+      body.append(page);
+    }
     const look = this.#section(t("外觀"), "palette", t("配色、明暗、字型與文件內容的顯示方式"));
     look.append(...this.#paletteGroup(lookHooks, d));
     for (const g of LOOK_GROUPS) look.append(...this.#group(g.title, this.#rows(g.fields)));
@@ -547,6 +563,7 @@ export class SettingsDialog {
   /** 開啟設定；`page` 是分類名稱（例如「AI 協作」）。 */
   open(page?: string): void {
     this.#sync();
+    this.#fileTypes?.refresh();
     for (const id of ["#assistant-settings", "#local-model-settings"]) this.#dialog.querySelector(id)?.dispatchEvent(new Event("assistant-refresh"));
     this.#dialog.showModal();
     // 焦點放在目前的分類上（不要一打開就把框框畫在「完成」按鈕上）。

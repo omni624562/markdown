@@ -26,6 +26,7 @@ use dav::ssh;
 mod doc_index;
 mod dropped;
 mod features;
+mod file_types;
 mod files;
 mod fonts;
 mod git;
@@ -501,6 +502,11 @@ fn main() {
             ado::ado_work_items_by_ids,
             ado::ado_work_item_parents,
             ado::ado_sprint_items,
+            file_types::file_types,
+            file_types::file_types_set,
+            file_types::file_types_choose,
+            file_types::file_types_fix,
+            file_types::file_types_settings,
             ado::ado_work_item_children,
             ado::ado_attachment_upload,
             ado::ado_work_item_history,

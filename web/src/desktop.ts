@@ -41,6 +41,21 @@ export interface PreviewArea {
   h: number;
 }
 
+/** 一個副檔名現在由誰開啟（見 desktop/src/file_types.rs）。 */
+export interface FileTypeState {
+  ext: string;
+  registered: boolean;
+  isDefault: boolean;
+  app: string | null;
+}
+
+export interface FileTypesStatus {
+  supported: boolean;
+  exe: string;
+  movedFrom: string | null;
+  types: FileTypeState[];
+}
+
 export interface DesktopFile {
   path: string;
   name: string;
@@ -856,6 +871,16 @@ function bridge(core: TauriCore, event: TauriEvent) {
     startupTarget: () => core.invoke<StartupTarget | null>("startup_target"),
     /** 從工作列的跳躍清單打開 oMarker 時帶的動作（`new`、`open`、`open-folder`、`check`）；只回答一次。 */
     startupTask: () => core.invoke<string | null>("startup_task"),
+    /** 預設用 oMarker 開啟的檔案類型（Windows，見 app/file-types.ts）。 */
+    fileTypes: () => core.invoke<FileTypesStatus>("file_types"),
+    /** 勾選（登記 oMarker，出現在「開啟方式」清單）或取消勾選。 */
+    fileTypesSet: (ext: string, on: boolean) => core.invoke<FileTypesStatus>("file_types_set", { ext, on }),
+    /** 登記這些類型，一個一個打開 Windows 的「開啟方式」視窗（使用者按「一律」）。 */
+    fileTypesChoose: (exts: string[]) => core.invoke<FileTypesStatus>("file_types_choose", { exts }),
+    /** oMarker 換了位置：登記過的類型改到現在的位置。 */
+    fileTypesFix: () => core.invoke<FileTypesStatus>("file_types_fix"),
+    /** 打開 Windows 設定的「預設應用程式」。 */
+    fileTypesSettings: () => core.invoke<void>("file_types_settings"),
     /** 工作列跳躍清單的「通知」：前幾則沒看過的（只顯示數字時是空的）與總數。 */
     setJumpNotices: (items: { id: number; title: string }[], total: number) => core.invoke<void>("set_jump_notices", { items, total }),
     openFile: () => core.invoke<DesktopFile | null>("open_file"),

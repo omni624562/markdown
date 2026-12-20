@@ -18,6 +18,7 @@ import { renderSaveState } from "./outline.ts";
 import { initJumpList } from "./jump-list.ts";
 import { gitPanel } from "./work-item-updates.ts";
 import { refreshIndexPanels, setWorkspace, showPanel, suggestReconnect } from "./workspace-ui.ts";
+import { noteOpened } from "./file-types.ts";
 
 /**
  * 桌面版啟動：開始監看檔案變動、還原工作區、重新讀取分頁對應的檔案，
@@ -43,8 +44,10 @@ export async function startDesktop(d: NonNullable<typeof desktop>): Promise<void
       else app.searchStale = true;
     }),
     d.onOpenTarget((t) => {
-      if (t.kind === "file") app.openOpenedFile(fromDesktop(t));
-      else void setWorkspace(t).then(() => showPanel("files")).catch(reportError);
+      if (t.kind === "file") {
+        app.openOpenedFile(fromDesktop(t));
+        noteOpened(t.path);
+      } else void setWorkspace(t).then(() => showPanel("files")).catch(reportError);
     }),
     d.onOpenTargetFailed((message) => reportError(new Error(message))),
   ]);
@@ -74,7 +77,10 @@ export async function startDesktop(d: NonNullable<typeof desktop>): Promise<void
   await reloadDocs(app.docs);
   app.docsLoaded = true;
 
-  if (target?.kind === "file") app.openOpenedFile(fromDesktop(target));
+  if (target?.kind === "file") {
+    app.openOpenedFile(fromDesktop(target));
+    noteOpened(target.path);
+  }
   // 工作列跳躍清單的動作（新增文件、開啟資料夾…）：分頁都讀回來之後才執行。
   await initJumpList();
 }
