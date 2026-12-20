@@ -1948,7 +1948,7 @@ fn builds_the_due_query() {
 
 #[test]
 fn builds_the_sprint_query() {
-    let q = sprint_wiql("產品", "產品\\Sprint 24");
+    let q = sprint_wiql("產品", "產品\\Sprint 24", &[]);
     // 整個團隊的（不限指派給誰、不限狀態），反覆項目剛好是這個 Sprint 的。
     assert_eq!(
         q,
@@ -1956,7 +1956,17 @@ fn builds_the_sprint_query() {
     );
     assert!(!q.contains("AssignedTo"));
     // 名稱裡的單引號不會跑出字串。
-    assert!(sprint_wiql("O'Neil", "x").contains("'O''Neil'"));
+    assert!(sprint_wiql("O'Neil", "x", &[]).contains("'O''Neil'"));
+    // 選了區域：只查那些區域（含子區域）。
+    let areas = [
+        "產品\\前端".to_string(),
+        "產品\\後端".to_string(),
+        " ".to_string(),
+    ];
+    assert_eq!(
+        sprint_wiql("產品", "產品\\Sprint 24", &areas),
+        "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = '產品' AND [System.IterationPath] = '產品\\Sprint 24' AND ([System.AreaPath] UNDER '產品\\前端' OR [System.AreaPath] UNDER '產品\\後端') ORDER BY [System.Id] ASC"
+    );
 }
 
 #[test]

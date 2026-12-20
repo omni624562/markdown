@@ -438,6 +438,39 @@ function moveDialog(ctx: Ctx, next: AdoTeamIteration, items: AdoWorkItem[]): voi
 }
 
 /** 上方：標題、日期、剩幾個工作天；右邊選 Sprint、依 Story／依人、所有人／只看我。 */
+/** 依上層／依人。 */
+function groupSeg(ctx: Ctx | null): HTMLElement {
+  const seg = el("div", "sr-seg");
+  seg.setAttribute("role", "radiogroup");
+  seg.setAttribute("aria-label", t("分組"));
+  for (const [mode, label] of [
+    ["story", t("依上層")],
+    ["person", t("依人")],
+  ] as const) {
+    const b = button("", label, () => {
+      storage.save(GROUP_KEY, mode);
+      view.filter = null;
+      ctx?.rerender();
+    });
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(groupMode() === mode));
+    seg.append(b);
+  }
+  return seg;
+}
+
+/** 所有人／只看我。 */
+function whoPick(ctx: Ctx | null): HTMLElement {
+  const who = el("select", "sr-who-pick");
+  who.setAttribute("aria-label", t("看誰的"));
+  who.append(new Option(t("所有人"), "all", false, view.who === "all"), new Option(t("只看我"), "me", false, view.who === "me"));
+  who.addEventListener("change", () => {
+    view.who = who.value === "me" ? "me" : "all";
+    ctx?.rerender();
+  });
+  return who;
+}
+
 function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => void): HTMLElement {
   const head = el("div", "sr-head");
   const titles = el("div", "sr-titles");
@@ -465,57 +498,20 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
     });
     head.append(pick);
   }
-  const seg = el("div", "sr-seg");
-  seg.setAttribute("role", "radiogroup");
-  seg.setAttribute("aria-label", t("分組"));
-  for (const [mode, label] of [
-    ["story", t("依上層")],
-    ["person", t("依人")],
-  ] as const) {
-    const b = button("", label, () => {
-      storage.save(GROUP_KEY, mode);
-      view.filter = null;
-      ctx?.rerender();
-    });
-    b.setAttribute("role", "radio");
-    b.setAttribute("aria-checked", String(groupMode() === mode));
-    seg.append(b);
-  }
-  const who = el("select", "sr-who-pick");
-  who.setAttribute("aria-label", t("看誰的"));
-  who.append(new Option(t("所有人"), "all", false, view.who === "all"), new Option(t("只看我"), "me", false, view.who === "me"));
-  who.addEventListener("change", () => {
-    view.who = who.value === "me" ? "me" : "all";
-    ctx?.rerender();
-  });
-  if (scope?.areas.length) head.append(areaButton(scope.project, scope.areas));
-  head.append(seg, who);
+  // 區域的按鈕放在這個位置；往下捲、固定表頭出現時移到表頭裡（同一個按鈕）。
+  const areaSlot = el("span", "sr-area-slot");
+  if (scope?.areas.length) areaSlot.append(areaButton(scope.project, scope.areas));
+  head.append(areaSlot, groupSeg(ctx), whoPick(ctx));
   // 篩選「要注意的」時用下面那一列的按鈕（移勾選的），上面不再放一個一樣的。
   if (ctx?.next && !view.filter) head.append(moveButton(ctx, () => [...ctx.summary.warnings.open, ...ctx.summary.groups.map((g) => g.parent).filter((p): p is AdoWorkItem => !!p && !isDone(p) && ctx.loaded.data.items.some((w) => w.id === p.id))]));
   return head;
 }
 
-/** 三張卡片：完成、各狀態、要注意。 */
-function cards(ctx: Ctx): HTMLElement {
+const percent = (s: SprintSummary) => (s.counted.length ? Math.round((s.done / s.counted.length) * 100) : 0);
+
+/** 要注意的幾項：點一下只看那些（再點一下取消）。 */
+function chipRow(ctx: Ctx): HTMLElement {
   const s = ctx.summary;
-  const box = el("div", "sr-cards");
-  const done = el("div", "sr-stat");
-  const pct = s.counted.length ? Math.round((s.done / s.counted.length) * 100) : 0;
-  const big = el("div", "sr-big");
-  big.append(el("b", "", String(s.done)), el("span", "", t("／ {n} 件", { n: s.counted.length })), el("em", "", `${pct}%`));
-  const bar = el("div", "sr-done-bar");
-  bar.append(el("i", ""));
-  bar.style.setProperty("--pct", `${pct}%`);
-  done.append(el("div", "sr-stat-label", t("完成（算件數，不看工時）")), big, bar);
-  const states = el("div", "sr-stat");
-  const legend = el("div", "sr-legend");
-  for (const [name, n] of s.states) {
-    const item = el("span", "");
-    item.append(el("span", `ado-state-dot ${stateTone(name)}`), `${name} ${n}`);
-    legend.append(item);
-  }
-  states.append(el("div", "sr-stat-label", t("各狀態")), progressBar(progressOf(s.counted), false), legend);
-  const warn = el("div", "sr-stat");
   const chips = el("div", "sr-chips");
   for (const [key, label, hot] of WARNINGS) {
     const n = s.warnings[key].length;
@@ -531,9 +527,84 @@ function cards(ctx: Ctx): HTMLElement {
     chip.disabled = !n && view.filter !== key;
     chips.append(chip);
   }
-  warn.append(el("div", "sr-stat-label", t("要注意（點一下只看這些）")), chips);
-  box.append(done, states, warn);
+  return chips;
+}
+
+/**
+ * 摘要：一張卡片。完成幾件與各狀態是同一件事，合成一條分段的長條（顏色和狀態圓點一樣）；
+ * 下半部是要注意的。
+ */
+function summaryCard(ctx: Ctx): HTMLElement {
+  const s = ctx.summary;
+  const box = el("section", "sr-summary");
+  const top = el("div", "sr-sum-top");
+  const big = el("div", "sr-big");
+  big.append(el("b", "", String(s.done)), el("span", "", t("／ {n} 件完成（算件數，不看工時）", { n: s.counted.length })), el("em", "", `${percent(s)}%`));
+  const legend = el("div", "sr-legend");
+  for (const [name, n] of s.states) {
+    const item = el("span", "");
+    item.append(el("span", `ado-state-dot ${stateTone(name)}`), `${name} ${n}`);
+    legend.append(item);
+  }
+  top.append(big, legend);
+  const warn = el("div", "sr-sum-warn");
+  warn.append(el("span", "sr-stat-label", t("要注意")), chipRow(ctx));
+  box.append(top, progressBar(progressOf(s.counted), false), warn);
   return box;
+}
+
+/**
+ * 往下捲、看不到上面的摘要時固定在最上面的表頭：Sprint、還剩幾天、區域、分組、看誰的，
+ * 加上一行摘要與要注意的（點了和上面的一樣）。在版面上不佔高度（固定在最上面時才出現）。
+ */
+function stickyBar(ctx: Ctx): { wrap: HTMLElement; bar: HTMLElement; areaSlot: HTMLElement } {
+  const wrap = el("div", "sr-sticky-wrap");
+  const bar = el("div", "sr-sticky");
+  bar.setAttribute("aria-hidden", "true");
+  bar.inert = true;
+  const s = ctx.summary;
+  const row1 = el("div", "sr-sticky-row");
+  const sprint = ctx.loaded.sprint;
+  row1.append(el("b", "sr-sticky-title", t("{sprint} 收尾檢查", { sprint: sprint.name })));
+  const left = workdaysLeft(sprint.finish, ctx.now);
+  if (left !== null) {
+    const pill = el("span", "sr-left", left > 0 ? t("還剩 {n} 個工作天", { n: left }) : t("已經結束"));
+    pill.classList.toggle("soon", left > 0 && left <= REMIND_WORKDAYS);
+    row1.append(pill);
+  }
+  const areaSlot = el("span", "sr-area-slot");
+  row1.append(el("span", "sr-grow"), areaSlot, groupSeg(ctx), whoPick(ctx));
+  const row2 = el("div", "sr-sticky-row");
+  const done = el("span", "sr-sticky-done");
+  done.append(el("b", "", t("{done}／{total}", { done: s.done, total: s.counted.length })), t("完成・{pct}%", { pct: percent(s) }));
+  row2.append(done, progressBar(progressOf(s.counted), false), el("span", "sr-sticky-sep"), chipRow(ctx));
+  bar.append(row1, row2);
+  wrap.append(bar);
+  return { wrap, bar, areaSlot };
+}
+
+/** 摘要捲出畫面時顯示固定表頭（區域的按鈕跟著移過去）；捲回來時收起。 */
+let stickyWatch: IntersectionObserver | null = null;
+function watchSticky(scroller: HTMLElement | null, summary: HTMLElement, sticky: ReturnType<typeof stickyBar>, headSlot: HTMLElement | null): void {
+  stickyWatch?.disconnect();
+  stickyWatch = null;
+  if (!scroller || typeof IntersectionObserver === "undefined") return;
+  const show = (on: boolean) => {
+    sticky.bar.classList.toggle("on", on);
+    sticky.bar.inert = !on;
+    sticky.bar.setAttribute("aria-hidden", String(!on));
+    const area = areaPick?.el;
+    if (area && (on ? sticky.areaSlot : headSlot)) (on ? sticky.areaSlot : headSlot)!.append(area);
+  };
+  stickyWatch = new IntersectionObserver(
+    ([e]) => {
+      if (!summary.isConnected) return stickyWatch?.disconnect();
+      // 摘要整個捲到上面（不是還沒捲到的下面）時才顯示。
+      show(!e.isIntersecting && e.boundingClientRect.bottom <= (e.rootBounds?.top ?? 0) + 1);
+    },
+    { root: scroller, threshold: 0 },
+  );
+  stickyWatch.observe(summary);
 }
 
 /** 畫出收尾檢查，開始讀取。 */
@@ -545,8 +616,8 @@ function draw(body: HTMLElement): void {
   page.append(header(null, null, redraw), el("p", "sr-note-line", t("讀取中…")));
   let scope: Scope | null = null;
   let loaded: Loaded | null = null;
-  // 換了區域：重畫目前開著的這一頁（不用再問伺服器）。
-  areaChanged = () => render();
+  // 換了區域：重新向伺服器查（只查選的區域，見 ado_sprint_items）。
+  areaChanged = () => void fetchItems();
 
   const render = () => {
     if (!loaded || !page.isConnected) return;
@@ -579,15 +650,20 @@ function draw(body: HTMLElement): void {
         await fetchItems();
       },
     };
-    const out: HTMLElement[] = [header(ctx, loaded, redraw), cards(ctx)];
-    if (loaded.data.truncated) out.push(el("p", "sr-note-line", t("這個 Sprint 的工作項目太多，只列出前 600 個")));
+    const sticky = stickyBar(ctx);
+    const head = header(ctx, loaded, redraw);
+    const summary = summaryCard(ctx);
+    const out: HTMLElement[] = [sticky.wrap, head, summary];
+    if (loaded.data.truncated)
+      out.push(el("p", "sr-note-line", areas.length ? t("選的區域在這個 Sprint 超過 600 個工作項目，只算了前 600 個") : t("這個 Sprint 超過 600 個工作項目，只算了前 600 個：選區域可以縮小範圍")));
     if (!ctx.summary.counted.length) out.push(el("p", "sr-note-line", view.who === "me" ? t("這個 Sprint 沒有指派給你的工作項目") : areas.length ? t("選的區域在這個 Sprint 沒有工作項目") : t("這個 Sprint 還沒有工作項目")));
     else if (view.filter) out.push(...warningList(ctx, view.filter));
     else out.push(...(groupMode() === "person" ? personList(ctx) : storyList(ctx)));
-    const top = body.closest<HTMLElement>(".issue-scroll, .issue-body")?.scrollTop ?? 0;
+    const top = body.closest<HTMLElement>(".issue-scroll")?.scrollTop ?? 0;
     page.replaceChildren(...out);
-    const scroller = body.closest<HTMLElement>(".issue-scroll, .issue-body");
+    const scroller = body.closest<HTMLElement>(".issue-scroll");
     if (scroller) scroller.scrollTop = top;
+    watchSticky(scroller, summary, sticky, head.querySelector(".sr-area-slot"));
   };
 
   const fail = (e: unknown) => {
@@ -599,7 +675,7 @@ function draw(body: HTMLElement): void {
     if (!scope?.sprint) return;
     const sprint = scope.sprint;
     try {
-      const data = await desktop!.adoSprintItems(scope.project, sprint.path);
+      const data = await desktop!.adoSprintItems(scope.project, sprint.path, chosenAreas(scope.project, scope.areas));
       loaded = { project: scope.project, team: scope.team, areas: scope.areas, sprints: scope.sprints, sprint, data };
       render();
     } catch (e) {
@@ -670,8 +746,8 @@ export async function sprintSnapshot(now = new Date()): Promise<SprintSnapshot |
   const scope = await loadScope();
   const sprint = view.sprint ? currentSprint(scope.sprints, now) : scope.sprint;
   if (!sprint) return null;
-  const data = await desktop!.adoSprintItems(scope.project, sprint.path);
   const areas = chosenAreas(scope.project, scope.areas);
+  const data = await desktop!.adoSprintItems(scope.project, sprint.path, areas);
   const s = summarize(data, now, (w) => inAreas(w.area, areas));
   const me = app.ado?.account?.name ?? "";
   return { sprint, left: workdaysLeft(sprint.finish, now), done: s.done, total: s.counted.length, mine: s.warnings.open.filter((w) => w.assignedTo === me).length, open: s.warnings.open.length };

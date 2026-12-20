@@ -82,11 +82,11 @@ test("Sprint 收尾檢查：鈴鐺提醒、完成幾件與要注意的、依上�
   await notice.locator(".notif-open").click();
   await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
   assert.equal(await view.locator("h1").textContent(), "Sprint 48 收尾檢查");
-  assert.equal(await view.locator(".sr-left").textContent(), "還剩 2 個工作天");
+  assert.equal(await view.locator(".sr-head .sr-left").textContent(), "還剩 2 個工作天");
   // 算 Task 與 Bug（底下沒有子項目的），上層不算：6 件完成 3 件。
   assert.equal(await view.locator(".sr-big b").textContent(), "3");
   assert.equal(await view.locator(".sr-big em").textContent(), "50%");
-  const chips = await view.locator(".sr-chip").evaluateAll((list) => list.map((b) => `${b.dataset.warning}=${b.querySelector("b").textContent}`));
+  const chips = await view.locator(".sr-summary .sr-chip").evaluateAll((list) => list.map((b) => `${b.dataset.warning}=${b.querySelector("b").textContent}`));
   assert.deepEqual(chips, ["open=3", "unassigned=1", "closable=1", "stale=1"]);
   // 依上層：還有沒完成的在前；底下都完成、自己還沒關的上層有「關閉」；沒有上層的放最後。
   const cards = await view.locator(":scope > .sr-card").evaluateAll((list) => list.map((c) => c.dataset.id ?? "-"));
@@ -105,7 +105,7 @@ test("Sprint 收尾檢查：鈴鐺提醒、完成幾件與要注意的、依上�
 test("Sprint 收尾檢查：只看還沒完成的，全選移到下一個 Sprint（先列出來確認）", async () => {
   const { page, context, errors, notice, view } = await openReview();
   await notice.locator(".notif-open").click();
-  await view.locator('.sr-chip[data-warning="open"]').click();
+  await view.locator('.sr-summary .sr-chip[data-warning="open"]').click();
   await page.waitForFunction(() => document.querySelectorAll(".sr-page .sr-row").length === 3);
   assert.equal(await view.locator(".sr-bulk-count").textContent(), "勾選要一起改的項目");
   await view.locator(".sr-bulk .sr-check").check();
@@ -135,7 +135,7 @@ test("Sprint 收尾檢查：依人分組，沒有指派的放最後，可以全�
   await page.locator("dialog.palette[open] input").fill("Sprint 收尾檢查");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
-  await view.locator(".sr-seg button", { hasText: "依人" }).click();
+  await view.locator(".sr-head .sr-seg button", { hasText: "依人" }).click();
   const people = await view.locator(".sr-person").allTextContents();
   assert.deepEqual(people, ["王小明", "李大同", "陳美玲", "沒有指派"]);
   await view.locator(".sr-take").click();
@@ -161,7 +161,11 @@ test("Sprint 收尾檢查：選區域（含子區域）只看那些，下次打�
   await row.locator(".multi-select-only").click();
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => document.querySelector(".sr-big b")?.textContent === "0");
-  assert.equal(await view.locator(".sr-big span").textContent(), "／ 1 件");
+  assert.equal(await view.locator(".sr-big span").textContent(), "／ 1 件完成（算件數，不看工時）");
+  // 選了區域：向伺服器只查那些區域（大專案的 Sprint 才不會超過上限）。
+  const sprintCalls = (await calls(page)).filter((c) => c.cmd === "ado_sprint_items");
+  assert.deepEqual(sprintCalls.at(-1).args.areas, ["產品\\後端"]);
+  assert.deepEqual(sprintCalls[0].args.areas, []);
   // 上層的子項目都在前端：不會出現；後端的 Bug 在「沒有上層的項目」。
   assert.deepEqual(await view.locator(".sr-row").evaluateAll((rows) => rows.map((r) => r.dataset.id)), ["520"]);
   // 再打開一次（重新讀取）：還是只看後端。
@@ -195,6 +199,28 @@ test("Sprint 收尾檢查的入口：起始頁、鈴鐺下面、今天總覽的 
   await card.click();
   await view.waitFor();
   assert.equal(await view.locator("h1").textContent(), "Sprint 48 收尾檢查");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("Sprint 收尾檢查：往下捲時表頭固定在最上面（區域、分組、要注意的都點得到）；太多時說明可以選區域", async () => {
+  const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [{ ...DATA, truncated: true }] });
+  await page.setViewportSize({ width: 1100, height: 520 });
+  await notice.locator(".notif-open").click();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  assert.equal(await view.locator(".sr-note-line").first().textContent(), "這個 Sprint 超過 600 個工作項目，只算了前 600 個：選區域可以縮小範圍");
+  const sticky = view.locator(".sr-sticky");
+  assert.equal(await sticky.evaluate((b) => b.classList.contains("on")), false);
+  assert.equal(await view.locator(".sr-head .sr-area").count(), 1);
+  await page.locator(".issue-pane:not([hidden]) .issue-scroll").evaluate((s) => (s.scrollTop = s.scrollHeight));
+  await page.waitForFunction(() => document.querySelector(".sr-sticky")?.classList.contains("on"));
+  // 區域的按鈕移到固定表頭裡（同一個按鈕）。
+  assert.equal(await view.locator(".sr-sticky .sr-area").count(), 1);
+  assert.equal(await view.locator(".sr-head .sr-area").count(), 0);
+  assert.match(await sticky.locator(".sr-sticky-done").textContent(), /^3／6完成・50%$/);
+  // 點固定表頭裡的「還沒完成」：和上面的一樣，只看那些。
+  await sticky.locator('.sr-chip[data-warning="open"]').click();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-page .sr-rows .sr-row").length === 3);
   assert.deepEqual(errors, []);
   await context.close();
 });
