@@ -35,6 +35,7 @@ import { saveAdoDiagnostics } from "./ado-status.ts";
 import { drawerQuery, wideQuery } from "./workspace-ui.ts";
 import { commands } from "./commands.ts";
 import { rerenderIssue } from "./wiki-edit.ts";
+import { fileTypesPage } from "./file-types.ts";
 
 
 const PREVIEW_WIDTH: Record<Settings["previewWidth"], string> = { narrow: "680px", medium: "820px", wide: "1080px" };
@@ -316,6 +317,7 @@ function createSettingsDialog(SettingsDialog: typeof import("../ui/settings-dial
       },
       add: () => void addActivityCommand().catch(reportError),
     },
+    fileTypesPage(),
   );
 }
 

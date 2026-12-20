@@ -54,6 +54,7 @@ import { markdownFiles, updateLinksAfterRename } from "./wiki-links.ts";
 import { reloadDocs, reloadRemoteDocs } from "./desktop-startup.ts";
 import { renderSaveState, updateActiveHeading } from "./outline.ts";
 import { refreshHistory } from "./history-panel.ts";
+import { noteOpened } from "./file-types.ts";
 
 
 // 從其他程式切回來時，資料夾中的檔案可能改過了（其他程式直接改寫檔案時不一定有變動通知）。
@@ -674,6 +675,7 @@ const remoteViewed = new Map<string, Promise<string>>();
 
 /** 開啟（或切換到）指定路徑的檔案，可再跳到指定的行與欄。 */
 export async function openPath(path: string, line?: number, column?: number): Promise<void> {
+  noteOpened(path);
   // 圖片不是文字檔：在唯讀的分頁裡檢視。
   if (isImageName(path)) return showImage(path);
   // PDF、Word、Excel、PowerPoint、郵件：在分頁裡唯讀檢視。遠端資料夾（WebDAV、SSH）裡的先下載到暫存資料夾。

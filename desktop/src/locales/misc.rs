@@ -117,4 +117,12 @@ pub static EN: &[(&str, &str)] = &[
     ("開啟整合功能", "Turn On Integrations"),
     ("要開啟下面這些在設定裡關掉的功能嗎？\n\n{names}\n\n只有在你自己剛剛打開這些開關時才選「是」。", "Turn on these features that were turned off in Settings?\n\n{names}\n\nChoose Yes only if you just turned these switches on yourself."),
     ("無法儲存設定：格式不正確", "Couldn't save the settings: The format is invalid."),
+    ("Markdown 文件", "Markdown Document"),
+    ("文字文件", "Text Document"),
+    ("記錄檔", "Log File"),
+    ("JSON 檔案", "JSON File"),
+    ("不支援這種檔案類型", "This file type isn't supported."),
+    ("只有 Windows 可以設定預設開啟的程式", "Default apps can only be set on Windows."),
+    ("無法寫入檔案類型的設定（錯誤 {code}）", "Couldn't save the file type setting (error {code})."),
+    ("無法打開 Windows 的「開啟方式」視窗（錯誤 {code}）", "Couldn't open the Windows \"Open with\" window (error {code})."),
 ];
