@@ -4280,6 +4280,14 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-body .ado-edit { display: flex; flex-direction: column; gap: 6px; }
 .issue-body .ado-edit-note { display: flex; gap: 6px; align-items: center; margin: 0; padding: 6px 10px; border-radius: 6px; background: light-dark(#fff7e6, #3a2f1a); color: light-dark(#8a5a00, #f0c674); font-size: 12.5px; }
 .issue-body .ado-edit-note .icon { flex: none; width: 14px; height: 14px; }
+/* 助理的回答放進來的：說明改成淡綠色（和編輯框裡標出來的文字同一個顏色）。 */
+.issue-body .ado-edit-note.from-assistant { background: light-dark(#e6f4ea, #1f3a29); color: light-dark(#1f5f3a, #9fd6b2); }
+.cm-answer-added { background: light-dark(#dcf1e3, #24432f); border-radius: 2px; }
+/* 「放進工作項目 ▾」：游標移到選項上，要放進去的區塊框起來；從助理拖過來時，放得下的區塊是虛線框，游標所在的那一個填色。 */
+.issue-body .ado-sec { transition: box-shadow 0.12s, outline-color 0.12s; }
+.issue-body .ado-sec.answer-target { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: 0 0 0 6px var(--accent-soft); }
+.answer-dragging .issue-body .ado-sec[data-kind="desc"], .answer-dragging .issue-body .ado-sec[data-kind="details"], .answer-dragging .issue-body .ado-sec[data-kind="comments"] { outline: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
+.answer-dragging .issue-body .ado-sec.answer-drop { outline: 2px dashed var(--accent); background: var(--accent-soft); }
 .issue-body .ado-edit .ado-compose-actions { display: flex; }
 /* 留言框：在留言段落的最上面，平常一行，點一下展開。 */
 .issue-body .ado-compose { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; }
@@ -5411,6 +5419,10 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .assistant-tool:hover { background: var(--hover, var(--active-line)); color: var(--fg); }
 /* 回答下面的按鈕：圖示加文字，不用猜是什麼。 */
 .assistant-tool.with-text { display: inline-flex; gap: 4px; width: auto; padding: 0 7px; font: inherit; font-size: 12px; white-space: nowrap; }
+/* 開著工作項目時代替「插入」：強調色的字，看得出這是要放進左邊那一張；右邊的 ▾ 小一點。可以拖。 */
+.assistant-tool.assistant-put { color: var(--accent); cursor: grab; }
+.assistant-tool.assistant-put:active { cursor: grabbing; }
+.assistant-tool.assistant-put .icon:last-child { width: 11px; height: 11px; margin-left: -2px; }
 .assistant-tools { flex-wrap: wrap; }
 /* 最新的問題旁邊的「編輯」：靠右、小小的，滑鼠移到問題上或用鍵盤走到時才明顯。 */
 .assistant-user { position: relative; }

@@ -9,6 +9,7 @@ import { t } from "../i18n.ts";
 import { type MenuEntry, setupMenu } from "../ui/menu.ts";
 import { icon } from "../ui/icons.ts";
 import { choose } from "../ui/choice.ts";
+import { announce } from "../ui/toast.ts";
 import { shortcutHue, shortcutInitial } from "../wiki-shortcuts.ts";
 import { fillAvatar } from "../ui/avatars.ts";
 import { htmlToMarkdown } from "../html-paste.ts";
@@ -19,13 +20,14 @@ import { type Mention, applyMentions, mentionsIn } from "../mentions.ts";
 import { mentionPicker } from "./work-item-mentions.ts";
 import { hashPicker } from "./work-item-hash.ts";
 import { markdownTools } from "./md-toolbar.ts";
-import { mdField } from "./md-field.ts";
+import { markAdded, mdField, type TextField } from "./md-field.ts";
 import { type WorkItemLink, applyWorkItemLinks, stripHeadingAnchors, workItemLinksIn } from "../md-edit.ts";
 import { rememberTags, tagPicker } from "./tag-picker.ts";
 import { editableDates } from "./work-item-dates.ts";
 import { showStateGraph } from "./state-graph-panel.ts";
 import { teamsDoneBanner } from "./teams-notify.ts";
 import { type AssignHooks, assigneeEntries, prefetchMembers } from "./work-item-assign.ts";
+import { type AnswerSink, addAnswerSink, draggedAnswer, type PutMode, resetAnswerSinks } from "./answer-target.ts";
 
 export interface WorkItemEditHooks {
   /** 讀到的最新內容（還沒讀到是 null，這時不能改）。 */
@@ -129,6 +131,8 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
   const hero = body.querySelector<HTMLElement>(":scope > .ado-hero");
   if (!hero || hero.dataset.editable) return;
   hero.dataset.editable = "1";
+  // 助理的回答可以放進去的區塊：下面的說明、驗收條件、留言各自登記。
+  resetAnswerSinks(h.id);
   const d = () => h.detail();
   const facts = hero.querySelector<HTMLElement>(".ado-facts");
 
@@ -301,16 +305,18 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
   edit.title = t("編輯「{name}」", { name });
   edit.append(icon("pencil"), t("編輯"));
   head.append(edit);
+  /** 正在編輯時的編輯框。 */
+  let current: TextField | null = null;
   /** 欄位目前的內容（HTML）。 */
   const original = () => {
     const d = h.detail();
     return (f.section === "desc" ? d?.description : d?.details) ?? "";
   };
-  const start = (draft?: string, tries = 0, wait = draft !== undefined) => {
+  const start = (draft?: string, tries = 0, wait = draft !== undefined, then?: (field: TextField) => void) => {
     if (box.querySelector(".ado-edit")) return;
     // 還沒讀到內容（剛打開時先顯示上次的內容）：等一下再試。
     if (!h.detail()) {
-      if (wait && tries < 20) setTimeout(() => start(draft, tries + 1, wait), 300);
+      if (wait && tries < 20) setTimeout(() => start(draft, tries + 1, wait, then), 300);
       return;
     }
     sec.open = true;
@@ -332,6 +338,7 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
       editor.append(note);
     }
     const textarea = mdField({ value: draft ?? markdown });
+    current = textarea;
     pasteImagesInto(textarea, h.project);
     textarea.setAttribute("aria-label", name);
     // 打 @ 提及同事、# 連結工作項目（原本就有的存回去還是 @、連結）。要在編輯框自己的按鍵處理之前接上。
@@ -363,7 +370,9 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
       drafts.set(key, textarea.value);
       draftRefs.set(key, { people: people.mentions(), links: hashes.links() });
     });
+    then?.(textarea);
     const close = () => {
+      current = null;
       drafts.delete(key);
       box.replaceChildren(...old);
       edit.hidden = false;
@@ -406,6 +415,20 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
   const draft = drafts.get(key);
   if (draft !== undefined) queueMicrotask(() => start(draft));
   else if (editOnOpen.delete(key)) queueMicrotask(() => start(undefined, 0, true));
+  // 助理的回答：打開編輯（已經在改就接著那份），加在最後或取代，選取起來，按「儲存」才存。
+  const sink: AnswerSink = {
+    name,
+    kind: "field",
+    section: sec,
+    filled: () => !!(current?.isConnected ? current.value : original()).trim(),
+    put(text, mode) {
+      sec.open = true;
+      if (current?.isConnected) return putAnswer(current, text, mode, true);
+      start(undefined, 0, true, (textarea) => putAnswer(textarea, text, mode, true));
+    },
+  };
+  addAnswerSink(h.id, sink);
+  acceptAnswerDrop(sec, sink);
 }
 
 /** 標題：滑鼠移上去出現鉛筆，點鉛筆（或雙擊標題）改成輸入框；Enter 或離開輸入框就存，Esc 取消。 */
@@ -568,6 +591,22 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
   box.prepend(wrap);
   const open = (on: boolean) => wrap.classList.toggle("open", on);
   textarea.addEventListener("focus", () => open(true));
+  const commentsSec = box.closest<HTMLElement>(".ado-sec");
+  if (commentsSec) {
+    const sink: AnswerSink = {
+      name: t("留言"),
+      kind: "comment",
+      section: commentsSec,
+      filled: () => false,
+      put(text) {
+        if (commentsSec instanceof HTMLDetailsElement) commentsSec.open = true;
+        open(true);
+        putAnswer(textarea, text, "append", false);
+      },
+    };
+    addAnswerSink(h.id, sink);
+    acceptAnswerDrop(commentsSec, sink);
+  }
   cancel.addEventListener("click", () => {
     textarea.value = "";
     open(false);
@@ -748,3 +787,50 @@ function editComment(cardBody: HTMLElement, html: string, save: (html: string) =
 }
 
 export { lazy, type Loaded };
+
+/**
+ * 把助理的回答放進編輯框：加在最後（和原本的內容空一行）或取代整段，放進去的文字標成淡綠色並選取起來，捲到看得到。
+ * `note`：編輯框上面說明這是助理的內容、還沒儲存（留言框不用，本來就要按「送出留言」）。
+ */
+function putAnswer(field: TextField, text: string, mode: PutMode, note: boolean): void {
+  const add = text.trim();
+  const doc = field.value;
+  const from = mode === "replace" ? 0 : doc.replace(/\s+$/, "").length;
+  const sep = from ? "\n\n" : "";
+  const start = from + sep.length;
+  field.replace(from, doc.length, sep + add, start, start + add.length);
+  markAdded(field, start, start + add.length);
+  field.view.focus();
+  field.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  const editor = field.closest(".ado-edit");
+  if (note && editor && !editor.querySelector(".ado-edit-note.from-assistant")) {
+    const p = document.createElement("p");
+    p.className = "ado-edit-note from-assistant";
+    p.append(icon("sparkles"), t("綠色是助理的回答，還沒儲存；看過、改好再按「儲存」。"));
+    editor.prepend(p);
+  }
+  announce(mode === "replace" ? t("已用助理的回答取代，看過再按「儲存」") : t("已放進去，看過再按「儲存」"));
+}
+
+/** 從助理拖過來的文字放到這個區塊：區塊變成虛線框，放開就放進去（加在最後）。 */
+function acceptAnswerDrop(sec: HTMLElement, sink: AnswerSink): void {
+  const over = (e: DragEvent) => {
+    if (draggedAnswer() === null) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    sec.classList.add("answer-drop");
+  };
+  sec.addEventListener("dragenter", over);
+  sec.addEventListener("dragover", over);
+  sec.addEventListener("dragleave", (e) => {
+    if (!sec.contains(e.relatedTarget as Node | null)) sec.classList.remove("answer-drop");
+  });
+  sec.addEventListener("drop", (e) => {
+    const text = draggedAnswer();
+    sec.classList.remove("answer-drop");
+    if (text === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    sink.put(text, "append");
+  });
+}

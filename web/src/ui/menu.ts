@@ -29,6 +29,8 @@ export type MenuEntry =
       switch?: boolean;
       /** 右邊的小按鈕（例如固定 ☆、拿掉 ✕）：按了只做那件事，不會選這一項。 */
       actions?: MenuItemAction[];
+      /** 滑鼠移到（或鍵盤停在）這一項時預覽會做什麼（例如把要放進去的區塊框起來）；離開、選了、選單關掉時 `on` 是 false。 */
+      preview?: (on: boolean) => void;
     }
   /** 子選單：滑鼠移上去、點一下或按 → 展開。`actions`、`muted`、`hint` 和一般項目一樣。 */
   | { label: string; icon?: string; items: MenuEntry[]; actions?: MenuItemAction[]; muted?: () => boolean; hint?: string }
@@ -188,6 +190,12 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
     for (const other of document.querySelectorAll(`div#${CSS.escape(root.id)}`)) other.remove();
     document.body.append(root);
     button.popoverTargetElement = root;
+  });
+
+  /** 這次打開時有預覽的項目：選單關掉時都收起來。 */
+  let previews: ((on: boolean) => void)[] = [];
+  root.addEventListener("toggle", (e) => {
+    if ((e as ToggleEvent).newState === "closed") for (const p of previews) p(false);
   });
 
   /** 建立一層選單的項目；子選單放在這一層裡面，Popover 才會當成巢狀（開子選單時不會關掉上一層）。 */
@@ -350,7 +358,14 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
         // 切換鈕一直在（開或關），打勾只在打開時出現。
         const check = entry.switch ? Object.assign(document.createElement("i"), { className: "menu-switch" }) : icon("check");
         if (checked || (entry.switch && checked !== undefined)) item.append(check);
+        const preview = entry.preview;
+        if (preview) {
+          for (const type of ["pointerenter", "focus"] as const) item.addEventListener(type, () => preview(true));
+          for (const type of ["pointerleave", "blur"] as const) item.addEventListener(type, () => preview(false));
+          previews.push(preview);
+        }
         item.addEventListener("click", () => {
+          preview?.(false);
           if (!entry.keepOpen) root.hidePopover();
           entry.run();
           if (!entry.keepOpen) return;
@@ -385,6 +400,7 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
     button.setAttribute("aria-expanded", String(opening));
     if (!opening) return;
     root.replaceChildren();
+    previews = [];
     fill(root, typeof entries === "function" ? entries() : entries);
     // 開啟後才量得到大小，定位好之前先不顯示。
     root.style.visibility = "hidden";
