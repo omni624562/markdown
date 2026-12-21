@@ -207,6 +207,24 @@ test("Sprint 進度的入口：起始頁、鈴鐺下面、今天總覽的 Sprint
   await context.close();
 });
 
+test("Sprint 進度的入口：左側圖示列（面板圖示的最後），點了打開；開著時加小圓點；右鍵可以藏起來", async () => {
+  const { page, context, errors, view } = await openReview();
+  await page.keyboard.press("Escape");
+  const tab = page.locator("#side-page-sprint");
+  await tab.waitFor();
+  assert.equal(await page.locator(".activity-tabs > :last-child").getAttribute("id"), "side-page-sprint");
+  assert.equal(await tab.getAttribute("aria-current"), null);
+  await tab.click();
+  await view.waitFor();
+  assert.equal(await tab.getAttribute("aria-current"), "page");
+  await tab.click({ button: "right" });
+  const item = page.getByRole("menuitemradio", { name: "Sprint 進度" });
+  await item.click();
+  await page.waitForFunction(() => document.querySelector("#side-page-sprint")?.getClientRects().length === 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Sprint 進度：往下捲時表頭固定在最上面（區域、分組、要注意的都點得到）；太多時說明可以選區域", async () => {
   const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [{ ...DATA, truncated: true }] });
   await page.setViewportSize({ width: 1100, height: 520 });

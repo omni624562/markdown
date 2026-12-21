@@ -198,6 +198,7 @@ import {
   BetweenHorizontalStart,
   BetweenHorizontalEnd,
   MoveHorizontal,
+  Gauge,
 } from "lucide";
 
 /**
@@ -235,6 +236,7 @@ const ICONS: Record<string, IconNode> = {
   "arrow-down-0-1": ArrowDown01,
   "arrow-down-1-0": ArrowDown10,
   brain: Brain,
+  gauge: Gauge,
   calculator: Calculator,
   "briefcase-business": BriefcaseBusiness,
   "git-graph": GitGraph,

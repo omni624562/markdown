@@ -41,7 +41,7 @@ function renderStatusView(): void {
   const editable = source !== "git" && issuePane.dataset.editable === "true";
   const name = names[source] ?? issuePane.dataset.sourceName ?? "";
   // 「今天」總覽、Sprint 進度只是整理好的清單，沒有可以改的內容，不標「唯讀」。
-  if (source === "today" || source === "sprint") label.append(icon(source === "today" ? "sun" : "list-checks"), name);
+  if (source === "today" || source === "sprint") label.append(icon(source === "today" ? "sun" : "gauge"), name);
   else label.append(icon(source === "git" ? "git-branch" : editable ? "pencil" : "lock"), source === "git" ? names.git : editable ? t("{name}・可以修改", { name }) : t("{name}・唯讀", { name }));
   const back = document.createElement("button");
   back.type = "button";

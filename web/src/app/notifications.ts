@@ -605,7 +605,7 @@ function fill(): void {
   const review = el("button", "notif-settings notif-sprint-review");
   review.type = "button";
   review.id = "notif-sprint-review";
-  review.append(icon("list-checks"), el("span", "", t("Sprint 進度")));
+  review.append(icon("gauge"), el("span", "", t("Sprint 進度")));
   review.title = t("Sprint 進度");
   review.addEventListener("click", () => {
     box.hidePopover();

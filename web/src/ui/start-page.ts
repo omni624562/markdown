@@ -209,7 +209,7 @@ export function fillStartWork(page: HTMLElement, w: StartWork): void {
     rows.push(today);
   }
   if (w.sprint) {
-    const sprint = button("start-action start-work-sprint", icon("list-checks"), t("Sprint 進度：完成了多少、還剩哪些"));
+    const sprint = button("start-action start-work-sprint", icon("gauge"), t("Sprint 進度：完成了多少、還剩哪些"));
     sprint.addEventListener("click", () => w.sprint!());
     rows.push(sprint);
   }
