@@ -197,11 +197,18 @@ function itemRow(w: AdoWorkItem, ctx: Ctx, opts: { check?: boolean } = {}): HTML
   open.title = t("在 oMarker 裡打開");
   open.append(el("span", "sr-id", `#${w.id}`), el("span", "sr-title", w.title));
   row.append(open);
-  if (!isDone(w)) {
-    const days = staleDays(w, ctx.now);
-    if (!w.assignedTo) row.append(el("span", "sr-note hot", t("沒有指派")));
-    if (days !== null && days >= STALE_DAYS) row.append(el("span", "sr-note", t("{n} 天沒更新", { n: days })));
-  }
+  // 標記各有固定的欄位（沒有就留空），每一列的「沒有指派」「幾天沒更新」「沒有說明」和狀態都對齊。
+  const slot = (kind: string, note?: HTMLElement) => {
+    const box = el("span", `sr-slot ${kind}`);
+    if (note) box.append(note);
+    row.append(box);
+  };
+  // 只留這一頁用得到的欄位（例如都有指派時不留「沒有指派」的空位）。
+  const used = ctx.summary.warnings;
+  const days = isDone(w) ? null : staleDays(w, ctx.now);
+  if (used.unassigned.length) slot("unassigned", !isDone(w) && !w.assignedTo ? el("span", "sr-note hot", t("沒有指派")) : undefined);
+  if (used.stale.length) slot("stale", days !== null && days >= STALE_DAYS ? el("span", "sr-note", t("{n} 天沒更新", { n: days })) : undefined);
+  if (used.nodesc.length) slot("desc", ctx.summary.emptyDescription?.has(w.id) ? noDescription() : undefined);
   // 狀態：點一下選新的狀態。
   const state = el("button", "sr-state");
   state.type = "button";
@@ -226,7 +233,6 @@ function itemRow(w: AdoWorkItem, ctx: Ctx, opts: { check?: boolean } = {}): HTML
     { label: t("改成指派給我"), icon: "user-check", when: () => w.assignedTo !== ctx.me, run: () => void ctx.update([w], { assignToMe: true }) },
     { label: t("取消指派"), icon: "user-x", when: () => !!w.assignedTo, run: () => void ctx.update([w], { assignedTo: "" }) },
   ]);
-  if (ctx.summary.emptyDescription?.has(w.id)) row.append(noDescription());
   const when = el("span", "sr-when", w.changed ? timeAgo(Date.parse(w.changed)) : "");
   row.append(state, who, when);
   return row;
@@ -288,8 +294,9 @@ function storyList(ctx: Ctx): HTMLElement[] {
       const open = button("sr-open", "", () => void openWorkItemById(f.id));
       open.title = t("在 oMarker 裡打開");
       open.append(el("span", "sr-kind", f.kind), el("span", "sr-id", `#${f.id}`), el("span", "sr-title", f.title));
+      // 標記緊接在標題後面（不要被推到最右邊，和下面各列的欄位混在一起）。
+      if (ctx.summary.emptyDescription?.has(f.id)) open.append(noDescription());
       line.append(open);
-      if (ctx.summary.emptyDescription?.has(f.id)) line.append(noDescription());
       card.append(line);
     }
     if (g.parent) {
@@ -298,8 +305,8 @@ function storyList(ctx: Ctx): HTMLElement[] {
       const open = button("sr-open sr-parent", "", () => void openWorkItemById(p.id));
       open.title = t("在 oMarker 裡打開");
       open.append(el("span", "sr-kind", p.kind), el("span", "sr-id", `#${p.id}`), el("span", "sr-title", p.title));
+      if (ctx.summary.emptyDescription?.has(p.id)) open.append(noDescription());
       head.append(open);
-      if (ctx.summary.emptyDescription?.has(p.id)) head.append(noDescription());
       if (closable.has(p.id)) {
         head.append(el("span", "sr-note ok", t("底下都完成了")));
         const close = button("btn btn-primary sr-close", t("關閉 {kind}", { kind: p.kind }), () => void closeParent(p, ctx).catch(() => {}));
@@ -410,12 +417,12 @@ function noDescriptionList(ctx: Ctx): HTMLElement[] {
     const rows = el("div", "sr-rows");
     for (const w of list) {
       const row = itemRow(w, ctx);
-      row.querySelector(".sr-note.desc")?.remove();
       row.querySelector(".sr-open")?.prepend(el("span", "sr-kind", w.kind));
       const write = button("btn btn-small sr-write", "", () => writeDescription(w));
       write.append(icon("pencil"), w.kind.trim().toLowerCase() === "bug" ? t("寫重現步驟") : t("寫說明"));
       write.title = t("在 oMarker 裡打開 #{id}，直接開始寫", { id: w.id });
-      row.querySelector(".sr-state")?.before(write);
+      // 「沒有說明」的欄位換成「寫說明」的按鈕（同一欄，各列對齊）。
+      row.querySelector(".sr-slot.desc")?.replaceChildren(write);
       rows.append(row);
     }
     card.append(rows);
