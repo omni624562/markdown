@@ -305,23 +305,42 @@ kbd {
 /* 「今天」總覽（app/today.ts）：日期、一排各區的數量（按了捲過去），下面一區接一區往下排；沒有內容的區塊縮成一行、排到最後。 */
 /* ---- Sprint 進度（app/sprint-review.ts） ---- */
 .sr-page { max-width: 980px; margin: 0 auto; padding: 4px 0 40px; font-family: var(--font-ui); }
-.sr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 16px; }
-.sr-titles { min-width: 0; }
-.markdown-body .sr-titles h1 { margin: 0; padding: 0; border: 0; font-size: 22px; line-height: 1.3; }
-.sr-sub { color: var(--muted); font-size: 13px; }
-.sr-left { padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.sr-head { display: flex; flex-direction: column; gap: 12px; margin: 0 0 16px; }
+.sr-head-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.sr-titles { flex: 1 1 260px; min-width: 0; }
+.markdown-body .sr-titles h1 { margin: 0 0 3px; padding: 0; border: 0; font-size: 22px; line-height: 1.3; }
+.sr-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--muted); font-size: 13px; }
+.sr-left { padding: 1px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
 .sr-left.soon { background: var(--danger-soft); color: var(--danger); }
-.sr-gap { flex-basis: 100%; height: 0; }
 .sr-head .sr-move { margin-left: auto; }
-.sr-sprint-nav { display: inline-flex; align-items: center; gap: 4px; }
-.sr-step { width: 30px; height: 30px; padding: 0; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--bg); color: var(--fg); }
-.sr-step:hover:not(:disabled) { background: var(--surface); }
-.sr-step:disabled { opacity: 0.4; cursor: default; }
+/* 換 Sprint：‹ 選單 › 接成一個框。 */
+.sr-sprint-nav { display: inline-flex; align-items: stretch; height: 32px; box-sizing: border-box; overflow: hidden; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); }
+.sr-step { display: inline-flex; align-items: center; justify-content: center; width: 30px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.sr-step:hover:not(:disabled) { background: var(--menu-hover); color: var(--fg); }
+.sr-step:disabled { opacity: 0.35; cursor: default; }
 .sr-step .icon { width: 16px; height: 16px; }
-.sr-to-current { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 0; border-radius: 999px; background: none; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.sr-head .sr-sprint-nav select { height: 100%; max-width: 240px; border: 0; border-right: 1px solid var(--border); border-left: 1px solid var(--border); border-radius: 0; background-color: transparent; font-weight: 600; }
+.sr-to-current { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 0; border-radius: 999px; background: none; color: var(--accent); font: inherit; font-size: 12.5px; line-height: 20px; cursor: pointer; white-space: nowrap; }
 .sr-to-current:hover { background: var(--accent-soft); }
 .sr-to-current .icon { width: 14px; height: 14px; }
-.sr-head select, .sr-sticky select { height: 30px; max-width: 220px; padding: 0 28px 0 10px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--bg) var(--chevron) no-repeat right 9px center; color: var(--fg); font: 13px var(--font-ui); appearance: none; cursor: pointer; }
+/* 時間條：時間過了多少，今天的位置一條線；旁邊並排完成幾 %。 */
+.sr-time { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.sr-time-bar { position: relative; flex: 0 1 260px; min-width: 80px; height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--fg) 9%, transparent); }
+.sr-time-bar > i { position: absolute; inset: 0 auto 0 0; width: var(--pct); border-radius: inherit; background: light-dark(#d4a13a, #c9a24a); }
+.sr-time-bar > u { position: absolute; top: -4px; left: var(--pct); width: 2px; height: 14px; margin-left: -1px; border-radius: 1px; background: var(--fg); }
+.sr-time-pct { padding: 1px 9px; border-radius: 999px; background: light-dark(#fff4d6, rgba(229, 192, 123, 0.16)); color: light-dark(#8a5a00, #e5c07b); font-weight: 600; }
+.sr-time-done { color: var(--success); font-weight: 600; }
+.sr-time-done.behind { color: var(--danger); }
+/* 工具列：區域、分組、看誰的收在同一條，同樣高度、同樣圓角。 */
+.sr-toolbar { display: inline-flex; align-items: center; gap: 2px; height: 32px; box-sizing: border-box; padding: 2px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); }
+.sr-sep { width: 1px; height: 16px; margin: 0 3px; background: var(--border); }
+.sr-area-slot:empty + .sr-sep { display: none; }
+.sr-toolbar .sr-seg { height: 26px; padding: 0; border: 0; background: none; }
+.sr-toolbar .sr-seg button { height: 26px; line-height: 26px; }
+.sr-head .sr-toolbar select, .sr-head .sr-toolbar .sr-area { height: 26px; border: 0; border-radius: 6px; background-color: transparent; }
+.sr-head .sr-toolbar select:hover, .sr-head .sr-toolbar .sr-area:hover { background-color: var(--menu-hover); }
+.sr-sticky select { height: 30px; max-width: 220px; padding: 0 28px 0 10px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--bg) var(--chevron) no-repeat right 9px center; color: var(--fg); font: 13px var(--font-ui); appearance: none; cursor: pointer; }
+.sr-head select { height: 30px; max-width: 220px; padding: 0 28px 0 10px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--bg) var(--chevron) no-repeat right 9px center; color: var(--fg); font: 13px var(--font-ui); appearance: none; cursor: pointer; }
 .sr-head .sr-area, .sr-sticky .sr-area { overflow: hidden; height: 30px; max-width: 200px; padding: 0 28px 0 10px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--bg) var(--chevron) no-repeat right 9px center; color: var(--fg); font: 13px var(--font-ui); text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .sr-page .sr-area[aria-expanded="true"] { border-color: var(--accent); }
 .sr-page .btn { height: 30px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 7px; font: 13px var(--font-ui); }

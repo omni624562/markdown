@@ -1623,4 +1623,6 @@ export const ui: Record<string, Translation> = {
   "寫重現步驟": "Write repro steps",
   "{kind} {n}": "{kind} {n}",
   "在 oMarker 裡打開 #{id}，直接開始寫": "Open #{id} in oMarker and start writing",
+  "時間過了 {pct}%": "{pct}% of time gone",
+  "完成 {pct}%": "{pct}% done",
 };
