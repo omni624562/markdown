@@ -13,6 +13,8 @@ export interface AnswerSink {
   /** 區塊的名稱（「工作項目說明」「驗收條件」「重現步驟」「留言」）。 */
   name: string;
   kind: "field" | "comment";
+  /** 欄位（長文字區塊才有）：助理的「寫工作項目說明」「寫驗收條件」用來找到對應的區塊。 */
+  field?: string;
   /** 區塊的外框（預覽時框起來、拖曳時當放置區）。 */
   section: HTMLElement;
   /** 現在有沒有內容（有才給「取代」）。 */

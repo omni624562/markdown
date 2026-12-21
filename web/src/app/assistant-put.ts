@@ -33,12 +33,19 @@ function previewOf(sink: AnswerSink): (on: boolean) => void {
   };
 }
 
-function entries(text: () => string): MenuEntry[] {
-  const list = currentSinks();
+/** 回答要寫的欄位（「寫驗收條件」等）的區塊；這一張沒有那個區塊時是 null。 */
+const preferredSink = (field: string | undefined): AnswerSink | null => (field ? (currentSinks().find((s) => s.field === field) ?? null) : null);
+
+function entries(text: () => string, field?: string): MenuEntry[] {
+  // 回答要寫的那個欄位排在最前面。
+  const first = preferredSink(field);
+  const list = first ? [first, ...currentSinks().filter((s) => s !== first)] : currentSinks();
   const title = issueView.shownTitle;
   const out: MenuEntry[] = [{ heading: title ? t("放進「{title}」", { title }) : t("放進工作項目") }];
   for (const sink of list) {
     const preview = previewOf(sink);
+    // 回答要寫的那個區塊自成一組，和其他區塊隔開。
+    if (first && sink !== first && sink.kind !== "comment" && list[list.indexOf(sink) - 1] === first) out.push("-");
     if (sink.kind === "comment") {
       out.push("-", { label: t("當成留言"), icon: "message-square", preview, run: () => sink.put(text(), "append") });
       continue;
@@ -61,8 +68,9 @@ let seq = 0;
 /**
  * 「放進工作項目 ▾」按鈕：`text` 是要放的內容（整個回答或其中一塊）。
  * `docButtons` 是放進文件的按鈕（「插入」「加到最後」），開著工作項目時藏起來。
+ * `field`：回答是這個欄位的內容（「寫驗收條件」等）：這一張有那個區塊時按鈕寫「放進「驗收條件」」，選單裡排在最前面。
  */
-export function putButton(text: () => string, docButtons: HTMLElement[], compact = false): HTMLButtonElement {
+export function putButton(text: () => string, docButtons: HTMLElement[], compact = false, field?: string): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button";
   b.id = `assistant-put-${++seq}`;
@@ -70,8 +78,9 @@ export function putButton(text: () => string, docButtons: HTMLElement[], compact
   const label = t("放進工作項目");
   b.title = t("放進目前開著的工作項目（說明、驗收條件、留言…）；也可以拖到區塊上");
   b.setAttribute("aria-label", label);
-  b.append(icon("square-kanban"), Object.assign(document.createElement("span"), { textContent: compact ? t("放進") : label }), icon("chevron-down"));
-  setupMenu(b, null, () => entries(text));
+  const span = Object.assign(document.createElement("span"), { textContent: compact ? t("放進") : label });
+  b.append(icon("square-kanban"), span, icon("chevron-down"));
+  setupMenu(b, null, () => entries(text, field));
   b.draggable = true;
   b.addEventListener("dragstart", (e) => {
     const value = text().trim();
@@ -84,6 +93,8 @@ export function putButton(text: () => string, docButtons: HTMLElement[], compact
     const on = currentSinks().length > 0;
     b.hidden = !on;
     for (const d of docButtons) d.hidden = on;
+    const first = compact ? null : preferredSink(field);
+    span.textContent = compact ? t("放進") : first ? t("放進「{name}」", { name: first.name }) : label;
   };
   syncers.set(b, sync);
   sync();

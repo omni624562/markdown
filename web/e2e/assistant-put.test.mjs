@@ -30,9 +30,15 @@ const ITEM = {
   attachments: [],
   comments: [],
 };
+async function askQuestion(page) {
+  const input = page.locator("#assistant-panel textarea");
+  await input.fill("說明值班的目的");
+  await input.press("Enter");
+}
+
 const ANSWER = "**值班的目的**\n\n1. 即時處理：出錯時第一時間處理。\n2. 單一窗口：其他團隊知道該找誰。";
 
-async function setup() {
+async function setup(ask = askQuestion, answerText = ANSWER) {
   const opened = await open({
     viewport: { width: 1400, height: 900 },
     desktop: {
@@ -63,16 +69,14 @@ async function setup() {
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector(".ado-hero h1"));
   await page.keyboard.press("Control+Shift+L");
-  const input = page.locator("#assistant-panel textarea");
-  await input.waitFor();
-  await input.fill("說明值班的目的");
-  await input.press("Enter");
+  await page.locator("#assistant-panel textarea").waitFor();
+  await ask(page);
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "local_model_send"));
   await page.evaluate((text) => {
     const call = window.__fake.calls.find((c) => c.cmd === "local_model_send");
     window.__fake.emit("assistant-run", { kind: "delta", id: call.args.id, text });
     window.__fake.emit("assistant-run", { kind: "done", id: call.args.id, usd: 0, monthUsd: 0, stop: null, local: true });
-  }, ANSWER);
+  }, answerText);
   const answer = page.locator("#assistant-panel .assistant-assistant").last();
   await answer.locator(".assistant-tools .assistant-put").waitFor();
   return { ...opened, answer };
@@ -122,6 +126,32 @@ test("把「放進工作項目」拖到驗收條件上：打開編輯、放進�
   await answer.hover();
   await answer.locator(":scope > .assistant-tools").getByRole("button", { name: "插入到游標處" }).waitFor();
   assert.equal(await put.isVisible(), false);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("寫作動作「寫驗收條件」：回答下面直接寫「放進「驗收條件」」，選單裡驗收條件排第一個", async () => {
+  const criteria = "- 值班表公布在團隊頁面，每個時段都有一位負責人。\n- 監控告警在 5 分鐘內有人回應。";
+  const write = async (page) => {
+    await page.locator("#assistant-plus").click();
+    await page.locator("#assistant-plus-popover").getByRole("menuitem", { name: "寫作動作" }).click();
+    const sub = page.locator(".menu", { hasText: "寫驗收條件" }).last();
+    // 產出區有「寫工作項目說明」「寫驗收條件」。
+    await sub.locator("button", { hasText: "寫工作項目說明" }).waitFor();
+    await sub.locator("button", { hasText: "寫驗收條件" }).first().click();
+  };
+  const { page, context, errors, answer } = await setup(write, criteria);
+  const sent = JSON.stringify((await calls(page)).find((c) => c.cmd === "local_model_send").args);
+  assert.match(sent, /驗收條件/);
+  const put = answer.locator(":scope > .assistant-tools .assistant-put");
+  assert.equal((await put.textContent()).trim(), "放進「驗收條件」");
+  await put.click();
+  const menu = page.locator("[id^='assistant-put-'][id$='-popover']").last();
+  await menu.getByRole("menuitem").first().waitFor();
+  const labels = await menu.getByRole("menuitem").allTextContents();
+  assert.deepEqual(labels, ["填入「驗收條件」（現在是空的）", "加到「工作項目說明」最後", "取代「工作項目說明」", "當成留言"]);
+  await menu.getByRole("menuitem").first().click();
+  await page.waitForFunction(() => [...document.querySelectorAll('.ado-sec[data-kind="details"] .cm-answer-added')].map((m) => m.textContent).join("").includes("5 分鐘內"));
   assert.deepEqual(errors, []);
   await context.close();
 });
