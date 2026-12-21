@@ -40,7 +40,7 @@ export function paletteItems(all: Command[], query: string, recent: string[]): {
   const list = all.filter((c) => c.id !== "palette");
   if (query.trim()) {
     return list
-      .map((c) => ({ c, score: Math.max(fuzzyScore(query, c.title), fuzzyScore(query, `${c.group} ${c.title}`) - 1) }))
+      .map((c) => ({ c, score: Math.max(fuzzyScore(query, c.title), fuzzyScore(query, `${c.group} ${c.title}`) - 1, c.keywords ? fuzzyScore(query, c.keywords) - 2 : 0) }))
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
       .map((x) => ({ c: x.c }));

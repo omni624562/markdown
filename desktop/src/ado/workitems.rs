@@ -872,7 +872,7 @@ fn parent_links(base: &str, pat: &str, ids: &[u64]) -> Result<Vec<(u64, u64)>, S
     }
 }
 
-/// Sprint 收尾檢查最多讀幾個工作項目（一個團隊一個 Sprint 很少超過）。
+/// Sprint 進度最多讀幾個工作項目（一個團隊一個 Sprint 很少超過）。
 const SPRINT_LIMIT: usize = 600;
 
 /// 一個 Sprint 的工作項目：專案裡反覆項目剛好是這個 Sprint 的（和清單的 Sprint 篩選一樣，不含底下的反覆項目）；
@@ -896,7 +896,7 @@ pub(super) fn sprint_wiql(project: &str, iteration: &str, areas: &[String]) -> S
     )
 }
 
-/// Sprint 收尾檢查：Sprint 裡的工作項目、各自的上層（`links` 是 (項目, 上層)），
+/// Sprint 進度：Sprint 裡的工作項目、各自的上層（`links` 是 (項目, 上層)），
 /// 與不在這個 Sprint 裡的上層項目本身；超過上限時 `truncated` 是 true。
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -907,7 +907,7 @@ pub struct SprintItems {
     pub(super) truncated: bool,
 }
 
-/// Sprint 收尾檢查用：一個 Sprint 裡所有的工作項目（不只指派給我的，最多 600 個），連同上層項目。
+/// Sprint 進度用：一個 Sprint 裡所有的工作項目（不只指派給我的，最多 600 個），連同上層項目。
 #[tauri::command]
 pub async fn ado_sprint_items(
     app: AppHandle,

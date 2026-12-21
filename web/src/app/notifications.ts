@@ -530,11 +530,11 @@ function fill(): void {
     item.id = "notif-pat";
     group("pat", t("權杖快到期"), [item]);
   }
-  // Sprint 快結束：還剩幾個工作天、我的與團隊還沒完成的，點了打開收尾檢查。
+  // Sprint 快結束：還剩幾個工作天、我的與團隊還沒完成的，點了打開 Sprint 進度。
   const sprint = sprintReminder();
   if (sprint) {
     const title = t("{sprint} 還剩 {n} 個工作天", { sprint: sprint.sprint, n: sprint.left });
-    const meta = sprint.team ? t("你還有 {mine} 件沒完成・團隊共 {team} 件", { mine: sprint.mine, team: sprint.team }) : t("都完成了・按一下看收尾檢查");
+    const meta = sprint.team ? t("你還有 {mine} 件沒完成・團隊共 {team} 件", { mine: sprint.mine, team: sprint.team }) : t("都完成了・按一下看 Sprint 進度");
     const item = row(title, meta, !read.has(sprint.key), () => {
       markRead(sprint.key);
       void openSprintReview();
@@ -601,12 +601,12 @@ function fill(): void {
     box.hidePopover();
     void import("./today.ts").then(({ openToday }) => openToday());
   });
-  // Sprint 收尾檢查：和「今天」總覽放在一起（最常用的兩個檢查）。
+  // Sprint 進度：和「今天」總覽放在一起（最常用的兩個檢查）。
   const review = el("button", "notif-settings notif-sprint-review");
   review.type = "button";
   review.id = "notif-sprint-review";
-  review.append(icon("list-checks"), el("span", "", t("Sprint 收尾")));
-  review.title = t("Sprint 收尾檢查");
+  review.append(icon("list-checks"), el("span", "", t("Sprint 進度")));
+  review.title = t("Sprint 進度");
   review.addEventListener("click", () => {
     box.hidePopover();
     void openSprintReview();
