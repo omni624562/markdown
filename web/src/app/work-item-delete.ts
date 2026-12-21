@@ -2,27 +2,24 @@
  * 刪除工作項目：從工作項目分頁的右鍵選單（最後一項，紅字）、指令面板「工作項目：刪除目前的工作項目…」，
  * 或上層的「相關工作項目」裡子項目那一列的垃圾桶。
  * 先確認（寫出類型、編號、標題；有子項目時提醒子項目不會一起刪除），焦點預設在「取消」。
- * 伺服器上只移到回收筒，網頁版可以還原；刪除後關掉它的分頁、拿掉左側圖示列的捷徑、重新讀取清單，
+ * 伺服器上只移到回收筒；刪除後顯示它的分頁回到上一頁（例如從 Sprint 進度點進來的，回到 Sprint 進度），
+ * 沒有上一頁的分頁關掉；拿掉左側圖示列的捷徑、重新讀取清單與 Sprint 進度，
  * 顯示中的工作項目（例如它的上層）也重新讀取，「子項目」不再列出它。
+ * 提示裡的「復原」在 oMarker 裡從回收筒還原，回到刪除前的樣子（不用打開網頁版的回收筒）。
  * 「相關工作項目」裡子項目那一列的垃圾桶也用這裡（同一個確認對話框），刪除後只拿掉那一列，不重新讀取整頁；
  * 「移除關聯」只拿掉關聯，不會刪除。
  */
 import { type AdoWorkItem, type AdoWorkItemDetail, desktop } from "../desktop.ts";
 import { currentLang, t } from "../i18n.ts";
 import { choose } from "../ui/choice.ts";
-import { toast } from "../ui/toast.ts";
-import { isWorkItemShortcut } from "../wiki-shortcuts.ts";
-import { openUrl } from "./activity-bar.ts";
-import { closeItemsWhere } from "./item-tabs.ts";
+import { announce, toast } from "../ui/toast.ts";
+import { isWorkItemShortcut, type Shortcut } from "../wiki-shortcuts.ts";
+import { dropItem } from "./item-tabs.ts";
 import { forgetListCopies } from "./offline-copies.ts";
+import { openWorkItemById } from "./quick-open.ts";
+import { sprintItemsChanged } from "./sprint-review.ts";
 import { issueView } from "./wiki-edit.ts";
 import { barShortcuts, setBarShortcuts, workItemsPanel } from "./work-items-panel.ts";
-
-/** 網頁版的回收筒：工作項目網址的 `…/_workitems/edit/編號` 換成 `…/_workitems/recyclebin`；看不出來時是 null。 */
-export function recycleBinUrl(webUrl: string): string | null {
-  const m = webUrl.match(/^(.*\/_workitems)\/edit\/\d+(?:[/?#].*)?$/i);
-  return m ? `${m[1]}/recyclebin` : null;
-}
 
 /**
  * `detail` 是已經讀到的內容（算子項目用）；沒有時另外讀一次，讀不到就不寫子項目。
@@ -43,7 +40,7 @@ export async function deleteWorkItem(
       : children.length > 1
         ? t("底下有 {n} 個子項目，不會一起刪除，刪除後它們會變成沒有上層。", { n: children.length })
         : "",
-    t("刪除後會移到 Azure DevOps 的回收筒，可以在網頁版的回收筒還原。"),
+    t("刪除後會移到 Azure DevOps 的回收筒，可以按「復原」還原。"),
   ].filter(Boolean);
   const choice = await choose(t("刪除 {name}？", { name }), parts.join(currentLang() === "en" ? " " : ""), [
     { id: "delete", label: t("刪除"), danger: true },
@@ -56,18 +53,55 @@ export async function deleteWorkItem(
     toast(String(e), { tone: "error" });
     return false;
   }
-  const bin = recycleBinUrl(item.webUrl);
-  toast(t("已刪除 {name}，可以在網頁版的回收筒還原", { name }), {
-    tone: "success",
-    duration: 10000,
-    action: bin ? { label: t("打開回收筒"), run: () => openUrl(bin) } : undefined,
-  });
-  // 它的分頁、圖示列上的捷徑一併拿掉；清單、顯示中的上層重新讀取。
-  closeItemsWhere((key) => key === `ado:${item.id}`);
-  const left = barShortcuts.filter((s) => !isWorkItemShortcut(s) || s.workItem !== item.id);
-  if (left.length !== barShortcuts.length) setBarShortcuts(left);
-  forgetListCopies("wi-");
-  void workItemsPanel?.refresh(true);
+  // 它的分頁回到上一頁（例如從 Sprint 進度點進來的，回到 Sprint 進度），沒有上一頁的分頁關掉；
+  // 圖示列上的捷徑一併拿掉；清單、顯示中的上層、Sprint 進度重新讀取。
+  const undo = dropItem(`ado:${item.id}`);
+  const before = barShortcuts;
+  const left = before.filter((s) => !isWorkItemShortcut(s) || s.workItem !== item.id);
+  const removed = before.filter((s) => !left.includes(s));
+  if (removed.length) setBarShortcuts(left);
+  const reload = () => {
+    forgetListCopies("wi-");
+    void workItemsPanel?.refresh(true);
+    sprintItemsChanged();
+  };
+  reload();
   if (refreshShown && issueView.shownKey?.startsWith("ado:")) void issueView.refresh(true);
+  toast(t("已刪除 {name}", { name }), {
+    tone: "success",
+    duration: 15000,
+    action: {
+      label: t("復原"),
+      run: () => void restore(item, { undo, shortcuts: removed.length ? { before, left, removed } : null, reload, refreshShown }),
+    },
+  });
   return true;
+}
+
+/** 「復原」：從回收筒還原，回到刪除前的樣子（分頁換回它、圖示列的捷徑放回去），清單重新讀取。 */
+async function restore(
+  item: AdoWorkItem,
+  how: {
+    undo: () => boolean;
+    /** 刪除時從圖示列拿掉的捷徑：圖示列之後沒動過就整個換回原本的（位置不變），動過就加在最後。 */
+    shortcuts: { before: Shortcut[]; left: Shortcut[]; removed: Shortcut[] } | null;
+    reload: () => void;
+    refreshShown: boolean;
+  },
+): Promise<void> {
+  const name = t("{kind} {id}「{title}」", { kind: item.kind, id: item.id, title: item.title });
+  try {
+    await desktop!.adoWorkItemRestore(item.project, item.id);
+  } catch (e) {
+    toast(t("沒有復原 {name}：{reason}", { name, reason: e instanceof Error ? e.message : String(e) }), { tone: "error" });
+    return;
+  }
+  const sc = how.shortcuts;
+  if (sc && !barShortcuts.some((s) => isWorkItemShortcut(s) && s.workItem === item.id))
+    setBarShortcuts(barShortcuts === sc.left ? sc.before : [...barShortcuts, ...sc.removed]);
+  how.reload();
+  // 從工作項目自己的分頁刪除的：換回它；從上層的子項目列刪除的：上層重新讀取，那一列回來。
+  if (!how.refreshShown) void issueView.refresh(true);
+  else if (!how.undo()) await openWorkItemById(item.id);
+  announce(t("已復原 {name}", { name }));
 }

@@ -45,6 +45,7 @@ import { commands } from "./commands.ts";
 import { app } from "./context.ts";
 import { openItem } from "./item-tabs.ts";
 import { openWorkItemById } from "./quick-open.ts";
+import { issueView } from "./wiki-edit.ts";
 import { bulkEditWorkItems } from "./work-item-bulk.ts";
 import { editWhenOpened } from "./work-item-edit.ts";
 import { workItemsPanel } from "./work-items-panel.ts";
@@ -123,6 +124,13 @@ function chosenAreas(project: string, all: readonly string[]): string[] {
 let areaPick: MultiSelect | null = null;
 let areaProject = "";
 let areaChanged: (() => void) | null = null;
+/** 畫著的 Sprint 進度重新讀取工作項目（捲動位置不變）；沒有畫著時是 null。 */
+let refetch: (() => void) | null = null;
+
+/** 工作項目在別的地方改了（例如刪除、復原）：畫著的 Sprint 進度重新讀取，捲動位置不變。 */
+export function sprintItemsChanged(): void {
+  refetch?.();
+}
 
 function areaButton(project: string, areas: readonly string[]): HTMLElement {
   areaPick ??= new MultiSelect({
@@ -773,9 +781,17 @@ function draw(body: HTMLElement): void {
   let loaded: Loaded | null = null;
   // 換了區域：重新向伺服器查（只查選的區域，見 ado_sprint_items）。
   areaChanged = () => void fetchItems();
+  // 不看 page.isConnected：回到這一頁時留著的畫面稍後才放回去，讀到時（render）才看。
+  const mine = () => void fetchItems();
+  refetch = mine;
 
   const render = () => {
-    if (!loaded || !page.isConnected) return;
+    if (!loaded) return;
+    if (!page.isConnected) {
+      // 讀到時已經切到別的內容（例如按了「復原」換回工作項目）：留著的畫面是舊的，回來時重畫。
+      if (refetch === mine) issueView.forget("sprint-review");
+      return;
+    }
     const now = new Date();
     const me = app.ado?.account?.name ?? "";
     const areas = chosenAreas(loaded.project, loaded.areas);

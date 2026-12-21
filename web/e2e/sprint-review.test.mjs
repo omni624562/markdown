@@ -325,3 +325,31 @@ test("Sprint 進度：讀不到說明時不顯示「沒有說明」", async () =
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("從 Sprint 進度打開的工作項目刪除後回到 Sprint 進度，那一列不見；「復原」換回工作項目，上一頁還是 Sprint 進度", async () => {
+  const detail = { ...ITEMS[2], createdBy: "王小明", iteration: "產品\\Sprint 48", tags: [], description: "<p>串接說明</p>", details: null, rev: 3, relations: [], attachments: [], comments: [] };
+  const { page, context, errors, notice, view } = await openReview({ ado_work_item: detail, ado_work_item_delete: null, ado_work_item_restore: null });
+  await notice.locator(".notif-open").click();
+  await view.locator('.sr-row[data-id="502"] .sr-open').click();
+  await page.locator(".issue-pane .issue-body", { hasText: "串接說明" }).waitFor();
+  const without = { ...DATA, items: ITEMS.filter((w) => w.id !== 502), links: DATA.links.filter(([c]) => c !== 502) };
+  await page.evaluate((d) => window.__fake.respond("ado_sprint_items", d), without);
+  await page.keyboard.press("Control+Shift+P");
+  await page.locator("dialog[open] input").first().fill("刪除目前的工作項目");
+  await page.locator("dialog[open] [role=option]", { hasText: "工作項目：刪除目前的工作項目…" }).first().click();
+  await page.locator("dialog[open]", { hasText: "刪除 Task 502「串接付款服務」？" }).getByRole("button", { name: "刪除" }).click();
+  const toast = page.locator(".toast", { hasText: "已刪除 Task 502「串接付款服務」" });
+  await toast.waitFor();
+  // 同一個分頁回到 Sprint 進度，重新讀取後那一列不見了。
+  await page.waitForFunction(() => document.querySelector(".sr-row") && !document.querySelector('.sr-row[data-id="502"]'));
+  assert.equal(await page.locator("#tab-bar .tab", { hasText: "Sprint 進度" }).count(), 1);
+  await page.evaluate((d) => window.__fake.respond("ado_sprint_items", d), DATA);
+  await toast.getByRole("button", { name: "復原" }).click();
+  await page.locator(".issue-pane .issue-body", { hasText: "串接說明" }).waitFor();
+  const restores = (await calls(page)).filter((c) => c.cmd === "ado_work_item_restore").map((c) => c.args);
+  assert.deepEqual(restores, [{ project: "產品", id: 502 }]);
+  await page.locator('.issue-pane button[title^="返回上一頁：Sprint 進度"]').click();
+  await page.locator('.sr-row[data-id="502"]').waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});

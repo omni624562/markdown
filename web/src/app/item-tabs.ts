@@ -220,8 +220,13 @@ function addItemTab(
 
 /** 檢視換上了一項內容（開啟、上一頁、內容裡的連結）：更新分頁的名稱與還原用的資料。 */
 export function itemOpened(source: IssueSource): void {
-  const tab = shownItem;
-  if (!tab) return;
+  if (!shownItem) return;
+  describe(shownItem, source);
+  changed();
+}
+
+/** 分頁的名稱、圖示與還原用的資料換成這項內容的。 */
+function describe(tab: ItemTab, source: IssueSource): void {
   tab.key = source.key;
   tab.name = source.title;
   tab.title = source.label && source.label !== source.title ? t("{label}：{title}", { label: source.label, title: source.title }) : source.title;
@@ -234,7 +239,6 @@ export function itemOpened(source: IssueSource): void {
       : ref?.type === "wiki"
         ? { wiki: ref.wiki.id, wikiName: ref.wiki.name, path: ref.path }
         : null;
-  changed();
 }
 
 /** 切換到項目分頁。 */
@@ -366,6 +370,52 @@ export function closeItemsWhere(test: (key: string) => boolean): void {
     itemTabs.filter((x) => test(x.key)),
     false,
   );
+}
+
+/**
+ * 這項內容不在了（工作項目刪除了）：顯示它的分頁回到上一頁（例如從 Sprint 進度點進來的，回到 Sprint 進度），
+ * 沒有上一頁的分頁關掉；其他分頁的上一頁、下一頁也拿掉它。
+ * 回傳「復原」用的函式：回到上一頁的分頁還顯示著那一頁時，換回原本的樣子（上一頁也還在），回傳 true；
+ * 否則回傳 false，由呼叫的地方另外打開。
+ */
+export function dropItem(key: string): () => boolean {
+  const closing: ItemTab[] = [];
+  let undo: { tab: ItemTab; state: IssueViewState; to: string } | null = null;
+  for (const tab of itemTabs) {
+    if (tab === shownItem && issueView.isOpen) {
+      const before = issueView.snapshot();
+      if (!issueView.leave(key)) closing.push(tab);
+      else if (before?.source.key === key && issueView.source) undo ??= { tab, state: before, to: issueView.source.key };
+      continue;
+    }
+    const s = tab.state;
+    if (!s) {
+      if (tab.key === key) closing.push(tab);
+      continue;
+    }
+    const keep = (e: { source: IssueSource }) => e.source.key !== key;
+    const back = s.back.filter(keep);
+    const forward = s.forward.filter(keep);
+    if (s.source.key !== key) {
+      tab.state = { ...s, back, forward };
+      continue;
+    }
+    const prev = back.pop();
+    if (!prev) {
+      closing.push(tab);
+      continue;
+    }
+    undo ??= { tab, state: s, to: prev.source.key };
+    tab.state = { source: prev.source, back, forward, scroll: prev.scroll };
+    describe(tab, prev.source);
+  }
+  changed();
+  closeItems(closing, false);
+  return () => {
+    if (!undo || !itemTabs.includes(undo.tab) || undo.tab.key !== undo.to) return false;
+    void showTab(undo.tab, undo.state);
+    return true;
+  };
 }
 
 /** 重新開啟關掉的項目分頁（Ctrl+Shift+T）：看過的內容直接顯示，從上次還原、還沒開過的重新讀取。 */

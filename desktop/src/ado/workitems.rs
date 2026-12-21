@@ -1682,6 +1682,35 @@ pub async fn ado_work_item_delete(app: AppHandle, id: u64) -> Result<(), String>
     .await
 }
 
+/// 從回收筒還原工作項目（刪除後的「復原」）。沒有「刪除和還原工作項目」權限時伺服器回 403。
+#[tauri::command]
+pub async fn ado_work_item_restore(app: AppHandle, project: String, id: u64) -> Result<(), String> {
+    let (a, pat) = require(&app)?;
+    crate::io::blocking_for(TIMEOUT, move || {
+        let res = crate::update::agent()
+            .patch(&work_item_restore_url(&a.url, &project, id))
+            .header("Authorization", &basic(&pat))
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/json")
+            .send(&serde_json::json!({ "IsDeleted": false }).to_string());
+        match res {
+            Err(ureq::Error::StatusCode(403)) => Err(tr!(
+                "你沒有還原這個工作項目的權限（需要「刪除和還原工作項目」權限，請找專案管理員）"
+            )),
+            res => read(res, &tr!("還原工作項目")).map(|_| ()),
+        }
+    })
+    .await
+}
+
+/// 回收筒裡的工作項目的網址（還原用）。
+pub(super) fn work_item_restore_url(base: &str, project: &str, id: u64) -> String {
+    format!(
+        "{base}/{}/_apis/wit/recyclebin/{id}?api-version={API_VERSION}",
+        encode_segment(project)
+    )
+}
+
 /// 刪除工作項目的網址：只移到回收筒，一定不帶 `destroy`。
 pub(super) fn work_item_delete_url(base: &str, id: u64) -> String {
     format!("{base}/_apis/wit/workitems/{id}?api-version={API_VERSION}")
