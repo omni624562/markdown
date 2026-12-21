@@ -279,6 +279,17 @@ function progress(items: AdoWorkItem[], done: number): HTMLElement {
   return box;
 }
 
+/**
+ * 上層、Feature 那一行的「沒有說明」：和下面各列放在同一欄（右邊留出和各列狀態、指派、時間一樣寬的 `.sr-tail`），
+ * 整張卡片的「沒有說明」上下對齊。這一頁都有說明時不留這一欄。
+ */
+function descColumn(w: AdoWorkItem | null, ctx: Ctx): HTMLElement[] {
+  if (!ctx.summary.emptyDescription || !ctx.summary.warnings.nodesc.length) return [];
+  const box = el("span", "sr-slot desc");
+  if (w && ctx.summary.emptyDescription.has(w.id)) box.append(noDescription());
+  return [box];
+}
+
 /** 依 Story：每個上層一張卡；都完成的收在最後的「已經完成的」裡。 */
 function storyList(ctx: Ctx): HTMLElement[] {
   const cards: HTMLElement[] = [];
@@ -294,9 +305,7 @@ function storyList(ctx: Ctx): HTMLElement[] {
       const open = button("sr-open", "", () => void openWorkItemById(f.id));
       open.title = t("在 oMarker 裡打開");
       open.append(el("span", "sr-kind", f.kind), el("span", "sr-id", `#${f.id}`), el("span", "sr-title", f.title));
-      // 標記緊接在標題後面（不要被推到最右邊，和下面各列的欄位混在一起）。
-      if (ctx.summary.emptyDescription?.has(f.id)) open.append(noDescription());
-      line.append(open);
+      line.append(open, ...descColumn(f, ctx), el("span", "sr-tail"));
       card.append(line);
     }
     if (g.parent) {
@@ -305,16 +314,19 @@ function storyList(ctx: Ctx): HTMLElement[] {
       const open = button("sr-open sr-parent", "", () => void openWorkItemById(p.id));
       open.title = t("在 oMarker 裡打開");
       open.append(el("span", "sr-kind", p.kind), el("span", "sr-id", `#${p.id}`), el("span", "sr-title", p.title));
-      if (ctx.summary.emptyDescription?.has(p.id)) open.append(noDescription());
       head.append(open);
       if (closable.has(p.id)) {
         head.append(el("span", "sr-note ok", t("底下都完成了")));
         const close = button("btn btn-primary sr-close", t("關閉 {kind}", { kind: p.kind }), () => void closeParent(p, ctx).catch(() => {}));
         head.append(close);
       }
-      head.append(progress(g.items, g.done), avatar(p.assignedTo));
+      const tail = el("span", "sr-tail");
+      tail.append(progress(g.items, g.done), avatar(p.assignedTo));
+      head.append(...descColumn(p, ctx), tail);
     } else {
-      head.append(el("span", "sr-loose", t("沒有上層的項目")), progress(g.items, g.done));
+      const tail = el("span", "sr-tail");
+      tail.append(progress(g.items, g.done));
+      head.append(el("span", "sr-loose", t("沒有上層的項目")), ...descColumn(null, ctx), tail);
     }
     card.append(head);
     const rows = el("div", "sr-rows");
