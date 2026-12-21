@@ -285,6 +285,9 @@ test("Sprint 進度：沒有說明的（上層、Feature、已經完成的也算
   assert.equal(await card.locator(".sr-card-head .sr-note.desc").count(), 1);
   assert.equal(await card.locator('.sr-row[data-id="501"] .sr-note.desc').count(), 1, "已經完成的也算");
   assert.equal(await card.locator('.sr-row[data-id="502"] .sr-note.desc').count(), 0);
+  // 上層、Feature、各列的「沒有說明」在同一欄，上下對齊。
+  const rights = await card.locator(".sr-slot.desc").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)));
+  assert.equal(new Set(rights).size, 1, `沒有對齊：${rights}`);
   await view.locator('.sr-summary .sr-chip[data-warning="nodesc"]').click();
   await page.waitForFunction(() => document.querySelector(".sr-nodesc"));
   assert.deepEqual(await view.locator(".sr-kind-head").allTextContents(), ["Feature 1", "User Story 1", "Task 2", "Bug 1"]);

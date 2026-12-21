@@ -383,11 +383,14 @@ kbd {
 .sr-chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .sr-chip:disabled { color: var(--muted); opacity: 0.6; cursor: default; }
 .sr-card { margin: 0 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
-.sr-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; }
+.sr-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; }
+/* 上層、Feature 那一行右邊：和各列的狀態、指派、最後更新（含中間的間距）一樣寬，「沒有說明」才會和各列對齊。 */
+.sr-tail { display: inline-flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; width: calc(104px + 8px + 36px + 8px + 72px); }
+.sr-tail .sr-progress { flex: 1; width: auto; margin-left: 0; }
 .sr-card-head + .sr-rows { border-top: 1px solid var(--border); }
 .sr-card.all-done .sr-card-head { color: var(--muted); }
 .sr-person, .sr-loose { font-weight: 600; }
-.sr-loose { color: var(--muted); }
+.sr-loose { flex: 1; color: var(--muted); }
 .sr-progress { display: inline-flex; align-items: center; gap: 8px; width: 190px; margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sr-kind { flex: none; white-space: nowrap; padding: 0 6px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--muted); font-size: 11px; font-weight: 600; }
 .sr-rows { display: flex; flex-direction: column; }
@@ -414,7 +417,7 @@ kbd {
 .sr-write .icon { width: 13px; height: 13px; }
 .sr-state, .sr-who { display: inline-flex; flex: none; align-items: center; gap: 2px; padding: 2px 8px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .sr-state { width: 104px; }
-.sr-who { padding: 2px; border-radius: 50%; }
+.sr-who { box-sizing: border-box; width: 36px; justify-content: center; padding: 2px; border-radius: 50%; }
 .sr-state:hover, .sr-who:hover, .sr-state[aria-expanded="true"] { border-color: var(--border); background: var(--bg); }
 .issue-body .sr-avatar { width: 24px; height: 24px; font-size: 11px; }
 .issue-body .sr-avatar.none { background: transparent; box-shadow: inset 0 0 0 1.5px var(--border); color: var(--muted); }
@@ -442,6 +445,8 @@ kbd {
 .sr-move-state { flex: none; color: var(--muted); font-size: 12px; }
 @media (max-width: 640px) {
   .sr-progress { width: 100%; margin-left: 0; }
+  .sr-tail { width: 100%; }
+  .sr-grand .sr-tail { display: none; }
   .sr-when, .sr-note, .sr-slot { display: none; }
 }
 .today-page { max-width: 920px; margin: 0 auto; padding: 4px 0 32px; font-family: var(--font-ui); }
