@@ -266,3 +266,37 @@ test("Sprint 收尾檢查：‹ › 一個一個往前、往後看，看別的 S
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("Sprint 進度：沒有說明的（上層、Feature、已經完成的也算）標出來，點了只看那些，「寫說明」直接打開編輯", async () => {
+  const FEATURE = item(400, "結帳體驗", { kind: "Feature", assignedTo: "陳美玲" });
+  const data = { ...DATA, links: [...DATA.links, [500, 400]], parents: [...DATA.parents, FEATURE], emptyDescription: [400, 500, 501, 503, 520] };
+  const detail = { ...ITEMS[3], createdBy: "王小明", iteration: "產品\\Sprint 48", tags: [], description: "", details: null, rev: 2, relations: [], attachments: [], comments: [] };
+  const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [data], ado_work_item: detail, ado_project_members: [[]] });
+  await notice.locator(".notif-open").click();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  assert.equal(await view.locator('.sr-summary .sr-chip[data-warning="nodesc"] b').textContent(), "5");
+  // Story 的那張卡：上面一行是它所屬的 Feature；Feature、Story、各列都標出「沒有說明」。
+  const card = view.locator('.sr-card[data-id="500"]');
+  assert.match(await card.locator(".sr-grand").textContent(), /Feature#400結帳體驗沒有說明/);
+  assert.equal(await card.locator(".sr-card-head .sr-note.desc").count(), 1);
+  assert.equal(await card.locator('.sr-row[data-id="501"] .sr-note.desc').count(), 1, "已經完成的也算");
+  assert.equal(await card.locator('.sr-row[data-id="502"] .sr-note.desc').count(), 0);
+  await view.locator('.sr-summary .sr-chip[data-warning="nodesc"]').click();
+  await page.waitForFunction(() => document.querySelector(".sr-nodesc"));
+  assert.deepEqual(await view.locator(".sr-kind-head").allTextContents(), ["Feature 1", "User Story 1", "Task 2", "Bug 1"]);
+  assert.equal(await view.locator('.sr-row[data-id="520"] .sr-write').textContent(), "寫重現步驟");
+  await view.locator('.sr-row[data-id="503"] .sr-write').click();
+  await page.locator('.ado-sec[data-kind="desc"] .ado-edit').waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("Sprint 進度：讀不到說明時不顯示「沒有說明」", async () => {
+  const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [{ ...DATA, emptyDescription: null }] });
+  await notice.locator(".notif-open").click();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  assert.equal(await view.locator('.sr-chip[data-warning="nodesc"]').count(), 0);
+  assert.equal(await view.locator(".sr-note.desc").count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
