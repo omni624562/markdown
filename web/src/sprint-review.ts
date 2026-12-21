@@ -1,5 +1,5 @@
 /**
- * Sprint 收尾檢查的資料（畫面在 app/sprint-review.ts）：都是純函式，「現在」由呼叫端給。
+ * Sprint 進度的資料（畫面在 app/sprint-review.ts）：都是純函式，「現在」由呼叫端給。
  *
  * - 算件數、不看工時：算的是 Sprint 裡「沒有子項目在這個 Sprint 的」工作項目（通常是 Task、Bug）；
  *   Story 這種上層項目本身不算，它底下的才算。移除的（Removed）不算。

@@ -1,5 +1,5 @@
 /**
- * Sprint 收尾檢查（連上 Azure DevOps 時）：Sprint 結束前，一個分頁看完 Task 完成了沒。資料的規則在 sprint-review.ts。
+ * Sprint 進度（連上 Azure DevOps 時）：Sprint 結束前，一個分頁看完 Task 完成了沒。資料的規則在 sprint-review.ts。
  *
  * - 上方：Sprint 的日期、還剩幾個工作天；三張卡片：完成幾件（算件數、不看工時）、各狀態、要注意的（點一下只看那些）。
  * - 依 Story（預設）：每個上層項目一張卡，進度條與「完成 3／5」，底下列出各項；都完成的收起來。
@@ -7,7 +7,7 @@
  * - 每一列就是工作項目：狀態、指派點一下就改，標題點一下在 oMarker 裡打開。
  * - 要注意的清單可以勾選好幾件一起改（沿用工作項目面板的「一起改」），或移到下一個 Sprint（先列出來確認）。
  * - 團隊與 Sprint：設定的預設專案與團隊（和工作項目面板的 Sprint 篩選一樣，見 sprintTeam），預設是目前的 Sprint。
- * - 入口：工作項目面板上方的按鈕、指令面板「Azure DevOps：Sprint 收尾檢查」（可以釘到標題列）、
+ * - 入口：工作項目面板上方的按鈕、指令面板「Azure DevOps：Sprint 進度」（可以釘到標題列）、
  *   Sprint 結束前 2 個工作天鈴鐺提醒一次（`checkSprintReminder`）。
  */
 import { type AdoTeamIteration, type AdoWorkItem, type AdoWorkItemChange, desktop } from "../desktop.ts";
@@ -476,7 +476,7 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
   const titles = el("div", "sr-titles");
   const sprint = scope?.sprint;
   // 大標題捲出畫面時，上方的標頭在「Azure DevOps」後面帶出這個標題（和工作項目、Wiki 一樣，見 issue-view.ts 的 PAGE_HERO）。
-  titles.append(el("h1", "page-hero", sprint ? t("{sprint} 收尾檢查", { sprint: sprint.name }) : t("Sprint 收尾檢查")));
+  titles.append(el("h1", "page-hero", sprint ? t("{sprint} 進度", { sprint: sprint.name }) : t("Sprint 進度")));
   const sub = scope ? [scope.team, sprint && [dayText(sprint.start), dayText(sprint.finish)].filter(Boolean).join(" – ")].filter(Boolean).join(" · ") : t("讀取中…");
   titles.append(el("div", "sr-sub", sub));
   head.append(titles);
@@ -592,7 +592,7 @@ function stickyBar(ctx: Ctx): { wrap: HTMLElement; bar: HTMLElement; areaSlot: H
   bar.setAttribute("aria-hidden", "true");
   bar.inert = true;
   const s = ctx.summary;
-  // 標題由上方的標頭帶出（「Azure DevOps › Sprint 105 收尾檢查」），這裡只放進度、還剩幾天和切換的按鈕。
+  // 標題由上方的標頭帶出（「Azure DevOps › Sprint 105 進度」），這裡只放進度、還剩幾天和切換的按鈕。
   const row1 = el("div", "sr-sticky-row");
   const done = el("span", "sr-sticky-done");
   done.append(el("b", "", t("{done}／{total}", { done: s.done, total: s.counted.length })), t("完成・{pct}%", { pct: percent(s) }));
@@ -636,7 +636,7 @@ function watchSticky(scroller: HTMLElement | null, summary: HTMLElement, sticky:
   stickyWatch.observe(summary);
 }
 
-/** 畫出收尾檢查，開始讀取。 */
+/** 畫出 Sprint 進度，開始讀取。 */
 function draw(body: HTMLElement): void {
   if (!desktop) return;
   const page = el("div", "sr-page");
@@ -728,15 +728,15 @@ function draw(body: HTMLElement): void {
     .catch(fail);
 }
 
-/** 打開 Sprint 收尾檢查（已經開著就切過去並重新讀取）。 */
+/** 打開 Sprint 進度（已經開著就切過去並重新讀取）。 */
 export function openSprintReview(): Promise<void> {
   return openItem({
     key: "sprint-review",
-    origin: { kind: "sprint", icon: "list-checks", text: t("Sprint 收尾檢查") },
+    origin: { kind: "sprint", icon: "list-checks", text: t("Sprint 進度") },
     label: "Azure DevOps",
-    title: t("Sprint 收尾檢查"),
+    title: t("Sprint 進度"),
     webUrl: "",
-    fileName: t("Sprint 收尾檢查") + ".md",
+    fileName: t("Sprint 進度") + ".md",
     load: () => Promise.resolve(""),
     decorate: (body) => draw(body),
   });
@@ -801,7 +801,9 @@ export async function checkSprintReminder(): Promise<boolean> {
 export function initSprintReview(): void {
   commands.register({
     id: "ado-sprint-review",
-    title: t("Azure DevOps：Sprint 收尾檢查"),
+    title: t("Azure DevOps：Sprint 進度"),
+    // 改名前叫「收尾檢查」：打舊名稱也找得到（中英文都可以，不翻譯）。i18n-ignore
+    keywords: "收尾檢查 Sprint review",
     group: "Azure DevOps",
     icon: "list-checks",
     when: available,
@@ -812,8 +814,8 @@ export function initSprintReview(): void {
   const b = el("button", "btn icon-only");
   b.type = "button";
   b.id = "workitems-sprint-review";
-  b.title = t("Sprint 收尾檢查：這個 Sprint 完成了多少、還剩哪些");
-  b.setAttribute("aria-label", t("Sprint 收尾檢查"));
+  b.title = t("Sprint 進度：這個 Sprint 完成了多少、還剩哪些");
+  b.setAttribute("aria-label", t("Sprint 進度"));
   b.append(icon("list-checks"));
   b.addEventListener("click", () => void openSprintReview());
   refresh.before(b);

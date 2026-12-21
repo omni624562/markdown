@@ -399,7 +399,7 @@ export class Preview {
     this.#keys = null;
   }
 
-  /** `keepScreen`：只清掉算好的結果，畫面留著（內容區正顯示別的畫面時，例如 Sprint 收尾檢查）。 */
+  /** `keepScreen`：只清掉算好的結果，畫面留著（內容區正顯示別的畫面時，例如 Sprint 進度）。 */
   clear(keepScreen = false): void {
     this.#results.clear();
     this.#dropSaved();

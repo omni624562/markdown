@@ -33,14 +33,14 @@ function renderStatusView(): void {
     ado: t("Azure DevOps 工作項目"),
     git: t("Git 歷史"),
     today: t("今天總覽"),
-    sprint: t("Sprint 收尾檢查"),
+    sprint: t("Sprint 進度"),
   };
   const label = document.createElement("span");
   label.className = "status-view-label";
   // 可以修改並存回的 Excel、Word、PowerPoint 不標「唯讀」。
   const editable = source !== "git" && issuePane.dataset.editable === "true";
   const name = names[source] ?? issuePane.dataset.sourceName ?? "";
-  // 「今天」總覽、Sprint 收尾檢查只是整理好的清單，沒有可以改的內容，不標「唯讀」。
+  // 「今天」總覽、Sprint 進度只是整理好的清單，沒有可以改的內容，不標「唯讀」。
   if (source === "today" || source === "sprint") label.append(icon(source === "today" ? "sun" : "list-checks"), name);
   else label.append(icon(source === "git" ? "git-branch" : editable ? "pencil" : "lock"), source === "git" ? names.git : editable ? t("{name}・可以修改", { name }) : t("{name}・唯讀", { name }));
   const back = document.createElement("button");

@@ -185,7 +185,7 @@ export interface StartWork {
   all(): void;
   /** 「今天」總覽：到期、有更新、提到我、Wiki 最近的修改一起看。 */
   today?(): void;
-  /** Sprint 收尾檢查。 */
+  /** Sprint 進度。 */
   sprint?(): void;
 }
 
@@ -209,7 +209,7 @@ export function fillStartWork(page: HTMLElement, w: StartWork): void {
     rows.push(today);
   }
   if (w.sprint) {
-    const sprint = button("start-action start-work-sprint", icon("list-checks"), t("Sprint 收尾檢查：完成了多少、還剩哪些"));
+    const sprint = button("start-action start-work-sprint", icon("list-checks"), t("Sprint 進度：完成了多少、還剩哪些"));
     sprint.addEventListener("click", () => w.sprint!());
     rows.push(sprint);
   }

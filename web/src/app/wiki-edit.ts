@@ -442,7 +442,7 @@ export function showWikiPage(wiki: AdoWiki, path: string): void {
 let issuePreview: Preview | null = null;
 /** 主題或流程圖、數學式設定改變時，重畫開著的工作項目、Wiki 頁面。 */
 export function rerenderIssue(): void {
-  // 自己畫的畫面（Sprint 收尾檢查、今天總覽等）沒有 Markdown 可以重畫：不要清掉，否則換深淺色後整個變空白。
+  // 自己畫的畫面（Sprint 進度、今天總覽等）沒有 Markdown 可以重畫：不要清掉，否則換深淺色後整個變空白。
   issuePreview?.clear(issueView.drawsItself);
   issueView.rerender();
 }
