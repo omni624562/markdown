@@ -1845,6 +1845,14 @@ fn deletes_work_items_to_the_recycle_bin_only() {
 }
 
 #[test]
+fn restores_work_items_from_the_recycle_bin() {
+    assert_eq!(
+        work_item_restore_url("https://ado.test/tfs/DefaultCollection", "產品 團隊", 1001),
+        format!("https://ado.test/tfs/DefaultCollection/%E7%94%A2%E5%93%81%20%E5%9C%98%E9%9A%8A/_apis/wit/recyclebin/1001?api-version={API_VERSION}")
+    );
+}
+
+#[test]
 fn work_item_detail_reads_planning_fields() {
     let v = json!({"id": 1002, "rev": 7, "fields": {
         "System.Title": "串接登入 API", "System.State": "Closed", "System.WorkItemType": "Task",

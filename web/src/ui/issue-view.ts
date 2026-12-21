@@ -695,6 +695,25 @@ export class IssueView {
     this.#go(this.#back, this.#forward);
   }
 
+  /**
+   * 這項內容不在了（例如工作項目刪除了）：從上一頁、下一頁拿掉；正在顯示它時回到上一頁。
+   * 正在顯示它又沒有上一頁時回傳 false（由呼叫的地方關掉分頁）。
+   */
+  leave(key: string): boolean {
+    const keep = (e: HistoryEntry) => e.source.key !== key;
+    this.#back = this.#back.filter(keep);
+    this.#forward = this.#forward.filter(keep);
+    if (this.#source?.key !== key) {
+      this.#updateNav();
+      return true;
+    }
+    const entry = this.#back.pop();
+    if (!entry) return false;
+    this.#restoreScroll = entry.scroll;
+    void this.#open(entry.source);
+    return true;
+  }
+
   forward(): void {
     this.#go(this.#forward, this.#back);
   }

@@ -1637,4 +1637,8 @@ export const ui: Record<string, Translation> = {
   "綠色是助理的回答，還沒儲存；看過、改好再按「儲存」。": "The green text is the assistant’s answer and isn’t saved yet; review and edit it, then press “Save”.",
   "已用助理的回答取代，看過再按「儲存」": "Replaced with the assistant’s answer; review it, then press “Save”",
   "已放進去，看過再按「儲存」": "Added; review it, then press “Save”",
+  "刪除後會移到 Azure DevOps 的回收筒，可以按「復原」還原。": "It will be moved to the Azure DevOps Recycle Bin. You can bring it back with Undo.",
+  "已刪除 {name}": "Deleted {name}",
+  "沒有復原 {name}：{reason}": "Couldn't restore {name}: {reason}",
+  "已復原 {name}": "Restored {name}",
 };

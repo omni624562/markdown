@@ -1314,6 +1314,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
       core.invoke<void>("ado_work_item_update", { id, change: { ...change, rev: change.rev ?? null } }),
     /** 刪除工作項目：移到回收筒（網頁版可以還原），子項目不會一起刪除。 */
     adoWorkItemDelete: (id: number) => core.invoke<void>("ado_work_item_delete", { id }),
+    /** 從回收筒還原工作項目（刪除後的「復原」）。 */
+    adoWorkItemRestore: (project: string, id: number) => core.invoke<void>("ado_work_item_restore", { project, id }),
     /** 改一則留言（`html` 是新的內容）；只能改自己的。 */
     adoCommentUpdate: (project: string, id: number, commentId: number, html: string) =>
       core.invoke<void>("ado_comment_update", { project, id, commentId, html }),
