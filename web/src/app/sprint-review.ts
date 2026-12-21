@@ -33,6 +33,7 @@ import {
 import * as storage from "../storage.ts";
 import { fillAvatar } from "../ui/avatars.ts";
 import { icon } from "../ui/icons.ts";
+import type { IssueSource } from "../ui/issue-view.ts";
 import { type MenuEntry, setupMenu } from "../ui/menu.ts";
 import { MultiSelect } from "../ui/multi-select.ts";
 import { progressBar } from "../ui/progress-bar.ts";
@@ -105,6 +106,68 @@ async function loadScope(): Promise<Scope> {
   const chosen = view.sprint ? sprints.find((s) => s.path === view.sprint) : undefined;
   return { project, team: team.name, areas: scope.areas, sprints, sprint: chosen ?? currentSprint(sprints, new Date()) };
 }
+
+// ---- 暫存：上次讀到的 Sprint 進度。打開時先顯示，背景再向伺服器更新 ----
+
+const CACHE_KEY = "sprint-review-cache";
+
+interface Cached {
+  /** 帳號、預設專案與團隊（換了就不用這份暫存）。 */
+  sig: string;
+  /** 讀的時候選的區域。 */
+  areas: string[];
+  savedAt: number;
+  loaded: Loaded;
+}
+
+/** 這次執行用的暫存（第一次從 storage 讀；關掉程式再打開也能先顯示）。 */
+let memo: Cached | null | undefined;
+
+const cacheSig = () => {
+  const s = app.settings.value;
+  return JSON.stringify([app.ado?.account?.url ?? "", s.adoDefaultProject, s.adoDefaultTeam]);
+};
+
+/** 可以先顯示的暫存：同一個帳號、專案與團隊，同一個 Sprint（沒選時要還是目前的 Sprint）、同樣的區域。 */
+function cachedLoaded(now = new Date()): Cached | null {
+  if (memo === undefined) {
+    try {
+      memo = JSON.parse(storage.load(CACHE_KEY) ?? "null") as Cached | null;
+    } catch {
+      memo = null;
+    }
+  }
+  const c = memo;
+  if (!c?.loaded?.data || c.sig !== cacheSig()) return null;
+  const l = c.loaded;
+  const sprint = view.sprint ?? currentSprint(l.sprints, now)?.path;
+  if (l.sprint.path !== sprint) return null;
+  const areas = chosenAreas(l.project, l.areas);
+  return areas.length === c.areas.length && areas.every((a) => c.areas.includes(a)) ? c : null;
+}
+
+function rememberLoaded(loaded: Loaded, areas: string[]): void {
+  memo = { sig: cacheSig(), areas, savedAt: Date.now(), loaded };
+  // 太大存不下時只留在這次執行（storage.save 會回傳 false）。
+  storage.save(CACHE_KEY, JSON.stringify(memo));
+}
+
+/** 標題下面的「更新中…」「更新於 10:30」「更新失敗」（重畫時保留；只改這一小段，不重畫整頁）。 */
+let syncNote: { text: string; error: boolean } | null = null;
+
+function setSync(page: HTMLElement, note: { text: string; error: boolean } | null): void {
+  syncNote = note;
+  const span = page.querySelector<HTMLElement>(".sr-sync");
+  if (span) paintSync(span);
+}
+
+function paintSync(span: HTMLElement): void {
+  span.textContent = syncNote?.text ?? "";
+  span.hidden = !syncNote;
+  span.classList.toggle("error", !!syncNote?.error);
+}
+
+const timeText = (at: number) => new Date(at).toLocaleTimeString(currentLang(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 // ---- 區域：記住每個專案上次選的（含子區域）；鈴鐺提醒也只算選的區域 ----
 
@@ -604,6 +667,9 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
   const time = sprint ? timeBar(sprint, ctx) : null;
   const dates = sprint && !time ? [dayText(sprint.start), dayText(sprint.finish)].filter(Boolean).join(" – ") : "";
   sub.append(el("span", "", scope ? [scope.team, dates].filter(Boolean).join(" · ") : t("讀取中…")));
+  const sync = el("span", "sr-sync");
+  sync.setAttribute("aria-live", "polite");
+  paintSync(sync);
   titles.append(sub);
   row1.append(titles);
   const go = (path: string) => {
@@ -618,6 +684,7 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
     pill.classList.toggle("soon", left > 0 && left <= REMIND_WORKDAYS);
     sub.append(pill);
   }
+  sub.append(sync);
   // 看的不是目前的 Sprint：狀態旁邊一鍵回到目前的。
   const now = scope?.sprints.find((s) => s.current);
   if (now && sprint && now.path !== sprint.path) {
@@ -839,39 +906,71 @@ function draw(body: HTMLElement): void {
 
   const fail = (e: unknown) => {
     if (!page.isConnected) return;
+    // 已經顯示著暫存（或上次讀到的）：留著，只在標題下面說更新失敗。
+    if (loaded) {
+      setSync(page, { text: t("更新失敗，顯示的是 {time} 的資料：{reason}", { time: timeText(savedAt), reason: errorMessage(e) }), error: true });
+      return;
+    }
     page.replaceChildren(header(null, scope, redraw), el("p", "sr-note-line sr-error", errorMessage(e)));
   };
 
+  let seq = 0;
+  let savedAt = Date.now();
   const fetchItems = async () => {
     if (!scope?.sprint) return;
     const sprint = scope.sprint;
+    const my = ++seq;
+    const areas = chosenAreas(scope.project, scope.areas);
+    if (loaded) setSync(page, { text: t("更新中…"), error: false });
     try {
-      const data = await desktop!.adoSprintItems(scope.project, sprint.path, chosenAreas(scope.project, scope.areas));
+      const data = await desktop!.adoSprintItems(scope.project, sprint.path, areas);
+      if (my !== seq) return;
       loaded = { project: scope.project, team: scope.team, areas: scope.areas, sprints: scope.sprints, sprint, data };
+      savedAt = Date.now();
+      rememberLoaded(loaded, areas);
+      syncNote = { text: t("更新於 {time}", { time: timeText(savedAt) }), error: false };
       render();
     } catch (e) {
-      fail(e);
+      if (my === seq) fail(e);
     }
   };
+
+  // 有暫存：先顯示（不用等伺服器），下面照常讀，讀到再換上（捲動位置不變）。
+  const cache = cachedLoaded();
+  syncNote = null;
+  if (cache) {
+    loaded = cache.loaded;
+    savedAt = cache.savedAt;
+    scope = { project: loaded.project, team: loaded.team, areas: loaded.areas, sprints: loaded.sprints, sprint: loaded.sprint };
+    syncNote = { text: t("更新中…"), error: false };
+    render();
+  }
 
   void loadScope()
     .then((s) => {
       scope = s;
       if (!page.isConnected) return;
       if (!s.sprint) {
+        loaded = null;
         page.replaceChildren(header(null, s, redraw), el("p", "sr-note-line", t("「{team}」現在沒有進行中的 Sprint：在上面選一個", { team: s.team })));
         return;
       }
-      // 先顯示知道的（團隊、Sprint、日期），工作項目讀到再補上。
-      page.replaceChildren(header(null, s, redraw), el("p", "sr-note-line", t("讀取中…")));
+      // 沒有暫存：先顯示知道的（團隊、Sprint、日期），工作項目讀到再補上。
+      if (!loaded) page.replaceChildren(header(null, s, redraw), el("p", "sr-note-line", t("讀取中…")));
       return fetchItems();
     })
     .catch(fail);
 }
 
-/** 打開 Sprint 進度（已經開著就切過去並重新讀取）。 */
-export function openSprintReview(): Promise<void> {
-  return openItem({
+/**
+ * Sprint 進度的來源：每次打開都用同一個（換了語言才重做），檢視才認得是看過的同一項，
+ * 回來時用留著的畫面、問 `unchanged`（在這裡背景重新讀取），不會只顯示留著的舊畫面。
+ */
+let sprintSrc: { lang: string; source: IssueSource } | null = null;
+
+function sprintSource(): IssueSource {
+  if (sprintSrc?.lang === currentLang()) return sprintSrc.source;
+  const made: IssueSource = {
     key: "sprint-review",
     origin: { kind: "sprint", icon: "gauge", text: t("Sprint 進度") },
     label: "Azure DevOps",
@@ -880,7 +979,19 @@ export function openSprintReview(): Promise<void> {
     fileName: t("Sprint 進度") + ".md",
     load: () => Promise.resolve(""),
     decorate: (body) => draw(body),
-  });
+    // 從工作項目回來、切換分頁回來、關掉再打開：留著的畫面先顯示，背景重新讀取工作項目（狀態、指派可能改了），讀到再換上。
+    unchanged: () => {
+      refetch?.();
+      return Promise.resolve(true);
+    },
+  };
+  sprintSrc = { lang: currentLang(), source: made };
+  return made;
+}
+
+/** 打開 Sprint 進度（已經開著就切過去並重新讀取）。 */
+export function openSprintReview(): Promise<void> {
+  return openItem(sprintSource());
 }
 
 // ---- 鈴鐺提醒：Sprint 結束前 2 個工作天，提醒一次 -----------------------------------

@@ -1641,4 +1641,7 @@ export const ui: Record<string, Translation> = {
   "已刪除 {name}": "Deleted {name}",
   "沒有復原 {name}：{reason}": "Couldn't restore {name}: {reason}",
   "已復原 {name}": "Restored {name}",
+  "更新失敗，顯示的是 {time} 的資料：{reason}": "Couldn't update; showing data from {time}: {reason}",
+  "更新於 {time}": "Updated at {time}",
+  "更新中…": "Updating…",
 };

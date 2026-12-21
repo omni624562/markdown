@@ -353,3 +353,55 @@ test("從 Sprint 進度打開的工作項目刪除後回到 Sprint 進度，那�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("暫存：關掉再打開 Sprint 進度先顯示上次讀到的（伺服器還沒回應），讀到再換上，標題下面寫更新時間", async () => {
+  const { page, context, errors, notice, view } = await openReview();
+  await notice.locator(".notif-open").click();
+  await view.locator('.sr-row[data-id="502"]').waitFor();
+  await page.locator("#tab-bar .tab", { hasText: "Sprint 進度" }).locator(".tab-close").click();
+  await view.waitFor({ state: "detached" });
+  // 伺服器很慢：502 改成 Closed，3 秒後才回應。
+  const later = { ...DATA, items: ITEMS.map((w) => (w.id === 502 ? { ...w, state: "Closed" } : w)) };
+  await page.evaluate((d) => window.__fake.respond("ado_sprint_items", { $delay: 3000, value: d }), later);
+  await page.locator("#top-notifications").click();
+  await notice.locator(".notif-open").click();
+  // 不用等：馬上看到上次的內容，標題下面是「更新中…」。
+  await view.locator('.sr-row[data-id="502"]').waitFor({ timeout: 1500 });
+  assert.doesNotMatch(await view.locator('.sr-row[data-id="502"]').textContent(), /Closed/);
+  assert.equal(await view.locator(".sr-sync").textContent(), "更新中…");
+  await page.waitForFunction(() => /Closed/.test(document.querySelector('.sr-row[data-id="502"]')?.textContent ?? ""));
+  assert.match(await view.locator(".sr-sync").textContent(), /^更新於 /);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("從工作項目回到 Sprint 進度：留著的畫面先顯示，背景重新讀取，狀態改了就換上", async () => {
+  const detail = { ...ITEMS[2], createdBy: "王小明", iteration: "產品\\Sprint 48", tags: [], description: "<p>串接說明</p>", details: null, rev: 3, relations: [], attachments: [], comments: [] };
+  const { page, context, errors, notice, view } = await openReview({ ado_work_item: detail });
+  await notice.locator(".notif-open").click();
+  await view.locator('.sr-row[data-id="502"] .sr-open').click();
+  await page.locator(".issue-pane .issue-body", { hasText: "串接說明" }).waitFor();
+  const before = (await calls(page)).filter((c) => c.cmd === "ado_sprint_items").length;
+  const later = { ...DATA, items: ITEMS.map((w) => (w.id === 502 ? { ...w, state: "Closed" } : w)) };
+  await page.evaluate((d) => window.__fake.respond("ado_sprint_items", d), later);
+  await page.locator('.issue-pane button[title^="返回上一頁：Sprint 進度"]').click();
+  await page.waitForFunction(() => /Closed/.test(document.querySelector('.sr-row[data-id="502"]')?.textContent ?? ""));
+  assert.equal((await calls(page)).filter((c) => c.cmd === "ado_sprint_items").length, before + 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("暫存時更新失敗：留著上次的內容，標題下面說更新失敗", async () => {
+  const { page, context, errors, notice, view } = await openReview();
+  await notice.locator(".notif-open").click();
+  await view.locator('.sr-row[data-id="502"]').waitFor();
+  await page.locator("#tab-bar .tab", { hasText: "Sprint 進度" }).locator(".tab-close").click();
+  await page.evaluate(() => window.__fake.respond("ado_sprint_items", { $error: "連不上伺服器" }));
+  await page.locator("#top-notifications").click();
+  await notice.locator(".notif-open").click();
+  await page.waitForFunction(() => document.querySelector(".sr-sync.error"));
+  assert.match(await view.locator(".sr-sync").textContent(), /^更新失敗，顯示的是 .+ 的資料：連不上伺服器$/);
+  assert.equal(await view.locator('.sr-row[data-id="502"]').count(), 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
