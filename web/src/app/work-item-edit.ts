@@ -275,6 +275,14 @@ function editableLongFields(body: HTMLElement, h: WorkItemEditHooks): void {
   }
 }
 
+/** 打開時直接開始編輯的長文字欄位（`編號:欄位`，例如 Sprint 進度的「寫說明」）；用過一次就拿掉。 */
+const editOnOpen = new Set<string>();
+
+/** 下次打開這個工作項目時，直接開始編輯 `field`（說明、重現步驟…）。 */
+export function editWhenOpened(id: number, field: LongField["field"]): void {
+  editOnOpen.add(`${id}:${field}`);
+}
+
 function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditHooks): void {
   const head = sec.querySelector<HTMLElement>(":scope > .ado-sec-head");
   const box = sec.querySelector<HTMLElement>(":scope > .ado-sec-body");
@@ -298,11 +306,11 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
     const d = h.detail();
     return (f.section === "desc" ? d?.description : d?.details) ?? "";
   };
-  const start = (draft?: string, tries = 0) => {
+  const start = (draft?: string, tries = 0, wait = draft !== undefined) => {
     if (box.querySelector(".ado-edit")) return;
     // 還沒讀到內容（剛打開時先顯示上次的內容）：等一下再試。
     if (!h.detail()) {
-      if (draft !== undefined && tries < 20) setTimeout(() => start(draft, tries + 1), 300);
+      if (wait && tries < 20) setTimeout(() => start(draft, tries + 1, wait), 300);
       return;
     }
     sec.open = true;
@@ -397,6 +405,7 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
   // 重畫之前正在改：接著改。
   const draft = drafts.get(key);
   if (draft !== undefined) queueMicrotask(() => start(draft));
+  else if (editOnOpen.delete(key)) queueMicrotask(() => start(undefined, 0, true));
 }
 
 /** 標題：滑鼠移上去出現鉛筆，點鉛筆（或雙擊標題）改成輸入框；Enter 或離開輸入框就存，Esc 取消。 */

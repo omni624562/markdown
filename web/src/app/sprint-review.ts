@@ -46,6 +46,7 @@ import { app } from "./context.ts";
 import { openItem } from "./item-tabs.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { bulkEditWorkItems } from "./work-item-bulk.ts";
+import { editWhenOpened } from "./work-item-edit.ts";
 import { workItemsPanel } from "./work-items-panel.ts";
 
 export const available = (): boolean => !!desktop && !!app.ado?.account;
@@ -225,9 +226,23 @@ function itemRow(w: AdoWorkItem, ctx: Ctx, opts: { check?: boolean } = {}): HTML
     { label: t("改成指派給我"), icon: "user-check", when: () => w.assignedTo !== ctx.me, run: () => void ctx.update([w], { assignToMe: true }) },
     { label: t("取消指派"), icon: "user-x", when: () => !!w.assignedTo, run: () => void ctx.update([w], { assignedTo: "" }) },
   ]);
+  if (ctx.summary.emptyDescription?.has(w.id)) row.append(noDescription());
   const when = el("span", "sr-when", w.changed ? timeAgo(Date.parse(w.changed)) : "");
   row.append(state, who, when);
   return row;
+}
+
+/** 「✎ 沒有說明」的標記（工作項目的列、上層與 Feature 那一行）。 */
+function noDescription(): HTMLElement {
+  const note = el("span", "sr-note desc");
+  note.append(icon("pencil"), t("沒有說明"));
+  return note;
+}
+
+/** 打開工作項目，直接開始寫說明（Bug 寫重現步驟：Bug 的表單沒有說明欄位）。 */
+function writeDescription(w: AdoWorkItem): void {
+  editWhenOpened(w.id, w.kind.trim().toLowerCase() === "bug" ? "reproSteps" : "description");
+  void openWorkItemById(w.id);
 }
 
 interface Ctx {
@@ -266,6 +281,17 @@ function storyList(ctx: Ctx): HTMLElement[] {
   for (const g of ctx.summary.groups) {
     const card = el("section", "sr-card");
     const head = el("div", "sr-card-head");
+    if (g.grand) {
+      // 上層所屬的 Feature：一行小字，點了打開。
+      const f = g.grand;
+      const line = el("div", "sr-grand");
+      const open = button("sr-open", "", () => void openWorkItemById(f.id));
+      open.title = t("在 oMarker 裡打開");
+      open.append(el("span", "sr-kind", f.kind), el("span", "sr-id", `#${f.id}`), el("span", "sr-title", f.title));
+      line.append(open);
+      if (ctx.summary.emptyDescription?.has(f.id)) line.append(noDescription());
+      card.append(line);
+    }
     if (g.parent) {
       const p = g.parent;
       card.dataset.id = String(p.id);
@@ -273,6 +299,7 @@ function storyList(ctx: Ctx): HTMLElement[] {
       open.title = t("在 oMarker 裡打開");
       open.append(el("span", "sr-kind", p.kind), el("span", "sr-id", `#${p.id}`), el("span", "sr-title", p.title));
       head.append(open);
+      if (ctx.summary.emptyDescription?.has(p.id)) head.append(noDescription());
       if (closable.has(p.id)) {
         head.append(el("span", "sr-note ok", t("底下都完成了")));
         const close = button("btn btn-primary sr-close", t("關閉 {kind}", { kind: p.kind }), () => void closeParent(p, ctx).catch(() => {}));
@@ -321,12 +348,14 @@ function personList(ctx: Ctx): HTMLElement[] {
 const WARNINGS: [Warning, () => string, boolean][] = [
   ["open", () => t("還沒完成"), false],
   ["unassigned", () => t("沒有指派"), true],
+  ["nodesc", () => t("沒有說明"), false],
   ["closable", () => t("可以關閉的上層"), false],
   ["stale", () => t("{n} 天沒更新", { n: STALE_DAYS }), true],
 ];
 
 /** 要注意的清單：平鋪成一張，可以勾選好幾件一起改或移到下一個 Sprint。 */
 function warningList(ctx: Ctx, filter: Warning): HTMLElement[] {
+  if (filter === "nodesc") return noDescriptionList(ctx);
   const list = ctx.summary.warnings[filter];
   for (const id of [...view.selected]) if (!list.some((w) => w.id === id)) view.selected.delete(id);
   const picked = list.filter((w) => view.selected.has(w.id));
@@ -365,6 +394,33 @@ function warningList(ctx: Ctx, filter: Warning): HTMLElement[] {
     return [card];
   }
   return [bar, card];
+}
+
+/** 沒有說明的：依類型分（Feature、Story 這些上層在前），每一列有「寫說明」。 */
+function noDescriptionList(ctx: Ctx): HTMLElement[] {
+  const kinds = new Map<string, AdoWorkItem[]>();
+  for (const w of ctx.summary.warnings.nodesc) {
+    const list = kinds.get(w.kind);
+    if (list) list.push(w);
+    else kinds.set(w.kind, [w]);
+  }
+  const card = el("section", "sr-card sr-nodesc");
+  for (const [kind, list] of kinds) {
+    card.append(el("div", "sr-kind-head", t("{kind} {n}", { kind, n: list.length })));
+    const rows = el("div", "sr-rows");
+    for (const w of list) {
+      const row = itemRow(w, ctx);
+      row.querySelector(".sr-note.desc")?.remove();
+      row.querySelector(".sr-open")?.prepend(el("span", "sr-kind", w.kind));
+      const write = button("btn btn-small sr-write", "", () => writeDescription(w));
+      write.append(icon("pencil"), w.kind.trim().toLowerCase() === "bug" ? t("寫重現步驟") : t("寫說明"));
+      write.title = t("在 oMarker 裡打開 #{id}，直接開始寫", { id: w.id });
+      row.querySelector(".sr-state")?.before(write);
+      rows.append(row);
+    }
+    card.append(rows);
+  }
+  return [card];
 }
 
 /** 「移到下一個 Sprint…」：沒有下一個 Sprint 時變灰並說明。 */
@@ -543,6 +599,8 @@ function chipRow(ctx: Ctx): HTMLElement {
   const s = ctx.summary;
   const chips = el("div", "sr-chips");
   for (const [key, label, hot] of WARNINGS) {
+    // 讀不到說明（伺服器沒有這個欄位）：不顯示「沒有說明」，免得以為都寫了。
+    if (key === "nodesc" && !s.emptyDescription) continue;
     const n = s.warnings[key].length;
     const chip = button("sr-chip", "", () => {
       view.filter = view.filter === key ? null : key;

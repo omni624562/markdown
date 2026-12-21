@@ -4,7 +4,8 @@
  * - 算件數、不看工時：算的是 Sprint 裡「沒有子項目在這個 Sprint 的」工作項目（通常是 Task、Bug）；
  *   Story 這種上層項目本身不算，它底下的才算。移除的（Removed）不算。
  * - 完成：狀態是完成那一類（Closed、Done…，`stateTone`）。
- * - 要注意：還沒完成、沒有指派（還沒完成的）、好幾天沒更新（還沒完成的）、可以關閉的上層（底下都完成了、自己還沒關）。
+ * - 要注意：還沒完成、沒有指派（還沒完成的）、好幾天沒更新（還沒完成的）、可以關閉的上層（底下都完成了、自己還沒關）、
+ *   沒有說明（Feature、Story、Task、Bug 都算，已經完成的也算；原生端判斷，見 `emptyDescription`）。
  * - 工作天只看週一到週五（不知道各地的假日），和到期提醒一樣。
  */
 import type { AdoTeamIteration, AdoWorkItem } from "./desktop.ts";
@@ -23,13 +24,17 @@ export interface SprintData {
   /** 不在這個 Sprint 裡的上層項目。 */
   parents: AdoWorkItem[];
   truncated?: boolean;
+  /** 說明是空的工作項目（Sprint 裡的、上層與再上一層）；讀不到時是 null 或沒有，畫面上不顯示這一項。 */
+  emptyDescription?: number[] | null;
 }
 
-export type Warning = "open" | "unassigned" | "stale" | "closable";
+export type Warning = "open" | "unassigned" | "nodesc" | "stale" | "closable";
 
 export interface SprintGroup {
   /** 上層項目；沒有上層的放在一組（null）。 */
   parent: AdoWorkItem | null;
+  /** 上層的上層（例如 Story 所屬的 Feature）；沒有或讀不到時是 null。 */
+  grand: AdoWorkItem | null;
   items: AdoWorkItem[];
   done: number;
 }
@@ -51,6 +56,8 @@ export interface SprintSummary {
   /** 可以關閉的上層：底下在這個 Sprint 的都完成了，自己還沒關。 */
   closable: AdoWorkItem[];
   warnings: Record<Warning, AdoWorkItem[]>;
+  /** 說明是空的（畫面上每一列標出來）；不知道時是 null（不顯示「沒有說明」）。 */
+  emptyDescription: Set<number> | null;
 }
 
 export const isDone = (w: { state: string }): boolean => stateTone(w.state) === "closed";
@@ -89,13 +96,14 @@ export function summarize(data: SprintData, now: Date, keep: (w: AdoWorkItem) =>
   for (const w of counted) states.set(w.state, (states.get(w.state) ?? 0) + 1);
 
   const outside = new Map(data.parents.map((w) => [w.id, w]));
+  const lookup = (id: number | undefined) => (id !== undefined && (inSprint.get(id) ?? outside.get(id))) || null;
   const groups = new Map<number | null, SprintGroup>();
   for (const w of counted) {
     const pid = parentOf.get(w.id);
-    const parent = (pid !== undefined && (inSprint.get(pid) ?? outside.get(pid))) || null;
+    const parent = lookup(pid);
     const key = parent?.id ?? null;
     let g = groups.get(key);
-    if (!g) groups.set(key, (g = { parent, items: [], done: 0 }));
+    if (!g) groups.set(key, (g = { parent, grand: parent ? lookup(parentOf.get(parent.id)) : null, items: [], done: 0 }));
     g.items.push(w);
     if (isDone(w)) g.done++;
   }
@@ -109,6 +117,13 @@ export function summarize(data: SprintData, now: Date, keep: (w: AdoWorkItem) =>
   });
   const closable = list.filter((g) => g.parent && !unfinished.has(g.parent.id) && !isDone(g.parent) && !isRemoved(g.parent)).map((g) => g.parent!);
   const open = counted.filter((w) => !isDone(w));
+  // 沒有說明：清單上看得到的（算進來的、它們的上層與再上一層），上層的放前面。
+  const empty = data.emptyDescription ? new Set(data.emptyDescription) : null;
+  const shown = new Map<number, AdoWorkItem>();
+  for (const g of list) if (g.grand) shown.set(g.grand.id, g.grand);
+  for (const g of list) if (g.parent) shown.set(g.parent.id, g.parent);
+  for (const w of counted) shown.set(w.id, w);
+  const nodesc = empty ? [...shown.values()].filter((w) => empty.has(w.id) && !isRemoved(w)) : [];
   return {
     counted,
     done: counted.length - open.length,
@@ -118,9 +133,11 @@ export function summarize(data: SprintData, now: Date, keep: (w: AdoWorkItem) =>
     warnings: {
       open,
       unassigned: open.filter((w) => !w.assignedTo),
+      nodesc,
       stale: open.filter((w) => (staleDays(w, now) ?? 0) >= STALE_DAYS),
       closable,
     },
+    emptyDescription: empty,
   };
 }
 

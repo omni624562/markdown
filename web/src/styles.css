@@ -383,6 +383,16 @@ kbd {
 .sr-note { flex: none; padding: 0 7px; border-radius: 999px; background: light-dark(#fff4d6, rgba(229, 192, 123, 0.16)); color: light-dark(#8a5a00, #e5c07b); font-size: 12px; line-height: 20px; white-space: nowrap; }
 .sr-note.hot { background: var(--danger-soft); color: var(--danger); }
 .sr-note.ok { background: light-dark(#e6f4ea, rgba(152, 195, 121, 0.14)); color: var(--success); }
+.sr-note.desc { display: inline-flex; align-items: center; gap: 4px; background: light-dark(#f1ecfa, rgba(180, 150, 240, 0.16)); color: light-dark(#6a3fb0, #c8b4f2); }
+.sr-note.desc .icon { width: 12px; height: 12px; }
+.sr-chip[data-warning="nodesc"] b { color: light-dark(#6a3fb0, #c8b4f2); }
+.sr-grand { display: flex; align-items: center; gap: 8px; padding: 8px 12px 0; font-size: 12.5px; color: var(--muted); }
+.sr-grand .sr-title { font-weight: 600; color: var(--fg); }
+.sr-kind-head { padding: 10px 12px 2px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.sr-kind-head + .sr-rows { border-top: 0; }
+.sr-nodesc .sr-rows + .sr-kind-head { border-top: 1px solid var(--border); }
+.sr-write { display: inline-flex; align-items: center; gap: 4px; flex: none; color: light-dark(#4c2a86, #c8b4f2); border-color: light-dark(#c9b6ea, #5d4a85); }
+.sr-write .icon { width: 13px; height: 13px; }
 .sr-state, .sr-who { display: inline-flex; flex: none; align-items: center; gap: 2px; padding: 2px 8px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .sr-state { min-width: 96px; }
 .sr-who { padding: 2px; border-radius: 50%; }
