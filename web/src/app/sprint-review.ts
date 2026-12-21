@@ -527,15 +527,58 @@ function whoPick(ctx: Ctx | null): HTMLElement {
   return who;
 }
 
+/** 這個 Sprint 的時間過了多少（0～100，照工作天算）；不知道日期時是 null。 */
+function timePassed(sprint: AdoTeamIteration, now: Date): number | null {
+  if (!sprint.start || !sprint.finish) return null;
+  const total = workdaysLeft(sprint.finish, new Date(`${sprintDay(sprint.start)}T12:00:00`));
+  const left = workdaysLeft(sprint.finish, now);
+  if (!total || left === null) return null;
+  return Math.round((Math.min(total, Math.max(0, total - left)) / total) * 100);
+}
+
+/**
+ * 時間條：開始日、一條「時間過了多少」的長條（今天的位置畫一條線）、結束日，
+ * 旁邊並排時間過了幾 %、完成幾 %：完成比時間落後太多時變成提醒的顏色。
+ */
+function timeBar(sprint: AdoTeamIteration, ctx: Ctx | null): HTMLElement | null {
+  const pct = timePassed(sprint, ctx?.now ?? new Date());
+  if (pct === null) return null;
+  const box = el("div", "sr-time");
+  const bar = el("span", "sr-time-bar");
+  bar.style.setProperty("--pct", `${pct}%`);
+  bar.setAttribute("role", "img");
+  bar.setAttribute("aria-label", t("時間過了 {pct}%", { pct }));
+  bar.append(el("i", ""), el("u", ""));
+  box.append(el("span", "sr-time-day", dayText(sprint.start)), bar, el("span", "sr-time-day", dayText(sprint.finish)));
+  box.append(el("span", "sr-time-pct", t("時間過了 {pct}%", { pct })));
+  if (ctx?.summary.counted.length) {
+    const done = percent(ctx.summary);
+    const doneText = el("span", "sr-time-done", t("完成 {pct}%", { pct: done }));
+    // 完成比時間落後超過 15 個百分點：可能趕不上。
+    doneText.classList.toggle("behind", done + 15 < pct);
+    box.append(doneText);
+  }
+  return box;
+}
+
+/**
+ * 上方的標題區：第一列左邊是標題、團隊與日期、還剩幾天，右邊是換 Sprint（‹ 選單 › 接成一個）；
+ * 第二列是時間條；第三列是一條工具列（區域、分組、看誰的），右邊是「移到下一個 Sprint…」。
+ */
 function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => void): HTMLElement {
   const head = el("div", "sr-head");
+  const row1 = el("div", "sr-head-row");
   const titles = el("div", "sr-titles");
   const sprint = scope?.sprint;
   // 大標題捲出畫面時，上方的標頭在「Azure DevOps」後面帶出這個標題（和工作項目、Wiki 一樣，見 issue-view.ts 的 PAGE_HERO）。
   titles.append(el("h1", "page-hero", sprint ? t("{sprint} 進度", { sprint: sprint.name }) : t("Sprint 進度")));
-  const sub = scope ? [scope.team, sprint && [dayText(sprint.start), dayText(sprint.finish)].filter(Boolean).join(" – ")].filter(Boolean).join(" · ") : t("讀取中…");
-  titles.append(el("div", "sr-sub", sub));
-  head.append(titles);
+  const sub = el("div", "sr-sub");
+  // 有時間條時日期寫在時間條的兩端，這裡不重複。
+  const time = sprint ? timeBar(sprint, ctx) : null;
+  const dates = sprint && !time ? [dayText(sprint.start), dayText(sprint.finish)].filter(Boolean).join(" – ") : "";
+  sub.append(el("span", "", scope ? [scope.team, dates].filter(Boolean).join(" · ") : t("讀取中…")));
+  titles.append(sub);
+  row1.append(titles);
   const go = (path: string) => {
     view.sprint = path;
     view.filter = null;
@@ -546,7 +589,7 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
   if (left !== null) {
     const pill = el("span", "sr-left", left > 0 ? t("還剩 {n} 個工作天", { n: left }) : t("已經結束"));
     pill.classList.toggle("soon", left > 0 && left <= REMIND_WORKDAYS);
-    head.append(pill);
+    sub.append(pill);
   }
   // 看的不是目前的 Sprint：狀態旁邊一鍵回到目前的。
   const now = scope?.sprints.find((s) => s.current);
@@ -556,9 +599,8 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
     back.id = "sr-to-current";
     back.prepend(icon("arrow-left"));
     back.addEventListener("click", () => go(now.path));
-    head.append(back);
+    sub.append(back);
   }
-  head.append(el("span", "sr-gap"));
   if (scope?.sprints.length) {
     const pick = el("select", "sr-sprint");
     pick.setAttribute("aria-label", t("Sprint"));
@@ -569,7 +611,7 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
     const step = (dir: -1 | 1) => {
       const label = dir < 0 ? t("前一個 Sprint") : t("下一個 Sprint");
       const target = at < 0 ? undefined : scope.sprints[at + dir];
-      const b = el("button", "btn icon-only sr-step");
+      const b = el("button", "sr-step");
       b.type = "button";
       b.id = dir < 0 ? "sr-prev" : "sr-next";
       b.title = target ? t("{label}：{name}", { label, name: target.name }) : label;
@@ -581,14 +623,20 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
     };
     const nav = el("span", "sr-sprint-nav");
     nav.append(step(-1), pick, step(1));
-    head.append(nav);
+    row1.append(nav);
   }
-  // 區域的按鈕放在這個位置；往下捲、固定表頭出現時移到表頭裡（同一個按鈕）。
+  head.append(row1);
+  if (time) head.append(time);
+  // 工具列：區域、分組、看誰的收在同一條。區域的按鈕往下捲、固定表頭出現時移到表頭裡（同一個按鈕）。
+  const row2 = el("div", "sr-head-row");
+  const tools = el("div", "sr-toolbar");
   const areaSlot = el("span", "sr-area-slot");
   if (scope?.areas.length) areaSlot.append(areaButton(scope.project, scope.areas));
-  head.append(areaSlot, groupSeg(ctx), whoPick(ctx));
+  tools.append(areaSlot, el("span", "sr-sep"), groupSeg(ctx), el("span", "sr-sep"), whoPick(ctx));
+  row2.append(tools);
   // 篩選「要注意的」時用下面那一列的按鈕（移勾選的），上面不再放一個一樣的。
-  if (ctx?.next && !view.filter) head.append(moveButton(ctx, () => [...ctx.summary.warnings.open, ...ctx.summary.groups.map((g) => g.parent).filter((p): p is AdoWorkItem => !!p && !isDone(p) && ctx.loaded.data.items.some((w) => w.id === p.id))]));
+  if (ctx?.next && !view.filter) row2.append(moveButton(ctx, () => [...ctx.summary.warnings.open, ...ctx.summary.groups.map((g) => g.parent).filter((p): p is AdoWorkItem => !!p && !isDone(p) && ctx.loaded.data.items.some((w) => w.id === p.id))]));
+  head.append(row2);
   return head;
 }
 

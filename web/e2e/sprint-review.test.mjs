@@ -83,6 +83,10 @@ test("Sprint 進度：鈴鐺提醒、完成幾件與要注意的、依上層分�
   await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
   assert.equal(await view.locator("h1").textContent(), "Sprint 48 進度");
   assert.equal(await view.locator(".sr-head .sr-left").textContent(), "還剩 2 個工作天");
+  // 時間條：11/23（一）到 12/4（週五）共 10 個工作天，今天（12/3）算還剩 2 天：時間過了 80%，完成 50% 落後。
+  assert.equal(await view.locator(".sr-time-pct").textContent(), "時間過了 80%");
+  assert.equal(await view.locator(".sr-time-done").textContent(), "完成 50%");
+  assert.equal(await view.locator(".sr-time-done").evaluate((e) => e.classList.contains("behind")), true);
   // 算 Task 與 Bug（底下沒有子項目的），上層不算：6 件完成 3 件。
   assert.equal(await view.locator(".sr-big b").textContent(), "3");
   assert.equal(await view.locator(".sr-big em").textContent(), "50%");
