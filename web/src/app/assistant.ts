@@ -81,6 +81,7 @@ import { COMPARE_LIMIT, type CompareSide, compareAllowed, compareContent, compar
 import { openCompare } from "./assistant-compare.ts";
 import { initViewSelectionBar } from "./view-selection-bar.ts";
 import { workItemDraftCard } from "./assistant-workitem.ts";
+import { putButton, trackAnswerDrag } from "./assistant-put.ts";
 
 
 interface Pending {
@@ -703,13 +704,13 @@ function offerRedo(p: Pending): void {
 function answerActions(el: HTMLElement, text: string): void {
   const bar = document.createElement("div");
   bar.className = "assistant-tools";
-  bar.append(
-    toolButton(t("複製"), "copy", () => void copy(text), t("複製")),
-    toolButton(t("插入到游標處"), "clipboard-paste", () => insertIntoDoc(text, "cursor"), t("插入")),
-    toolButton(t("加到文件最後"), "arrow-down-to-line", () => insertIntoDoc(text, "end"), t("加到最後")),
-  );
+  const insert = toolButton(t("插入到游標處"), "clipboard-paste", () => insertIntoDoc(text, "cursor"), t("插入"));
+  const end = toolButton(t("加到文件最後"), "arrow-down-to-line", () => insertIntoDoc(text, "end"), t("加到最後"));
+  // 中間開著工作項目時：「插入」「加到最後」換成「放進工作項目 ▾」（app/assistant-put.ts）。
+  bar.append(toolButton(t("複製"), "copy", () => void copy(text), t("複製")), insert, end, putButton(() => text, [insert, end]));
   el.append(bar);
   blockActions(el, text);
+  trackAnswerDrag(el);
 }
 
 /** 語言標成 markdown／md 的程式碼區塊（開頭那一行）。 */
@@ -736,11 +737,10 @@ function blockActions(el: HTMLElement, text: string): void {
     block.replaceWith(wrap);
     const tools = document.createElement("div");
     tools.className = "assistant-block-tools";
-    tools.append(
-      toolButton(isCode ? t("複製程式碼") : t("複製表格"), "copy", () => void copy(content), t("複製")),
-      // Markdown 的區塊（```markdown）插入的是裡面的內容：要的是那份筆記，不是一個程式碼區塊。
-      toolButton(t("把這一塊插入到游標處"), "clipboard-paste", () => insertIntoDoc(isCode && MD_FENCE.test(source) ? content : source, "cursor"), t("插入")),
-    );
+    // Markdown 的區塊（```markdown）插入的是裡面的內容：要的是那份筆記，不是一個程式碼區塊。
+    const piece = isCode && MD_FENCE.test(source) ? content : source;
+    const insert = toolButton(t("把這一塊插入到游標處"), "clipboard-paste", () => insertIntoDoc(piece, "cursor"), t("插入"));
+    tools.append(toolButton(isCode ? t("複製程式碼") : t("複製表格"), "copy", () => void copy(content), t("複製")), insert, putButton(() => piece, [insert], true));
     wrap.append(tools, block);
   }
 }

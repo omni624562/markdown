@@ -393,3 +393,26 @@ export function placeNearCaret(list: HTMLElement, field: TextField): void {
   list.style.top = `${Math.round((above ? pos.top - h - 4 : pos.bottom + 4) - r.top)}px`;
   list.style.left = `${Math.round(Math.max(0, Math.min(pos.left - r.left - 8, r.width - list.offsetWidth)))}px`;
 }
+
+/** 助理放進來的文字：淡綠色底標出來（跟著編輯移動），看得出哪些是新加的、還沒儲存。 */
+const setAdded = StateEffect.define<{ from: number; to: number }>();
+const addedMark = Decoration.mark({ class: "cm-answer-added" });
+const addedField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(set, tr) {
+    let next = set.map(tr.changes);
+    for (const e of tr.effects) {
+      if (e.is(setAdded)) next = e.value.from < e.value.to ? Decoration.set([addedMark.range(e.value.from, e.value.to)]) : Decoration.none;
+    }
+    return next;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+/** 把 `from`～`to` 標成助理放進來的（之前標的換掉），捲到看得到。 */
+export function markAdded(field: TextField, from: number, to: number): void {
+  const view = field.view;
+  // 第一次用：先把標記的欄位加進這個編輯器（同一次加進去的欄位收不到同一次的標記，分兩次）。
+  if (!view.state.field(addedField, false)) view.dispatch({ effects: StateEffect.appendConfig.of(addedField) });
+  view.dispatch({ effects: [setAdded.of({ from, to }), EditorView.scrollIntoView(to, { y: "nearest" })] });
+}

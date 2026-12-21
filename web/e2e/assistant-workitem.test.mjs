@@ -101,7 +101,7 @@ test("選取文字 → 草稿 → 「建立工作項目…」在新分頁打開�
   // 草稿照一般的回答顯示，可以複製、插入。
   const answer = panel.locator(".assistant-assistant").last();
   assert.equal(await answer.locator(".assistant-answer h1").textContent(), "把 NAS 備份排程改到凌晨");
-  assert.deepEqual(await answer.locator(".assistant-tools > button").evaluateAll((l) => l.map((b) => b.textContent.trim())), ["複製", "插入", "加到最後", "重新產生"]);
+  assert.deepEqual(await answer.locator(".assistant-tools > button:not([hidden])").evaluateAll((l) => l.map((b) => b.textContent.trim())), ["複製", "插入", "加到最後", "重新產生"]);
   assert.deepEqual(await creates(page), [], "草稿產生後還沒有建立任何東西");
 
   const create = card.locator(".assistant-workitem-create");
