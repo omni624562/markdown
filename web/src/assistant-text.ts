@@ -39,6 +39,11 @@ export interface AssistantAction {
    * 只送選取的文字（沒選取時送目前的文件），不接續之前的對話、不附專案的筆記、不上網查。
    */
   workItem?: boolean;
+  /**
+   * 回答是工作項目的這個欄位（說明、驗收條件）：中間開著工作項目時，回答下面的「放進」直接寫這個欄位，
+   * 選單裡也排在最前面（見 app/assistant-put.ts）。
+   */
+  fillField?: "description" | "acceptanceCriteria";
 }
 
 export const ASSISTANT_ACTIONS: AssistantAction[] = [
@@ -140,6 +145,34 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
     mode: "answer",
     group: "write",
     workItem: true,
+  },
+  {
+    id: "wi-description",
+    section: "produce",
+    icon: "file-pen-line",
+    label: () => t("寫工作項目說明"),
+    prompt: () =>
+      t(
+        "請替這個工作項目寫「工作項目說明」（根據目前的內容，選取的文字優先；是工作項目時參考標題、現有的說明、留言與相關工作項目）：用 Markdown，依序是「### 背景」「### 要做的事」兩段，各用條列，讓接手的人看得懂為什麼要做、要做什麼。只根據內容寫，不要編造原文沒有的人名、日期、數字或系統名稱；資訊不夠的地方寫「（待補：要補什麼）」。只輸出說明本身，不要前言或結語。",
+      ),
+    needsSelection: false,
+    mode: "answer",
+    group: "write",
+    fillField: "description",
+  },
+  {
+    id: "wi-acceptance",
+    section: "produce",
+    icon: "list-checks",
+    label: () => t("寫驗收條件"),
+    prompt: () =>
+      t(
+        "請替這個工作項目寫「驗收條件」（根據目前的內容，選取的文字優先；是工作項目時參考標題、說明與留言）：用 Markdown 條列（- 開頭），3 到 7 條，每一條都是做完後可以實際檢查、能判斷通過或不通過的結果（畫面、資料、行為或效能），不要寫成工作步驟。只根據內容寫，不要編造原文沒有的數字或規格；需要確認的地方寫「（待確認：要確認什麼）」。只輸出條列，不要標題、前言或結語。",
+      ),
+    needsSelection: false,
+    mode: "answer",
+    group: "write",
+    fillField: "acceptanceCriteria",
   },
   {
     id: "continue",

@@ -419,6 +419,7 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
   const sink: AnswerSink = {
     name,
     kind: "field",
+    field: f.field,
     section: sec,
     filled: () => !!(current?.isConnected ? current.value : original()).trim(),
     put(text, mode) {

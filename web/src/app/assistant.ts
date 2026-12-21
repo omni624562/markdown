@@ -701,13 +701,13 @@ function offerRedo(p: Pending): void {
   p.userBubble.append(edit);
 }
 
-function answerActions(el: HTMLElement, text: string): void {
+function answerActions(el: HTMLElement, text: string, field?: string): void {
   const bar = document.createElement("div");
   bar.className = "assistant-tools";
   const insert = toolButton(t("插入到游標處"), "clipboard-paste", () => insertIntoDoc(text, "cursor"), t("插入"));
   const end = toolButton(t("加到文件最後"), "arrow-down-to-line", () => insertIntoDoc(text, "end"), t("加到最後"));
   // 中間開著工作項目時：「插入」「加到最後」換成「放進工作項目 ▾」（app/assistant-put.ts）。
-  bar.append(toolButton(t("複製"), "copy", () => void copy(text), t("複製")), insert, end, putButton(() => text, [insert, end]));
+  bar.append(toolButton(t("複製"), "copy", () => void copy(text), t("複製")), insert, end, putButton(() => text, [insert, end], false, field));
   el.append(bar);
   blockActions(el, text);
   trackAnswerDrag(el);
@@ -1105,7 +1105,7 @@ function onRun(e: AssistantRunEvent): void {
     saveBtn.disabled = !transcript.length;
     if (p.mode !== "answer" && p.text.trim()) suggestionCard(p.answer, p, p.text);
     else if (p.mode === "answer" && p.text.trim()) {
-      answerActions(p.answer, p.text);
+      answerActions(p.answer, p.text, p.action?.fillField);
       offerRedo(p);
       if (p.action?.workItem) {
         workItemDraftCard(p.answer, p.text);
