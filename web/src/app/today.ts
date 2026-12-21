@@ -239,7 +239,7 @@ function sprintCard(): HTMLElement {
   const left = el("span", "today-sprint-left");
   const go = el("span", "today-sprint-go");
   go.append(t("看進度"), icon("arrow-right"));
-  head.append(icon("list-checks"), name, left, go);
+  head.append(icon("gauge"), name, left, go);
   const bar = el("span", "sr-done-bar");
   bar.append(el("i", ""));
   const meta = el("span", "today-sprint-meta", t("讀取中…"));

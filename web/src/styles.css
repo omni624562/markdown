@@ -4973,7 +4973,8 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
  * 開著的捷徑（內容開在中間）：右下角一個小圓點。
  * 左邊一條＋底色只給上面的面板圖示（側邊欄開著哪個面板），圖示列上同一時間只有一個。
  */
-.activity-wiki-page[aria-current="page"]::after {
+.activity-wiki-page[aria-current="page"]::after,
+.activity-page[aria-current="page"]::after {
   content: "";
   position: absolute;
   right: 5px;

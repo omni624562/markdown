@@ -845,7 +845,7 @@ function draw(body: HTMLElement): void {
 export function openSprintReview(): Promise<void> {
   return openItem({
     key: "sprint-review",
-    origin: { kind: "sprint", icon: "list-checks", text: t("Sprint 進度") },
+    origin: { kind: "sprint", icon: "gauge", text: t("Sprint 進度") },
     label: "Azure DevOps",
     title: t("Sprint 進度"),
     webUrl: "",
@@ -918,7 +918,7 @@ export function initSprintReview(): void {
     // 改名前叫「收尾檢查」：打舊名稱也找得到（中英文都可以，不翻譯）。i18n-ignore
     keywords: "收尾檢查 Sprint review",
     group: "Azure DevOps",
-    icon: "list-checks",
+    icon: "gauge",
     when: available,
     run: () => void openSprintReview(),
   });
@@ -929,7 +929,7 @@ export function initSprintReview(): void {
   b.id = "workitems-sprint-review";
   b.title = t("Sprint 進度：這個 Sprint 完成了多少、還剩哪些");
   b.setAttribute("aria-label", t("Sprint 進度"));
-  b.append(icon("list-checks"));
+  b.append(icon("gauge"));
   b.addEventListener("click", () => void openSprintReview());
   refresh.before(b);
 }

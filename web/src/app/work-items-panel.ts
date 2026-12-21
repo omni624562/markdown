@@ -57,6 +57,7 @@ import { commands } from "./commands.ts";
 import { createWikiPage } from "./ado-files.ts";
 import { groupItems, showWorkItem } from "./work-item-actions.ts";
 import { issueView, showWikiPage } from "./wiki-edit.ts";
+import { markSprintTab, renderSprintTab } from "./sprint-tab.ts";
 import { notificationsAccountChanged } from "./notifications.ts";
 import { checkPinnedWorkItems } from "./pin-cleanup.ts";
 import { noteWorkItems, pollWorkItems, renderWorkItemMarks, workItemSeen } from "./work-item-updates.ts";
@@ -966,6 +967,7 @@ function renderBarShortcuts(): void {
 /** 目前開著的頁面在圖示列上標出來；工作項目面板現在是哪一組篩選在標題列上標出來。 */
 export function markBarShortcuts(): void {
   markTitleViews();
+  markSprintTab();
   for (const b of shortcutBar.querySelectorAll<HTMLElement>(".activity-wiki-page")) {
     const item = barShortcuts[Number(b.dataset.index)];
     const on = !!item && shortcutShown(item);
@@ -1009,6 +1011,7 @@ export function renderAdoTab(): void {
     if (tab.hidden) panelUnavailable(panel);
     else panelAvailable(panel);
   }
+  renderSprintTab();
   // Wiki 放在右側的：連線或中斷時放上去或拿下來。
   app.applyLayout();
   void pingAdo();

@@ -3,6 +3,7 @@
  */
 import { initToday } from "./today.ts";
 import { initSprintReview } from "./sprint-review.ts";
+import { initSprintTab, placeSprintTab, renderSprintTab, SPRINT_TAB, sprintTabAvailable, sprintTabLabel } from "./sprint-tab.ts";
 import { initFileTypes } from "./file-types.ts";
 import { initFocus } from "./focus.ts";
 import type { CompletionContext, CompletionResult } from "../../node_modules/@codemirror/autocomplete/dist/index.ts";
@@ -102,6 +103,9 @@ export function applyActivityLayout(): void {
   // 前幾版隱藏了「Azure DevOps」：拆開後的兩個也隱藏。
   const isHidden = (p: string) => hidden.includes(p) || ((p === "workitems" || p === "wiki") && hidden.includes(app.LEGACY_ADO_PANEL));
   for (const tab of app.sideTabs) tab.classList.toggle("user-hidden", isHidden(tab.dataset.panel!));
+  // Sprint 進度不是面板：放在面板圖示的最後。
+  placeSprintTab();
+  renderSprintTab();
   renderTitlePins();
 }
 
@@ -215,7 +219,7 @@ export async function addActivityCommand(): Promise<void> {
 /** 圖示列的右鍵選單：勾選要顯示的面板、釘選常用指令、到設定調整。 */
 function openActivityMenu(at: DOMRect): void {
   for (const id of ["activity-menu-anchor", "activity-menu-anchor-popover"]) document.getElementById(id)?.remove();
-  const toggleHidden = (p: SidePanel) => {
+  const toggleHidden = (p: SidePanel | typeof SPRINT_TAB) => {
     const hidden = app.settings.value.activityHidden;
     setActivity({ activityHidden: hidden.includes(p) ? hidden.filter((x) => x !== p) : [...hidden, p] });
   };
@@ -228,6 +232,13 @@ function openActivityMenu(at: DOMRect): void {
         checked: () => !app.settings.value.activityHidden.includes(p),
         run: () => toggleHidden(p),
       })),
+    {
+      label: sprintTabLabel(),
+      icon: "gauge",
+      when: sprintTabAvailable,
+      checked: () => !app.settings.value.activityHidden.includes(SPRINT_TAB),
+      run: () => toggleHidden(SPRINT_TAB),
+    },
     {
       label: t("Wiki 放在右側"),
       icon: "panel-right",
@@ -762,6 +773,7 @@ export function initActivityBar(): void {
   initNotifications();
   initToday();
   initSprintReview();
+  initSprintTab();
   initFileTypes();
   initFocus();
   initPhone();
