@@ -230,7 +230,7 @@ const DOM_LIMIT = 12;
 export type ItemAction = Extract<MenuEntry, { run(): void }> & { id?: string };
 
 /**
- * 頁面最上面的大標題（Wiki 的頁名；自己畫畫面的頁面在外層加 `data-page-hero`，例如 Sprint 收尾檢查）：
+ * 頁面最上面的大標題（Wiki 的頁名；自己畫畫面的頁面在外層加 `data-page-hero`，例如 Sprint 進度）：
  * 標頭只留位置一列，捲過大標題時在位置後面帶出標題。
  */
 const PAGE_HERO = ":scope > h1.page-hero, :scope > [data-page-hero] h1.page-hero";
@@ -578,7 +578,7 @@ export class IssueView {
     return !this.#pane.hidden;
   }
 
-  /** 正顯示自己畫的畫面（沒有 Markdown 內容：今天總覽、Sprint 收尾檢查、PDF、Office）。 */
+  /** 正顯示自己畫的畫面（沒有 Markdown 內容：今天總覽、Sprint 進度、PDF、Office）。 */
   get drawsItself(): boolean {
     return this.isOpen && !this.#markdown && !!this.#source?.decorate;
   }
@@ -1054,7 +1054,7 @@ export class IssueView {
   #updateHeroHead(): void {
     const hero = this.#pane.classList.contains("issue-hero");
     const h1 = hero ? this.#body.querySelector<HTMLElement>(`.ado-hero h1, ${PAGE_HERO}`) : null;
-    // 頁面自己畫的大標題（例如「Sprint 105 收尾檢查」）可能比分頁的標題完整：標頭帶出的跟大標題一樣。
+    // 頁面自己畫的大標題（例如「Sprint 105 進度」）可能比分頁的標題完整：標頭帶出的跟大標題一樣。
     if (h1 && this.#pane.classList.contains("issue-page-hero")) {
       const text = h1.textContent?.trim();
       if (text && this.#title.textContent !== text) this.#title.textContent = this.#title.title = text;

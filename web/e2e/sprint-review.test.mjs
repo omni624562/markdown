@@ -1,5 +1,5 @@
 /**
- * Sprint 收尾檢查（app/sprint-review.ts）：Sprint 結束前 2 個工作天鈴鐺提醒一次，點了打開收尾檢查的分頁；
+ * Sprint 進度（app/sprint-review.ts）：Sprint 結束前 2 個工作天鈴鐺提醒一次，點了打開 Sprint 進度的分頁；
  * 上面是完成幾件、各狀態、要注意的，下面依上層（預設）或依人分組；可以關閉底下都完成的上層、把還沒完成的移到下一個 Sprint。
  * 用假的原生端（見 helpers.mjs），時間固定在台灣時間 2026-12-03（週四），Sprint 48 到 12/4（週五）為止。
  * 先執行 `npm run build`，再 `npm run test:e2e`。
@@ -75,13 +75,13 @@ async function openReview(more) {
 
 const updates = async (page) => (await calls(page)).filter((c) => c.cmd === "ado_work_item_update").map((c) => [c.args.id, c.args.change]);
 
-test("Sprint 收尾檢查：鈴鐺提醒、完成幾件與要注意的、依上層分組，關閉底下都完成的上層", async () => {
+test("Sprint 進度：鈴鐺提醒、完成幾件與要注意的、依上層分組，關閉底下都完成的上層", async () => {
   const { page, context, errors, notice, view } = await openReview();
   assert.match(await notice.textContent(), /Sprint 48 還剩 2 個工作天/);
   assert.match(await notice.textContent(), /你還有 1 件沒完成・團隊共 3 件/);
   await notice.locator(".notif-open").click();
   await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
-  assert.equal(await view.locator("h1").textContent(), "Sprint 48 收尾檢查");
+  assert.equal(await view.locator("h1").textContent(), "Sprint 48 進度");
   assert.equal(await view.locator(".sr-head .sr-left").textContent(), "還剩 2 個工作天");
   // 算 Task 與 Bug（底下沒有子項目的），上層不算：6 件完成 3 件。
   assert.equal(await view.locator(".sr-big b").textContent(), "3");
@@ -102,7 +102,7 @@ test("Sprint 收尾檢查：鈴鐺提醒、完成幾件與要注意的、依上�
   await context.close();
 });
 
-test("Sprint 收尾檢查：只看還沒完成的，全選移到下一個 Sprint（先列出來確認）", async () => {
+test("Sprint 進度：只看還沒完成的，全選移到下一個 Sprint（先列出來確認）", async () => {
   const { page, context, errors, notice, view } = await openReview();
   await notice.locator(".notif-open").click();
   await view.locator('.sr-summary .sr-chip[data-warning="open"]').click();
@@ -128,11 +128,11 @@ test("Sprint 收尾檢查：只看還沒完成的，全選移到下一個 Sprint
   await context.close();
 });
 
-test("Sprint 收尾檢查：依人分組，沒有指派的放最後，可以全部指派給我；從指令面板打開", async () => {
+test("Sprint 進度：依人分組，沒有指派的放最後，可以全部指派給我；從指令面板打開", async () => {
   const { page, context, errors, view } = await openReview();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+Shift+P");
-  await page.locator("dialog.palette[open] input").fill("Sprint 收尾檢查");
+  await page.locator("dialog.palette[open] input").fill("Sprint 進度");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
   await view.locator(".sr-head .sr-seg button", { hasText: "依人" }).click();
@@ -145,7 +145,7 @@ test("Sprint 收尾檢查：依人分組，沒有指派的放最後，可以全�
   await context.close();
 });
 
-test("Sprint 收尾檢查：選區域（含子區域）只看那些，下次打開還記得", async () => {
+test("Sprint 進度：選區域（含子區域）只看那些，下次打開還記得", async () => {
   const { page, context, errors, notice, view } = await openReview();
   await notice.locator(".notif-open").click();
   await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
@@ -170,7 +170,7 @@ test("Sprint 收尾檢查：選區域（含子區域）只看那些，下次打�
   assert.deepEqual(await view.locator(".sr-row").evaluateAll((rows) => rows.map((r) => r.dataset.id)), ["520"]);
   // 再打開一次（重新讀取）：還是只看後端。
   await page.keyboard.press("Control+Shift+P");
-  await page.locator("dialog.palette[open] input").fill("Sprint 收尾檢查");
+  await page.locator("dialog.palette[open] input").fill("收尾");  // 舊名稱也找得到
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector(".sr-big b")?.textContent === "0");
   assert.equal(await page.locator(".sr-area").textContent(), "後端");
@@ -178,7 +178,7 @@ test("Sprint 收尾檢查：選區域（含子區域）只看那些，下次打�
   await context.close();
 });
 
-test("Sprint 收尾檢查的入口：起始頁、鈴鐺下面、今天總覽的 Sprint 卡片（進度）", async () => {
+test("Sprint 進度的入口：起始頁、鈴鐺下面、今天總覽的 Sprint 卡片（進度）", async () => {
   const { page, context, errors, view } = await openReview({ ado_work_items_due: [[]], ado_work_items_mentioned: [[]], ado_wikis: [[]] });
   await page.keyboard.press("Escape");
   // 起始頁：「今天」的下一行。
@@ -187,23 +187,23 @@ test("Sprint 收尾檢查的入口：起始頁、鈴鐺下面、今天總覽的 
   assert.deepEqual(await page.locator(".start-work .start-action").evaluateAll((list) => list.slice(0, 2).map((b) => b.className.split(" ").pop())), ["start-work-today", "start-work-sprint"]);
   await start.click();
   await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
-  // 鈴鐺下面：今天總覽、Sprint 收尾、通知設定。
+  // 鈴鐺下面：今天總覽、Sprint 進度、通知設定。
   await page.locator("#top-notifications").click();
   assert.deepEqual(await page.locator(".notif-foot > button").evaluateAll((list) => list.map((b) => b.id)), ["notif-today", "notif-sprint-review", "notif-settings"]);
   await page.locator("#notif-today").click();
-  // 今天總覽：Sprint 卡片寫出還剩幾個工作天與完成幾件，點了打開收尾檢查。
+  // 今天總覽：Sprint 卡片寫出還剩幾個工作天與完成幾件，點了打開 Sprint 進度。
   const card = page.locator(".today-sprint");
   await page.waitForFunction(() => document.querySelector(".today-sprint-name")?.textContent === "Sprint 48");
   assert.equal(await card.locator(".today-sprint-left").textContent(), "還剩 2 個工作天");
   assert.equal(await card.locator(".today-sprint-meta").textContent(), "完成 3／6（50%）・你還有 1 件沒完成・團隊共 3 件沒完成");
   await card.click();
   await view.waitFor();
-  assert.equal(await view.locator("h1").textContent(), "Sprint 48 收尾檢查");
+  assert.equal(await view.locator("h1").textContent(), "Sprint 48 進度");
   assert.deepEqual(errors, []);
   await context.close();
 });
 
-test("Sprint 收尾檢查：往下捲時表頭固定在最上面（區域、分組、要注意的都點得到）；太多時說明可以選區域", async () => {
+test("Sprint 進度：往下捲時表頭固定在最上面（區域、分組、要注意的都點得到）；太多時說明可以選區域", async () => {
   const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [{ ...DATA, truncated: true }] });
   await page.setViewportSize({ width: 1100, height: 520 });
   await notice.locator(".notif-open").click();
@@ -220,7 +220,7 @@ test("Sprint 收尾檢查：往下捲時表頭固定在最上面（區域、分�
   assert.match(await sticky.locator(".sr-sticky-done").textContent(), /^3／6完成・50%$/);
   // 上方的標頭和工作項目、Wiki 一樣，在「Azure DevOps」後面帶出大標題。
   await page.waitForFunction(() => document.querySelector(".issue-pane:not([hidden])")?.classList.contains("issue-title-away"));
-  assert.equal(await page.locator(".issue-pane:not([hidden]) .issue-head .issue-title").textContent(), "Sprint 48 收尾檢查");
+  assert.equal(await page.locator(".issue-pane:not([hidden]) .issue-head .issue-title").textContent(), "Sprint 48 進度");
   assert.equal(await sticky.locator(".sr-sticky-title").count(), 0);
   // 點固定表頭裡的「還沒完成」：和上面的一樣，只看那些。
   await sticky.locator('.sr-chip[data-warning="open"]').click();
@@ -229,26 +229,26 @@ test("Sprint 收尾檢查：往下捲時表頭固定在最上面（區域、分�
   await context.close();
 });
 
-test("Sprint 收尾檢查：系統換深淺色時畫面留著，不會變空白", async () => {
+test("Sprint 進度：系統換深淺色時畫面留著，不會變空白", async () => {
   const { page, context, errors, notice, view } = await openReview();
   await notice.locator(".notif-open").click();
   await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.waitForTimeout(300);
-  assert.equal(await view.locator("h1").textContent(), "Sprint 48 收尾檢查");
+  assert.equal(await view.locator("h1").textContent(), "Sprint 48 進度");
   assert.equal(await view.locator(":scope > .sr-card").count(), 3);
   assert.deepEqual(errors, []);
   await context.close();
 });
 
-test("Sprint 收尾檢查：‹ › 一個一個往前、往後看，看別的 Sprint 時可以一鍵回到目前的", async () => {
+test("Sprint 進度：‹ › 一個一個往前、往後看，看別的 Sprint 時可以一鍵回到目前的", async () => {
   const { page, context, errors, notice, view } = await openReview();
   await notice.locator(".notif-open").click();
   await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
   assert.equal(await view.locator("#sr-to-current").count(), 0);
   assert.equal(await view.locator("#sr-prev").getAttribute("title"), "前一個 Sprint：Sprint 47");
   await view.locator("#sr-prev").click();
-  await page.waitForFunction(() => document.querySelector(".sr-page h1")?.textContent === "Sprint 47 收尾檢查");
+  await page.waitForFunction(() => document.querySelector(".sr-page h1")?.textContent === "Sprint 47 進度");
   const asked = (await calls(page)).filter((c) => c.cmd === "ado_sprint_items").map((c) => c.args.iteration);
   assert.equal(asked.at(-1), "產品\\Sprint 47");
   // 已經是最前面的：‹ 變灰；選單也跟著換。
@@ -256,12 +256,12 @@ test("Sprint 收尾檢查：‹ › 一個一個往前、往後看，看別的 S
   assert.equal(await view.locator("select.sr-sprint").inputValue(), "產品\\Sprint 47");
   assert.equal(await view.locator("#sr-to-current").textContent(), "回到目前（Sprint 48）");
   await view.locator("#sr-next").click();
-  await page.waitForFunction(() => document.querySelector(".sr-page h1")?.textContent === "Sprint 48 收尾檢查");
+  await page.waitForFunction(() => document.querySelector(".sr-page h1")?.textContent === "Sprint 48 進度");
   await view.locator("#sr-next").click();
-  await page.waitForFunction(() => document.querySelector(".sr-page h1")?.textContent === "Sprint 49 收尾檢查");
+  await page.waitForFunction(() => document.querySelector(".sr-page h1")?.textContent === "Sprint 49 進度");
   assert.equal(await view.locator("#sr-next").isDisabled(), true);
   await view.locator("#sr-to-current").click();
-  await page.waitForFunction(() => document.querySelector(".sr-page h1")?.textContent === "Sprint 48 收尾檢查");
+  await page.waitForFunction(() => document.querySelector(".sr-page h1")?.textContent === "Sprint 48 進度");
   assert.equal(await view.locator("#sr-to-current").count(), 0);
   assert.deepEqual(errors, []);
   await context.close();

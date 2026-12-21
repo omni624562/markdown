@@ -303,7 +303,7 @@ kbd {
 .notif-foot { position: sticky; bottom: 0; display: flex; gap: 2px; padding: 4px; border-top: 1px solid var(--border); background: var(--surface-raised); }
 .notif-foot > button { flex: 1 1 0; min-width: 0; }
 /* 「今天」總覽（app/today.ts）：日期、一排各區的數量（按了捲過去），下面一區接一區往下排；沒有內容的區塊縮成一行、排到最後。 */
-/* ---- Sprint 收尾檢查（app/sprint-review.ts） ---- */
+/* ---- Sprint 進度（app/sprint-review.ts） ---- */
 .sr-page { max-width: 980px; margin: 0 auto; padding: 4px 0 40px; font-family: var(--font-ui); }
 .sr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 16px; }
 .sr-titles { min-width: 0; }

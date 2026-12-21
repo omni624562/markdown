@@ -227,7 +227,7 @@ function draw(body: HTMLElement): void {
 }
 
 /**
- * 目前 Sprint 的進度：Sprint、還剩幾個工作天、完成幾件（和收尾檢查一樣只算選的區域），點了打開 Sprint 收尾檢查。
+ * 目前 Sprint 的進度：Sprint、還剩幾個工作天、完成幾件（和 Sprint 進度一樣只算選的區域），點了打開 Sprint 進度。
  * 沒有進行中的 Sprint（或專案沒有團隊）時不顯示。
  */
 function sprintCard(): HTMLElement {
@@ -238,13 +238,13 @@ function sprintCard(): HTMLElement {
   const name = el("b", "today-sprint-name", t("Sprint"));
   const left = el("span", "today-sprint-left");
   const go = el("span", "today-sprint-go");
-  go.append(t("收尾檢查"), icon("arrow-right"));
+  go.append(t("看進度"), icon("arrow-right"));
   head.append(icon("list-checks"), name, left, go);
   const bar = el("span", "sr-done-bar");
   bar.append(el("i", ""));
   const meta = el("span", "today-sprint-meta", t("讀取中…"));
   card.append(head, bar, meta);
-  card.setAttribute("aria-label", t("Sprint 收尾檢查"));
+  card.setAttribute("aria-label", t("Sprint 進度"));
   void sprintSnapshot()
     .then((s) => {
       if (!s) return card.remove();
@@ -260,7 +260,7 @@ function sprintCard(): HTMLElement {
       ]
         .filter(Boolean)
         .join("・");
-      card.setAttribute("aria-label", t("{sprint} 收尾檢查：{meta}", { sprint: s.sprint.name, meta: meta.textContent }));
+      card.setAttribute("aria-label", t("{sprint} 進度：{meta}", { sprint: s.sprint.name, meta: meta.textContent }));
     })
     .catch((e) => {
       meta.textContent = t("讀不到 Sprint：{error}", { error: errorMessage(e) });
