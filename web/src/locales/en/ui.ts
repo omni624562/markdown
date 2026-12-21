@@ -1618,4 +1618,9 @@ export const ui: Record<string, Translation> = {
   "下一個 Sprint": "Next sprint",
   "{label}：{name}": "{label}: {name}",
   "回到目前（{name}）": "Back to current ({name})",
+  "沒有說明": "No description",
+  "寫說明": "Write description",
+  "寫重現步驟": "Write repro steps",
+  "{kind} {n}": "{kind} {n}",
+  "在 oMarker 裡打開 #{id}，直接開始寫": "Open #{id} in oMarker and start writing",
 };

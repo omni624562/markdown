@@ -157,3 +157,27 @@ test("只看一部分（區域、只看我）：上層照全部的資料判斷�
     ],
   );
 });
+
+test("沒有說明：清單上看得到的都算（上層、上層的 Feature、已經完成的），上層的放前面；不知道時不算", () => {
+  const data = {
+    items: [item(11, "Closed"), item(12, "Active"), item(13, "Removed"), item(20, "New", { kind: "Bug" })],
+    links: [
+      [11, 10],
+      [12, 10],
+      [13, 10],
+      [10, 5],
+    ] as [number, number][],
+    parents: [item(10, "Active", { kind: "User Story" }), item(5, "Active", { kind: "Feature" })],
+    emptyDescription: [5, 10, 11, 13, 20, 99],
+  };
+  const s = summarize(data, NOW);
+  assert.deepEqual(
+    s.warnings.nodesc.map((w) => w.id),
+    [5, 10, 11, 20],
+  );
+  assert.equal(s.groups[0].grand?.id, 5, "Story 所屬的 Feature");
+  assert.equal(s.emptyDescription?.has(11), true);
+  const unknown = summarize({ ...data, emptyDescription: null }, NOW);
+  assert.deepEqual(unknown.warnings.nodesc, []);
+  assert.equal(unknown.emptyDescription, null);
+});

@@ -2189,3 +2189,13 @@ fn avatars_of_people() {
     assert_eq!(d.avatars.len(), 1);
     assert_eq!(d.avatars["王小明"], "https://ado.test/a");
 }
+
+#[test]
+fn blank_descriptions() {
+    assert!(blank_html(""));
+    assert!(blank_html("<div><br></div>"));
+    assert!(blank_html("<p>&nbsp;</p>\n<div> </div>"));
+    assert!(!blank_html("<div>結帳流程改版的目標</div>"));
+    assert!(!blank_html("<p><img src=\"https://ado.test/a.png\"></p>"));
+    assert!(!blank_html("說明"));
+}

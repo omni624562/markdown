@@ -905,6 +905,9 @@ pub struct SprintItems {
     pub(super) links: Vec<(u64, u64)>,
     pub(super) parents: Vec<WorkItem>,
     pub(super) truncated: bool,
+    /// 說明是空的工作項目（Sprint 裡的、上層與再上一層）：Bug 看說明或重現步驟，寫了一個就算有。
+    /// 讀不到（伺服器沒有這些欄位、讀取失敗）時是 None，畫面上就不顯示這一項。
+    pub(super) empty_description: Option<Vec<u64>>,
 }
 
 /// Sprint 進度用：一個 Sprint 裡所有的工作項目（不只指派給我的，最多 600 個），連同上層項目。
@@ -949,18 +952,97 @@ pub async fn ado_sprint_items(
             .collect();
         outside.sort_unstable();
         outside.dedup();
+        // 不在 Sprint 裡的上層（例如 Story）再往上一層（例如 Feature）：畫面上標出它屬於哪個 Feature，
+        // 也一起檢查說明。
+        let mut up = vec![];
+        for chunk in outside.chunks(200) {
+            up.extend(parent_links(&a.url, &pat, chunk)?);
+        }
+        let mut more: Vec<u64> = up
+            .iter()
+            .map(|(_, p)| *p)
+            .filter(|p| !ids.contains(p) && !outside.contains(p))
+            .collect();
+        more.sort_unstable();
+        more.dedup();
+        links.extend(up);
+        outside.extend(more);
         let mut parents = vec![];
         for chunk in outside.chunks(200) {
             parents.extend(fetch_work_items(&a.url, &pat, chunk)?);
         }
+        let all: Vec<u64> = ids.iter().chain(outside.iter()).copied().collect();
+        let empty_description = empty_descriptions(&a.url, &pat, &all);
         Ok(SprintItems {
             items,
             links,
             parents,
             truncated,
+            empty_description,
         })
     })
     .await
+}
+
+/// 說明是空的工作項目。先連重現步驟一起讀；流程範本沒有這個欄位（伺服器回錯誤）時只讀說明。
+/// 只回傳編號，不把說明的內容送到畫面（600 件的 HTML 很大）。
+fn empty_descriptions(base: &str, pat: &str, ids: &[u64]) -> Option<Vec<u64>> {
+    let read = |fields: &str| -> Result<Vec<u64>, String> {
+        let mut empty = vec![];
+        for chunk in ids.chunks(200) {
+            let list: Vec<String> = chunk.iter().map(u64::to_string).collect();
+            let res = get(
+                base,
+                pat,
+                &format!(
+                    "/_apis/wit/workitems?ids={}&fields={fields}&errorPolicy=omit",
+                    list.join(",")
+                ),
+                &tr!("讀取工作項目"),
+            )?;
+            for v in values(&res) {
+                let Some(id) = v.get("id").and_then(Value::as_u64) else {
+                    continue;
+                };
+                let f = v.get("fields");
+                let text = |name: &str| {
+                    f.and_then(|f| f.get(name))
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                };
+                if blank_html(text("System.Description"))
+                    && blank_html(text("Microsoft.VSTS.TCM.ReproSteps"))
+                {
+                    empty.push(id);
+                }
+            }
+        }
+        Ok(empty)
+    };
+    read("System.Id,System.Description,Microsoft.VSTS.TCM.ReproSteps")
+        .or_else(|_| read("System.Id,System.Description"))
+        .ok()
+}
+
+/// 說明的 HTML 沒有內容：拿掉標籤、空白（含 `&nbsp;`）之後什麼都沒有。有圖片算有內容。
+pub(super) fn blank_html(html: &str) -> bool {
+    if html.to_ascii_lowercase().contains("<img") {
+        return false;
+    }
+    let mut text = String::new();
+    let mut in_tag = false;
+    for c in html.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' if in_tag => in_tag = false,
+            _ if !in_tag => text.push(c),
+            _ => {}
+        }
+    }
+    text.replace("&nbsp;", " ")
+        .replace("&#160;", " ")
+        .chars()
+        .all(|c| c.is_whitespace() || c == '\u{200b}')
 }
 
 /// 上層項目底下的子項目：`links` 是 (子項目, 上層)，`items` 是子項目本身。
