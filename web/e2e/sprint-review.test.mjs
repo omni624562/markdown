@@ -240,3 +240,29 @@ test("Sprint 收尾檢查：系統換深淺色時畫面留著，不會變空白"
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("Sprint 收尾檢查：‹ › 一個一個往前、往後看，看別的 Sprint 時可以一鍵回到目前的", async () => {
+  const { page, context, errors, notice, view } = await openReview();
+  await notice.locator(".notif-open").click();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  assert.equal(await view.locator("#sr-to-current").count(), 0);
+  assert.equal(await view.locator("#sr-prev").getAttribute("title"), "前一個 Sprint：Sprint 47");
+  await view.locator("#sr-prev").click();
+  await page.waitForFunction(() => document.querySelector(".sr-page h1")?.textContent === "Sprint 47 收尾檢查");
+  const asked = (await calls(page)).filter((c) => c.cmd === "ado_sprint_items").map((c) => c.args.iteration);
+  assert.equal(asked.at(-1), "產品\\Sprint 47");
+  // 已經是最前面的：‹ 變灰；選單也跟著換。
+  assert.equal(await view.locator("#sr-prev").isDisabled(), true);
+  assert.equal(await view.locator("select.sr-sprint").inputValue(), "產品\\Sprint 47");
+  assert.equal(await view.locator("#sr-to-current").textContent(), "回到目前（Sprint 48）");
+  await view.locator("#sr-next").click();
+  await page.waitForFunction(() => document.querySelector(".sr-page h1")?.textContent === "Sprint 48 收尾檢查");
+  await view.locator("#sr-next").click();
+  await page.waitForFunction(() => document.querySelector(".sr-page h1")?.textContent === "Sprint 49 收尾檢查");
+  assert.equal(await view.locator("#sr-next").isDisabled(), true);
+  await view.locator("#sr-to-current").click();
+  await page.waitForFunction(() => document.querySelector(".sr-page h1")?.textContent === "Sprint 48 收尾檢查");
+  assert.equal(await view.locator("#sr-to-current").count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

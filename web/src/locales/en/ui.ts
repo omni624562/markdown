@@ -1615,4 +1615,8 @@ export const ui: Record<string, Translation> = {
   "預設開啟": "Open by default",
   "預設應用程式": "Default apps",
   "副檔名": "File extension",
+  "前一個 Sprint": "Previous sprint",
+  "下一個 Sprint": "Next sprint",
+  "{label}：{name}": "{label}: {name}",
+  "回到目前（{name}）": "Back to current ({name})",
 };

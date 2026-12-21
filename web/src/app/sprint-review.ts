@@ -480,24 +480,52 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
   const sub = scope ? [scope.team, sprint && [dayText(sprint.start), dayText(sprint.finish)].filter(Boolean).join(" – ")].filter(Boolean).join(" · ") : t("讀取中…");
   titles.append(el("div", "sr-sub", sub));
   head.append(titles);
+  const go = (path: string) => {
+    view.sprint = path;
+    view.filter = null;
+    view.selected.clear();
+    redraw();
+  };
   const left = sprint ? workdaysLeft(sprint.finish, ctx?.now ?? new Date()) : null;
   if (left !== null) {
     const pill = el("span", "sr-left", left > 0 ? t("還剩 {n} 個工作天", { n: left }) : t("已經結束"));
     pill.classList.toggle("soon", left > 0 && left <= REMIND_WORKDAYS);
     head.append(pill);
   }
+  // 看的不是目前的 Sprint：狀態旁邊一鍵回到目前的。
+  const now = scope?.sprints.find((s) => s.current);
+  if (now && sprint && now.path !== sprint.path) {
+    const back = el("button", "sr-to-current", t("回到目前（{name}）", { name: now.name }));
+    back.type = "button";
+    back.id = "sr-to-current";
+    back.prepend(icon("arrow-left"));
+    back.addEventListener("click", () => go(now.path));
+    head.append(back);
+  }
   head.append(el("span", "sr-gap"));
   if (scope?.sprints.length) {
     const pick = el("select", "sr-sprint");
     pick.setAttribute("aria-label", t("Sprint"));
     for (const s of scope.sprints) pick.append(new Option(s.current ? t("{name}（目前）", { name: s.name }) : s.name, s.path, false, s.path === sprint?.path));
-    pick.addEventListener("change", () => {
-      view.sprint = pick.value;
-      view.filter = null;
-      view.selected.clear();
-      redraw();
-    });
-    head.append(pick);
+    pick.addEventListener("change", () => go(pick.value));
+    // 前一個、下一個 Sprint：一個一個往前看，不用在很長的清單裡找。
+    const at = scope.sprints.findIndex((s) => s.path === sprint?.path);
+    const step = (dir: -1 | 1) => {
+      const label = dir < 0 ? t("前一個 Sprint") : t("下一個 Sprint");
+      const target = at < 0 ? undefined : scope.sprints[at + dir];
+      const b = el("button", "btn icon-only sr-step");
+      b.type = "button";
+      b.id = dir < 0 ? "sr-prev" : "sr-next";
+      b.title = target ? t("{label}：{name}", { label, name: target.name }) : label;
+      b.setAttribute("aria-label", b.title);
+      b.append(icon(dir < 0 ? "chevron-left" : "chevron-right"));
+      b.disabled = !target;
+      if (target) b.addEventListener("click", () => go(target.path));
+      return b;
+    };
+    const nav = el("span", "sr-sprint-nav");
+    nav.append(step(-1), pick, step(1));
+    head.append(nav);
   }
   // 區域的按鈕放在這個位置；往下捲、固定表頭出現時移到表頭裡（同一個按鈕）。
   const areaSlot = el("span", "sr-area-slot");
