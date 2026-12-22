@@ -308,6 +308,7 @@ kbd {
 .sr-head { display: flex; flex-direction: column; gap: 12px; margin: 0 0 16px; }
 .sr-head-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .sr-titles { flex: 1 1 260px; min-width: 0; }
+.sr-title-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
 .markdown-body .sr-titles h1 { margin: 0 0 3px; padding: 0; border: 0; font-size: 22px; line-height: 1.3; }
 .sr-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--muted); font-size: 13px; }
 .sr-sync { font-size: 12px; color: var(--muted); }
