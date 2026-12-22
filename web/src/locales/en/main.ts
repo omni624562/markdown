@@ -1222,7 +1222,6 @@ export const main: Record<string, Translation> = {
   "把修改存回檔案（Ctrl+S）": "Save the changes back to the file (Ctrl+S)",
   "回到一般的檢視": "Back to the normal view",
   "修改文件的文字": "Edit the document's text",
-  "篩選：標題列每一欄可以選只顯示哪些值（只影響畫面，不改檔案）": "Filter: choose which values to show in each column of the header row (only changes the view, not the file)",
   "已取消篩選": "Filter cleared",
   "第 {n} 列是標題列：按欄右邊的 ▾ 選要顯示哪些值": "Row {n} is the header row: press ▾ on a column to choose which values to show",
   "篩選第 {col} 欄": "Filter column {col}",

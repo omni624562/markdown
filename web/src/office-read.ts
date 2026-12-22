@@ -612,7 +612,7 @@ function applyFormat(td: HTMLElement, f: CellFormat | undefined, color: string |
 }
 
 /** 設定格式化：照目前的值算（修改過的格子用顯示的文字）；沒有規則時是 null。 */
-function sheetConditions(sheet: Sheet): Map<string, CondStyle> | null {
+export function sheetConditions(sheet: Sheet): Map<string, CondStyle> | null {
   if (!sheet.cond?.length) return null;
   const value = (r: number, c: number) => {
     const text = sheet.rows[r]?.[c] ?? "";

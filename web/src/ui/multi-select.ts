@@ -32,6 +32,8 @@ export interface MultiSelectOptions {
   live?: boolean;
   /** 選單最上面的一行說明（例如「顯示哪些最上層頁面」）。 */
   caption?: string;
+  /** 搜尋框上面另外放的內容（例如 Excel 篩選的顏色），每次打開時重新產生；沒有時回傳 null。 */
+  top?: () => HTMLElement | null;
   /**
    * 選單裡選項的樣子另外決定（例如 Sprint：名稱旁邊標「本週」、日期靠右、分組）；回傳 null 的照一般的寫法。
    * 按鈕上照樣用選項的文字；這種選項不顯示滑鼠提示（內容都看得到了）。
@@ -71,6 +73,7 @@ export class MultiSelect {
   #allText: HTMLSpanElement;
   #status: HTMLSpanElement;
   #caption: HTMLDivElement;
+  #top: HTMLDivElement;
   #options: [string, string][] = [];
   #value: string[] = [];
   /** 選單打開時勾選的（還沒套用）。 */
@@ -120,7 +123,10 @@ export class MultiSelect {
     this.#caption = document.createElement("div");
     this.#caption.className = "multi-select-caption";
     this.setCaption(o.caption ?? "");
-    this.#pop.append(this.#caption);
+    this.#top = document.createElement("div");
+    this.#top.className = "multi-select-top";
+    this.#top.hidden = true;
+    this.#pop.append(this.#caption, this.#top);
     this.#pop.append(this.#search, this.#allRow, this.#list, foot);
     if (o.single) {
       this.#pop.classList.add("single");
@@ -267,6 +273,9 @@ export class MultiSelect {
       }),
     );
     if (this.#o.rich) this.#decorate();
+    const top = this.#o.top?.() ?? null;
+    this.#top.replaceChildren(...(top ? [top] : []));
+    this.#top.hidden = !top;
     this.#search.value = "";
     this.#search.hidden = all.length < SEARCH_FROM;
     this.#filter();

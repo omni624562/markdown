@@ -6034,6 +6034,24 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-view-content .sheet-grid .sheet-comment { position: absolute; top: 0; right: 0; width: 14px; height: 14px; padding: 0; border: 0; background: linear-gradient(to bottom left, #d13438 50%, transparent 50%); cursor: pointer; }
 .office-view-content .sheet-grid .sheet-comment:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .office-view-content .sheet-grid td.sheet-target { outline: 2px solid #217346; outline-offset: -2px; }
+/* 篩選選單最上面的顏色（app/sheet-filter-colors.ts）：很矮的視窗裡整個選單可以捲，下面的值至少看得到幾項。 */
+.multi-select-top { flex: none; border-bottom: 1px solid var(--border); }
+.multi-select-top[hidden] { display: none; }
+.multi-select-pop:has(> .multi-select-top:not([hidden])) { overflow-y: auto; }
+.multi-select-top:not([hidden]) ~ .multi-select-list { min-height: 88px; }
+.sheet-colors { padding: 8px 10px 9px; }
+.sheet-colors-head { display: flex; align-items: center; min-height: 20px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.sheet-colors-clear { margin-left: auto; padding: 1px 6px; border: 0; border-radius: 4px; background: none; color: var(--accent); font: 600 12px var(--font-ui); cursor: pointer; }
+.sheet-colors-clear:hover { background: var(--accent-soft); }
+.sheet-colors-row { display: flex; flex-wrap: wrap; gap: 7px; max-height: 104px; padding: 4px 3px 3px; overflow-y: auto; }
+.sheet-colors-row + .sheet-colors-head { margin-top: 6px; }
+/* 表格一律是白底黑字（深色模式也是），色塊跟著。 */
+.sheet-color { display: inline-flex; gap: 5px; align-items: center; justify-content: center; min-width: 44px; height: 28px; padding: 0 9px; border: 1px solid #c4c9cc; border-radius: 7px; background: #fff; color: #222; font: 12px var(--font-ui); font-variant-numeric: tabular-nums; cursor: pointer; }
+.sheet-color:hover { border-color: #6b7278; }
+.sheet-color[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; font-weight: 700; }
+.sheet-color[aria-pressed="true"]::before { content: "✓"; }
+.sheet-color:focus-visible { box-shadow: 0 0 0 4px var(--accent-soft); outline: 2px solid var(--accent); outline-offset: 1px; }
+.sheet-color-a { color: #000; font-size: 14px; font-weight: 700; }
 /* 篩選（app/sheet-filter.ts）：標題列每一欄右邊的 ▾；篩選中的欄是漏斗圖示。 */
 .office-view-content .sheet-grid td.sheet-filter-head { position: relative; }
 .office-view-content .sheet-filter-btn { position: absolute; top: 50%; right: 2px; z-index: 3; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-top: -9px; padding: 0; border: 1px solid #b7b7b7; border-radius: 3px; background: #fff; color: #555; cursor: pointer; }
