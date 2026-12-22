@@ -4210,6 +4210,8 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 @media (max-width: 720px) { .issue-pane .issue-body { padding-inline: 16px; } #issue-width { display: none; } }
 /* 圖片分頁（app/image-view.ts）：圖置中、不超出寬度，點一下放大；下面一行小字是尺寸。 */
 .issue-body.image-view { text-align: center; }
+/* 照截圖當時的大小（見 ui/capture-size.ts）；比頁面寬時照樣縮到放得下。 */
+.issue-body img.capture-size { width: calc(var(--pixels) / var(--screen-scale, 1)); max-width: 100%; height: auto; }
 .issue-body.image-view img { max-width: 100%; max-height: calc(100vh - 220px); cursor: zoom-in; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-raised, var(--surface)); }
 .issue-body.image-view .image-view-caption { margin-top: 10px; color: var(--muted); font-size: 13px; }
 /* 工作項目比照 TFS 網頁：欄位格狀排列、狀態顏色、段落分隔線、留言頭像（class 由 work-item-look.ts 加上）。 */

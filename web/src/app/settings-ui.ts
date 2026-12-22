@@ -14,6 +14,7 @@ import { type Convert, loadConverter, conversionChanges, looksSimplified } from 
 import { type Settings, FONT_SIZE_RANGE, termCheckLabel } from "../settings.ts";
 import * as storage from "../storage.ts";
 import { sureFixes } from "../terms.ts";
+import { initCaptureSize } from "../ui/capture-size.ts";
 import type { SettingsDialog } from "../ui/settings-dialog.ts";
 import { SIDEBAR_WIDTH, clampSidebarWidth, rightPanelMax, setupSidebarResize } from "../ui/sidebar-resize.ts";
 import { setupSplitter } from "../ui/splitter.ts";
@@ -323,6 +324,7 @@ function createSettingsDialog(SettingsDialog: typeof import("../ui/settings-dial
 }
 
 export function initSettingsUi(): void {
+  initCaptureSize(() => Number(app.settings.value.uiScale) / 100);
   app.settings.subscribe(applySettings);
   void app.ado?.ready().then(() => {
     renderAdoTab();
