@@ -74,7 +74,7 @@ test("Wiki 頁面：標頭一列位置，頁名只在內容最上面出現一次
   await p.waitForFunction(() => document.querySelector(".issue-pane").classList.contains("issue-title-away"));
   await p.waitForFunction(() => getComputedStyle(document.querySelector(".issue-head .issue-title")).visibility === "visible");
   h = await head(p);
-  assert.deepEqual(h.crumbs, ["阿發3.0"], "位置縮成「… › 上一層」");
+  assert.deepEqual(h.crumbs, ["…", "阿發3.0"], "位置縮成「… › 上一層」");
   assert.equal(h.title, "轉真人客服", "標頭帶出頁名");
   assert.ok(Math.abs(h.top - h.labelTop) < 6, "頁名和位置在同一列");
 
