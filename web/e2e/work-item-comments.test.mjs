@@ -182,3 +182,38 @@ test("留言裡的圖片在網頁上設定過寬度：照那個寬度顯示，�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("螢幕縮放 150%：說明、留言裡的截圖照截圖當時的大小；設定過寬度的不變，太寬的縮到放得下，換到 100% 的螢幕跟著換", async () => {
+  /** 指定大小的圖（SVG 以外的格式才有像素）。 */
+  const picture = async (page, width, height) =>
+    page.evaluate(([w, h]) => {
+      const c = Object.assign(document.createElement("canvas"), { width: w, height: h });
+      c.getContext("2d").fillRect(0, 0, w, h);
+      return c.toDataURL("image/png");
+    }, [width, height]);
+  const maker = await open({});
+  const shot = await picture(maker.page, 600, 300);
+  const wide = await picture(maker.page, 3000, 300);
+  await maker.context.close();
+  const text = `<p><img src="${shot}" alt="截圖"></p><p><img src="${shot}" alt="設定過" width="300"></p><p><img src="${wide}" alt="很寬"></p>`;
+  const { page, context, errors } = await open({
+    deviceScaleFactor: 1.5,
+    desktop: { ...desktop, ado_work_item: { ...DETAIL, description: `<p><img src="${shot}" alt="說明的圖"></p>`, comments: [{ id: 7, author: "王小明", created: "2026-10-28T01:00:00Z", text }] } },
+  });
+  await openItem(page);
+  const size = (alt) => page.locator(`.issue-body img[alt="${alt}"]`).evaluate((el) => el.decode().then(() => new Promise((r) => requestAnimationFrame(() => r([Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)])))));
+  assert.deepEqual(await size("截圖"), [400, 200]);
+  assert.deepEqual(await size("說明的圖"), [400, 200]);
+  assert.deepEqual(await size("設定過"), [300, 150]);
+  const [w] = await size("很寬");
+  const room = await page.locator('.issue-body img[alt="很寬"]').evaluate((el) => el.parentElement.clientWidth);
+  assert.equal(w, room, "縮到和留言一樣寬");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/cap.png` });
+  // 移到 100% 的螢幕。
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1300, height: 800, deviceScaleFactor: 1, mobile: false });
+  await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--screen-scale") === "1");
+  assert.deepEqual(await size("截圖"), [600, 300]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
