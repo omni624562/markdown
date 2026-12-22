@@ -870,7 +870,6 @@ export const ui: Record<string, Translation> = {
   "・": " · ",
   "刪除這一頁…": "Delete This Page…",
   "插入連結到目前的文件": "Insert Link in Current Document",
-  "更多動作：插入連結、新增子頁面、複製成 Markdown、保留離線、刪除…": "More actions: insert link, add subpage, copy as Markdown, keep offline, delete…",
   "插入顯示中的工作項目或 Wiki 頁面的連結": "Insert Link to the Shown Work Item or Wiki Page",
   "Wiki：新增子頁面": "Wiki: Add Subpage",
   "顯示中的工作項目或 Wiki 頁面：放到左側圖示列": "Shown Work Item or Wiki Page: Add to Activity Bar",
@@ -1652,5 +1651,6 @@ export const ui: Record<string, Translation> = {
   "放進「{name}」": "Put into \"{name}\"",
   "把沒完成的移到 {sprint}…": "Move unfinished to {sprint}…",
   "把沒完成的移到下一個 Sprint…": "Move unfinished to the next Sprint…",
+  "更多動作：{list}": "More actions: {list}",
   "：只放回答裡的「{name}」": " (only the “{name}” part of the answer)",
 };

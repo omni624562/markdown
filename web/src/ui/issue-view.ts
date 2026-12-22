@@ -441,7 +441,14 @@ export class IssueView {
     more.type = "button";
     more.id = "issue-more";
     more.className = "btn btn-small issue-more";
-    more.title = t("更多動作：插入連結、新增子頁面、複製成 Markdown、保留離線、刪除…");
+    // 說明列出這一頁實際有的動作（工作項目沒有「新增子頁面」，Wiki 頁面沒有「刪除工作項目」）：滑鼠移上去、焦點進來時重算。
+    const describe = () => {
+      const names = this.#actions.flatMap((a) => (typeof a === "object" && "run" in a && (!a.when || a.when()) ? [a.label.replace(/…$/, "")] : []));
+      more.title = names.length ? t("更多動作：{list}", { list: names.join(t("、")) }) : t("更多動作");
+    };
+    describe();
+    more.addEventListener("pointerenter", describe);
+    more.addEventListener("focus", describe);
     more.append(icon("ellipsis"), t("更多"));
     setupMenu(more, null, this.#actions);
     // 「內容寬度」：內容只佔中間一欄還是放寬（設定裡也有同樣的選項）。

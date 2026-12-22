@@ -48,6 +48,11 @@ test("工作項目的標頭有「更多」：列出和分頁右鍵一樣的動�
   await openItem(page, 42, "部署到正式環境");
   const more = page.locator("button#issue-more");
   await more.waitFor({ state: "visible" });
+  // 滑鼠移上去的說明只列這一頁有的動作：工作項目沒有「新增子頁面」。
+  await more.hover();
+  const tip = await more.evaluate((b) => b.dataset.tip ?? b.title);
+  assert.match(tip, /^更多動作：插入連結到目前的文件、/);
+  assert.doesNotMatch(tip, /新增子頁面/);
   await more.click();
   const menu = page.locator("#issue-more-popover:popover-open");
   await menu.waitFor({ timeout: 5000 });
