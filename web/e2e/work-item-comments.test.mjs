@@ -222,3 +222,33 @@ test("螢幕縮放 150%：說明、留言裡的截圖照截圖當時的大小；
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("內建螢幕 175%、外接 100%：在外接螢幕上看，截圖照內建螢幕換算；設定改成「依目前的螢幕」後照原本的像素", async () => {
+  const maker = await open({});
+  const shot = await maker.page.evaluate(() => {
+    const c = Object.assign(document.createElement("canvas"), { width: 350, height: 175 });
+    c.getContext("2d").fillRect(0, 0, 350, 175);
+    return c.toDataURL("image/png");
+  });
+  await maker.context.close();
+  const text = `<p><img src="${shot}" alt="截圖"></p><p><img src="${shot}" alt="設定過" width="300"></p>`;
+  const { page, context, errors } = await open({
+    deviceScaleFactor: 1,
+    desktop: { ...desktop, max_screen_scale: 1.75, ado_work_item: { ...DETAIL, comments: [{ id: 7, author: "王小明", created: "2026-10-28T01:00:00Z", text }] } },
+  });
+  await openItem(page);
+  const width = (alt) => page.locator(`.issue-body img[alt="${alt}"]`).evaluate((el) => el.decode().then(() => new Promise((r) => requestAnimationFrame(() => r(Math.round(el.getBoundingClientRect().width))))));
+  assert.equal(await width("截圖"), 200);
+  assert.equal(await width("設定過"), 300);
+  await page.keyboard.press("Control+Shift+P");
+  await page.locator("dialog[open] input").first().fill("設定");
+  await page.locator("dialog[open] [role=option]", { hasText: /^設定/ }).first().click();
+  await page.locator("dialog[open].settings").getByRole("tab", { name: "版面" }).click();
+  const field = page.locator("dialog[open] #setting-imageScale");
+  await field.waitFor();
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/set.png` });
+  await field.selectOption("current");
+  assert.equal(await width("截圖"), 350);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

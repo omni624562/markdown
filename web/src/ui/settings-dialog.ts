@@ -97,6 +97,10 @@ const SELECT_OPTIONS: Partial<Record<keyof Settings, [string, string][]>> = {
     ["125", "125%"],
     ["150", "150%"],
   ],
+  imageScale: [
+    ["highest", t("依縮放比例最高的螢幕（預設）")],
+    ["current", t("依目前的螢幕")],
+  ],
   tabStyle: [
     ["line", t("頂端一條線")],
     ["card", t("卡片（預設）")],
@@ -272,6 +276,12 @@ const LAYOUT_GROUPS: Group[] = [
       { key: "docLineHeight", label: t("行距") },
       { key: "previewWidth", label: t("文字欄寬"), hint: t("預覽與匯出的版面寬度") },
       { key: "itemWidth", label: t("工作項目與 Wiki 的寬度"), hint: t("在 oMarker 裡看工作項目、Wiki 頁面時的內容寬度；頁面上方的「內容寬度」按鈕也能切換") },
+      {
+        key: "imageScale",
+        label: t("工作項目與 Wiki 的圖片大小"),
+        hint: t("截圖照哪個螢幕的縮放比例顯示成截圖當時的大小。同事在 100% 的螢幕截的圖太小時，改成「依目前的螢幕」"),
+        desktopOnly: true,
+      },
       {
         key: "tabStyle",
         label: t("分頁樣式"),

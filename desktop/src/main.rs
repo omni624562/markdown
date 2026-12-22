@@ -265,6 +265,17 @@ fn set_ui_zoom(app: AppHandle, webview: Webview, scale: f64) -> Result<(), Strin
     webview.set_zoom(scale).map_err(|e| e.to_string())
 }
 
+/// 接著的螢幕裡最高的縮放比例（1.75 是 175%）：截圖照它換算大小（見網頁的 `ui/capture-size.ts`）。
+#[tauri::command]
+fn max_screen_scale(window: Window) -> Result<f64, String> {
+    let monitors = window.available_monitors().map_err(|e| e.to_string())?;
+    Ok(monitors
+        .iter()
+        .map(|m| m.scale_factor())
+        .filter(|s| s.is_finite())
+        .fold(1.0, f64::max))
+}
+
 /// Windows 不用系統的標題列，改由網頁的頂端列兼當標題列（拖曳、最小化、最大化、關閉）。
 const CUSTOM_TITLE_BAR: bool = cfg!(windows);
 
@@ -423,6 +434,7 @@ fn main() {
             open_external,
             set_title,
             set_ui_zoom,
+            max_screen_scale,
             custom_title_bar,
             window_control,
             window_fullscreen,

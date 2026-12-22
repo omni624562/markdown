@@ -1680,4 +1680,9 @@ export const ui: Record<string, Translation> = {
   "文字顏色": "Text color",
   "無填滿": "No fill",
   "{kind} {color}（{n} 列）": ["{kind} {color} ({n} row)", "{kind} {color} ({n} rows)"],
+  "工作項目與 Wiki 的圖片大小": "Image size in work items and Wiki",
+  "截圖照哪個螢幕的縮放比例顯示成截圖當時的大小。同事在 100% 的螢幕截的圖太小時，改成「依目前的螢幕」":
+    "Which screen's scaling is used to show screenshots at the size they were captured. If screenshots taken on a 100% screen look too small, choose \"Current screen\"",
+  "依縮放比例最高的螢幕（預設）": "Screen with the highest scaling (default)",
+  "依目前的螢幕": "Current screen",
 };

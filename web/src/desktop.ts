@@ -917,6 +917,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
       ),
     setTitle: (title: string) => core.invoke<void>("set_title", { title }),
     /** 介面大小（1 是 100%）。 */
+    /** 接著的螢幕裡最高的縮放比例（1.75 是 175%）。 */
+    maxScreenScale: () => core.invoke<number | null>("max_screen_scale"),
     setUiZoom: (scale: number) => core.invoke<void>("set_ui_zoom", { scale }),
     /** Windows 版用網頁的頂端列當標題列。 */
     customTitleBar: () => core.invoke<boolean>("custom_title_bar"),

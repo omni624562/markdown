@@ -188,6 +188,7 @@ mod tests {
         "zip_extract_all",
         "set_title",
         "set_ui_zoom",
+        "max_screen_scale",
         "custom_title_bar",
         "window_control",
         "window_fullscreen",

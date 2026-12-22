@@ -324,7 +324,12 @@ function createSettingsDialog(SettingsDialog: typeof import("../ui/settings-dial
 }
 
 export function initSettingsUi(): void {
-  initCaptureSize(() => Number(app.settings.value.uiScale) / 100);
+  const resizeImages = initCaptureSize({
+    uiScale: () => Number(app.settings.value.uiScale) / 100,
+    useHighest: () => app.settings.value.imageScale === "highest",
+    highest: async () => (await desktop?.maxScreenScale()) ?? null,
+  });
+  app.settings.subscribe((_s, changed) => changed.includes("imageScale") && resizeImages());
   app.settings.subscribe(applySettings);
   void app.ado?.ready().then(() => {
     renderAdoTab();
