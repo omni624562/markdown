@@ -1634,7 +1634,6 @@ export const ui: Record<string, Translation> = {
   "都會先打開編輯，看過再按「儲存」；也可以把這個按鈕拖到區塊上": "Opens the editor first; review, then press “Save”. You can also drag this button onto a section",
   "放進目前開著的工作項目（說明、驗收條件、留言…）；也可以拖到區塊上": "Put into the open work item (description, acceptance criteria, comments…); you can also drag it onto a section",
   "放進": "Put in",
-  "綠色是助理的回答，還沒儲存；看過、改好再按「儲存」。": "The green text is the assistant’s answer and isn’t saved yet; review and edit it, then press “Save”.",
   "已用助理的回答取代，看過再按「儲存」": "Replaced with the assistant’s answer; review it, then press “Save”",
   "已放進去，看過再按「儲存」": "Added; review it, then press “Save”",
   "刪除後會移到 Azure DevOps 的回收筒，可以按「復原」還原。": "It will be moved to the Azure DevOps Recycle Bin. You can bring it back with Undo.",
@@ -1653,4 +1652,5 @@ export const ui: Record<string, Translation> = {
   "放進「{name}」": "Put into \"{name}\"",
   "把沒完成的移到 {sprint}…": "Move unfinished to {sprint}…",
   "把沒完成的移到下一個 Sprint…": "Move unfinished to the next Sprint…",
+  "：只放回答裡的「{name}」": " (only the “{name}” part of the answer)",
 };
