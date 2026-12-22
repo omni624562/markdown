@@ -2,30 +2,78 @@
  * 工作項目分頁「相關工作項目」裡「子項目」那一組的上方：一條分色長條（完成、待驗證、進行中、還沒開始）、
  * 「4/8 完成・1 待驗證・2 進行中」（顏色和長條一樣）、圖例，與工時（有填才顯示）。點長條的一段或圖例，下面的子項目只留那個狀態；再點一次全部顯示。
  * 刪除子項目之後（不重新讀取整頁）也會跟著更新。
+ * 「子項目」標題右邊有「不顯示：Closed ▾」：勾選的狀態不列出來（預設 Closed、Removed；每一張工作項目都套用、會記住），
+ * 清單最後寫出藏了幾個，「顯示全部」只打開這一張。進度條和數字還是算全部的子項目。
  */
 import type { AdoWorkItemRelation } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { relationLabels, stateTone, workItemIdOf } from "../issue-doc.ts";
+import { icon } from "../ui/icons.ts";
+import { type MenuEntry, setupMenu } from "../ui/menu.ts";
 import { progressBar, progressTooltip, toneLabel } from "../ui/progress-bar.ts";
+import * as storage from "../storage.ts";
 import { PROGRESS_TONES, type ProgressTone, hoursText, progressOf } from "../work-item-progress.ts";
 
+/** 一組的標題文字（標題裡另外放了按鈕時，原本的文字記在 `data-group`）。 */
+export const groupTitle = (el: Element): string => ((el as HTMLElement).dataset?.group ?? el.textContent ?? "").trim();
+
 /** 子項目那一組的標題（H3）與清單（UL）；沒有子項目時是 null。 */
-function childGroup(box: HTMLElement): { h3: HTMLElement; ul: HTMLElement } | null {
+export function childGroup(box: HTMLElement): { h3: HTMLElement; ul: HTMLElement } | null {
   const label = relationLabels().child;
   for (const el of box.children) {
-    if (el.tagName !== "H3" || el.textContent?.trim() !== label) continue;
-    const ul = el.nextElementSibling;
+    if (el.tagName !== "H3" || groupTitle(el) !== label) continue;
+    let ul = el.nextElementSibling;
+    if (ul?.classList.contains("wi-progress")) ul = ul.nextElementSibling;
     if (ul?.tagName === "UL") return { h3: el as HTMLElement, ul: ul as HTMLElement };
   }
   return null;
 }
 
+/** 標題右邊放按鈕的地方（「不顯示 ▾」「＋ 新增子項目」）；標題原本的文字記到 `data-group`。 */
+export function childTools(h3: HTMLElement): HTMLElement {
+  let tools = h3.querySelector<HTMLElement>(":scope > .wi-child-tools");
+  if (!tools) {
+    h3.dataset.group = groupTitle(h3);
+    h3.classList.add("wi-child-title");
+    tools = document.createElement("span");
+    tools.className = "wi-child-tools";
+    h3.append(tools);
+  }
+  return tools;
+}
+
+const HIDE_KEY = "wi-child-hidden";
+/** 預設不顯示的狀態：完成、移除的。 */
+const HIDE_DEFAULT = ["Closed", "Removed"];
+
+function hiddenStates(): string[] {
+  try {
+    const v: unknown = JSON.parse(storage.load(HIDE_KEY) ?? "null");
+    if (Array.isArray(v) && v.every((x) => typeof x === "string")) return v;
+  } catch {
+    // 讀不到就用預設。
+  }
+  return HIDE_DEFAULT;
+}
+
+/** 按了「顯示全部」的工作項目（只打開那一張，換一張又照設定）。 */
+const showingAll = new Set<string>();
+
 /** 畫上（或重畫）子項目的進度；`relations` 是讀到的關聯。 */
-export function renderChildProgress(box: HTMLElement, relations: readonly AdoWorkItemRelation[]): void {
+export function renderChildProgress(box: HTMLElement, relations: readonly AdoWorkItemRelation[], id: number): void {
   box.querySelector(":scope > .wi-progress")?.remove();
+  box.querySelector(":scope > .wi-child-more")?.remove();
   const group = childGroup(box);
   const children = relations.filter((r) => r.link === "child");
   if (!group || !children.length) return;
+  const ul = group.ul;
+  const stateOf = new Map(children.map((c) => [c.id, c.state]));
+  const key = String(id);
+  const tools = childTools(group.h3);
+  const filterButton = hideButton(tools, children, () => apply());
+  const more = document.createElement("p");
+  more.className = "wi-child-more";
+  ul.after(more);
   const p = progressOf(children);
   if (!p.total) return;
   const toneOf = new Map(children.map((c) => [c.id, stateTone(c.state)]));
@@ -49,14 +97,49 @@ export function renderChildProgress(box: HTMLElement, relations: readonly AdoWor
   const legend = document.createElement("div");
   legend.className = "wi-progress-legend";
   let only: ProgressTone | null = null;
-  const apply = () => {
-    for (const li of group.ul.querySelectorAll<HTMLLIElement>(":scope > li")) {
+  function apply(): void {
+    const hide = new Set(showingAll.has(key) ? [] : hiddenStates());
+    let n = 0;
+    for (const li of ul.querySelectorAll<HTMLLIElement>(":scope > li")) {
       const a = li.querySelector<HTMLAnchorElement>("a[href]");
       const id = a ? workItemIdOf(a.getAttribute("href") ?? "") : null;
-      li.hidden = only !== null && (id === null || toneOf.get(id) !== only);
+      // 點了圖例（只看某個狀態）：照圖例，不看「不顯示」。
+      if (only !== null) li.hidden = id === null || toneOf.get(id) !== only;
+      else {
+        // 狀態標籤會換成讀到的最新狀態（見 work-item-chips.ts）：照標籤上的。
+        const chip = li.querySelector(".wi-chip")?.textContent?.trim();
+        const state = chip || (id === null ? undefined : stateOf.get(id));
+        li.hidden = state !== undefined && hide.has(state);
+        if (li.hidden) n++;
+      }
     }
+    paintFilter(filterButton);
     for (const b of legend.querySelectorAll<HTMLButtonElement>("button")) b.setAttribute("aria-pressed", String(b.dataset.tone === only));
-  };
+    // 清單最後：藏了幾個、一鍵全部顯示（只打開這一張）；打開了可以再藏起來。
+    const hidden = hiddenStates().filter((s) => children.some((c) => c.state === s));
+    more.replaceChildren();
+    more.hidden = only !== null || (!n && !showingAll.has(key)) || !hidden.length;
+    if (more.hidden) return;
+    const link = document.createElement("button");
+    link.type = "button";
+    link.className = "wi-child-more-link";
+    if (showingAll.has(key)) {
+      more.append(t("已顯示全部的子項目"));
+      link.textContent = t("不顯示 {states}", { states: hidden.join(t("、")) });
+      link.addEventListener("click", () => {
+        showingAll.delete(key);
+        apply();
+      });
+    } else {
+      more.append(t("另外 {n} 個 {states} 沒有顯示", { n, states: hidden.join(t("、")) }));
+      link.textContent = t("顯示全部");
+      link.addEventListener("click", () => {
+        showingAll.add(key);
+        apply();
+      });
+    }
+    more.append(link);
+  }
   const pick = (tone: ProgressTone) => {
     only = only === tone ? null : tone;
     apply();
@@ -94,4 +177,61 @@ export function renderChildProgress(box: HTMLElement, relations: readonly AdoWor
     wrap.append(hours);
   }
   group.h3.after(wrap);
+  apply();
+  // 狀態標籤換成最新的狀態時重新套用（例如本來是 Closed、其實已經重新打開）。
+  new MutationObserver(() => {
+    if (ul.isConnected) apply();
+  }).observe(ul, { subtree: true, childList: true, characterData: true });
+}
+
+/** 「不顯示：Closed ▾」：列出這些子項目實際有的狀態（與已經設定不顯示的）和個數，勾選的不顯示。 */
+function hideButton(tools: HTMLElement, children: readonly AdoWorkItemRelation[], changed: () => void): HTMLButtonElement {
+  tools.querySelector(":scope > .wi-child-hide")?.remove();
+  document.getElementById("wi-child-hide-popover")?.remove();
+  const b = document.createElement("button");
+  b.type = "button";
+  b.id = "wi-child-hide";
+  b.className = "wi-child-hide wi-child-tool";
+  const entries = (): MenuEntry[] => {
+    const counts = new Map<string, number>();
+    for (const c of children) counts.set(c.state, (counts.get(c.state) ?? 0) + 1);
+    for (const s of hiddenStates()) if (!counts.has(s)) counts.set(s, 0);
+    const toggle = (state: string) => {
+      const now = new Set(hiddenStates());
+      if (now.has(state)) now.delete(state);
+      else now.add(state);
+      storage.save(HIDE_KEY, JSON.stringify([...now]));
+      changed();
+    };
+    return [
+      { heading: t("不顯示這些狀態的子項目") },
+      ...[...counts].map(([state, n]) => ({
+        label: t("{state}（{n}）", { state, n }),
+        checked: () => hiddenStates().includes(state),
+        keepOpen: true,
+        switch: true,
+        run: () => toggle(state),
+      })),
+      "-",
+      {
+        label: t("全部顯示"),
+        icon: "eye",
+        run: () => {
+          storage.save(HIDE_KEY, "[]");
+          changed();
+        },
+      },
+      { heading: t("每一張工作項目都套用") },
+    ];
+  };
+  setupMenu(b, null, entries);
+  tools.prepend(b);
+  return b;
+}
+
+function paintFilter(b: HTMLButtonElement): void {
+  const hidden = hiddenStates();
+  b.replaceChildren(icon("eye-off"), hidden.length ? t("不顯示：{states}", { states: hidden.join(t("、")) }) : t("全部狀態"), icon("chevron-down"));
+  b.classList.toggle("on", hidden.length > 0);
+  b.title = t("選哪些狀態的子項目不顯示（每一張工作項目都套用）");
 }

@@ -52,7 +52,7 @@ test("加入關聯：沒有關聯時也有段落，選「上層」再找工作�
   const menu = page.locator("#wi-add-link-popover");
   assert.deepEqual(
     (await menu.locator("button").allTextContents()).map((s) => s.trim()),
-    ["上層…", "子項目…", "相關…", "前置項目…", "後續項目…"],
+    ["上層…", "子項目…", "相關…", "前置項目…", "後續項目…", "新增子項目…"],
   );
   await menu.locator("button", { hasText: "上層…" }).click();
   const input = page.locator("dialog.palette[open] input");
@@ -95,7 +95,7 @@ test("加入關聯：已經有上層時是「換上層」；加子項目送 link
   await sec.locator("#wi-add-link").click();
   const menu = page.locator("#wi-add-link-popover");
   assert.match(await menu.locator("button").first().textContent(), /換上層…/);
-  await menu.locator("button", { hasText: "子項目…" }).click();
+  await menu.getByRole("menuitem", { name: "子項目…", exact: true }).click();
   await page.locator("dialog.palette[open] input").fill("子工作");
   const options = page.locator("dialog.palette[open] [role=option]");
   await options.first().waitFor();

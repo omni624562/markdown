@@ -2,7 +2,8 @@
  * 工作項目進度：
  * - 「依上層項目分組」時 Feature、Story 那一列有進度條與「完成數/全部」，Feature 算的是底下所有的 Task；
  *   排列方式旁邊可以切換依數量／依工時。
- * - 工作項目分頁「子項目」上方有分色長條、「4/8 完成」與圖例；點圖例只留那個狀態的子項目，再點一次全部顯示。
+ * - 工作項目分頁「子項目」上方有分色長條、「4/8 完成」與圖例；點圖例只留那個狀態的子項目，再點一次回到平常。
+ * - 「子項目」右邊的「不顯示：Closed ▾」選哪些狀態不列出來（預設 Closed、Removed），「＋ 新增子項目」直接打標題建立。
  * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
  */
 import assert from "node:assert/strict";
@@ -112,7 +113,7 @@ test("工作項目分頁：子項目上方的分色長條，點圖例只看那�
   assert.deepEqual(await box.locator(".wi-progress-legend button").allTextContents(), ["完成 1", "待驗證 1", "進行中 1", "還沒開始 1"]);
   assert.equal(await box.locator(".wi-progress-hours").textContent(), "剩餘 7 小時・已完成 8 小時・合計 15 小時");
   // 進度條在「子項目」標題的下面、子項目清單的上面。
-  assert.equal(await box.evaluate((el) => el.previousElementSibling?.textContent), "子項目");
+  assert.equal(await box.evaluate((el) => el.previousElementSibling?.dataset.group), "子項目");
   const rows = page.locator(".issue-pane .wi-progress + ul > li");
   assert.equal(await rows.count(), 4);
   const visible = () => rows.evaluateAll((els) => els.filter((el) => !el.hidden).map((el) => el.querySelector("a")?.textContent));
@@ -120,9 +121,76 @@ test("工作項目分頁：子項目上方的分色長條，點圖例只看那�
   assert.deepEqual(await visible(), [(await rows.nth(1).locator("a").textContent())]);
   assert.match((await visible())[0], /串接登入 API/);
   assert.equal(await box.getByRole("button", { name: "進行中 1" }).getAttribute("aria-pressed"), "true");
-  // 再點一次：全部顯示。
+  // 再點一次：回到平常（預設不顯示 Closed：只剩 3 個）。
   await box.getByRole("button", { name: "進行中 1" }).click();
+  assert.equal((await visible()).length, 3);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("子項目：預設不顯示 Closed，可以選要藏哪些狀態、顯示全部；「＋ 新增子項目」打標題就建立，Sprint、區域跟著上層", async () => {
+  const created = { ...item(1010, "寫登入的單元測試", "Task", "New"), createdBy: "王小明" };
+  const { page, context, errors } = await open({
+    desktop: {
+      ado_account: { url: "https://ado.test/tfs/DefaultCollection", name: "王小明" },
+      ado_work_item: { ...DETAIL, iteration: "產品\\Sprint 49", area: "產品\\前端" },
+      ado_work_item_filters: { projects: ["產品"], kinds: ["Bug", "Feature", "Task", "User Story"] },
+      ado_work_item_create: created,
+    },
+  });
+  await page.keyboard.press("Control+P");
+  await page.locator("dialog[open] input").first().fill("#201");
+  await page.locator("dialog[open] [role=option]").first().waitFor();
+  await page.keyboard.press("Enter");
+  const sec = page.locator('.issue-pane .ado-sec[data-kind="relations"]');
+  const hide = sec.locator("#wi-child-hide");
+  await hide.waitFor();
+  assert.equal((await hide.textContent()).trim(), "不顯示：Closed、Removed");
+  const rows = sec.locator(".wi-progress + form + ul > li, .wi-progress + ul > li");
+  const visible = () => rows.evaluateAll((els) => els.filter((el) => !el.hidden).map((el) => el.querySelector("a")?.textContent.replace(/^.*?：/, "")));
+  assert.deepEqual(await visible(), ["串接登入 API", "忘記密碼信", "記住我"]);
+  assert.equal((await sec.locator(".wi-child-more").textContent()).trim(), "另外 1 個 Closed 沒有顯示顯示全部");
+  // 「顯示全部」：只打開這一張；再按一次藏起來。
+  await sec.locator(".wi-child-more button").click();
   assert.equal((await visible()).length, 4);
+  await sec.locator(".wi-child-more button", { hasText: "不顯示 Closed" }).click();
+  assert.equal((await visible()).length, 3);
+  // 選單：列出實際有的狀態和個數，勾掉 Closed 就全部顯示，也藏得了 New；設定會記住。
+  await hide.click();
+  const menu = page.locator("#wi-child-hide-popover");
+  await menu.getByRole("menuitemcheckbox").first().waitFor();
+  assert.deepEqual(await menu.getByRole("menuitemcheckbox").allTextContents(), ["Closed（1）", "Active（1）", "Resolved（1）", "New（1）", "Removed（0）"]);
+  await menu.getByRole("menuitemcheckbox", { name: "Closed（1）" }).click();
+  await menu.getByRole("menuitemcheckbox", { name: "New（1）" }).click();
+  await page.keyboard.press("Escape");
+  assert.deepEqual(await visible(), ["畫面切版", "串接登入 API", "忘記密碼信"]);
+  assert.equal((await hide.textContent()).trim(), "不顯示：Removed、New");
+  assert.equal(await page.evaluate(() => localStorage.getItem("md-editor:wi-child-hidden")), JSON.stringify(["Removed", "New"]));
+
+  // 新增子項目：清單上面出現一列，預設 Task，Enter 建立；Sprint、區域跟著上層，建好後這一列還在（接著打下一個）。
+  await sec.getByRole("button", { name: "新增子項目" }).click();
+  const form = sec.locator("form.wi-child-new");
+  await form.waitFor();
+  assert.equal(await form.locator("select").inputValue(), "Task");
+  assert.match(await form.locator(".wi-child-new-hint").textContent(), /Sprint 49、產品 › 前端/);
+  const input = form.getByRole("textbox", { name: "子項目的標題" });
+  assert.equal(await input.evaluate((el) => el === document.activeElement), true);
+  await input.fill("寫登入的單元測試");
+  await input.press("Enter");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_create"));
+  const call = await page.evaluate(() => window.__fake.calls.find((c) => c.cmd === "ado_work_item_create").args.item);
+  assert.equal(call.title, "寫登入的單元測試");
+  assert.equal(call.kind, "Task");
+  assert.equal(call.parent, 201);
+  assert.equal(call.iteration, "產品\\Sprint 49");
+  assert.equal(call.area, "產品\\前端");
+  await page.waitForFunction(() => document.querySelector("form.wi-child-new input")?.value === "" && document.activeElement === document.querySelector("form.wi-child-new input"));
+  await page.keyboard.press("Escape");
+  assert.equal(await sec.locator("form.wi-child-new").count(), 0);
+  // 「加入關聯」選單裡也有「新增子項目…」。
+  await sec.locator("#wi-add-link").click();
+  await page.locator("#wi-add-link-popover").getByRole("menuitem", { name: "新增子項目…" }).click();
+  await sec.locator("form.wi-child-new").waitFor();
   assert.deepEqual(errors, []);
   await context.close();
 });

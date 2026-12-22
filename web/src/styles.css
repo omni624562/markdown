@@ -5646,6 +5646,20 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .workitems-progress:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 .workitems-progress[aria-pressed="true"] { color: var(--accent); }
 .wi-progress { margin: 4px 0 10px; }
+.issue-body h3.wi-child-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wi-child-tools { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; font-weight: 400; }
+.wi-child-tool { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: 13px; background: var(--bg); color: var(--fg); font: 12.5px var(--font-ui); cursor: pointer; white-space: nowrap; }
+.wi-child-tool:hover { background: var(--menu-hover); }
+.wi-child-tool.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.wi-child-tool svg { width: 14px; height: 14px; }
+.wi-child-more { margin: 4px 0 8px; color: var(--muted); font-size: 12.5px; }
+.wi-child-more-link { margin-left: 8px; padding: 0; border: 0; background: none; color: var(--accent); font: 600 12.5px var(--font-ui); cursor: pointer; }
+.wi-child-new { margin: 6px 0 10px; }
+.wi-child-new-row { display: flex; align-items: center; gap: 6px; padding: 6px; border: 1.5px solid var(--accent); border-radius: 8px; background: var(--bg); }
+.wi-child-new-row select { flex: none; height: 28px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); color: var(--fg); font: 13px var(--font-ui); }
+.wi-child-new-row input { flex: 1; min-width: 0; padding: 4px 6px; border: 0; background: none; color: var(--fg); font: 13px var(--font-ui); outline: none; }
+.wi-child-new-hint { margin: 4px 4px 0; color: var(--muted); font-size: 12px; }
+.wi-child-new-error { margin: 4px 4px 0; color: var(--danger); font-size: 12px; }
 .wi-progress-head { margin-bottom: 4px; color: var(--muted); font-size: 12.5px; }
 /* 「0/6 完成・2 進行中」的數字用長條那一段的顏色（文字用深一點的色調，對比夠）。 */
 .wi-progress-count { font-weight: 600; }
