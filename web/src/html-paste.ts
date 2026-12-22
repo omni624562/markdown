@@ -71,7 +71,18 @@ function cell(content: string): string {
 }
 
 /**
- * `keepImages`：保留相對路徑與 data: 圖片（匯入 Word 時圖片已經存好或內嵌）；
+ * 圖片設定的寬度（`width="600"`、`style="width:600px"`；在 TFS 網頁上把圖拖小就是這樣存的），沒設定、是百分比時是 null。
+ * 高度照圖片的比例，不另外記。
+ */
+function setWidth(img: El): number | null {
+  const css = /(?:^|;)\s*width\s*:\s*([\d.]+)px/i.exec(img.getAttribute("style") ?? "")?.[1];
+  const attr = /^\s*([\d.]+)(?:px)?\s*$/i.exec(img.getAttribute("width") ?? "")?.[1];
+  const n = Math.round(Number(css ?? attr));
+  return n >= 1 && n <= 9999 ? n : null;
+}
+
+/**
+ * `keepImages`：保留相對路徑與 data: 圖片（匯入 Word 時圖片已經存好或內嵌）與圖片設定的寬度（`![說明|600](…)`）；
  * 貼上時只保留網路圖片。
  */
 /** 文字裡的網址（拆開時留下網址本身：奇數位置是網址）。 */
@@ -180,12 +191,15 @@ function createService(keepImages = false): TurndownService {
       if (node.nodeName !== "IMG") return false;
       const img = node as El;
       const src = (img.getAttribute("src") ?? "").trim();
+      const width = keepImages ? setWidth(img) : null;
+      const alt = img.getAttribute("alt") ?? "";
+      if (width && !/\|\s*\d+(?:x\d+)?$/.test(alt)) img.setAttribute("alt", `${alt}|${width}`);
       if (keepImages && (/^data:image\/(png|jpe?g|gif|webp|bmp);base64,/i.test(src) || /^(?![a-z][a-z0-9+.-]*:)[^/\\]/i.test(src))) return false;
       const url = webImageUrl(src);
       if (url && !/^https?:\/\//i.test(src)) img.setAttribute("src", url);
       return !url;
     },
-    replacement: (_content, node) => (node as El).getAttribute?.("alt") ?? "",
+    replacement: (_content, node) => ((node as El).getAttribute?.("alt") ?? "").replace(/\|\d+$/, ""),
   });
   // GitHub 等網站的 <pre> 裡沒有 <code>，turndown 預設會把它當一般段落。
   td.addRule("bare-pre", {

@@ -158,3 +158,27 @@ test("大頭貼：兩個人是同一張圖（伺服器的預設圖）就當作�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("留言裡的圖片在網頁上設定過寬度：照那個寬度顯示，編輯後存回去還在；沒設定的照原本的大小", async () => {
+  // 4 × 2 像素的圖。
+  const src = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGNwmJAARwzIHAB6mgmByRkOSAAAAABJRU5ErkJggg==";
+  const text = `<p>截圖</p><p><img src="${src}" alt="甲" style="width:120px"></p><p><img src="${src}" alt="乙"></p>`;
+  const { page, context, errors } = await open({ desktop: { ...desktop, ado_work_item: { ...DETAIL, comments: [{ id: 7, author: "王小明", created: "2026-10-28T01:00:00Z", text }] } } });
+  await openItem(page);
+  const mine = page.locator(".ado-comment[data-index='0']");
+  const width = (alt) => mine.locator(`img[alt="${alt}"]`).evaluate((el) => el.decode().then(() => Math.round(el.getBoundingClientRect().width)));
+  assert.equal(await width("甲"), 120);
+  assert.equal(await width("乙"), 4);
+  await mine.hover();
+  await mine.locator("button[aria-label='編輯留言']").click();
+  const box = mine.locator(".ado-comment-edit .md-field .cm-content");
+  await box.press("Control+End");
+  await page.keyboard.type("補充");
+  await box.press("Control+Enter");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_comment_update"));
+  const { html } = (await calls(page)).find((c) => c.cmd === "ado_comment_update").args;
+  assert.match(html, /<img [^>]*alt="甲" width="120"/);
+  assert.match(html, /<img [^>]*alt="乙"(?! width)/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

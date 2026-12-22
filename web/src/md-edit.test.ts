@@ -9,6 +9,7 @@ import {
   insertTable,
   insertTrigger,
   linkHashes,
+  htmlForAdo,
   stripHeadingAnchors,
   toggleCode,
   toggleInline,
@@ -124,4 +125,10 @@ test("# 清單：只看游標前面這一段；前面幾行的 `(#標題)` 連�
 test("存回去之前拿掉標題旁邊的錨點", () => {
   const html = `<h2 id="要做的事">要做的事<a href="#要做的事" aria-label="Link to heading '要做的事'" data-heading-content="要做的事" class="anchor"></a></h2>\n<p><a href="https://ado.test/x">連結</a></p>`;
   assert.equal(stripHeadingAnchors(html), `<h2 id="要做的事">要做的事</h2>\n<p><a href="https://ado.test/x">連結</a></p>`);
+});
+
+test("存到 Azure DevOps：圖片的寬度寫成 width，說明文字去掉尺寸", () => {
+  assert.equal(htmlForAdo('<p><img src="a.png" alt="圖|600" /></p>'), '<p><img src="a.png" alt="圖" width="600" /></p>');
+  assert.equal(htmlForAdo('<img src="a.png" alt="圖 | 600x300">'), '<img src="a.png" alt="圖" width="600" height="300">');
+  assert.equal(htmlForAdo('<p><img src="a.png" alt="甲|乙">圖|600</p>'), '<p><img src="a.png" alt="甲|乙">圖|600</p>');
 });

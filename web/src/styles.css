@@ -4322,6 +4322,8 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .wi-draft .md-field { --md-field-min: 220px; }
 .md-field.cm-editor.cm-lp .cm-line.cm-lp-codeblock { font-size: 0.86em; }
 .md-field .cm-lp-image img { max-height: 240px; }
+/* 設定過寬度的圖：照設定的大小，不限高度（不然會被壓扁）。 */
+.md-field .cm-lp-image img[style*="width"] { max-height: none; }
 /* `#編號`：看得到類型顏色、編號與標題的標籤（存回去是工作項目連結）；選過的 @同事 標上顏色。 */
 .md-field-wi { display: inline-flex; gap: 5px; align-items: center; max-width: min(320px, 100%); height: 1.6em; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-raised, var(--bg)); font-size: 0.9em; line-height: 1; vertical-align: 0.05em; cursor: default; }
 .md-field-wi-kind { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--kind, var(--muted)); }

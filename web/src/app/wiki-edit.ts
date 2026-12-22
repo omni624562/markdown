@@ -41,6 +41,7 @@ import { app } from "./context.ts";
 import { finishAttachmentEdit } from "./attachment-edit.ts";
 import { setIssueFacts } from "./status-view.ts";
 import { commands } from "./commands.ts";
+import { sizeImages } from "../plugins/doc-links.ts";
 import { renderOutline } from "./outline-list.ts";
 import { renderSaveState, updateActiveHeading } from "./outline.ts";
 import { workItemChipsPlugin } from "./work-item-chips.ts";
@@ -494,6 +495,8 @@ export function initWikiEdit(): void {
         app.adoImagesPlugin,
         app.wikiImagesPlugin,
         repoImagesPlugin,
+        // 工作項目的圖片在網頁上設定過寬度（`![說明|600](…)`，見 html-paste.ts）：照那個寬度。
+        { name: "image-size", apply() {}, prepare: (content) => sizeImages(content) },
         {
           name: "remote-images",
           apply() {},
