@@ -1669,4 +1669,5 @@ export const ui: Record<string, Translation> = {
   "顯示：都沒有選": "Showing: none selected",
   "選要顯示哪些狀態的子項目（每一張工作項目都套用）": "Choose which states of child items to show (applies to every work item)",
   "收起 {states}": "Hide {states}",
+  "收起來的位置：{list}": "Hidden levels: {list}",
 };

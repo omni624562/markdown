@@ -6,6 +6,7 @@
  */
 import { formatKeys } from "../commands.ts";
 import { t } from "../i18n.ts";
+import { type Crumb, Crumbs } from "./crumbs.ts";
 import { icon } from "./icons.ts";
 import { type MenuEntry, setupMenu } from "./menu.ts";
 import { logError } from "../error-log.ts";
@@ -52,7 +53,7 @@ export interface IssueSource {
   /** 讀取內容（Markdown）。 */
   load(): Promise<string>;
   /** 標頭上的位置（例如 Wiki 頁面的上層頁面），點一下切換過去；`open` 沒給的只顯示文字。 */
-  crumbs?: { label: string; open?(): void }[];
+  crumbs?: Crumb[];
   /** 「插入連結到目前的文件」（沒有可以連結的，例如「今天」總覽，不給）。 */
   insertLink?(): void;
   /** 「編輯」：在分頁裡編輯、存回伺服器（不能編輯的不給）。 */
@@ -242,6 +243,7 @@ export class IssueView {
   #meta: HTMLElement;
   #heading: HTMLElement;
   #label: HTMLElement;
+  #crumbs: Crumbs;
   #title: HTMLElement;
   #body: HTMLElement;
   #scroll: HTMLElement;
@@ -308,6 +310,7 @@ export class IssueView {
     this.#meta.className = "issue-meta";
     this.#label = document.createElement("span");
     this.#label.className = "issue-label";
+    this.#crumbs = new Crumbs(this.#label);
     this.#title = document.createElement("h2");
     this.#title.className = "issue-title";
     // 捲動後標頭帶出的標題（工作項目、Wiki 頁面）：按一下捲回最上面。
@@ -510,7 +513,10 @@ export class IssueView {
     this.#scroll.className = "issue-scroll";
     this.#scroll.addEventListener("scroll", () => this.#scheduleHeroHead(), { passive: true });
     // 視窗或側邊欄的寬度改變時，標頭的類型標籤重新對齊標題。
-    new ResizeObserver(() => this.#scheduleHeroHead()).observe(this.#scroll);
+    // 右邊的按鈕多了或少了，位置能用的寬度也會變。
+    const resized = new ResizeObserver(() => this.#scheduleHeroHead());
+    resized.observe(this.#scroll);
+    resized.observe(this.#heading);
     this.#body = document.createElement("article");
     this.#body.className = BODY_CLASS;
     this.#stale = document.createElement("p");
@@ -756,36 +762,6 @@ export class IssueView {
     return this.#source ? (this.#h.offline?.kept(this.#source) ?? null) : null;
   }
 
-  /** 標頭上的位置：「P.wiki › 產品 › 安裝」，上層頁面可以點。 */
-  #crumbs(source: IssueSource): (string | HTMLElement)[] {
-    if (!source.crumbs?.length) return [source.label];
-    const out: (string | HTMLElement)[] = [];
-    source.crumbs.forEach((c, i) => {
-      if (i) {
-        const sep = document.createElement("span");
-        sep.className = "issue-crumb-sep";
-        sep.setAttribute("aria-hidden", "true");
-        sep.textContent = "›";
-        out.push(sep);
-      }
-      if (c.open) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "issue-crumb";
-        b.textContent = c.label;
-        b.title = t("開啟「{name}」", { name: c.label });
-        const open = c.open;
-        b.addEventListener("click", () => open());
-        out.push(b);
-      } else {
-        const span = document.createElement("span");
-        span.textContent = c.label;
-        out.push(span);
-      }
-    });
-    return out;
-  }
-
   async #open(source: IssueSource): Promise<void> {
     // 換到別的項目：把這一個畫好的畫面留起來，等一下切回來直接換上。
     if (this.#source && this.#source.key !== source.key) this.#keepDom();
@@ -809,7 +785,7 @@ export class IssueView {
     this.#pane.classList.add("issue-switching");
     this.#pane.classList.remove("issue-hero", "issue-page-hero", "issue-scrolled", "issue-title-away");
     requestAnimationFrame(() => requestAnimationFrame(() => this.#pane.classList.remove("issue-switching")));
-    this.#label.replaceChildren(...this.#crumbs(source));
+    this.#crumbs.set(source.label, source.crumbs);
     // 來源只用一個圖示標示（狀態列和上方的色條也標了來源與「唯讀」），位置一列放完。
     const origin = document.createElement("span");
     origin.className = "issue-origin";
@@ -817,6 +793,7 @@ export class IssueView {
     origin.setAttribute("aria-label", source.origin.text);
     origin.append(icon(source.origin.icon));
     this.#meta.replaceChildren(origin, this.#label);
+    this.#scheduleHeroHead();
     this.#title.textContent = source.title;
     this.#title.title = source.title;
     this.#editBtn.hidden = !source.edit;
@@ -1097,6 +1074,8 @@ export class IssueView {
     const box = h1?.getBoundingClientRect();
     const away = !!box && box.height > 0 && this.#scroll.scrollTop > 0 && box.bottom <= this.#scroll.getBoundingClientRect().top + 2;
     this.#pane.classList.toggle("issue-title-away", away);
+    const indent = Number.parseFloat(heading.style.paddingLeft) || 0;
+    this.#crumbs.fit(heading.clientWidth - indent, away && this.#pane.classList.contains("issue-page-hero"));
   }
 
   close(): void {
