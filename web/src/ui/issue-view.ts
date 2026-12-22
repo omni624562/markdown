@@ -980,8 +980,10 @@ export class IssueView {
     this.#h.restored?.(this.#body, kept.data);
     // 「Teams」按鈕：換回留著的畫面不會再跑 #decorate()，這裡也要更新（否則切回分頁後按鈕不見）。
     this.#updateTeams();
-    const page = !this.#meta.firstChild && !!this.#body.querySelector(PAGE_HERO);
-    this.#pane.classList.toggle("issue-hero", !!this.#meta.firstChild || page);
+    // 標頭有類型標籤的才是工作項目：Wiki 頁面留著的是來源圖示與位置，也不是空的。
+    const kind = !!this.#meta.querySelector(".ado-hero-kind");
+    const page = !kind && !!this.#body.querySelector(PAGE_HERO);
+    this.#pane.classList.toggle("issue-hero", kind || page);
     this.#pane.classList.toggle("issue-page-hero", page);
     this.#h.facts?.(this.#source?.facts?.() ?? []);
     this.#scroll.scrollTop = this.#restoreScroll ?? 0;
