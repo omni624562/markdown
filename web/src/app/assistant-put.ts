@@ -1,13 +1,15 @@
 /**
  * 助理的回答放進工作項目：中間顯示的是工作項目時，回答下面的「插入」「加到最後」換成「放進工作項目 ▾」，
  * 列出這一張可以放的區塊（說明、驗收條件／重現步驟、留言）。游標移到選項上，左邊那個區塊框起來。
- * 選了就打開那個區塊的編輯、把回答加進去（淡綠色標出來），按「儲存」才寫回 Azure DevOps（app/work-item-edit.ts）。
+ * 選了就打開那個區塊的編輯、把回答加進去（有好幾段時只放那個區塊的那一段），按「儲存」才寫回 Azure DevOps（app/work-item-edit.ts）。
  *
  * 也可以拖：拖「放進工作項目」這個按鈕（整個回答或那一塊），或選取回答裡的文字拖過去，放到區塊上就放進去。
  *
  * 「插入」「加到最後」是放進文件的：工作項目開著時文件在後面看不到，放進去也看不到，所以這時候藏起來。
  */
 import { t } from "../i18n.ts";
+import { answerSection } from "../answer-section.ts";
+import { htmlToMarkdown } from "../html-paste.ts";
 import { icon } from "../ui/icons.ts";
 import { type MenuEntry, setupMenu } from "../ui/menu.ts";
 import { type AnswerSink, answerSinks, setDraggedAnswer } from "./answer-target.ts";
@@ -50,13 +52,15 @@ function entries(text: () => string, field?: string): MenuEntry[] {
       out.push("-", { label: t("當成留言"), icon: "message-square", preview, run: () => sink.put(text(), "append") });
       continue;
     }
+    // 回答裡有好幾段（說明、驗收條件…）：只放這個區塊的那一段，選單上寫出來。
+    const only = answerSection(text(), sink.field).part ? t("：只放回答裡的「{name}」", { name: sink.name }) : "";
     if (sink.filled()) {
       out.push(
-        { label: t("加到「{name}」最後", { name: sink.name }), icon: "arrow-down-to-line", preview, run: () => sink.put(text(), "append") },
-        { label: t("取代「{name}」", { name: sink.name }), icon: "replace", preview, run: () => sink.put(text(), "replace") },
+        { label: t("加到「{name}」最後", { name: sink.name }) + only, icon: "arrow-down-to-line", preview, run: () => sink.put(text(), "append") },
+        { label: t("取代「{name}」", { name: sink.name }) + only, icon: "replace", preview, run: () => sink.put(text(), "replace") },
       );
     } else {
-      out.push({ label: t("填入「{name}」（現在是空的）", { name: sink.name }), icon: "arrow-down-to-line", preview, run: () => sink.put(text(), "append") });
+      out.push({ label: t("填入「{name}」（現在是空的）", { name: sink.name }) + only, icon: "arrow-down-to-line", preview, run: () => sink.put(text(), "append") });
     }
   }
   out.push("-", { heading: t("都會先打開編輯，看過再按「儲存」；也可以把這個按鈕拖到區塊上") });
@@ -108,11 +112,31 @@ export function syncPutButtons(root: ParentNode): void {
   for (const b of root.querySelectorAll<HTMLElement>(".assistant-put")) syncers.get(b)?.();
 }
 
+/** 選取的範圍轉成 Markdown（保留標題、條列與層次）；只選了清單裡的幾項時補上外面的清單。 */
+function selectionMarkdown(): string {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return "";
+  const box = document.createElement("div");
+  for (let i = 0; i < sel.rangeCount; i++) {
+    const range = sel.getRangeAt(i);
+    let frag: Node = range.cloneContents();
+    const common = range.commonAncestorContainer;
+    const list = (common instanceof Element ? common : common.parentElement)?.closest("ul, ol");
+    if (list && frag.firstChild?.nodeName === "LI") {
+      const wrap = document.createElement(list.tagName.toLowerCase());
+      wrap.append(frag);
+      frag = wrap;
+    }
+    box.append(frag);
+  }
+  return (htmlToMarkdown(box.innerHTML) || sel.toString()).trim();
+}
+
 /** 回答裡選取的文字拖出去：記下來，拖到工作項目的區塊上可以放進去。 */
 export function trackAnswerDrag(answer: HTMLElement): void {
   answer.addEventListener("dragstart", (e) => {
     if ((e.target as HTMLElement).closest?.(".assistant-put")) return;
-    const text = window.getSelection()?.toString().trim();
+    const text = selectionMarkdown();
     if (text) setDraggedAnswer(text);
   });
   answer.addEventListener("dragend", () => setDraggedAnswer(null));
