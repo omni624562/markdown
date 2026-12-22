@@ -197,3 +197,60 @@ test("子項目：預設不顯示 Closed，可以選要顯示哪些狀態、顯�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("子項目很多時：選單開著切換狀態、捲動頁面，選單都跟著按鈕，不會留在原地；按鈕捲到看不見時選單還能用", async () => {
+  const many = Array.from({ length: 75 }, (_, i) => item(2001 + i, `整理測試資料 ${i + 1}`, "Task", "Closed"));
+  const { page, context, errors } = await open({
+    desktop: {
+      ado_account: { url: "https://ado.test/tfs/DefaultCollection", name: "王小明" },
+      ado_work_item: {
+        ...DETAIL,
+        relations: [...many, item(2101, "補上說明", "Task", "New"), item(2102, "調整版面", "Task", "Active")].map((t) => ({ ...t, link: "child" })),
+        comments: Array.from({ length: 12 }, (_, i) => ({ id: i + 1, author: "李大同", date: "2026-11-01T00:00:00Z", html: `<p>留言 ${i + 1}</p>` })),
+      },
+    },
+  });
+  await page.keyboard.press("Control+P");
+  await page.locator("dialog[open] input").first().fill("#201");
+  await page.locator("dialog[open] [role=option]").first().waitFor();
+  await page.keyboard.press("Enter");
+  const button = page.locator("#wi-child-states");
+  const menu = page.locator("#wi-child-states-popover");
+  await button.waitFor();
+  await button.scrollIntoViewIfNeeded();
+  await button.click();
+  const closed = menu.getByRole("menuitemcheckbox", { name: "Closed（75）" });
+  await closed.waitFor();
+  /** 選單和按鈕的距離（在下面或上面都算）。 */
+  const gap = async () => {
+    await page.waitForTimeout(150);
+    const [b, m] = [await button.boundingBox(), await menu.boundingBox()];
+    return Math.round(m.y >= b.y + b.height ? m.y - b.y - b.height : b.y - m.y - m.height);
+  };
+  assert.equal(await gap(), 4);
+  await closed.click();
+  assert.equal(await gap(), 4, "打開 Closed");
+  // 清單變長後捲一段，再關掉 Closed：頁面變短，按鈕換了位置。
+  const scrollBy = (dy) =>
+    button.evaluate((el, dy) => {
+      let p = el.parentElement;
+      while (p && !(p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
+      p.scrollBy(0, dy);
+    }, dy);
+  const before = (await button.boundingBox()).y;
+  await scrollBy(120);
+  assert.equal(await gap(), 4, "捲動之後");
+  assert.notEqual((await button.boundingBox()).y, before, "按鈕真的移動了");
+  await closed.click();
+  assert.equal(await gap(), 4, "關掉 Closed");
+  await closed.click();
+  await scrollBy(1500);
+  await page.waitForTimeout(150);
+  assert.equal(await menu.isVisible(), true, "按鈕捲到看不見：選單還在");
+  const box = await menu.boundingBox();
+  assert.ok(box.y >= 0 && box.y + box.height <= 800, "還在視窗內");
+  await button.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  assert.equal(await gap(), 4, "捲回來接回按鈕旁邊");
+  assert.deepEqual(errors, []);
+  await context.close();
+});

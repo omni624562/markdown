@@ -87,6 +87,47 @@ function position(menu: HTMLElement, anchor: DOMRect, side: "below" | "right"): 
   Object.assign(menu.style, { left: `${p.left}px`, top: `${p.top}px`, right: "auto", bottom: "auto", maxHeight: `${p.maxHeight}px` });
 }
 
+/** 按鈕是不是還看得到（沒有被捲出去）。 */
+function inView(el: HTMLElement): boolean {
+  const r = el.getBoundingClientRect();
+  if (r.bottom <= 0 || r.top >= window.innerHeight) return false;
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    if (p.scrollHeight <= p.clientHeight || !/auto|scroll/.test(getComputedStyle(p).overflowY)) continue;
+    const box = p.getBoundingClientRect();
+    if (r.bottom <= box.top || r.top >= box.bottom) return false;
+  }
+  return true;
+}
+
+/**
+ * 選單開著時跟著按鈕走：捲動頁面、或按了不關掉選單的開關讓內容變長變短，按鈕換了位置，選單不能留在原地。
+ * 按鈕只是變寬變窄（上面的字變了）時選單不左右移，滑鼠下面的那一項才不會跑掉。按鈕捲到看不見時選單留著
+ * （可以邊往下看說明邊選），捲回來再接回按鈕旁邊。
+ */
+function follow(menu: HTMLElement, button: HTMLElement): void {
+  let last = button.getBoundingClientRect();
+  let x = last.x;
+  const step = () => {
+    if (!menu.matches(":popover-open")) return;
+    const now = button.getBoundingClientRect();
+    // 按鈕重畫不見了、捲出去了：選單留在原地。
+    if (now.width && (now.top !== last.top || now.bottom !== last.bottom || now.left !== last.left || now.right !== last.right) && inView(button)) {
+      const dl = now.left - last.left;
+      const dr = now.right - last.right;
+      const moved = dl * dr > 0 ? (Math.abs(dl) < Math.abs(dr) ? dl : dr) : 0;
+      x += moved;
+      if (moved || now.top !== last.top || now.bottom !== last.bottom) {
+        const scrolled = menu.scrollTop;
+        position(menu, new DOMRect(x, now.y, now.width, now.height), "below");
+        menu.scrollTop = scrolled;
+      }
+      last = now;
+    }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 /** 子選單裡的指令省略和子選單同名的前綴（「Git」子選單裡的「Git：提交…」顯示成「提交…」）。 */
 export function menuTitle(title: string, parent?: string): string {
   if (!parent) return title;
@@ -409,6 +450,7 @@ export function setupMenu(button: HTMLButtonElement, commands: Commands | null, 
     if ((e as ToggleEvent).newState !== "open") return;
     position(root, button.getBoundingClientRect(), "below");
     root.style.visibility = "";
+    follow(root, button);
     root.querySelector<HTMLElement>(":scope > button")?.focus();
   });
   root.addEventListener("keydown", (e) => {
