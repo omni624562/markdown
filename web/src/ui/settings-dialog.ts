@@ -11,6 +11,7 @@ import {
   DUE_TIMES,
 } from "../settings.ts";
 import { desktop } from "../desktop.ts";
+import { tokenPageUrl } from "../ado-token-page.ts";
 import { PAT_LEAD, patDaysLeft, patLabel } from "../pat-expiry.ts";
 import { fontStack, installedFonts } from "../fonts.ts";
 import { type LangPref, langPref, langPrefs, setLangPref, t } from "../i18n.ts";
@@ -156,6 +157,8 @@ export interface AdoSettingsHooks {
   patExpiry(): string;
   /** 記下權杖的到期日（空字串是清掉），鈴鐺跟著更新。 */
   setPatExpiry(date: string): void;
+  /** 用瀏覽器打開伺服器上建立權杖的網頁。 */
+  openUrl(url: string): void;
 }
 
 /** 桌面版提供：目前版本與手動檢查更新。 */
@@ -1432,11 +1435,37 @@ export class SettingsDialog {
     const url = input("ado-url", "url", t("https://tfs.公司.com/tfs/DefaultCollection"));
     const pat = input("ado-pat", "password", t("貼上權杖"));
     const urlRow = this.#row("ado-url", t("伺服器網址"), t("集合或組織的網址；貼上專案或儲存庫的網址也可以"), () => url);
+    // 「建立權杖」：用瀏覽器打開這台伺服器建立權杖的網頁；還看不出是哪個集合時按了就去填網址。
+    const tokenBtn = document.createElement("button");
+    tokenBtn.type = "button";
+    tokenBtn.className = "btn";
+    tokenBtn.id = "setting-ado-token-page";
+    tokenBtn.append(icon("external-link"), t("建立權杖"));
+    const tokenPage = () => tokenPageUrl(url.value, ado.account()?.url);
+    const paintToken = () => {
+      const page = tokenPage();
+      tokenBtn.setAttribute("aria-disabled", String(!page));
+      tokenBtn.title = page ? t("用瀏覽器打開 {url}", { url: page }) : t("先在上面填伺服器網址（要有集合或組織的名稱）");
+    };
+    tokenBtn.addEventListener("click", () => {
+      const page = tokenPage();
+      if (page) {
+        ado.openUrl(page);
+        pat.focus();
+      } else url.focus();
+    });
+    url.addEventListener("input", paintToken);
     const patRow = this.#row(
       "ado-pat",
       t("個人存取權杖（PAT）"),
-      t("在 Azure DevOps 網頁右上角的使用者設定 →「Personal access tokens」建立，權限勾選 Code、Work Items 與 Wiki（都選 Read & write）"),
-      () => pat,
+      t("按「建立權杖」在 Azure DevOps 網頁上建立，權限勾選 Code、Work Items 與 Wiki（都選 Read & write），再把權杖貼回來"),
+      () => {
+        const box = document.createElement("span");
+        box.className = "setting-buttons ado-pat-box";
+        box.id = "setting-ado-pat-box";
+        box.append(pat, tokenBtn);
+        return box;
+      },
     );
     // 權杖的到期日（app/pat-reminder.ts）：伺服器不讓權杖查自己的到期日，由使用者填。已連線時改了馬上記下；
     // 輸入新的權杖時先清空，連線成功才記下（沒填就清掉舊的日期）。
@@ -1559,7 +1588,17 @@ export class SettingsDialog {
           if (list.some((c) => c.status === "fail")) {
             const tip = document.createElement("li");
             tip.className = "ado-check-tip";
-            tip.textContent = t("缺少的權限：到 Azure DevOps 網頁右上角的使用者設定 →「Personal access tokens」，編輯這個權杖勾選需要的項目，再按上面的「更新權杖」貼上（權杖內容不變時不用重貼）。");
+            tip.textContent = t("缺少的權限：在 Azure DevOps 網頁上編輯這個權杖，勾選需要的項目，再按上面的「更新權杖」貼上（權杖內容不變時不用重貼）。");
+            const page = tokenPageUrl(ado.account()?.url ?? "", ado.account()?.url);
+            if (page) {
+              const b = document.createElement("button");
+              b.type = "button";
+              b.className = "btn btn-small";
+              b.append(icon("external-link"), t("開啟權杖的網頁"));
+              b.title = t("用瀏覽器打開 {url}", { url: page });
+              b.addEventListener("click", () => ado.openUrl(page));
+              tip.append(b);
+            }
             results.append(tip);
           }
         })
@@ -1590,6 +1629,7 @@ export class SettingsDialog {
     const refresh = () => {
       const a = ado.account();
       if (!a) editing = false;
+      paintToken();
       const asking = !a || editing;
       urlRow.hidden = patRow.hidden = !asking;
       // 上面兩列藏起來時，帳號是第一列，不需要分隔線。

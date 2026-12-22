@@ -1818,6 +1818,9 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 .settings-row input[type="number"] { width: 84px; min-width: 0; padding: 0 8px 0 12px; background-image: none; cursor: text; }
 .settings-row .font-input { width: 200px; min-width: 0; padding: 0 12px; background-image: none; cursor: text; }
 .settings-row .ado-input { width: 260px; }
+/* 權杖的欄位和網址一樣寬，「建立權杖」接在下面靠右，不擠到左邊的說明。 */
+.ado-pat-box { width: 260px; }
+.ado-pat-box .btn[aria-disabled="true"] { opacity: 0.5; }
 .settings-row .btn { height: 32px; border-color: var(--border-strong); white-space: nowrap; }
 .btn.btn-small { min-height: 30px; padding: 0 12px; font-size: 13px; }
 /* 設定裡的次要按鈕要看得出是按鈕：白底加框。 */
@@ -5155,6 +5158,7 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .ado-check-fail .icon, .ado-check-fail span { color: var(--danger); }
 .ado-check-unknown .icon { color: var(--subtle); }
 .ado-check-list .ado-check-tip { display: block; margin-top: 4px; color: var(--fg); line-height: 1.5; }
+.ado-check-list .ado-check-tip .btn { display: flex; margin: 6px 0 4px; border-color: var(--border-strong); }
 @media (max-width: 640px) { .ado-check-list li { grid-template-columns: 16px minmax(0, 1fr); } .ado-check-list span { grid-column: 2; } }
 .setting-buttons {
   display: inline-flex;

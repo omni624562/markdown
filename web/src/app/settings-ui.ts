@@ -298,6 +298,7 @@ function createSettingsDialog(SettingsDialog: typeof import("../ui/settings-dial
             // 鈴鐺（app/notifications.ts）跟著更新；用事件，不讓設定頁直接依賴通知模組。
             window.dispatchEvent(new Event("ado-pat-expiry"));
           },
+          openUrl,
         }
       : null,
     {
