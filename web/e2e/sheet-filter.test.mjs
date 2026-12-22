@@ -33,12 +33,12 @@ async function workbook() {
   return (await zip.generateAsync({ type: "nodebuffer" })).toString("base64");
 }
 
-async function openBook() {
+async function openBook(book) {
   const opened = await open({
     desktop: {
       startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
       list_dir: { $by: "path", values: { [ROOT]: [entry("名單.xlsx")] } },
-      read_office: { $base64: await workbook() },
+      read_office: { $base64: book ?? (await workbook()) },
     },
   });
   await row(opened.page, "名單.xlsx").click();
@@ -131,6 +131,103 @@ test("Excel 尋找：Ctrl+F 找所有工作表，Enter 換下一個（切到那�
   await input.fill("");
   await input.fill("李大同");
   await page.waitForFunction(() => document.querySelector(".issue-find-count")?.textContent === "1／1");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** B 欄有底色（黃、綠）與紅字；C 欄的「逾期」由設定格式化的條件標成橘色。 */
+async function colorBook() {
+  const zip = new JSZip();
+  zip.file("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
+  zip.file("xl/workbook.xml", `<workbook ${NS}><sheets><sheet name="服務" sheetId="1" r:id="rId1"/></sheets></workbook>`);
+  zip.file("xl/_rels/workbook.xml.rels", `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rel("rId1", "worksheets/sheet1.xml")}</Relationships>`);
+  const solid = (rgb) => `<fill><patternFill patternType="solid"><fgColor rgb="${rgb}"/></patternFill></fill>`;
+  zip.file(
+    "xl/styles.xml",
+    `<styleSheet ${NS}><fonts><font><sz val="11"/><color rgb="FF000000"/></font><font><sz val="11"/><color rgb="FFC00000"/></font></fonts>
+<fills><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${solid("FFFFF200")}${solid("FFC6E0B4")}${solid("FFFFFFFF")}</fills><borders><border/></borders>
+<cellXfs><xf fontId="0" fillId="0"/><xf fontId="0" fillId="2"/><xf fontId="1" fillId="2"/><xf fontId="0" fillId="3"/><xf fontId="0" fillId="4"/></cellXfs>
+<dxfs><dxf><fill><patternFill><bgColor rgb="FFFFC000"/></patternFill></fill></dxf></dxfs></styleSheet>`,
+  );
+  const list = [
+    ["主機", "服務代碼", "狀態"],
+    ["甲", "SVC-ORDER-QUERY", "正常"],
+    ["乙", "SVC-MEMBER-VERIFY", "逾期", 1],
+    ["丙", "SVC-KEY-GET", "正常", 2],
+    ["丁", "SVC-REPORT-MOVE", "逾期", 3],
+    ["戊", "SVC-NOTICE-LIST", "正常", 4],
+  ];
+  const line = ([a, b, c, s = 0], i) => `<row r="${i + 1}">${[a, b, c].map((v, k) => `<c r="${"ABC"[k]}${i + 1}" s="${k === 1 ? s : 0}" t="inlineStr"><is><t>${v}</t></is></c>`).join("")}</row>`;
+  zip.file(
+    "xl/worksheets/sheet1.xml",
+    `<worksheet ${NS}><cols><col min="1" max="1" width="10"/><col min="2" max="2" width="30"/><col min="3" max="3" width="14"/></cols><sheetData>${list.map(line).join("")}</sheetData>
+<conditionalFormatting sqref="C2:C6"><cfRule type="cellIs" dxfId="0" priority="1" operator="equal"><formula>"逾期"</formula></cfRule></conditionalFormatting></worksheet>`,
+  );
+  return (await zip.generateAsync({ type: "nodebuffer" })).toString("base64");
+}
+
+test("Excel 依顏色篩選：選單最上面列出底色與文字顏色，按了馬上只剩那個顏色；和勾選的值、別的欄一起用；設定格式化的顏色也算", async () => {
+  const { page, context, errors, view } = await openBook(await colorBook());
+  const shown = () => view.locator(".office-sheet tbody tr").evaluateAll((rows) => rows.slice(1, 6).filter((tr) => !tr.hidden).map((tr) => tr.querySelector('td[data-c="0"]').firstChild.textContent));
+  const toggle = view.locator(".office-sheet-tools .sheet-filter");
+  await toggle.click();
+  const heads = view.locator(".sheet-filter-btn");
+  const pop = page.locator(".multi-select-pop:popover-open");
+  const colors = pop.locator(".sheet-color");
+  const labels = () => colors.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
+
+  // A 欄沒有顏色：選單和以前一樣。
+  await heads.nth(0).click();
+  await pop.waitFor();
+  assert.equal(await colors.count(), 0);
+  assert.equal(await pop.locator(".multi-select-top").isHidden(), true);
+  await page.keyboard.press("Escape");
+
+  await heads.nth(1).click();
+  await colors.first().waitFor();
+  assert.deepEqual(await labels(), ["儲存格底色 #FFF200（2 列）", "儲存格底色 #C6E0B4（1 列）", "儲存格底色 無填滿（2 列）", "文字顏色 #C00000（1 列）", "文字顏色 自動（4 列）"], "白色的底算無填滿");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/x1.png` });
+  await colors.nth(0).click();
+  assert.deepEqual(await shown(), ["乙", "丙"], "按了馬上套用，選單還開著");
+  assert.equal(await toggle.textContent(), "篩選：2／5 列");
+  assert.equal(await colors.nth(0).getAttribute("aria-pressed"), "true");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/x2.png` });
+  await colors.nth(1).click();
+  assert.deepEqual(await shown(), ["乙", "丙", "丁"], "可以選好幾個底色");
+  await colors.nth(3).click();
+  assert.deepEqual(await shown(), ["丙"], "底色與文字顏色都要符合");
+  await colors.nth(3).click();
+  await page.keyboard.press("Escape");
+  assert.equal(await heads.nth(1).getAttribute("class"), "sheet-filter-btn active");
+
+  // 再用 C 欄設定格式化標出的橘色。
+  await heads.nth(2).click();
+  await colors.first().waitFor();
+  assert.deepEqual((await labels()).sort(), ["儲存格底色 #FFC000（2 列）", "儲存格底色 無填滿（3 列）"]);
+  await pop.getByRole("button", { name: "儲存格底色 #FFC000" }).click();
+  assert.deepEqual(await shown(), ["乙", "丁"]);
+  await pop.getByRole("button", { name: "清除顏色" }).click();
+  assert.deepEqual(await shown(), ["乙", "丙", "丁"]);
+  await page.keyboard.press("Escape");
+  assert.equal(await heads.nth(2).getAttribute("class"), "sheet-filter-btn");
+
+  // 和勾選的值一起：黃、綠裡只留 SVC-KEY-GET。
+  await heads.nth(1).click();
+  await pop.locator(".multi-select-item", { hasText: "SVC-KEY-GET" }).hover();
+  await pop.locator(".multi-select-item", { hasText: "SVC-KEY-GET" }).locator(".multi-select-only").click();
+  await page.keyboard.press("Escape");
+  assert.deepEqual(await shown(), ["丙"]);
+
+  // 很矮的視窗：選單留在視窗內。
+  await page.setViewportSize({ width: 900, height: 420 });
+  await heads.nth(1).click();
+  await colors.first().waitFor();
+  const box = await pop.boundingBox();
+  assert.ok(box.y >= 0 && box.y + box.height <= 420, JSON.stringify(box));
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/x3.png` });
+  await page.keyboard.press("Escape");
+  await toggle.click();
+  assert.deepEqual(await shown(), ["甲", "乙", "丙", "丁", "戊"], "再按「篩選」全部取消");
   assert.deepEqual(errors, []);
   await context.close();
 });

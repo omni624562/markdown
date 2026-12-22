@@ -1670,4 +1670,10 @@ export const ui: Record<string, Translation> = {
   "選要顯示哪些狀態的子項目（每一張工作項目都套用）": "Choose which states of child items to show (applies to every work item)",
   "收起 {states}": "Hide {states}",
   "收起來的位置：{list}": "Hidden levels: {list}",
+  "篩選：標題列每一欄可以選只顯示哪些值、哪些顏色（只影響畫面，不改檔案）": "Filter: pick which values or colors to show in each header column (view only, the file isn't changed)",
+  "清除顏色": "Clear Colors",
+  "儲存格底色": "Fill color",
+  "文字顏色": "Text color",
+  "無填滿": "No fill",
+  "{kind} {color}（{n} 列）": ["{kind} {color} ({n} row)", "{kind} {color} ({n} rows)"],
 };
