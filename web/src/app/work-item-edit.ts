@@ -20,7 +20,8 @@ import { type Mention, applyMentions, mentionsIn } from "../mentions.ts";
 import { mentionPicker } from "./work-item-mentions.ts";
 import { hashPicker } from "./work-item-hash.ts";
 import { markdownTools } from "./md-toolbar.ts";
-import { markAdded, mdField, type TextField } from "./md-field.ts";
+import { mdField, type TextField } from "./md-field.ts";
+import { answerSection } from "../answer-section.ts";
 import { type WorkItemLink, applyWorkItemLinks, stripHeadingAnchors, workItemLinksIn } from "../md-edit.ts";
 import { rememberTags, tagPicker } from "./tag-picker.ts";
 import { editableDates } from "./work-item-dates.ts";
@@ -423,9 +424,11 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
     section: sec,
     filled: () => !!(current?.isConnected ? current.value : original()).trim(),
     put(text, mode) {
+      // 回答裡同時有說明、驗收條件等好幾段：只放這個欄位的那一段。
+      const part = answerSection(text, f.field).text;
       sec.open = true;
-      if (current?.isConnected) return putAnswer(current, text, mode, true);
-      start(undefined, 0, true, (textarea) => putAnswer(textarea, text, mode, true));
+      if (current?.isConnected) return putAnswer(current, part, mode);
+      start(undefined, 0, true, (textarea) => putAnswer(textarea, part, mode));
     },
   };
   addAnswerSink(h.id, sink);
@@ -602,7 +605,7 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
       put(text) {
         if (commentsSec instanceof HTMLDetailsElement) commentsSec.open = true;
         open(true);
-        putAnswer(textarea, text, "append", false);
+        putAnswer(textarea, text, "append");
       },
     };
     addAnswerSink(h.id, sink);
@@ -790,26 +793,19 @@ function editComment(cardBody: HTMLElement, html: string, save: (html: string) =
 export { lazy, type Loaded };
 
 /**
- * 把助理的回答放進編輯框：加在最後（和原本的內容空一行）或取代整段，放進去的文字標成淡綠色並選取起來，捲到看得到。
+ * 把助理的回答放進編輯框：加在最後（和原本的內容空一行）或取代整段，游標停在放進去的內容最後，捲到看得到。
  * `note`：編輯框上面說明這是助理的內容、還沒儲存（留言框不用，本來就要按「送出留言」）。
  */
-function putAnswer(field: TextField, text: string, mode: PutMode, note: boolean): void {
+function putAnswer(field: TextField, text: string, mode: PutMode): void {
   const add = text.trim();
   const doc = field.value;
   const from = mode === "replace" ? 0 : doc.replace(/\s+$/, "").length;
   const sep = from ? "\n\n" : "";
-  const start = from + sep.length;
-  field.replace(from, doc.length, sep + add, start, start + add.length);
-  markAdded(field, start, start + add.length);
+  const end = from + sep.length + add.length;
+  // 和自己打的字一樣（不另外標顏色）：游標停在放進去的內容最後。
+  field.replace(from, doc.length, sep + add, end, end);
   field.view.focus();
   field.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  const editor = field.closest(".ado-edit");
-  if (note && editor && !editor.querySelector(".ado-edit-note.from-assistant")) {
-    const p = document.createElement("p");
-    p.className = "ado-edit-note from-assistant";
-    p.append(icon("sparkles"), t("綠色是助理的回答，還沒儲存；看過、改好再按「儲存」。"));
-    editor.prepend(p);
-  }
   announce(mode === "replace" ? t("已用助理的回答取代，看過再按「儲存」") : t("已放進去，看過再按「儲存」"));
 }
 
@@ -826,12 +822,17 @@ function acceptAnswerDrop(sec: HTMLElement, sink: AnswerSink): void {
   sec.addEventListener("dragleave", (e) => {
     if (!sec.contains(e.relatedTarget as Node | null)) sec.classList.remove("answer-drop");
   });
-  sec.addEventListener("drop", (e) => {
-    const text = draggedAnswer();
-    sec.classList.remove("answer-drop");
-    if (text === null) return;
-    e.preventDefault();
-    e.stopPropagation();
-    sink.put(text, "append");
-  });
+  // 先接住（capture）：不然拖到已經打開的編輯框上時，編輯器自己也會插入一份純文字，變成兩份。
+  sec.addEventListener(
+    "drop",
+    (e) => {
+      const text = draggedAnswer();
+      sec.classList.remove("answer-drop");
+      if (text === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      sink.put(text, "append");
+    },
+    true,
+  );
 }
