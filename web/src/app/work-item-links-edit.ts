@@ -12,7 +12,8 @@ import { icon } from "../ui/icons.ts";
 import { type MenuEntry, setupMenu } from "../ui/menu.ts";
 import { Picker, workItemRow } from "../ui/picker.ts";
 import { deleteWorkItem } from "./work-item-delete.ts";
-import { renderChildProgress } from "./work-item-children-progress.ts";
+import { groupTitle, renderChildProgress } from "./work-item-children-progress.ts";
+import { addChildEntry, childAddButton } from "./work-item-child-add.ts";
 import type { WorkItemEditHooks } from "./work-item-edit.ts";
 import { DEFAULT_WORK_ITEM_FILTER } from "../work-item-filter.ts";
 import { reportError } from "./git-actions.ts";
@@ -141,20 +142,23 @@ export function editableRelations(body: HTMLElement, h: WorkItemEditHooks): void
           });
         },
       })),
+      "-",
+      addChildEntry(box, h),
     );
     if (wasOpen()) {
       if (menu.matches(":popover-open")) menu.hidePopover();
     } else menu.showPopover();
   });
   removeButtons(box, h);
-  renderChildProgress(box, h.detail()?.relations ?? []);
+  renderChildProgress(box, h.detail()?.relations ?? [], h.id);
+  childAddButton(box, h);
 }
 
 /** 每個關聯後面的移除鈕（問過再拿掉）。 */
 function removeButtons(box: HTMLElement, h: WorkItemEditHooks): void {
   let kind: LinkKind | null = null;
   for (const el of box.children) {
-    if (el.tagName === "H3") kind = kindOfGroup(el.textContent ?? "");
+    if (el.tagName === "H3") kind = kindOfGroup(groupTitle(el));
     if (el.tagName !== "UL" || !kind) continue;
     const linkKind = kind;
     for (const li of el.querySelectorAll<HTMLLIElement>(":scope > li")) {
@@ -212,6 +216,7 @@ function dropRelationRow(box: HTMLElement, li: HTMLLIElement, id: number, h: Wor
   li.remove();
   if (ul && !ul.querySelector(":scope > li")) {
     // 子項目的標題和清單中間可能有進度條（見 work-item-children-progress.ts）。
+    if (ul.nextElementSibling?.classList.contains("wi-child-more")) ul.nextElementSibling.remove();
     let title = ul.previousElementSibling;
     if (title?.classList.contains("wi-progress")) title = title.previousElementSibling;
     if (title?.tagName === "H3") title.remove();
@@ -220,7 +225,7 @@ function dropRelationRow(box: HTMLElement, li: HTMLLIElement, id: number, h: Wor
   const relations = h.detail()?.relations;
   const at = relations?.findIndex((r) => r.link === "child" && r.id === id) ?? -1;
   if (relations && at >= 0) relations.splice(at, 1);
-  renderChildProgress(box, relations ?? []);
+  renderChildProgress(box, relations ?? [], h.id);
   const n = relations?.length ?? box.querySelectorAll("li a[href]").length;
   const h2 = box.closest(".ado-sec")?.querySelector<HTMLElement>(":scope > .ado-sec-head h2");
   if (h2) h2.textContent = t("相關工作項目（{n}）", { n });
