@@ -22,7 +22,7 @@ import { hashPicker } from "./work-item-hash.ts";
 import { markdownTools } from "./md-toolbar.ts";
 import { mdField, type TextField } from "./md-field.ts";
 import { answerSection } from "../answer-section.ts";
-import { type WorkItemLink, applyWorkItemLinks, stripHeadingAnchors, workItemLinksIn } from "../md-edit.ts";
+import { type WorkItemLink, applyWorkItemLinks, htmlForAdo, workItemLinksIn } from "../md-edit.ts";
 import { rememberTags, tagPicker } from "./tag-picker.ts";
 import { editableDates } from "./work-item-dates.ts";
 import { showStateGraph } from "./state-graph-panel.ts";
@@ -383,7 +383,7 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
       // 沒有改：直接收起來（不要把原本的 HTML 換成轉換過的版本）。
       if (text === markdown.trim()) return close();
       save.disabled = true;
-      const value = text ? applyWorkItemLinks(applyMentions(stripHeadingAnchors(renderMarkdown(text, { kind: "markdown" }).html), people.mentions()), hashes.links()) : "";
+      const value = text ? applyWorkItemLinks(applyMentions(htmlForAdo(renderMarkdown(text, { kind: "markdown" }).html), people.mentions()), hashes.links()) : "";
       // 存成功後內容會重畫：先拿掉暫存，免得重畫時又打開編輯；沒存成功（編輯框還在）再放回去。
       drafts.delete(key);
       if (!(await h.apply({ [f.field]: value }, t("已更新「{name}」", { name })))) {
@@ -625,7 +625,7 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
     const text = textarea.value.trim();
     if (!text) return textarea.focus();
     send.disabled = true;
-    const html = applyWorkItemLinks(applyMentions(stripHeadingAnchors(renderMarkdown(text, { kind: "markdown" }).html), people.mentions()), hashes.links());
+    const html = applyWorkItemLinks(applyMentions(htmlForAdo(renderMarkdown(text, { kind: "markdown" }).html), people.mentions()), hashes.links());
     if (await h.apply({ comment: html }, t("已新增留言"))) {
       textarea.value = "";
       open(false);
@@ -774,7 +774,7 @@ function editComment(cardBody: HTMLElement, html: string, save: (html: string) =
     const text = textarea.value.trim();
     if (!text) return textarea.focus();
     ok.disabled = true;
-    if (!(await save(applyWorkItemLinks(applyMentions(stripHeadingAnchors(renderMarkdown(text, { kind: "markdown" }).html), people.mentions()), hashes.links())))) ok.disabled = false;
+    if (!(await save(applyWorkItemLinks(applyMentions(htmlForAdo(renderMarkdown(text, { kind: "markdown" }).html), people.mentions()), hashes.links())))) ok.disabled = false;
   };
   cancel.addEventListener("click", close);
   ok.addEventListener("click", () => void submit());

@@ -48,7 +48,7 @@ export function markTags(root: HTMLElement): void {
 }
 
 /** `![說明|400](…)`：寬度 400 像素（`|400x300` 同時指定高度），說明文字去掉尺寸。 */
-export function sizeImages(root: HTMLElement): void {
+export function sizeImages(root: ParentNode): void {
   for (const img of root.querySelectorAll<HTMLImageElement>("img[alt*='|']")) {
     const m = /^(.*?)\s*\|\s*(\d{1,4})(?:\s*x\s*(\d{1,4}))?$/.exec(img.alt);
     if (!m) continue;

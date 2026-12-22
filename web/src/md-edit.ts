@@ -221,6 +221,16 @@ export function applyWorkItemLinks(html: string, links: readonly WorkItemLink[])
     .join("");
 }
 
+/**
+ * 渲染好的 HTML 換成存到 Azure DevOps 的樣子：拿掉標題旁邊的錨點，
+ * `![說明|600](…)` 的寬度寫成 `width`（說明文字去掉尺寸），網頁上看到的大小和這裡一樣。
+ */
+export function htmlForAdo(html: string): string {
+  return stripHeadingAnchors(html).replace(/<img\b[^>]*>/gi, (tag) =>
+    tag.replace(/\balt="([^"]*?)\s*\|\s*(\d{1,4})(?:\s*x\s*(\d{1,4}))?"/, (_m, alt: string, w: string, h?: string) => `alt="${alt}" width="${w}"${h ? ` height="${h}"` : ""}`),
+  );
+}
+
 /** 拿掉標題旁邊的錨點（`<a class="anchor"></a>`，本機預覽用的；存到 Azure DevOps 會變成看不到的空連結）。 */
 export function stripHeadingAnchors(html: string): string {
   return html.replace(/<a\b[^>]*\bclass="anchor"[^>]*><\/a>/g, "");

@@ -1673,4 +1673,11 @@ export const ui: Record<string, Translation> = {
   "先在上面填伺服器網址（要有集合或組織的名稱）": "Enter the server URL above first (it must include the collection or organization)",
   "缺少的權限：在 Azure DevOps 網頁上編輯這個權杖，勾選需要的項目，再按上面的「更新權杖」貼上（權杖內容不變時不用重貼）。": "Missing permissions: edit this token on the Azure DevOps website and check the scopes you need, then click \"Update Token\" above and paste it (no need to paste again if the token itself hasn't changed).",
   "開啟權杖的網頁": "Open Token Page",
+  "收起來的位置：{list}": "Hidden levels: {list}",
+  "篩選：標題列每一欄可以選只顯示哪些值、哪些顏色（只影響畫面，不改檔案）": "Filter: pick which values or colors to show in each header column (view only, the file isn't changed)",
+  "清除顏色": "Clear Colors",
+  "儲存格底色": "Fill color",
+  "文字顏色": "Text color",
+  "無填滿": "No fill",
+  "{kind} {color}（{n} 列）": ["{kind} {color} ({n} row)", "{kind} {color} ({n} rows)"],
 };

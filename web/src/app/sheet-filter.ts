@@ -1,6 +1,7 @@
 /**
  * Excel 內建檢視的篩選（和 Excel「資料 → 篩選」一樣）：按「篩選」後，標題列（凍結的最後一列；沒凍結時是第一列有兩格以上資料的列）
- * 每一欄右邊多一個 ▾，打開是那一欄所有的值（勾選框，可以打字找），只顯示勾著的列。只影響畫面，不改檔案；再按一次「篩選」全部取消。
+ * 每一欄右邊多一個 ▾，打開是那一欄所有的值（勾選框，可以打字找），只顯示勾著的列；
+ * 上面有這一欄用到的顏色，按了只顯示那個顏色的列（見 sheet-filter-colors.ts）。只影響畫面，不改檔案；再按一次「篩選」全部取消。
  * 篩選掉的列只是藏起來（列號、編輯、插入刪除列都照原本的位置）。
  */
 import { t } from "../i18n.ts";
@@ -8,6 +9,7 @@ import type { Sheet } from "../office-read.ts";
 import { icon } from "../ui/icons.ts";
 import { MultiSelect } from "../ui/multi-select.ts";
 import { announce } from "../ui/toast.ts";
+import { type ColorOf, type ColorPick, colorSection, countColors, matches, picked, sheetColors } from "./sheet-filter-colors.ts";
 
 export interface SheetFilterHost {
   view: HTMLElement;
@@ -33,6 +35,8 @@ interface FilterState {
   header: number;
   /** 每一欄只顯示哪些值（沒有的欄不篩選）。 */
   cols: Map<number, Set<string>>;
+  /** 每一欄只顯示哪些顏色。 */
+  colors: Map<number, ColorPick>;
 }
 
 const BLANK = "\u0000";
@@ -54,10 +58,19 @@ export function setupSheetFilter(host: SheetFilterHost): SheetFilter {
   /** 每一欄的選單（工作表、欄 → 選單）：重畫時把按鈕搬到新的標題格裡。 */
   const menus = new Map<string, MultiSelect>();
 
+  /** 每個工作表的顏色：重畫、改過內容（設定格式化的條件會變）後重新算。 */
+  const colorCache = new Map<number, ColorOf>();
+  const colorsOf = (i: number): ColorOf => {
+    let c = colorCache.get(i);
+    if (!c) colorCache.set(i, (c = sheetColors(sheets[i])));
+    return c;
+  };
+  const filtered = (st: FilterState, col: number) => st.cols.has(col) || picked(st.colors.get(col));
+
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.className = "btn btn-small sheet-filter";
-  toggle.title = t("篩選：標題列每一欄可以選只顯示哪些值（只影響畫面，不改檔案）");
+  toggle.title = t("篩選：標題列每一欄可以選只顯示哪些值、哪些顏色（只影響畫面，不改檔案）");
   toggle.addEventListener("click", () => {
     const i = host.index();
     if (states.has(i)) {
@@ -65,7 +78,7 @@ export function setupSheetFilter(host: SheetFilterHost): SheetFilter {
       announce(t("已取消篩選"));
     } else {
       const header = headerRow(sheets[i].rows, host.frozen().rows);
-      states.set(i, { header, cols: new Map() });
+      states.set(i, { header, cols: new Map(), colors: new Map() });
       announce(t("第 {n} 列是標題列：按欄右邊的 ▾ 選要顯示哪些值", { n: header + 1 }));
     }
     host.redraw();
@@ -80,6 +93,7 @@ export function setupSheetFilter(host: SheetFilterHost): SheetFilter {
       const v = cellText(sheet, row, col);
       if (!keep.has(v === "" ? BLANK : v)) return true;
     }
+    for (const [col, pick] of st.colors) if (picked(pick) && !matches(pick, colorsOf(i), row, col)) return true;
     return false;
   };
 
@@ -112,6 +126,16 @@ export function setupSheetFilter(host: SheetFilterHost): SheetFilter {
       label: t("篩選第 {col} 欄", { col: columnName(col) }),
       all: t("全部"),
       button,
+      top: () => {
+        const st = states.get(i);
+        const sheet = sheets[i];
+        if (!st || !sheet) return null;
+        colorCache.delete(i);
+        const pick = st.colors.get(col) ?? { fill: new Set<string>(), text: new Set<string>() };
+        st.colors.set(col, pick);
+        const count = (kind: "fill" | "text") => countColors(kind, colorsOf(i), st.header + 1, sheet.rows.length, col);
+        return colorSection({ fill: count("fill"), text: count("text") }, pick, () => i === host.index() && apply());
+      },
       onChange: (values) => {
         const st = states.get(i);
         if (!st) return;
@@ -129,6 +153,7 @@ export function setupSheetFilter(host: SheetFilterHost): SheetFilter {
     const st = states.get(i);
     const sheet = sheets[i];
     toggle.setAttribute("aria-pressed", String(!!st));
+    colorCache.delete(i);
     const rows = view.querySelectorAll<HTMLTableRowElement>("table.sheet-grid tbody tr");
     let shown = 0;
     let total = 0;
@@ -139,7 +164,7 @@ export function setupSheetFilter(host: SheetFilterHost): SheetFilter {
         const col = Number(td.dataset.c);
         if (col >= width) continue;
         const menu = menuFor(i, col);
-        const active = st.cols.has(col);
+        const active = filtered(st, col);
         menu.el.replaceChildren(icon(active ? "funnel" : "chevron-down"));
         menu.el.classList.toggle("active", active);
         const label = active ? t("第 {col} 欄已篩選…", { col: columnName(col) }) : t("篩選第 {col} 欄…", { col: columnName(col) });
@@ -156,7 +181,7 @@ export function setupSheetFilter(host: SheetFilterHost): SheetFilter {
         if (!tr.hidden) shown++;
       }
     }
-    toggle.replaceChildren(icon("funnel"), document.createTextNode(st?.cols.size ? t("篩選：{shown}／{total} 列", { shown, total }) : t("篩選")));
+    toggle.replaceChildren(icon("funnel"), document.createTextNode(st && [...st.cols.keys(), ...st.colors.keys()].some((c) => filtered(st, c)) ? t("篩選：{shown}／{total} 列", { shown, total }) : t("篩選")));
   }
 
   apply();

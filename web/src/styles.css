@@ -4103,6 +4103,10 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-crumb:hover { background: var(--active-line); color: var(--fg); text-decoration: underline; }
 .issue-crumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 .issue-crumb-sep { color: var(--subtle); }
+/* 放不下時收起中間幾層的「…」：按了列出收起來的位置。 */
+.issue-crumb-more { padding: 0 6px; border: 0; border-radius: 4px; background: var(--active-line); color: inherit; font: inherit; line-height: 16px; cursor: pointer; }
+.issue-crumb-more:hover, .issue-crumb-more[aria-expanded="true"] { background: var(--menu-hover); color: var(--fg); }
+.issue-crumb-more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* 文件裡連到工作項目、Wiki 頁面的摘要卡片（編輯器的提示框、預覽的浮動卡片）。 */
 .remote-card { --source: light-dark(#0b6bcb, #4ea1f3); max-width: min(360px, calc(100vw - 32px)); padding: 8px 12px; color: var(--fg); font: 12.5px/1.5 var(--font-ui); }
 .remote-card-floating { position: fixed; z-index: 60; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); box-shadow: 0 6px 20px rgb(0 0 0 / 14%); pointer-events: none; }
@@ -4153,8 +4157,8 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-pane.issue-page-hero .issue-meta { flex: 0 1 auto; min-width: 0; }
 .issue-pane.issue-page-hero .issue-label > :last-child { margin-right: 0; }
 .issue-pane.issue-page-hero .issue-head .issue-title { flex: 0 1 auto; }
-.issue-pane.issue-page-hero.issue-title-away .issue-label > :not(:last-child) { display: none; }
-.issue-pane.issue-page-hero.issue-title-away .issue-label:has(> .issue-crumb-sep)::before { content: "… ›"; margin-right: 4px; color: var(--subtle); }
+/* 還沒帶出頁名時，藏著的頁名不佔寬度，位置才不會太早收起來。 */
+.issue-pane.issue-page-hero:not(.issue-title-away) .issue-head .issue-title { flex: 0 0 0; }
 .issue-pane.issue-page-hero.issue-title-away .issue-head .issue-title::before { content: "›"; margin-right: 4px; color: var(--subtle); font-weight: 400; }
 .issue-pane.issue-title-away .issue-head .issue-title { cursor: pointer; }
 .issue-body > h1.page-hero { margin-top: 0; }
@@ -4321,6 +4325,8 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .wi-draft .md-field { --md-field-min: 220px; }
 .md-field.cm-editor.cm-lp .cm-line.cm-lp-codeblock { font-size: 0.86em; }
 .md-field .cm-lp-image img { max-height: 240px; }
+/* 設定過寬度的圖：照設定的大小，不限高度（不然會被壓扁）。 */
+.md-field .cm-lp-image img[style*="width"] { max-height: none; }
 /* `#編號`：看得到類型顏色、編號與標題的標籤（存回去是工作項目連結）；選過的 @同事 標上顏色。 */
 .md-field-wi { display: inline-flex; gap: 5px; align-items: center; max-width: min(320px, 100%); height: 1.6em; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-raised, var(--bg)); font-size: 0.9em; line-height: 1; vertical-align: 0.05em; cursor: default; }
 .md-field-wi-kind { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--kind, var(--muted)); }
@@ -6032,6 +6038,24 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-view-content .sheet-grid .sheet-comment { position: absolute; top: 0; right: 0; width: 14px; height: 14px; padding: 0; border: 0; background: linear-gradient(to bottom left, #d13438 50%, transparent 50%); cursor: pointer; }
 .office-view-content .sheet-grid .sheet-comment:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .office-view-content .sheet-grid td.sheet-target { outline: 2px solid #217346; outline-offset: -2px; }
+/* 篩選選單最上面的顏色（app/sheet-filter-colors.ts）：很矮的視窗裡整個選單可以捲，下面的值至少看得到幾項。 */
+.multi-select-top { flex: none; border-bottom: 1px solid var(--border); }
+.multi-select-top[hidden] { display: none; }
+.multi-select-pop:has(> .multi-select-top:not([hidden])) { overflow-y: auto; }
+.multi-select-top:not([hidden]) ~ .multi-select-list { min-height: 88px; }
+.sheet-colors { padding: 8px 10px 9px; }
+.sheet-colors-head { display: flex; align-items: center; min-height: 20px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.sheet-colors-clear { margin-left: auto; padding: 1px 6px; border: 0; border-radius: 4px; background: none; color: var(--accent); font: 600 12px var(--font-ui); cursor: pointer; }
+.sheet-colors-clear:hover { background: var(--accent-soft); }
+.sheet-colors-row { display: flex; flex-wrap: wrap; gap: 7px; max-height: 104px; padding: 4px 3px 3px; overflow-y: auto; }
+.sheet-colors-row + .sheet-colors-head { margin-top: 6px; }
+/* 表格一律是白底黑字（深色模式也是），色塊跟著。 */
+.sheet-color { display: inline-flex; gap: 5px; align-items: center; justify-content: center; min-width: 44px; height: 28px; padding: 0 9px; border: 1px solid #c4c9cc; border-radius: 7px; background: #fff; color: #222; font: 12px var(--font-ui); font-variant-numeric: tabular-nums; cursor: pointer; }
+.sheet-color:hover { border-color: #6b7278; }
+.sheet-color[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; font-weight: 700; }
+.sheet-color[aria-pressed="true"]::before { content: "✓"; }
+.sheet-color:focus-visible { box-shadow: 0 0 0 4px var(--accent-soft); outline: 2px solid var(--accent); outline-offset: 1px; }
+.sheet-color-a { color: #000; font-size: 14px; font-weight: 700; }
 /* 篩選（app/sheet-filter.ts）：標題列每一欄右邊的 ▾；篩選中的欄是漏斗圖示。 */
 .office-view-content .sheet-grid td.sheet-filter-head { position: relative; }
 .office-view-content .sheet-filter-btn { position: absolute; top: 50%; right: 2px; z-index: 3; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-top: -9px; padding: 0; border: 1px solid #b7b7b7; border-radius: 3px; background: #fff; color: #555; cursor: pointer; }

@@ -7,6 +7,7 @@
  *   所以其他程式（和測試）讀到的 `title` 不變；指著時程式改了 `title`，提示跟著換。
  * - 多行的提示：第一行粗體當標題，其餘是說明。放在元素下方，下面放不下就放上方，左右不超出視窗。
  *   一行的短提示對齊元素的中間；多行的提示和卡片比元素寬很多，對齊元素的左邊（從指著的地方往右展開，不會蓋到左邊）。
+ * - 按鈕的選單開著時不顯示：提示會蓋住選單（例如篩選選單最上面的搜尋框）。
  * - 按下滑鼠、按鍵、捲動、滾輪、視窗失去焦點時收起來。觸控（Android）不顯示，照舊。
  * - 元素有 `data-tip-badge`（捷徑圖示上的字）時改成卡片：標題列帶著捷徑的顏色（`data-tip-hue`）與圖示，
  *   下面每一行「欄位：值」左右兩欄對齊（標題列的篩選捷徑）。
@@ -139,6 +140,7 @@ function show(): void {
   if (!target?.isConnected) return leave();
   const text = target.dataset.tip ?? "";
   if (!text.trim()) return;
+  if (target.hasAttribute("aria-haspopup") && target.getAttribute("aria-expanded") === "true") return hide();
   if (!target.dataset.tipBadge && repeatsVisible(text, visibleText(target))) return hide();
   render(text, target);
   const el = box();

@@ -89,3 +89,31 @@ test("提示大半是看得到的字時不顯示，內建的也不出現（截�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("選單開著時，指著它的按鈕不顯示提示（會蓋住選單）；關上後照常", async () => {
+  const { page, context, errors } = await open({ desktop: {} });
+  await page.evaluate(() => {
+    const b = document.createElement("button");
+    b.id = "menu-btn";
+    b.innerHTML = "<span>▾</span>";
+    b.title = "篩選第 B 欄…";
+    b.setAttribute("aria-haspopup", "true");
+    b.setAttribute("aria-expanded", "false");
+    b.addEventListener("click", () => b.setAttribute("aria-expanded", String(b.getAttribute("aria-expanded") !== "true")));
+    b.style.cssText = "position:fixed;left:300px;top:300px;z-index:99;padding:12px";
+    document.body.append(b);
+  });
+  const tip = page.locator(".app-tip:popover-open");
+  await page.click("#menu-btn");
+  // 按了之後滑鼠在按鈕裡稍微移動。
+  await page.mouse.move(303, 303);
+  await page.mouse.move(306, 306);
+  await page.waitForTimeout(600);
+  assert.equal(await tip.count(), 0);
+  await page.click("#menu-btn");
+  await page.mouse.move(10, 600);
+  await page.hover("#menu-btn");
+  await tip.waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
