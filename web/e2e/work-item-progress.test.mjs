@@ -3,7 +3,7 @@
  * - 「依上層項目分組」時 Feature、Story 那一列有進度條與「完成數/全部」，Feature 算的是底下所有的 Task；
  *   排列方式旁邊可以切換依數量／依工時。
  * - 工作項目分頁「子項目」上方有分色長條、「4/8 完成」與圖例；點圖例只留那個狀態的子項目，再點一次回到平常。
- * - 「子項目」右邊的「不顯示：Closed ▾」選哪些狀態不列出來（預設 Closed、Removed），「＋ 新增子項目」直接打標題建立。
+ * - 「子項目」右邊的「顯示：Active、New ▾」選要列出哪些狀態（預設關掉 Closed、Removed），「＋ 新增子項目」直接打標題建立。
  * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
  */
 import assert from "node:assert/strict";
@@ -128,7 +128,7 @@ test("工作項目分頁：子項目上方的分色長條，點圖例只看那�
   await context.close();
 });
 
-test("子項目：預設不顯示 Closed，可以選要藏哪些狀態、顯示全部；「＋ 新增子項目」打標題就建立，Sprint、區域跟著上層", async () => {
+test("子項目：預設不顯示 Closed，可以選要顯示哪些狀態、顯示全部；「＋ 新增子項目」打標題就建立，Sprint、區域跟著上層", async () => {
   const created = { ...item(1010, "寫登入的單元測試", "Task", "New"), createdBy: "王小明" };
   const { page, context, errors } = await open({
     desktop: {
@@ -143,9 +143,9 @@ test("子項目：預設不顯示 Closed，可以選要藏哪些狀態、顯示�
   await page.locator("dialog[open] [role=option]").first().waitFor();
   await page.keyboard.press("Enter");
   const sec = page.locator('.issue-pane .ado-sec[data-kind="relations"]');
-  const hide = sec.locator("#wi-child-hide");
+  const hide = sec.locator("#wi-child-states");
   await hide.waitFor();
-  assert.equal((await hide.textContent()).trim(), "不顯示：Closed、Removed");
+  assert.equal((await hide.textContent()).trim(), "顯示：Active、Resolved、New");
   const rows = sec.locator(".wi-progress + form + ul > li, .wi-progress + ul > li");
   const visible = () => rows.evaluateAll((els) => els.filter((el) => !el.hidden).map((el) => el.querySelector("a")?.textContent.replace(/^.*?：/, "")));
   assert.deepEqual(await visible(), ["串接登入 API", "忘記密碼信", "記住我"]);
@@ -153,18 +153,21 @@ test("子項目：預設不顯示 Closed，可以選要藏哪些狀態、顯示�
   // 「顯示全部」：只打開這一張；再按一次藏起來。
   await sec.locator(".wi-child-more button").click();
   assert.equal((await visible()).length, 4);
-  await sec.locator(".wi-child-more button", { hasText: "不顯示 Closed" }).click();
+  await sec.locator(".wi-child-more button", { hasText: "收起 Closed" }).click();
   assert.equal((await visible()).length, 3);
-  // 選單：列出實際有的狀態和個數，勾掉 Closed 就全部顯示，也藏得了 New；設定會記住。
+  // 選單：列出實際有的狀態和個數，打開的才顯示：打開 Closed、關掉 New；設定會記住。
   await hide.click();
-  const menu = page.locator("#wi-child-hide-popover");
+  const menu = page.locator("#wi-child-states-popover");
   await menu.getByRole("menuitemcheckbox").first().waitFor();
-  assert.deepEqual(await menu.getByRole("menuitemcheckbox").allTextContents(), ["Closed（1）", "Active（1）", "Resolved（1）", "New（1）", "Removed（0）"]);
+  assert.deepEqual(await menu.getByRole("menuitemcheckbox").allTextContents(), ["Closed（1）", "Active（1）", "Resolved（1）", "New（1）"]);
+  const checks = () => menu.getByRole("menuitemcheckbox").evaluateAll((els) => els.map((el) => el.getAttribute("aria-checked")));
+  assert.deepEqual(await checks(), ["false", "true", "true", "true"]);
   await menu.getByRole("menuitemcheckbox", { name: "Closed（1）" }).click();
   await menu.getByRole("menuitemcheckbox", { name: "New（1）" }).click();
+  assert.deepEqual(await checks(), ["true", "true", "true", "false"]);
   await page.keyboard.press("Escape");
   assert.deepEqual(await visible(), ["畫面切版", "串接登入 API", "忘記密碼信"]);
-  assert.equal((await hide.textContent()).trim(), "不顯示：Removed、New");
+  assert.equal((await hide.textContent()).trim(), "顯示：Closed、Active、Resolved");
   assert.equal(await page.evaluate(() => localStorage.getItem("md-editor:wi-child-hidden")), JSON.stringify(["Removed", "New"]));
 
   // 新增子項目：清單上面出現一列，預設 Task，Enter 建立；Sprint、區域跟著上層，建好後這一列還在（接著打下一個）。
