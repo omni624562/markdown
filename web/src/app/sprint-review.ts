@@ -514,9 +514,22 @@ function noDescriptionList(ctx: Ctx): HTMLElement[] {
 }
 
 /** 「移到下一個 Sprint…」：沒有下一個 Sprint 時變灰並說明。 */
-function moveButton(ctx: Ctx, items: () => AdoWorkItem[]): HTMLButtonElement {
+/**
+ * 移到下一個 Sprint 的按鈕。`top`：標題區那一個（移所有沒完成的）：名稱寫清楚「把沒完成的移到…」，
+ * 平常是一般的按鈕，最後幾個工作天或已經結束才變成綠色的主要按鈕（還早的時候不要看起來像該按的）。
+ */
+function moveButton(ctx: Ctx, items: () => AdoWorkItem[], top = false): HTMLButtonElement {
   const next = ctx.next;
-  const b = button("btn btn-primary sr-move", next ? t("移到 {sprint}…", { sprint: next.name }) : t("移到下一個 Sprint…"), () => {
+  const left = workdaysLeft(ctx.loaded.sprint.finish, ctx.now);
+  const urgent = !top || (left !== null && left <= REMIND_WORKDAYS);
+  const label = top
+    ? next
+      ? t("把沒完成的移到 {sprint}…", { sprint: next.name })
+      : t("把沒完成的移到下一個 Sprint…")
+    : next
+      ? t("移到 {sprint}…", { sprint: next.name })
+      : t("移到下一個 Sprint…");
+  const b = button(urgent ? "btn btn-primary sr-move" : "btn sr-move", label, () => {
     if (next) moveDialog(ctx, next, items());
   });
   if (!next) {
@@ -652,8 +665,9 @@ function timeBar(sprint: AdoTeamIteration, ctx: Ctx | null): HTMLElement | null 
 }
 
 /**
- * 上方的標題區：第一列左邊是標題、團隊與日期、還剩幾天，右邊是換 Sprint（‹ 選單 › 接成一個）；
- * 第二列是時間條；第三列是一條工具列（區域、分組、看誰的），右邊是「移到下一個 Sprint…」。
+ * 上方的標題區：第一列左邊是標題與更新時間，右邊是換 Sprint（‹ 選單 › 接成一個）；
+ * 第二列是時間條（日期、時間過了多少、完成多少、還剩幾天）；第三列是一條工具列（區域、分組、看誰的），
+ * 右邊是「把沒完成的移到下一個 Sprint…」（快結束時才是綠色）。
  */
 function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => void): HTMLElement {
   const head = el("div", "sr-head");
@@ -661,16 +675,21 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
   const titles = el("div", "sr-titles");
   const sprint = scope?.sprint;
   // 大標題捲出畫面時，上方的標頭在「Azure DevOps」後面帶出這個標題（和工作項目、Wiki 一樣，見 issue-view.ts 的 PAGE_HERO）。
-  titles.append(el("h1", "page-hero", sprint ? t("{sprint} 進度", { sprint: sprint.name }) : t("Sprint 進度")));
-  const sub = el("div", "sr-sub");
-  // 有時間條時日期寫在時間條的兩端，這裡不重複。
-  const time = sprint ? timeBar(sprint, ctx) : null;
-  const dates = sprint && !time ? [dayText(sprint.start), dayText(sprint.finish)].filter(Boolean).join(" – ") : "";
-  sub.append(el("span", "", scope ? [scope.team, dates].filter(Boolean).join(" · ") : t("讀取中…")));
+  // 標題旁邊是「更新中…」「更新於 09:30」（灰色小字）。團隊不寫：下面的區域選單已經看得出來（滑鼠移到標題上看得到）。
+  const line = el("div", "sr-title-line");
+  const h1 = el("h1", "page-hero", sprint ? t("{sprint} 進度", { sprint: sprint.name }) : t("Sprint 進度"));
+  if (scope?.team) h1.title = scope.team;
   const sync = el("span", "sr-sync");
   sync.setAttribute("aria-live", "polite");
   paintSync(sync);
-  titles.append(sub);
+  line.append(h1, sync);
+  titles.append(line);
+  const sub = el("div", "sr-sub");
+  // 有時間條時日期與「還剩幾天」接在時間條那一行，這裡不重複。
+  const time = sprint ? timeBar(sprint, ctx) : null;
+  const dates = sprint && !time ? [dayText(sprint.start), dayText(sprint.finish)].filter(Boolean).join(" – ") : "";
+  if (!scope) sub.append(el("span", "", t("讀取中…")));
+  else if (dates) sub.append(el("span", "", dates));
   row1.append(titles);
   const go = (path: string) => {
     view.sprint = path;
@@ -682,9 +701,8 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
   if (left !== null) {
     const pill = el("span", "sr-left", left > 0 ? t("還剩 {n} 個工作天", { n: left }) : t("已經結束"));
     pill.classList.toggle("soon", left > 0 && left <= REMIND_WORKDAYS);
-    sub.append(pill);
+    (time ?? sub).append(pill);
   }
-  sub.append(sync);
   // 看的不是目前的 Sprint：狀態旁邊一鍵回到目前的。
   const now = scope?.sprints.find((s) => s.current);
   if (now && sprint && now.path !== sprint.path) {
@@ -695,6 +713,7 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
     back.addEventListener("click", () => go(now.path));
     sub.append(back);
   }
+  if (sub.childElementCount) titles.append(sub);
   if (scope?.sprints.length) {
     const pick = el("select", "sr-sprint");
     pick.setAttribute("aria-label", t("Sprint"));
@@ -729,7 +748,8 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
   tools.append(areaSlot, el("span", "sr-sep"), groupSeg(ctx), el("span", "sr-sep"), whoPick(ctx));
   row2.append(tools);
   // 篩選「要注意的」時用下面那一列的按鈕（移勾選的），上面不再放一個一樣的。
-  if (ctx?.next && !view.filter) row2.append(moveButton(ctx, () => [...ctx.summary.warnings.open, ...ctx.summary.groups.map((g) => g.parent).filter((p): p is AdoWorkItem => !!p && !isDone(p) && ctx.loaded.data.items.some((w) => w.id === p.id))]));
+  if (ctx?.next && !view.filter)
+    row2.append(moveButton(ctx, () => [...ctx.summary.warnings.open, ...ctx.summary.groups.map((g) => g.parent).filter((p): p is AdoWorkItem => !!p && !isDone(p) && ctx.loaded.data.items.some((w) => w.id === p.id))], true));
   head.append(row2);
   return head;
 }

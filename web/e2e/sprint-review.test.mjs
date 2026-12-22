@@ -405,3 +405,32 @@ test("暫存時更新失敗：留著上次的內容，標題下面說更新失�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("標題區：不寫團隊名稱，更新時間在標題旁邊、還剩幾天接在時間條最後；快結束時「把沒完成的移到…」才是綠色", async () => {
+  const { page, context, errors, notice, view } = await openReview();
+  await notice.locator(".notif-open").click();
+  await view.locator('.sr-row[data-id="502"]').waitFor();
+  await page.waitForFunction(() => /更新於/.test(document.querySelector(".sr-title-line .sr-sync")?.textContent ?? ""));
+  assert.doesNotMatch(await view.locator(".sr-head").textContent(), /產品團隊/);
+  assert.equal(await view.locator(".sr-head .sr-sub").count(), 0);
+  assert.equal(await view.locator(".sr-time .sr-left").textContent(), "還剩 2 個工作天");
+  const move = view.locator(".sr-head .sr-move");
+  assert.equal(await move.textContent(), "把沒完成的移到 Sprint 49…");
+  assert.equal(await move.evaluate((b) => b.classList.contains("btn-primary")), true);
+  await context.close();
+  assert.deepEqual(errors, []);
+
+  // Sprint 剛開始（還剩 9 個工作天）：一般的按鈕。
+  const early = await open({ desktop: desktop(), timezoneId: TZ, now: new Date("2026-11-24T09:30:00+08:00") });
+  await early.page.locator("#top-notifications").click();
+  await early.page.keyboard.press("Escape");
+  await early.page.keyboard.press("Control+Shift+P");
+  await early.page.locator("dialog[open] input").first().fill("Sprint 進度");
+  await early.page.locator("dialog[open] [role=option]", { hasText: "Sprint 進度" }).first().click();
+  const view2 = early.page.locator(".sr-page");
+  await view2.locator(".sr-head .sr-move").waitFor();
+  assert.match(await view2.locator(".sr-time .sr-left").textContent(), /^還剩 \d+ 個工作天$/);
+  assert.equal(await view2.locator(".sr-head .sr-move").evaluate((b) => b.classList.contains("btn-primary")), false);
+  assert.deepEqual(early.errors, []);
+  await early.context.close();
+});

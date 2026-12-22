@@ -1651,4 +1651,6 @@ export const ui: Record<string, Translation> = {
   "請替這個工作項目寫「驗收條件」（根據目前的內容，選取的文字優先；是工作項目時參考標題、說明與留言）：用 Markdown 條列（- 開頭），3 到 7 條，每一條都是做完後可以實際檢查、能判斷通過或不通過的結果（畫面、資料、行為或效能），不要寫成工作步驟。只根據內容寫，不要編造原文沒有的數字或規格；需要確認的地方寫「（待確認：要確認什麼）」。只輸出條列，不要標題、前言或結語。":
     "Write the Acceptance Criteria for this work item, based on the current content (the selection first; for a work item, use its title, description and comments). Use a Markdown bulleted list (starting with -) of 3 to 7 items. Each item must be a result that can be checked when the work is done and clearly passes or fails (screens, data, behavior or performance), not a work step. Use only what the content says; don't invent numbers or specifications. Where something needs confirming, write \"(To confirm: what needs confirming)\". Output only the list, with no heading, introduction or closing.",
   "放進「{name}」": "Put into \"{name}\"",
+  "把沒完成的移到 {sprint}…": "Move unfinished to {sprint}…",
+  "把沒完成的移到下一個 Sprint…": "Move unfinished to the next Sprint…",
 };
