@@ -95,3 +95,14 @@ test("沒有文字的連結（標題旁的錨點）拿掉，不會變成 [](#…
   const html = '<h2>要做的事<a href="#%e8%a6%81" class="anchor"></a><a href="#%e8%a6%81"></a></h2><p><a href="https://ado.test/x"><img src="https://ado.test/a.png" alt="圖"></a></p>';
   assert.equal(htmlToMarkdown(html, { keepImages: true }), "## 要做的事\n\n[![圖](https://ado.test/a.png)](https://ado.test/x)");
 });
+
+test("圖片設定過寬度（TFS 網頁上拖小的）：keepImages 時記在說明文字後面；百分比與貼上時不記", () => {
+  const md = (img: string, keepImages = true) => htmlToMarkdown(`<p>${img}</p>`, { keepImages });
+  const src = 'src="https://ado.test/a.png"';
+  assert.equal(md(`<img ${src} alt="圖" width="600">`), "![圖|600](https://ado.test/a.png)");
+  assert.equal(md(`<img ${src} alt="圖" style="height:auto; width:480.4px;">`), "![圖|480](https://ado.test/a.png)");
+  assert.equal(md(`<img ${src} style="max-width:300px">`), "![](https://ado.test/a.png)");
+  assert.equal(md(`<img ${src} alt="圖" width="50%">`), "![圖](https://ado.test/a.png)");
+  assert.equal(md(`<img ${src} alt="圖" width="600">`, false), "![圖](https://ado.test/a.png)");
+  assert.equal(md('<img src="file:///C:/a.png" alt="圖" width="600">'), "圖");
+});

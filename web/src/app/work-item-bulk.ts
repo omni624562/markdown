@@ -3,6 +3,7 @@
  * 一起加一則留言。一個一個送出，最後說改好幾個、哪幾個沒改成。
  */
 import { render as renderMarkdown } from "../../pkg/md_wasm.js";
+import { htmlForAdo } from "../md-edit.ts";
 import { adoOnline } from "../ado-online.ts";
 import { type AdoWorkItem, type AdoWorkItemChange, desktop } from "../desktop.ts";
 import { t } from "../i18n.ts";
@@ -127,7 +128,7 @@ export function bulkEditWorkItems(items: AdoWorkItem[], done: () => void): void 
     if (priority.value) change.priority = Number(priority.value);
     if (sprint.value) change.iteration = sprint.value;
     const text = comment.value.trim();
-    if (text) change.comment = renderMarkdown(text, { kind: "markdown" }).html;
+    if (text) change.comment = htmlForAdo(renderMarkdown(text, { kind: "markdown" }).html);
     if (!Object.keys(change).length) {
       error.hidden = false;
       error.textContent = t("沒有選要改什麼。");
