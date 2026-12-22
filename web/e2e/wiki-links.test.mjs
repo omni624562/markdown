@@ -357,23 +357,23 @@ test("螢幕縮放 150%：Wiki 頁面裡的截圖照截圖當時的大小；用 
 
 test("螢幕縮放 150%：編輯 Wiki 頁面時，編輯器與預覽裡的截圖也照截圖當時的大小；很高的圖不壓扁", async () => {
   const maker = await open({});
-  const [shot, tall] = await maker.page.evaluate(() =>
-    [[600, 300], [600, 1800]].map(([w, h]) => {
+  const [shot, tall, wide] = await maker.page.evaluate(() =>
+    [[600, 300], [600, 1800], [1800, 600]].map(([w, h]) => {
       const c = Object.assign(document.createElement("canvas"), { width: w, height: h });
       c.getContext("2d").fillRect(0, 0, w, h);
       return c.toDataURL("image/png");
     }),
   );
   await maker.context.close();
-  const text = "# 安裝\n\n開頭\n\n![截圖](/.attachments/a.png)\n\n![設定過|300](/.attachments/a.png)\n\n![很高](/.attachments/t.png)\n";
+  const text = "# 安裝\n\n開頭\n\n![截圖](/.attachments/a.png)\n\n![設定過|300](/.attachments/a.png)\n\n![很高](/.attachments/t.png)\n\n![很寬](/.attachments/w.png)\n";
   const { page: p, context, errors } = await open({
     deviceScaleFactor: 1.5,
-    viewport: { width: 1500, height: 1400 },
+    viewport: { width: 2300, height: 1400 },
     desktop: {
       ...desktop,
       ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/IRIS專區/COBALT": { ...page(text), etag: '"1"' } } },
       ado_wiki_page_info: null,
-      ado_wiki_image: { $by: "path", values: { "/.attachments/a.png": shot, "/.attachments/t.png": tall } },
+      ado_wiki_image: { $by: "path", values: { "/.attachments/a.png": shot, "/.attachments/t.png": tall, "/.attachments/w.png": wide } },
     },
   });
   await p.click("#side-tab-wiki");
@@ -390,6 +390,7 @@ test("螢幕縮放 150%：編輯 Wiki 頁面時，編輯器與預覽裡的截圖
     assert.deepEqual(await size(root, "截圖"), [400, 200], name);
     assert.deepEqual(await size(root, "設定過"), [300, 150], name);
     assert.deepEqual(await size(root, "很高"), high, name);
+    assert.deepEqual(await size(root, "很寬"), [600, 200], `${name}：最寬 600`);
   }
   // 打字後預覽更新，圖片的大小不變。
   await p.locator(".cm-content").click();

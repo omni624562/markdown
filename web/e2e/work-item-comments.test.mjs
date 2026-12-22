@@ -183,7 +183,7 @@ test("留言裡的圖片在網頁上設定過寬度：照那個寬度顯示，�
   await context.close();
 });
 
-test("螢幕縮放 150%：說明、留言裡的截圖照截圖當時的大小；設定過寬度的不變，太寬的縮到放得下，換到 100% 的螢幕跟著換", async () => {
+test("螢幕縮放 150%：說明、留言裡的截圖照截圖當時的大小；設定過寬度的不變，最寬 600，換到 100% 的螢幕跟著換", async () => {
   /** 指定大小的圖（SVG 以外的格式才有像素）。 */
   const picture = async (page, width, height) =>
     page.evaluate(([w, h]) => {
@@ -205,15 +205,20 @@ test("螢幕縮放 150%：說明、留言裡的截圖照截圖當時的大小；
   assert.deepEqual(await size("截圖"), [400, 200]);
   assert.deepEqual(await size("說明的圖"), [400, 200]);
   assert.deepEqual(await size("設定過"), [300, 150]);
-  const [w] = await size("很寬");
-  const room = await page.locator('.issue-body img[alt="很寬"]').evaluate((el) => el.parentElement.clientWidth);
-  assert.equal(w, room, "縮到和留言一樣寬");
+  assert.deepEqual(await size("很寬"), [600, 60], "最寬 600");
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/cap.png` });
   // 移到 100% 的螢幕。
   const cdp = await context.newCDPSession(page);
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1300, height: 800, deviceScaleFactor: 1, mobile: false });
   await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--screen-scale") === "1");
   assert.deepEqual(await size("截圖"), [600, 300]);
+  assert.deepEqual(await size("很寬"), [600, 60]);
+  // 視窗很窄：縮到放得下。
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 520, height: 800, deviceScaleFactor: 1, mobile: false });
+  await page.waitForFunction(() => {
+    const img = document.querySelector('.issue-body img[alt="很寬"]');
+    return img.parentElement.clientWidth < 600 && Math.round(img.getBoundingClientRect().width) === img.parentElement.clientWidth;
+  });
   assert.deepEqual(errors, []);
   await context.close();
 });
