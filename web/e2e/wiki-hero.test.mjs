@@ -101,3 +101,20 @@ test("Wiki 頁面內容沒有同名的大標題：最上面補上頁名", async 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("Wiki 頁面：切到別的分頁再切回來，標頭的位置照樣縮短，不會疊在按鈕下面", async () => {
+  const { page: p, context, errors } = await open({ desktop, viewport: { width: 1000, height: 700 } });
+  await openPage(p, C);
+  await p.click(`#wiki-host .wiki-page[data-path="${D}"]`, { modifiers: ["Control"] });
+  await p.waitForFunction(() => document.querySelector(".issue-body h1.page-hero")?.textContent.includes("訪談紀錄"));
+  await p.locator("[role=tab]", { hasText: "轉真人客服" }).first().click();
+  await p.waitForFunction(() => document.querySelector(".issue-body h1.page-hero")?.textContent.includes("轉真人客服"));
+  assert.equal((await head(p)).hero, true);
+  const gap = await p.evaluate(() => {
+    const box = (s) => document.querySelector(`.issue-pane ${s}`).getBoundingClientRect();
+    return box(".issue-actions").left - box(".issue-meta").right;
+  });
+  assert.ok(gap >= 0, `位置和按鈕沒有重疊（間隔 ${gap}）`);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
