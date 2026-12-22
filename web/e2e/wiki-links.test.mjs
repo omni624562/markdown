@@ -326,3 +326,31 @@ test("Wiki 頁面裡連到 ZIP 附件（/.attachments/…、儲存庫的網址�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("螢幕縮放 150%：Wiki 頁面裡的截圖照截圖當時的大小；用 =300x 設定過寬度的不變", async () => {
+  const maker = await open({});
+  const shot = await maker.page.evaluate(() => {
+    const c = Object.assign(document.createElement("canvas"), { width: 600, height: 300 });
+    c.getContext("2d").fillRect(0, 0, 600, 300);
+    return c.toDataURL("image/png");
+  });
+  await maker.context.close();
+  const text = "# 安裝\n\n![截圖](/.attachments/a.png)\n\n![設定過](/.attachments/b.png =300x)\n\n![附件](https://ado.test/c/_apis/wit/attachments/9f8e?fileName=c.png)\n";
+  const { page: p, context, errors } = await open({
+    deviceScaleFactor: 1.5,
+    desktop: { ...desktop, ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/IRIS專區/COBALT": page(text) } }, ado_wiki_image: shot, ado_image: shot },
+  });
+  await p.click("#side-tab-wiki");
+  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/IRIS專區"]') }).locator(".wiki-toggle").first().click();
+  await p.click('#wiki-host .wiki-page[data-path="/IRIS專區/COBALT"]');
+  const width = async (alt) => {
+    const img = p.locator(`.issue-body img[alt="${alt}"][src]`);
+    await img.waitFor();
+    return img.evaluate((el) => el.decode().then(() => new Promise((r) => requestAnimationFrame(() => r(Math.round(el.getBoundingClientRect().width))))));
+  };
+  assert.equal(await width("截圖"), 400);
+  assert.equal(await width("設定過"), 300);
+  assert.equal(await width("附件"), 400);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
