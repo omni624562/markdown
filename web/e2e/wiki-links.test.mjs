@@ -354,3 +354,50 @@ test("螢幕縮放 150%：Wiki 頁面裡的截圖照截圖當時的大小；用 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("螢幕縮放 150%：編輯 Wiki 頁面時，編輯器與預覽裡的截圖也照截圖當時的大小；很高的圖不壓扁", async () => {
+  const maker = await open({});
+  const [shot, tall] = await maker.page.evaluate(() =>
+    [[600, 300], [600, 1800]].map(([w, h]) => {
+      const c = Object.assign(document.createElement("canvas"), { width: w, height: h });
+      c.getContext("2d").fillRect(0, 0, w, h);
+      return c.toDataURL("image/png");
+    }),
+  );
+  await maker.context.close();
+  const text = "# 安裝\n\n開頭\n\n![截圖](/.attachments/a.png)\n\n![設定過|300](/.attachments/a.png)\n\n![很高](/.attachments/t.png)\n";
+  const { page: p, context, errors } = await open({
+    deviceScaleFactor: 1.5,
+    viewport: { width: 1500, height: 1400 },
+    desktop: {
+      ...desktop,
+      ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/IRIS專區/COBALT": { ...page(text), etag: '"1"' } } },
+      ado_wiki_page_info: null,
+      ado_wiki_image: { $by: "path", values: { "/.attachments/a.png": shot, "/.attachments/t.png": tall } },
+    },
+  });
+  await p.click("#side-tab-wiki");
+  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/IRIS專區"]') }).locator(".wiki-toggle").first().click();
+  await p.click('#wiki-host .wiki-page[data-path="/IRIS專區/COBALT"]');
+  await p.locator(".issue-actions .btn-primary", { hasText: "編輯" }).click();
+  const size = async (root, alt) => {
+    const img = p.locator(`${root} img[alt="${alt}"][src]`);
+    await img.waitFor();
+    return img.evaluate((el) => el.decode().then(() => new Promise((r) => requestAnimationFrame(() => r([Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)])))));
+  };
+  for (const [name, root, high] of [["即時預覽", ".cm-content", [160, 480]], ["分割", "#preview", [400, 1200]]]) {
+    await p.locator(".view-switch button", { hasText: name }).click();
+    assert.deepEqual(await size(root, "截圖"), [400, 200], name);
+    assert.deepEqual(await size(root, "設定過"), [300, 150], name);
+    assert.deepEqual(await size(root, "很高"), high, name);
+  }
+  // 打字後預覽更新，圖片的大小不變。
+  await p.locator(".cm-content").click();
+  await p.keyboard.press("Control+Home");
+  await p.keyboard.press("End");
+  await p.keyboard.type("步驟");
+  await p.locator("#preview h1", { hasText: "安裝步驟" }).waitFor();
+  assert.deepEqual(await size("#preview", "截圖"), [400, 200]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

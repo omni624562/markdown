@@ -936,6 +936,7 @@ function editorOptions(): EditorOptions {
         if (!path) return null;
         return isRemote(path) ? davImageCached(path) : desktop.fileUrl(path);
       },
+      isWikiImage: (src, view) => !!paneDoc(paneOfView(view)).wiki && !/^(?:https?|data):/i.test(src),
       renderTable: (markdown) => {
         const html = renderMarkdown(markdown, { kind: "markdown" }).html;
         return blockRemote() ? blockRemoteImagesInHtml(html) : html;

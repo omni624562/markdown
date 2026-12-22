@@ -10,11 +10,12 @@
  */
 
 /**
- * 工作項目內文的圖片（不含大頭貼、附件的縮圖、編輯框裡的圖），與 Wiki 頁面裡放在伺服器上的圖片
+ * 工作項目內文的圖片（不含大頭貼、附件的縮圖、編輯框裡的圖），與 Wiki 頁面裡放在伺服器上的圖片，
+ * 編輯 Wiki 頁面時的預覽、編輯器裡的也一樣
  * （網路上的圖示、徽章不是截圖，照原本的大小）。
  */
 const IMAGES =
-  '.issue-page-hero .issue-body img:is([data-wiki-src], [data-ado-src]), ' +
+  'img[data-wiki-edit-src], .issue-page-hero .issue-body img:is([data-wiki-src], [data-ado-src]), ' +
   '.issue-pane .ado-sec:not([data-kind="attachments"]) > .ado-sec-body img:not(.avatar-photo, .cm-editor img)';
 
 /** 螢幕的縮放比例（不含介面大小）；比 100% 小時當成 100%，圖不放大。 */
@@ -36,9 +37,10 @@ export function initCaptureSize(uiScale: () => number): void {
       const img = e.target;
       if (!(img instanceof HTMLImageElement) || !img.matches(IMAGES)) return;
       // SVG 沒有像素，本來就是 CSS 的大小。
-      const vector = /^data:image\/svg/i.test(img.src) || /\.svg(?:$|[?#&])/i.test(img.dataset.wikiSrc ?? img.dataset.adoSrc ?? img.src);
-      if (img.hasAttribute("width") || !img.naturalWidth || vector) return;
+      const vector = /^data:image\/svg/i.test(img.src) || /\.svg(?:$|[?#&])/i.test(img.dataset.wikiSrc ?? img.dataset.wikiEditSrc ?? img.dataset.adoSrc ?? img.src);
+      if (img.hasAttribute("width") || img.style.width || !img.naturalWidth || !img.naturalHeight || vector) return;
       img.style.setProperty("--pixels", `${img.naturalWidth}px`);
+      img.style.setProperty("--ratio", String(img.naturalWidth / img.naturalHeight));
       img.classList.add("capture-size");
     },
     true,

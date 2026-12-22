@@ -20,6 +20,8 @@ export interface LivePreviewOptions {
   /** 圖片的網址（相對路徑換成可載入的網址）；回傳 null 表示無法顯示。 */
   /** 圖片的網址；`view` 是要顯示圖片的編輯器（並排編輯時，相對路徑依那一邊的文件）。 */
   imageUrl(src: string, view?: EditorView): string | null | Promise<string | null>;
+  /** 編輯中的 Wiki 頁面裡放在伺服器上的圖片：和閱讀時一樣照截圖當時的大小（見 ui/capture-size.ts）。 */
+  isWikiImage?(src: string, view: EditorView): boolean;
   /** 表格的 Markdown、文件裡直接寫的 HTML 區塊轉成 HTML（由 Rust 核心產生，已移除危險內容）。 */
   renderTable(markdown: string): string;
   /** 直接編輯表格後重新對齊（依中文字寬）；回傳 undefined 時照原樣。 */
@@ -222,6 +224,7 @@ class ImageWidget extends WidgetType {
       }
       const img = document.createElement("img");
       img.alt = size.alt;
+      if (this.opts.isWikiImage?.(this.src, view)) img.dataset.wikiEditSrc = this.src;
       img.src = url;
       if (size.width) img.style.width = `${size.width}px`;
       img.addEventListener("error", () => show(null), { once: true });
@@ -324,6 +327,7 @@ function loadImages(el: HTMLElement, view: EditorView, opts: LivePreviewOptions)
     const src = img.getAttribute("src");
     if (!src) continue;
     img.removeAttribute("src");
+    if (opts.isWikiImage?.(src, view)) img.dataset.wikiEditSrc = src;
     const show = (url: string | null) => {
       if (url) img.src = url;
       view.requestMeasure();
