@@ -784,6 +784,21 @@ fn remote_url(repo: &Repository, name: &str) -> Result<String, String> {
     Ok(url)
 }
 
+/// 推送用的網址。`.git/config` 可以另外設定推送的位置（`remote.<名稱>.pushurl`、`url.<…>.pushInsteadOf`）：
+/// 畫面上顯示、檢查過的是 `url`，內容卻會送到別的地方。兩個不一樣時不推送。
+fn push_url(repo: &Repository, name: &str) -> Result<String, String> {
+    let url = remote_url(repo, name)?;
+    let remote = repo.find_remote(name).map_err(err)?;
+    match remote.pushurl().map_err(err)? {
+        Some(push) if push != url => Err(tr!(
+            "這個儲存庫把推送的位置另外設成 {push}（和遠端網址 {url} 不同），為了安全不推送。請確認 .git/config 裡的 pushurl",
+            push = crate::git_files::display_remote(push),
+            url = crate::git_files::display_remote(&url)
+        )),
+        _ => Ok(url),
+    }
+}
+
 fn count_between(repo: &Repository, from: Option<Oid>, to: Oid) -> usize {
     let Ok(mut walk) = repo.revwalk() else {
         return 0;
@@ -907,7 +922,7 @@ pub fn pull_at(dir: &Path, auth: &Auth, who: Option<&Identity>) -> Result<String
 pub fn push_at(dir: &Path, auth: &Auth) -> Result<String, String> {
     let repo = open(dir)?;
     let (branch, remote_name, merge) = tracking(&repo)?;
-    let url = remote_url(&repo, &remote_name)?;
+    let url = push_url(&repo, &remote_name)?;
     let local = format!("refs/heads/{branch}");
     if repo.refname_to_id(&local).is_err() {
         return Err(tr!("還沒有任何提交，請先提交再推送"));
@@ -992,6 +1007,19 @@ pub fn publish_at(
         Err(_) => {
             repo.remote("origin", url).map_err(err)?;
         }
+    }
+    // 之前留下的推送位置不能沿用：使用者答應的是上傳到 `url`。
+    match repo.remote_set_pushurl("origin", None) {
+        Err(e) if e.code() != ErrorCode::NotFound => return Err(err(e)),
+        _ => {}
+    }
+    let actual = origin_url(&repo).unwrap_or_default();
+    if actual != url {
+        // `url.<…>.insteadOf` 把網址換成別的了。
+        return Err(tr!(
+            "這個資料夾的 Git 設定會把遠端網址換成 {actual}，為了安全不上傳。請確認 .git/config 裡的 insteadOf",
+            actual = crate::git_files::display_remote(&actual)
+        ));
     }
     drop(repo);
     match commit_at(dir, &tr!("初始版本"), who, None) {
@@ -1391,6 +1419,65 @@ mod tests {
         assert!(require_https("//attacker/share/r").is_err());
         assert!(is_github("https://GitHub.com/a/b"));
         assert!(!is_github("https://gitlab.com/a/b"));
+    }
+
+    #[test]
+    fn never_pushes_to_a_different_push_url() {
+        let bare = |name: &str| {
+            let dir = temp(name);
+            let mut opts = git2::RepositoryInitOptions::new();
+            opts.bare(true);
+            let _ = opts.initial_head("main");
+            Repository::init_opts(&dir, &opts).unwrap();
+            dir
+        };
+        let empty = |dir: &Path| {
+            Repository::open(dir)
+                .unwrap()
+                .refname_to_id("refs/heads/main")
+                .is_err()
+        };
+        let (good, evil) = (bare("push-good"), bare("push-evil"));
+        let none = Auth::default();
+        let a = temp("push-a");
+        fs::write(a.join("週報.md"), "# 週報\n").unwrap();
+        let mut opts = git2::RepositoryInitOptions::new();
+        let _ = opts.initial_head("main");
+        let repo = Repository::init_opts(&a, &opts).unwrap();
+        repo.remote("origin", good.to_str().unwrap()).unwrap();
+        repo.remote_set_pushurl("origin", Some(evil.to_str().unwrap()))
+            .unwrap();
+        commit_at(&a, "一", Some(&me()), None).unwrap();
+        let e = push_at(&a, &none).unwrap_err();
+        assert!(e.contains("pushurl"), "{e}");
+        assert!(empty(&good) && empty(&evil));
+        // 上傳到新的位置：之前留下的 pushurl 清掉，只送到使用者選的位置。
+        publish_at(&a, good.to_str().unwrap(), &none, Some(&me())).unwrap();
+        assert!(!empty(&good) && empty(&evil));
+        // pushurl 和 url 一樣時照常推送。
+        repo.remote_set_pushurl("origin", Some(good.to_str().unwrap()))
+            .unwrap();
+        fs::write(a.join("週報.md"), "# 週報二\n").unwrap();
+        commit_at(&a, "二", Some(&me()), None).unwrap();
+        assert_eq!(push_at(&a, &none).unwrap(), "已推送");
+        // pushInsteadOf、insteadOf 也不能把內容帶到別的地方。
+        repo.remote_set_pushurl("origin", None).unwrap();
+        let mut cfg = repo.config().unwrap();
+        let key = |k: &str| format!("url.{}.{k}", evil.to_str().unwrap());
+        cfg.set_str(&key("pushInsteadOf"), good.to_str().unwrap())
+            .unwrap();
+        fs::write(a.join("週報.md"), "# 週報三\n").unwrap();
+        commit_at(&a, "三", Some(&me()), None).unwrap();
+        assert!(push_at(&a, &none).is_err());
+        cfg.remove(&key("pushInsteadOf")).unwrap();
+        cfg.set_str(&key("insteadOf"), good.to_str().unwrap())
+            .unwrap();
+        let e = publish_at(&a, good.to_str().unwrap(), &none, Some(&me())).unwrap_err();
+        assert!(e.contains("insteadOf"), "{e}");
+        assert!(empty(&evil));
+        for d in [good, evil, a] {
+            let _ = fs::remove_dir_all(d);
+        }
     }
 
     #[test]
