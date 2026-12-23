@@ -95,10 +95,12 @@ test("看過 PDF（滿版）之後回到工作項目：留白還在，不會一�
   await page.locator("#file-tree .tree-row", { hasText: "規格書.pdf" }).click();
   await page.locator(".pdf-view iframe.pdf-view-frame").waitFor({ state: "attached" });
   assert.equal(await page.locator(".issue-body.pdf-view").count(), 1);
+  assert.equal(await page.locator("#issue-width").isVisible(), false, "PDF 一律填滿：沒有作用的「內容寬度」收起來");
   // 回到工作項目的分頁。
   await page.locator("#tab-bar .tab", { hasText: "42" }).click();
   await page.waitForFunction(() => document.querySelector(".ado-hero h1"));
   assert.equal(await page.locator(".issue-body.pdf-view").count(), 0, "PDF 的滿版樣式要拿掉");
+  assert.equal(await page.locator("#issue-width").isVisible(), true);
   assert.deepEqual(await metrics(page), before, "和看 PDF 之前一樣");
   assert.deepEqual(errors, []);
   await context.close();

@@ -452,7 +452,8 @@ kbd {
   .sr-grand .sr-tail { display: none; }
   .sr-when, .sr-note, .sr-slot { display: none; }
 }
-.today-page { max-width: 920px; margin: 0 auto; padding: 4px 0 32px; font-family: var(--font-ui); }
+/* 寬度照「內容寬度」的設定（.issue-body），不要自己再限制。 */
+.today-page { padding: 4px 0 32px; font-family: var(--font-ui); }
 .today-date { margin: 0 0 12px; color: var(--muted); font-size: 15px; }
 .today-sprint { display: flex; flex-direction: column; gap: 8px; width: 100%; margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
 .today-sprint:hover, .today-sprint:focus-visible { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
@@ -4208,6 +4209,8 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
    （有使用者的環境裡那一條沒有生效，內容貼著分頁左緣、佔滿整個寬度；原因還不清楚）。 */
 .issue-pane .issue-body { box-sizing: border-box; max-width: var(--item-width, var(--preview-width, 820px)); margin-inline: auto; padding: 24px 32px 80px; }
 @media (max-width: 720px) { .issue-pane .issue-body { padding-inline: 16px; } #issue-width { display: none; } }
+/* PDF、Excel、Office 預覽一律填滿視窗：「內容寬度」沒有作用，收起來。 */
+.issue-pane:has(.issue-body:is(.pdf-view, .office-excel, .office-previewing)) #issue-width { display: none; }
 /* 圖片分頁（app/image-view.ts）：圖置中、不超出寬度，點一下放大；下面一行小字是尺寸。 */
 .issue-body.image-view { text-align: center; }
 /* 照截圖當時的大小（見 ui/capture-size.ts）；比頁面寬時照樣縮到放得下。 */
@@ -4650,7 +4653,6 @@ img.capture-size { width: min(var(--pixels) / var(--screen-scale, 1), var(--capt
 /* ---- 工作項目的修改紀錄（ui/work-item-history-look.ts）：精簡的標頭、依日期分段的時間軸 ---- */
 /* 內容上方已經有標題（分頁上也有名稱），標頭只留位置與動作。 */
 .issue-pane:has(.wih-head) .issue-head .issue-title { display: none; }
-.issue-body:has(> .wih-head) { max-width: 760px; }
 .issue-body .wih-head { margin: 0 0 14px; }
 .issue-body .wih-kind { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .issue-body .wih-head h1 { margin: 0; padding: 0; border: 0; font-size: 1.2em; font-weight: 600; line-height: 1.45; }
