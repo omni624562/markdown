@@ -146,9 +146,25 @@ async function openMailAttachment(a: MailAttachment, mail: string, all: readonly
  * 檢視分頁裡的文字（key 是分頁的 key）：助理讀正在看的 Office 文件、郵件時用。
  * 只記本機專案裡的檔案；Azure DevOps 的附件另外記在 `adoText`，不會混在一起。
  */
-const viewedText = new Map<string, { name: string; text: string }>();
-/** Azure DevOps 附件的分頁：讀好的文字，還沒讀好時是 null。 */
-const adoText = new Map<string, { name: string; text: string } | null>();
+const viewedText = new Map<string, Viewed>();
+/** Azure DevOps 附件的分頁：讀好的內容，還沒讀好時是 null。 */
+const adoText = new Map<string, Viewed | null>();
+
+/** 分頁的內容；`text` 是換好的文字，在檢視裡改過內容就清掉（`textChanged`），下次要用時照現在的內容重算。 */
+interface Viewed {
+  name: string;
+  content: Content;
+  text?: string;
+}
+
+function readViewed(v: Viewed | null | undefined): { name: string; text: string } | null {
+  return v ? { name: v.name, text: (v.text ??= plainText(v.content)) } : null;
+}
+
+/** 在檢視裡改了內容（Excel 的格子、Word 的文字，還沒存的也算）：助理下次讀到的是新的內容。 */
+function textChanged(key: string): void {
+  for (const v of [viewedText.get(key), adoText.get(key)]) if (v) v.text = undefined;
+}
 
 /** 分頁 `key` 是 Azure DevOps 的 Office 附件、郵件（包括郵件裡再打開的附件）嗎。 */
 export function isAdoOffice(key: string): boolean {
@@ -157,12 +173,12 @@ export function isAdoOffice(key: string): boolean {
 
 /** Azure DevOps 附件的文字；還沒讀好時是 null。呼叫的人要先確認目前的模型可以讀 Azure DevOps 的內容。 */
 export function adoOfficeText(key: string): { name: string; text: string } | null {
-  return adoText.get(key) ?? null;
+  return readViewed(adoText.get(key));
 }
 
 /** 分頁 `key` 顯示的 Office 文件、郵件的文字；不是這種分頁、還沒讀好或不是本機專案的檔案時回傳 null。 */
 export function officeText(key: string | null): { name: string; text: string } | null {
-  return (key && viewedText.get(key)) || null;
+  return key ? readViewed(viewedText.get(key)) : null;
 }
 
 /**
@@ -170,7 +186,7 @@ export function officeText(key: string | null): { name: string; text: string } |
  * 呼叫的人要先確認檔案在允許 AI 的專案資料夾裡。
  */
 export async function wordText(path: string): Promise<string> {
-  const shown = viewedText.get(`office:${path}`);
+  const shown = officeText(`office:${path}`);
   if (shown) return shown.text;
   if (!desktop || officeKind(path) !== "word") throw new Error(t("無法讀取「{name}」", { name: basename(path) }));
   return plainText(await render("word", await desktop.readOffice(path)));
@@ -180,7 +196,9 @@ export async function wordText(path: string): Promise<string> {
 function plainText(content: Content): string {
   if (content.kind === "excel") return content.sheets.map((s) => `[${s.name}]\n${sheetTsv(s)}`).join("\n\n");
   const box = document.createElement("div");
-  box.append(cleanOfficeHtml(content.html));
+  // 正在修改的 Word 文件：用編輯區裡現在的文字。
+  const editor = content.kind === "word" ? content.edit?.editor : undefined;
+  box.append(...(editor ? editor.cloneNode(true).childNodes : [cleanOfficeHtml(content.html)]));
   // 表格：一列一行、儲存格用 Tab 分開（格子裡的段落接成一行）。
   for (const el of box.querySelectorAll("td, th")) el.textContent = `${(el.textContent ?? "").trim().replace(/\s*\n\s*/g, " ")}\t`;
   for (const el of box.querySelectorAll("p, h1, h2, h3, h4, h5, h6, li, tr, dt, dd, br, section")) el.append("\n");
@@ -256,6 +274,7 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
             saver: saveTo,
             key,
             name,
+            changed: () => textChanged(key),
             rerender: async (data) => {
               const fresh = await render("word", data);
               if (fresh.kind !== "word") return;
@@ -591,7 +610,7 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   // 可以修改並存回（目前開啟的資料夾裡的檔案）。
   if (saveTo) {
     content.edit ??= newEditState(content.data);
-    setupSheetEdit({ view, tools, sheets, index, picked: () => picked, pick, onPick: (fn) => (afterPick = fn), redraw, state: content.edit, saver: saveTo, key, name });
+    setupSheetEdit({ view, tools, sheets, index, picked: () => picked, pick, onPick: (fn) => (afterPick = fn), redraw, state: content.edit, saver: saveTo, key, name, changed: () => textChanged(key) });
   }
   // 點被截掉的格子展開、再點收回；鍵盤用 Enter、空白鍵。
   const toggle = (e: Event) => {
@@ -952,8 +971,8 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
               }),
             );
           }
-          if (opts.ado) adoText.set(key, { name, text: plainText(data) });
-          else if (viewedFile(key)) viewedText.set(key, { name, text: plainText(data) });
+          if (opts.ado) adoText.set(key, { name, content: data });
+          else if (viewedFile(key)) viewedText.set(key, { name, content: data });
         },
         (e) => {
           const error = Object.assign(document.createElement("p"), {

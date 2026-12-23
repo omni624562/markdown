@@ -63,6 +63,8 @@ export interface SheetEditHost {
   saver: SheetSaver;
   key: string;
   name: string;
+  /** 格子的內容改了（輸入、貼上、復原、插入或刪除列）。 */
+  changed(): void;
 }
 
 /** 改好的活頁簿存到哪裡：本機檔案（`fileSaver`）或工作項目的附件（app/attachment-sheet.ts）。 */
@@ -113,6 +115,7 @@ export function setupSheetEdit(host: SheetEditHost): void {
   save.className = "btn btn-small sheet-save";
   save.title = t("把改過的儲存格存回檔案（Ctrl+S）");
   const update = () => {
+    host.changed();
     const n = [...state.pending.values()].reduce((sum, m) => sum + m.size, 0);
     save.disabled = !dirty();
     // 有還沒存的格子時按鈕上寫幾格（橘色），存好後變灰。

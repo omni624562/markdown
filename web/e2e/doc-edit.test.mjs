@@ -188,6 +188,46 @@ test("工作項目的 Word 附件也可以修改：存檔時上傳成同名的�
   await context.close();
 });
 
+test("Claude API 助理：問正在修改的 Word 文件，送出的是現在的文字（還沒存的也算）；不儲存之後回到原本的內容", async () => {
+  const { page, context, errors } = await open({
+    desktop: {
+      ...(await desktopFor(await wordFile())),
+      load_settings: JSON.stringify({ claudeApiEnabled: true, assistantProjects: [ROOT], assistantConfirmed: [ROOT] }),
+      assistant_key_status: true,
+      assistant_usage: { month: "2026-12", usd: 0, limit: 10 },
+    },
+  });
+  /** 問一題，回傳送出的文件文字；接著把回答結束。 */
+  const ask = async (n) => {
+    const input = page.locator("#assistant-panel textarea:not(:disabled)");
+    await input.fill("重點是什麼？");
+    await input.press("Enter");
+    await page.waitForFunction((n) => window.__fake.calls.filter((c) => c.cmd === "assistant_send").length === n, n);
+    return page.evaluate(() => {
+      const { id, request } = window.__fake.calls.filter((c) => c.cmd === "assistant_send").at(-1).args;
+      window.__fake.emit("assistant-run", { kind: "delta", id, text: "好的。" });
+      window.__fake.emit("assistant-run", { kind: "done", id, usd: 0, monthUsd: 0, stop: null });
+      return request.messages.findLast((m) => m.doc).doc.text;
+    });
+  };
+  await row(page, "系統設計書.docx").click();
+  const content = page.locator(".office-view .office-view-content");
+  await content.locator(".office-doc p").first().waitFor();
+  await page.keyboard.press("Control+Shift+L");
+  assert.match(await ask(1), /第三段。/);
+  await content.locator(".doc-edit-start").click();
+  await content.locator(".doc-editor p").nth(2).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("改過了。");
+  assert.match(await ask(2), /第三段。改過了。\n/);
+  await content.locator(".doc-edit-done").click();
+  await page.locator("dialog[open]").getByRole("button", { name: "不儲存" }).click();
+  await content.locator(".doc-editor").waitFor({ state: "detached" });
+  assert.doesNotMatch(await ask(3), /改過了/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Word 文件：在段落開頭按 Backspace 併到上一段（那一段拿掉），Shift+Enter 是段落裡換行", async () => {
   const { page, context, errors } = await open({ desktop: await desktopFor(await wordFile()) });
   await row(page, "系統設計書.docx").click();
