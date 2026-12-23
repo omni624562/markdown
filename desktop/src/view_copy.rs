@@ -128,10 +128,7 @@ pub fn is_copy(path: &Path) -> bool {
 }
 
 fn is_copy_in(base: &Path, path: &Path) -> bool {
-    let (Ok(real), Ok(base)) = (dunce::canonicalize(path), dunce::canonicalize(base)) else {
-        return false;
-    };
-    real.parent().and_then(Path::parent) == Some(base.as_path())
+    crate::workspace::in_temp_folder(base, path)
 }
 
 /// 可以複製來檢視的檔案：PDF 與 Office 文件，位置和「用預設的程式開啟」同一套規則
