@@ -63,3 +63,27 @@ test("載入這份文件的遠端圖片之後照常連線", async () => {
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("一份文件允許載入遠端圖片，工作項目裡的流程圖還是封鎖", async () => {
+  const item = {
+    id: 42, title: "修正登入", state: "Active", kind: "Task", project: "產品", assignedTo: "王小明", changed: "2026-10-30T00:00:00Z", priority: 2,
+    webUrl: "https://ado.test/c/產品/_workitems/edit/42", createdBy: "李大同", area: "產品", iteration: "產品", tags: [], details: null, rev: 1, relations: [], attachments: [], comments: [],
+    description: `<pre><code class="language-mermaid">graph TD\n  A["&lt;img src='https://evil.example/item.png'&gt;"]</code></pre>`,
+  };
+  const { page, context, errors, external } = await open({ desktop: { ado_account: { url: "https://ado.test/c", name: "王小明" }, ado_work_item: item } });
+  await setText(page, "![甲](https://evil.example/doc.png)");
+  await page.click('button[data-view="split"]');
+  await page.waitForSelector("#preview img.remote-blocked");
+  await runCommand(page, "載入這份文件的遠端圖片");
+  await page.waitForFunction(() => !document.querySelector("#preview img.remote-blocked"));
+  await page.keyboard.press("Control+P");
+  await page.locator("dialog[open] input").first().fill("#42");
+  await page.locator("dialog[open] [role=option]").first().waitFor();
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".issue-body figure.mermaid-diagram > svg", { timeout: 30000 });
+  await page.waitForTimeout(500);
+  assert.ok(evil(external).some((url) => url.endsWith("/doc.png")));
+  assert.deepEqual(evil(external).filter((url) => url.endsWith("/item.png")), []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

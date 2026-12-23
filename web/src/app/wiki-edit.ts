@@ -490,7 +490,12 @@ export function initWikiEdit(): void {
         workItemChipsPlugin,
         // Wiki 常用流程圖與數學式：和本機預覽一樣畫出來（依同樣的設定）。
         mathPlugin(() => app.settings.value.math),
-        mermaidPlugin(() => app.settings.value.mermaid, { open: (svg) => openDiagram(svg), copy: (svg) => void copyDiagram(svg) }),
+        // 遠端圖片只看設定：在某份文件按過「載入遠端圖片」，不代表工作項目、Wiki 裡別人放的圖也可以連出去。
+        mermaidPlugin(
+          () => app.settings.value.mermaid,
+          { open: (svg) => openDiagram(svg), copy: (svg) => void copyDiagram(svg) },
+          () => app.settings.value.blockRemoteImages,
+        ),
         tablesPlugin(),
         app.adoImagesPlugin,
         app.wikiImagesPlugin,
