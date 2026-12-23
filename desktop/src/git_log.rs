@@ -1089,7 +1089,7 @@ mod tests {
 
     fn init(dir: &Path) -> Repository {
         let mut opts = git2::RepositoryInitOptions::new();
-        opts.initial_head("main");
+        opts.initial_head("main").unwrap();
         Repository::init_opts(dir, &opts).unwrap()
     }
 

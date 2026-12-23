@@ -501,7 +501,7 @@ pub fn restore_at(dir: &Path, file: &str) -> Result<(), String> {
         _ => return Err(tr!("這個檔案不在目前的資料夾裡：{path}", path = file)),
     };
     let mut co = git2::build::CheckoutBuilder::new();
-    co.force().path(&rel);
+    co.force().path(&rel).map_err(err)?;
     repo.checkout_head(Some(&mut co)).map_err(err)
 }
 
@@ -709,7 +709,7 @@ fn proxy(url: &str) -> ProxyOptions<'static> {
         .ok()
         .and_then(|c| c.get_string("http.proxy").ok());
     if let Some(proxy) = pick_proxy(url, global, |k| std::env::var(k).ok()) {
-        p.url(&proxy);
+        let _ = p.url(&proxy); // 只有網址裡有 NUL 字元才會失敗
     }
     p
 }
@@ -982,7 +982,7 @@ pub fn publish_at(
         Err(e) if dir.ancestors().any(|d| d.join(".git").exists()) => return Err(e),
         Err(_) => {
             let mut opts = git2::RepositoryInitOptions::new();
-            opts.initial_head("main");
+            opts.initial_head("main").map_err(err)?;
             Repository::init_opts(dir, &opts)
                 .map_err(|e| tr!("無法建立 Git 儲存庫：{e}", e = e.message()))?
         }
@@ -1224,7 +1224,7 @@ mod tests {
 
     fn init(dir: &Path) {
         let mut opts = git2::RepositoryInitOptions::new();
-        opts.initial_head("main");
+        opts.initial_head("main").unwrap();
         Repository::init_opts(dir, &opts).unwrap();
     }
 
@@ -1397,7 +1397,8 @@ mod tests {
     fn commit_pull_push_round_trip() {
         let remote = temp("remote");
         let mut opts = git2::RepositoryInitOptions::new();
-        opts.initial_head("main").bare(true);
+        opts.bare(true);
+        opts.initial_head("main").unwrap();
         Repository::init_opts(&remote, &opts).unwrap();
         let none = Auth::default();
 
