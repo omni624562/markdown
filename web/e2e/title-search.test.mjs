@@ -121,9 +121,9 @@ test("# 加部分編號：第一項開啟那個編號，查到後補上編號以
   await page.keyboard.press("Control+P");
   await input(page).fill("#1203");
   await page.waitForFunction(() => document.querySelector("dialog[open] [role=option] .palette-title")?.textContent === "#1203");
-  // 伺服器的結果補在下面，不重複列出 #1203 本身。
+  // 查到後第一項換成那一張的標題，其他的補在下面，不重複列出 #1203 本身。
   await page.waitForFunction(() => document.querySelectorAll("dialog[open] [role=option]").length === 3);
-  assert.deepEqual((await rows(page)).filter((r) => !r.startsWith("【")), ["#1203", "釜山回程機票", "1203 會議紀錄整理"]);
+  assert.deepEqual((await rows(page)).filter((r) => !r.startsWith("【")), ["釜山出差行程確認", "釜山回程機票", "1203 會議紀錄整理"]);
   const searched = (await calls(page)).filter((c) => c.cmd === "ado_work_items");
   assert.equal(searched.at(-1).args.search, "1203");
   assert.deepEqual(errors, []);
@@ -324,6 +324,35 @@ test("指令面板（Ctrl+Shift+P）也從標題列的搜尋框往下展開：�
   // 照舊可以找指令、執行。
   await input(page).fill("深色");
   await page.locator("dialog[open] [role=option]").first().waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("直接輸入編號（不用打 #）：工作項目排最前面，按 Enter 就開；檔名只是零散有這些數字的不列", async () => {
+  const id = 1234567;
+  const one = { ...workItem, id, title: "訂房系統調整" };
+  const detail = { ...one, createdBy: "李大同", area: "產品", iteration: "產品", tags: [], description: "<p>說明</p>", details: null, rev: 1, relations: [], attachments: [], comments: [] };
+  const files = ["note-1a2b3c4d5e6f7.md", "1234567 會議紀錄.md", "2026 計畫.md"].map((rel) => ({ path: `${ROOT}\\${rel}`, rel }));
+  const { page, context, errors } = await open({ desktop: desktop({}, { ...ADO, ado_work_items: [[one]], ado_work_item: { $by: "id", values: { [id]: detail } }, list_files: [files] }) });
+  await page.locator("#files-head").waitFor();
+  await page.keyboard.press("Control+P");
+  await input(page).fill(String(id));
+  // 不等伺服器就有「開啟 #編號」，查到後換成標題。
+  await page.waitForFunction((n) => document.querySelector("dialog[open] [role=listbox]")?.textContent.includes(`#${n}`), id);
+  await page.locator("dialog[open] .palette-title", { hasText: "訂房系統調整" }).waitFor();
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}.png` });
+  assert.deepEqual(await rows(page), ["【工作項目】", "訂房系統調整", "【檔案】", "1234567 會議紀錄.md", "【助理】", `問助理：「${id}」`]);
+
+  // 像年份的數字：有符合的檔案時檔案在前面，工作項目接在後面。
+  await page.evaluate(() => window.__fake.respond("ado_work_items", [[]]));
+  await input(page).fill("2026");
+  await page.waitForFunction(() => document.querySelector("dialog[open] [role=listbox]")?.textContent.includes("#2026"));
+  assert.deepEqual((await rows(page)).slice(0, 4), ["【檔案】", "2026 計畫.md", "【工作項目】", "#2026"]);
+
+  await input(page).fill(String(id));
+  await page.waitForFunction((n) => document.querySelector("dialog[open] [role=listbox]")?.textContent.includes(`#${n}`), id);
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector(".ado-hero h1")?.textContent.includes("訂房系統調整"));
   assert.deepEqual(errors, []);
   await context.close();
 });

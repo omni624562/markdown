@@ -1,6 +1,6 @@
 /**
  * 快速開啟（Ctrl+P、標題列中間的搜尋框）與相關的挑選器：已開啟的分頁、專案裡的檔案、最近開啟的檔案，
- * 連上 Azure DevOps 時還有工作項目（`#編號`、`#關鍵字`，一般搜尋也列出標題符合的幾項）與 Wiki 頁面；
+ * 連上 Azure DevOps 時還有工作項目（編號、`#編號`、`#關鍵字`，一般搜尋也列出標題符合的幾項）與 Wiki 頁面；
  * 開頭是其他符號時改找別的東西（`>` 指令、`?` 問助理，見 app/title-search.ts 的 `addQuickMode`）。
  * 另外是文件裡 `#123` 的自動完成、插入工作項目／Wiki 頁面連結的挑選器。
  * 從 main.ts 拆出來，透過 `app` 取用目前的分頁與快取。
@@ -92,6 +92,21 @@ const workItemRow = (w: AdoWorkItem, section?: string): QuickItem => ({
   section,
 });
 
+/** 輸入的整個是數字：當成工作項目的編號（太長的不是）。 */
+const asWorkItemId = (q: string): number | null => (/^[1-9]\d{0,8}$/.test(q.trim()) ? Number(q) : null);
+
+/**
+ * 輸入編號時的工作項目：第一項直接開啟那一張（查到之前、查不到時寫 `#編號`，不必等伺服器），
+ * 下面是查到的其他幾張（編號以它開頭、標題有這個數字）。
+ */
+function workItemsById(id: number, found: AdoWorkItem[], limit: number, section?: string): QuickItem[] {
+  const exact = found.find((w) => w.id === id);
+  const first: QuickItem = exact
+    ? workItemRow(exact, section)
+    : { title: `#${id}`, detail: t("開啟 Azure DevOps 工作項目"), remote: { icon: "square-kanban", open: () => void openWorkItemById(id) }, section };
+  return [first, ...found.filter((w) => w !== exact).slice(0, limit).map((w) => workItemRow(w, section))];
+}
+
 /** 打字停一下才向伺服器查詢工作項目的標題，免得每個字都查一次；查詢字串又改了就回傳 null。 */
 async function searchWorkItems(text: string): Promise<AdoWorkItem[] | null> {
   const seq = ++quickRemoteSeq;
@@ -109,18 +124,13 @@ export async function quickRemoteItems(q: string, more?: (items: QuickItem[]) =>
   const text = q.trim().replace(/^＃/, "#");
   if (!desktop || !app.ado?.account || !text.startsWith("#")) return [];
   const rest = text.slice(1).trim();
-  if (/^\d+$/.test(rest)) {
-    const id = Number(rest);
-    const open: QuickItem = {
-      title: `#${id}`,
-      detail: t("開啟 Azure DevOps 工作項目"),
-      remote: { icon: "square-kanban", open: () => void openWorkItemById(id) },
-    };
-    // 「開啟 #123」馬上出現；編號以它開頭、標題有這個數字的查到後補在下面。
+  const id = asWorkItemId(rest);
+  if (id !== null) {
+    // 「開啟 #123」馬上出現；標題與其他符合的查到後補上。
     void searchWorkItems(rest).then((found) => {
-      if (found?.length) more?.([open, ...found.filter((w) => w.id !== id).slice(0, 30).map((w) => workItemRow(w))]);
+      if (found?.length) more?.(workItemsById(id, found, 30));
     });
-    return [open];
+    return workItemsById(id, [], 30);
   }
   if (rest.length < 2) return [];
   return ((await searchWorkItems(rest)) ?? []).slice(0, 30).map((w) => workItemRow(w));
@@ -337,17 +347,23 @@ export const quickOpen = new Picker<QuickItem>({
     if (!q.trim()) return items.slice(0, 200).map((it) => ({ ...it, section: it.group, detail: it.where ?? it.detail }));
     // 有輸入時分區：檔案、工作項目、Wiki、最後是「問助理：…」這類項目。
     // 工作項目要問伺服器、Wiki 頁面清單可能還在讀：先列出檔案與已經讀到的，查到後補上（`more`）。
-    const files = ranked(q, items, 200).map((it) => ({ ...it, section: t("檔案") }));
+    // 輸入的是數字時，檔名要有連在一起的這串數字才算（一般的比對只看順序，檔名裡有長串亂數的都會被當成符合）。
+    const id = adoOn() ? asWorkItemId(q) : null;
+    const candidates = id === null ? items : items.filter((it) => `${it.detail}/${it.title}`.includes(q.trim()));
+    const files = ranked(q, candidates, 200).map((it) => ({ ...it, section: t("檔案") }));
     const tail = quickModes.filter((m) => m.available() && m.fallback).flatMap((m) => m.fallback!(q));
     const wikiNow = ranked(q, await quickWikiPages(150), 50);
+    // 工作項目的編號排最前面，按 Enter 就開；像年份、日期的數字（四位以內、八位以上）有符合的檔案時，檔案在前面。
+    const idFirst = id !== null && (!files.length || (id > 9999 && id <= 9999999));
+    const list = (work: QuickItem[], wiki: QuickItem[]) => (idFirst ? [...work, ...files, ...wiki, ...tail] : [...files, ...work, ...wiki, ...tail]);
     if (adoOn()) {
       void Promise.all([q.trim().length >= 2 ? searchWorkItems(q.trim()) : Promise.resolve([]), quickWikiPages(5000)]).then(([found, pages]) => {
         if (found === null) return; // 查詢字串已經改了
-        const work = found.slice(0, 5).map((w) => workItemRow(w, t("工作項目")));
-        more([...files, ...work, ...ranked(q, pages, 50), ...tail]);
+        const section = t("工作項目");
+        more(list(id === null ? found.slice(0, 5).map((w) => workItemRow(w, section)) : workItemsById(id, found, 5, section), ranked(q, pages, 50)));
       });
     }
-    return [...files, ...wikiNow, ...tail];
+    return list(id === null ? [] : workItemsById(id, [], 5, t("工作項目")), wikiNow);
   },
   render: (it) => ({ title: it.title, detail: it.detail, icon: it.remote?.icon ?? (it.doc ? "file-text" : "file"), keys: it.keys, section: it.section }),
   pick: (it) => (it.remote ? it.remote.open() : it.doc ? app.activate(it.doc) : void openPath(it.path!).catch(reportError)),
