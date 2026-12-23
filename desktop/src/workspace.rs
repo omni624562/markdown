@@ -392,6 +392,9 @@ pub(crate) fn walker(dir: &Path) -> WalkBuilder {
     b.hidden(true)
         .git_ignore(true)
         .git_global(false)
+        // 不看 `.git/info/exclude`：`.git` 是檔案時，讀它會照著裡面的 `gitdir:` 走，別人給的資料夾可以指到
+        // `\\主機\…`，光是列出檔案就會連過去。
+        .git_exclude(false)
         .require_git(false)
         .follow_links(false);
     b.filter_entry(|e| e.file_name() != "node_modules");

@@ -34,6 +34,7 @@ mod git_clone;
 mod git_files;
 mod git_flow;
 mod git_log;
+mod git_paths;
 mod github;
 mod history;
 mod image_protocol;
