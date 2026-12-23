@@ -265,6 +265,10 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   tabs.setAttribute("role", "tablist");
   const view = document.createElement("div");
   view.className = "office-sheet";
+  // 工作表太大、沒有全部畫出來時的提示：放在最下面那一列的右邊（和 Excel 的狀態列一樣），不擋在表格上面；滑過看怎麼看完整內容。
+  const limitNote = document.createElement("span");
+  limitNote.className = "office-sheet-limit";
+  limitNote.hidden = true;
   /** 調整過的凍結窗格（工作表的索引 → 凍結幾列、幾欄）。 */
   const frozenBy = new Map<number, { rows: number; cols: number }>();
   /** 調整過的欄寬、列高（工作表的索引 → 像素；只影響畫面，不改檔案）。 */
@@ -279,7 +283,9 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     (tabs.children[i] as HTMLElement | undefined)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     const sheet = sheets[i];
     const cut = contained ? t("只顯示前 {rows} 列、{cols} 欄；完整內容請另存到電腦再開啟。", content.limit) : t("只顯示前 {rows} 列、{cols} 欄；完整內容請用預設的程式開啟。", content.limit);
-    const note = sheet.truncated ? [Object.assign(document.createElement("p"), { className: "office-sheet-note", textContent: cut })] : [];
+    limitNote.hidden = !sheet.truncated;
+    limitNote.textContent = t("只顯示前 {rows} 列、{cols} 欄", content.limit);
+    limitNote.title = cut;
     // 和 Excel 一樣：內容不夠填滿時，後面畫空白的格子補滿看得到的範圍。
     // 縮放時補滿的範圍也跟著變（縮小時要多畫幾欄、幾列）。
     const scale = app.settings.value.sheetZoom / 100;
@@ -288,7 +294,7 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
     const frozen = frozenBy.get(i);
     const sizes = sizesBy.get(i);
     const shown = { ...sheet, frozen: frozen ?? sheet.frozen, colPixels: sizes?.cols, rowPixels: sizes?.rows };
-    view.replaceChildren(...note, sheet.rows.length ? content.table(shown, fill) : Object.assign(document.createElement("p"), { textContent: t("這個工作表是空的。") }));
+    view.replaceChildren(sheet.rows.length ? content.table(shown, fill) : Object.assign(document.createElement("p"), { textContent: t("這個工作表是空的。") }));
     picked = null;
     addResizeHandles(view);
     resetSizes.hidden = !sizes;
@@ -335,6 +341,7 @@ function show(content: Content, box: HTMLElement, name: string, contained = fals
   nav.append(prev, next, list);
   bar.append(nav, tabs);
   setupSheetHScroll(view, bar);
+  bar.append(limitNote);
   const updateNav = () => {
     const overflow = tabs.scrollWidth > tabs.clientWidth + 1;
     bar.classList.toggle("overflow", overflow);

@@ -1303,3 +1303,34 @@ test("郵件分頁：連上 Azure DevOps 時可以用主旨和內文建立工作
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("Excel 檔太大只顯示前面一部分時：提示在最下面那一列，不在表格上面；切到完整的工作表就不顯示", async () => {
+  const zip = await JSZip.loadAsync(Buffer.from(await excelFile(), "base64"));
+  const path = "xl/worksheets/sheet1.xml";
+  const xml = await zip.file(path).async("string");
+  zip.file(path, xml.replace("</sheetData>", '<row r="2500"><c r="A2500"><v>1</v></c></row></sheetData>'));
+  const { page, context, errors } = await open({
+    desktop: {
+      startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
+      list_dir: { $by: "path", values: { [ROOT]: [entry("設備清單.xlsx")] } },
+      read_office: { $base64: (await zip.generateAsync({ type: "nodebuffer" })).toString("base64") },
+    },
+  });
+  await row(page, "設備清單.xlsx").click();
+  const note = page.locator(".office-view .office-sheet-bar .office-sheet-limit");
+  await note.waitFor();
+  assert.equal(await note.textContent(), "只顯示前 2000 列、200 欄");
+  assert.match(await note.getAttribute("title"), /完整內容請用預設的程式開啟/);
+  assert.equal(await page.locator(".office-view .office-sheet > :not(table)").count(), 0, "表格上面沒有別的東西");
+  // 很窄的視窗：提示留在視窗內，頁籤照樣點得到。
+  for (const width of [1280, 700]) {
+    await page.setViewportSize({ width, height: 720 });
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${width}.png` });
+    const box = await note.boundingBox();
+    assert.ok(box.x + box.width <= width && box.y + box.height <= 720, JSON.stringify(box));
+  }
+  await page.locator(".office-view .office-sheet-tabs button", { hasText: "摘要" }).click();
+  assert.equal(await note.isVisible(), false);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
