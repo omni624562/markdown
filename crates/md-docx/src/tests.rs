@@ -63,6 +63,24 @@ fn headings_get_bookmarks_and_internal_links() {
 }
 
 #[test]
+fn links_to_chinese_file_names_do_not_break_export() {
+    for url in [
+        "規格書說明.md",
+        "文件/規格書.md",
+        "abc規格書.md",
+        "a規格書說明.md",
+        "ab規格書說明.md",
+    ] {
+        let doc = document(&format!("[規格]({url}) 結尾"));
+        assert!(doc.contains("規格"), "{url}");
+        assert!(doc.contains("結尾"), "{url}");
+        assert!(!doc.contains("<w:hyperlink"), "{url}：只有網址才做成連結");
+    }
+    assert!(document("[甲](MAILTO:ming@ado.test)").contains("<w:hyperlink r:id="));
+    assert!(document("[甲](HTTP://ado.test/規格)").contains("<w:hyperlink r:id="));
+}
+
+#[test]
 fn inline_formatting() {
     let doc = document(
         "**粗**、*斜*、~~刪~~、`code`、<u>底線</u>、<mark>螢光</mark>、x<sup>2</sup>、$E=mc^2$",

@@ -222,7 +222,8 @@ fn format_node<'a>(
 fn is_img_tag(literal: &str) -> bool {
     let t = literal.trim();
     t.len() > 5
-        && t[..4].eq_ignore_ascii_case("<img")
+        // 不能直接切前 4 個位元組：`<?中文?>` 會切在字的中間而出錯。
+        && t.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("<img"))
         && t[4..].starts_with(|c: char| c.is_whitespace() || c == '/')
         && t.ends_with('>')
 }
@@ -630,4 +631,19 @@ fn plain_text<'a>(root: Node<'a>) -> String {
     let mut out = String::new();
     walk(root, &mut out);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_img_tag;
+
+    #[test]
+    fn img_tag_check_handles_chinese() {
+        assert!(is_img_tag("<img src=\"a.png\">"));
+        assert!(is_img_tag("<IMG/src=a>"));
+        // 切在中文字中間的不能出錯（預覽會整個變空白）。
+        for literal in ["<?中文?>", "<中文字>", "<a中文>", "<!中文>", "<im中>"] {
+            assert!(!is_img_tag(literal), "{literal}");
+        }
+    }
 }
