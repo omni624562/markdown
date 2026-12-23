@@ -155,6 +155,11 @@ export interface Settings {
   panelStyle: "joined" | "spaced";
   /** 介面大小（百分比，桌面版）：整個視窗一起放大或縮小，和文件的字級分開。 */
   uiScale: UiScale;
+  /**
+   * 工作項目與 Wiki 頁面裡的截圖照哪個螢幕的縮放比例換算大小（桌面版，見 ui/capture-size.ts）：
+   * 接著的螢幕裡縮放比例最高的（通常是筆電內建的），或目前所在的螢幕。
+   */
+  imageScale: "highest" | "current";
   /** 用 KaTeX 顯示 `$…$` 數學公式。 */
   math: boolean;
   /** 顯示 ```mermaid 流程圖。 */
@@ -310,6 +315,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   tabStyle: "card",
   panelStyle: "spaced",
   uiScale: "100",
+  imageScale: "highest",
   math: true,
   mermaid: true,
   gitEnabled: true,
@@ -757,6 +763,11 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   if ("panelStyle" in input) {
     const v = input.panelStyle;
     if (v === "spaced" || v === "joined") out.panelStyle = v;
+    else problems++;
+  }
+  if ("imageScale" in input) {
+    const v = input.imageScale;
+    if (v === "highest" || v === "current") out.imageScale = v;
     else problems++;
   }
   if ("uiScale" in input) {

@@ -224,3 +224,11 @@ test("標題列的篩選捷徑顯示名稱：預設關閉，只接受布林值",
   assert.equal(bad.settings.viewShortcutNames, false);
   assert.equal(bad.problems, 1);
 });
+
+test("圖片大小照哪個螢幕：預設縮放比例最高的；不認得的值用預設", () => {
+  assert.equal(DEFAULTS.imageScale, "highest");
+  assert.equal(sanitize({ imageScale: "current" }).settings.imageScale, "current");
+  const bad = sanitize({ imageScale: "biggest" });
+  assert.equal(bad.settings.imageScale, "highest");
+  assert.equal(bad.problems, 1);
+});
