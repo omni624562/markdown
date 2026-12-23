@@ -2,6 +2,7 @@
  * 留言裡的 @（不碰畫面，方便測試）：打字時找出游標前面正在打的 `@名字`；送出時把選過的人
  * 換成 Azure DevOps 的 @ 寫法（`<a data-vss-mention="version:2.0,編號">@名字</a>`），對方才會收到通知。
  */
+import { anchorsIn, stripTags } from "./html-anchors.ts";
 
 /** 可以 @ 的人：顯示名稱與伺服器上的身分編號。 */
 export interface Mention {
@@ -87,9 +88,9 @@ export function applyMentions(html: string, people: readonly Mention[]): string 
 /** HTML 裡已經有的 @（編輯留言時保留：改完存回去還是 @）。 */
 export function mentionsIn(html: string): Mention[] {
   const out: Mention[] = [];
-  for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
-    const id = /data-vss-mention\s*=\s*["']version:[\d.]+,([^"']+)["']/i.exec(m[1])?.[1]?.trim();
-    const name = unescapeHtml(m[2].replace(/<[^>]*>/g, "")).replace(/^@/, "").trim();
+  for (const { attrs, inner } of anchorsIn(html)) {
+    const id = /data-vss-mention\s*=\s*["']version:[\d.]+,([^"']+)["']/i.exec(attrs)?.[1]?.trim();
+    const name = unescapeHtml(stripTags(inner)).replace(/^@/, "").trim();
     if (id && ID.test(id) && name && !out.some((x) => x.id === id)) out.push({ name, id });
   }
   return out;

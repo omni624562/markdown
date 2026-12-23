@@ -153,6 +153,8 @@ async function fetchWikiLatest(doc: Doc): Promise<{ content: string; etag: strin
 async function compareWikiLatest(doc: Doc): Promise<void> {
   if (doc !== app.active) return;
   const latest = await fetchWikiLatest(doc);
+  // 讀取期間切到別的分頁：不比較（不然會拿別份文件的內容來比）；提示列還在，切回來再按一次。
+  if (doc !== app.active || !doc.wiki || app.review.active) return;
   if (latest.etag) wikiServerEtag.set(doc.id, latest.etag);
   wikiNewer.delete(doc.id);
   renderWikiBar();
@@ -178,6 +180,8 @@ export async function loadWikiLatest(doc: Doc, latest?: { content: string; etag:
     return;
   }
   latest ??= await fetchWikiLatest(doc);
+  // 讀取期間切到別的分頁：不換（不然換掉的是別份文件）；提示列還在，切回來再按一次。
+  if (doc !== app.active || !doc.wiki || app.review.active) return;
   if (!latest.etag) throw new Error(t("伺服器沒有提供這一頁的版本，無法確認存回時有沒有蓋掉別人的修改，所以不能在這裡編輯。"));
   const mine = app.editor.text;
   const base = storage.load(`wiki-base:${doc.id}`);

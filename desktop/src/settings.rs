@@ -70,11 +70,41 @@ fn claude_question() -> Question {
     )
 }
 
+fn write(path: &std::path::Path, json: &str) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| tr!("無法建立設定資料夾：{e}", e = e))?;
+    }
+    crate::files::write_atomic(path, json.as_bytes()).map_err(|e| tr!("無法儲存設定：{e}", e = e))
+}
+
+/// 設定「從網路下載的檔案自動解除封鎖」。
+pub fn auto_unblock(app: &AppHandle) -> bool {
+    read_value(app).is_some_and(|v| v["officePreviewUnblock"] == true)
+}
+
+/// 使用者在系統的對話框勾了「以後一律自動解除」：直接存進設定檔。
+pub async fn set_auto_unblock(app: &AppHandle) -> Result<(), String> {
+    let _guard = SAVING.lock().await;
+    let mut value = read_value(app).unwrap_or_else(|| serde_json::json!({}));
+    value["officePreviewUnblock"] = true.into();
+    let json = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
+    write(&settings_path(app)?, &json)
+}
+
+/// 從關閉改成「從網路下載的檔案自動解除封鎖」前要問的話。
+fn unblock_question() -> Question {
+    Question::new(
+        tr!("自動解除封鎖"),
+        tr!("開啟後，工作項目的附件等從網路下載的檔案不再詢問，直接解除封鎖，Office 不會再用受保護的檢視開啟它們。要開啟嗎？"),
+    )
+}
+
 /// 目前已經開啟的「AI 協作」與「Claude API 助理」（從關閉改成開啟時才要確認）。
 #[derive(Clone, Copy, Default)]
 struct AiOn {
     ai: bool,
     claude: bool,
+    unblock: bool,
 }
 
 /// 檢查這次要存的設定：從關閉改成開啟的「啟用 AI 協作」「Claude API 助理」與整合功能（`off` 是目前關掉的），
@@ -99,6 +129,10 @@ where
         value["claudeApiEnabled"] = serde_json::Value::Bool(false);
         accepted = false;
     }
+    if value["officePreviewUnblock"] == true && !on.unblock && !ask(unblock_question()).await {
+        value["officePreviewUnblock"] = serde_json::Value::Bool(false);
+        accepted = false;
+    }
     let turned_on = crate::features::turned_on(off, value);
     if let Some(q) = crate::features::enable_question(&turned_on) {
         if !ask(q).await {
@@ -109,8 +143,12 @@ where
     accepted
 }
 
+/// 一次只存一份，確認對話框不會重複跳出。
+static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// 儲存設定。從關閉改成「啟用 AI 協作」「Claude API 助理」，或重新開啟關掉的整合功能（Git、Azure DevOps、遠端資料夾）時，
 /// 用系統的對話框再確認一次；使用者拒絕的項目存成關閉，並回傳 `false`（前端會把開關改回去）。
+/// 存了地端模型的 API 金鑰時，把網址換到另一台伺服器也要確認。
 /// 內容不是 JSON 物件時不存（壞掉的設定檔會讓關掉的功能全部變回開啟）。
 #[tauri::command]
 pub async fn save_settings(
@@ -118,8 +156,6 @@ pub async fn save_settings(
     window: tauri::Window,
     json: String,
 ) -> Result<bool, String> {
-    // 一次只存一份，確認對話框不會重複跳出。
-    static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _guard = SAVING.lock().await;
     let path = settings_path(&app)?;
     let mut value = serde_json::from_str::<serde_json::Value>(&json)
@@ -136,21 +172,27 @@ pub async fn save_settings(
         claude: current
             .as_ref()
             .is_some_and(|v| v["claudeApiEnabled"] == true),
+        unblock: current
+            .as_ref()
+            .is_some_and(|v| v["officePreviewUnblock"] == true),
     };
-    let accepted = review(&mut value, on, &off, |q| {
+    let mut accepted = review(&mut value, on, &off, |q| {
         crate::confirm::confirm(&window, Some(q))
     })
     .await;
+    // 存了地端模型的 API 金鑰時，換伺服器要確認；拒絕時網址維持原本的。
+    let old = current.unwrap_or_default();
+    let question = crate::local_model::server_question(&old, &value, crate::local_model::has_key());
+    if !crate::confirm::confirm(&window, question).await {
+        value["localModelUrl"] = old["localModelUrl"].as_str().unwrap_or_default().into();
+        accepted = false;
+    }
     let json = if accepted {
         json
     } else {
         serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?
     };
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).map_err(|e| tr!("無法建立設定資料夾：{e}", e = e))?;
-    }
-    crate::files::write_atomic(&path, json.as_bytes())
-        .map_err(|e| tr!("無法儲存設定：{e}", e = e))?;
+    write(&path, &json)?;
     // 整合功能的開關立刻生效（關掉的功能，原生指令從現在起一律拒絕）。
     if let Some(features) = app.try_state::<Features>() {
         features.update(Some(&value));
@@ -174,6 +216,7 @@ mod tests {
         let on = AiOn {
             ai: ai_on,
             claude: true,
+            unblock: false,
         };
         let accepted = review(value, on, off, |q| {
             let mut asked = asked.borrow_mut();
@@ -231,9 +274,20 @@ mod tests {
         let on = AiOn {
             ai: false,
             claude: true,
+            unblock: true,
         };
+        v["officePreviewUnblock"] = true.into();
         assert!(review(&mut v, on, &[], |_| async { false }).await);
         assert_eq!(v["claudeApiEnabled"], true);
+    }
+
+    #[tokio::test]
+    async fn turning_on_auto_unblock_is_confirmed() {
+        let mut v = serde_json::json!({ "officePreviewUnblock": true });
+        let (ok, asked) = run(&mut v, true, &[], &[false]).await;
+        assert!(!ok);
+        assert_eq!(asked, ["自動解除封鎖"]);
+        assert_eq!(v["officePreviewUnblock"], false);
     }
 
     #[tokio::test]

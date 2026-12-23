@@ -14,7 +14,6 @@ import { basename, folderLabel } from "../paths.ts";
 import { fileLink } from "../file-link.ts";
 import { fileSize } from "../attachments.ts";
 import { bytesToBase64 } from "../files.ts";
-import { choose } from "../ui/choice.ts";
 import { icon } from "../ui/icons.ts";
 import { setupMenu } from "../ui/menu.ts";
 import { announce, copied } from "../ui/toast.ts";
@@ -640,8 +639,7 @@ async function offerPreview(path: string, tools: HTMLElement, hide: HTMLElement[
   if (blocked) {
     // 從網路下載的檔案（例如附件）：Windows 不讓預覽（和檔案總管一樣），不去試；使用者確認後才解除封鎖。
     // 設定了「自動解除封鎖」時直接解除（只有使用者自己開啟這個設定）。
-    if (app.settings.value.officePreviewUnblock && app.settings.value.officePreview && start) {
-      await unblockPreview(path);
+    if (app.settings.value.officePreviewUnblock && app.settings.value.officePreview && start && (await unblockPreview(path))) {
       await setMode(true);
       return;
     }
@@ -650,8 +648,7 @@ async function offerPreview(path: string, tools: HTMLElement, hide: HTMLElement[
       // 先顯示內建檢視：不用一開始就說明封鎖，按「改用 Office 預覽」時才問（設定了自動解除封鎖就直接解除）。
       askUnblock = async () => {
         askUnblock = null;
-        if (app.settings.value.officePreviewUnblock) {
-          await unblockPreview(path);
+        if (app.settings.value.officePreviewUnblock && (await unblockPreview(path))) {
           await setMode(true);
           return;
         }
@@ -666,27 +663,15 @@ async function offerPreview(path: string, tools: HTMLElement, hide: HTMLElement[
 
   /** 說明檔案被封鎖，給一個「解除封鎖並預覽…」按鈕。 */
   async function explainBlocked(): Promise<void> {
-    const unblock = async () => {
-      await unblockPreview(path);
+    toggle.disabled = true;
+    note.textContent = t("這個檔案是從網路下載的，Windows 不允許預覽。");
+    const button = barButton("lock-open", t("解除封鎖並預覽…"), "office-preview-unblock", async () => {
+      // 原生端用系統的對話框確認（可以勾「以後一律自動解除」）。
+      if (!(await unblockPreview(path))) return;
       button.remove();
       note.textContent = "";
       toggle.disabled = false;
       await setMode(true);
-    };
-    toggle.disabled = true;
-    note.textContent = t("這個檔案是從網路下載的，Windows 不允許預覽。");
-    const button = barButton("lock-open", t("解除封鎖並預覽…"), "office-preview-unblock", async () => {
-      const ok = await choose(
-        t("解除封鎖？"),
-        t("解除封鎖後，這個檔案會被當成你自己電腦上的檔案，Office 會直接開啟它的內容（和檔案總管「內容」裡的「解除封鎖」一樣）。只解除你信任的檔案。"),
-        [
-          { id: "unblock", label: t("解除封鎖並預覽") },
-          { id: "always", label: t("以後一律自動解除"), danger: true },
-          { id: "cancel", label: t("取消"), primary: true },
-        ],
-      );
-      if (ok === "always") app.settings.update({ officePreviewUnblock: true });
-      if (ok === "unblock" || ok === "always") await unblock();
     });
     note.after(button);
   }

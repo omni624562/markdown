@@ -23,6 +23,7 @@ import { anchorItems, closeItemsWhere, itemSlot, openItem, openNextBeside, tabOr
 import { forgetListCopies, withOfflineCopy } from "./offline-copies.ts";
 import { adoMe, wikiCheckedAt, wikiNewer, renderWikiBar } from "./wiki-edit.ts";
 import { wikiPanel, barShortcuts, setBarShortcuts, openBarShortcut } from "./work-items-panel.ts";
+import { markSaved } from "./autosave.ts";
 import { app } from "./context.ts";
 import { askNewWikiPage } from "./wiki-new-page.ts";
 import { backlinkWarning } from "./wiki-backlinks.ts";
@@ -357,6 +358,8 @@ export async function createWikiPage(wiki: AdoWiki, parent: string | null): Prom
 export async function deleteWikiPage(wiki: AdoWiki, path: string): Promise<void> {
   const name = pageName(path);
   const inside = (p: string) => p === path || p.startsWith(`${path}/`);
+  // 現在的版本：確認之後再比一次，這段時間被別人改過就不刪（讀不到時不比）。
+  const seen = desktop!.adoWikiPageEtag(wiki, path).catch(() => null);
   // 子頁面數：Wiki 面板上沒有這個 Wiki 時另外讀它的頁面樹（讀不到就不寫數字）。
   const pages =
     wikiPanel?.pagesOf(wiki.id) ??
@@ -379,7 +382,7 @@ export async function deleteWikiPage(wiki: AdoWiki, path: string): Promise<void>
     { id: "cancel", label: t("取消"), primary: true },
   ]);
   if (choice !== "delete") return;
-  await desktop!.adoWikiDelete(wiki, path);
+  await desktop!.adoWikiDelete(wiki, path, (await seen) ?? null);
   announce(t("已刪除 Wiki 頁面「{name}」", { name }));
   // 開著的是這一頁或子頁面時關閉；圖示列上的捷徑一併拿掉。
   closeItemsWhere((key) => {
@@ -406,7 +409,7 @@ export async function saveWikiPage(text: string, force: boolean): Promise<{ name
   wikiNewer.delete(doc.id);
   doc.wiki = { ...target, etag: out.etag ?? target.etag };
   storage.save(`wiki-base:${doc.id}`, text);
-  app.setBaseline(text, true);
+  markSaved(doc, text);
   app.persistSession();
   app.renderTabs();
   renderWikiBar();

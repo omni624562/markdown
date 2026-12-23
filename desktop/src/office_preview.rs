@@ -80,12 +80,50 @@ pub async fn office_preview_blocked(app: AppHandle, path: String) -> bool {
         .unwrap_or(false)
 }
 
-/// 拿掉檔案「從網路下載」的標記（使用者確認過才呼叫；和檔案總管「內容」裡的「解除封鎖」一樣）。
-/// 只限 [`crate::workspace::office_target`] 允許的檔案。
+/// [`office_preview_unblock`] 的結果。
+#[derive(serde::Serialize, Debug, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub enum Unblocked {
+    /// 使用者沒有答應，檔案維持原樣。
+    Cancelled,
+    Once,
+    /// 解除了，而且以後一律自動解除（設定已經存好）。
+    Always,
+}
+
+/// 拿掉檔案「從網路下載」的標記（和檔案總管「內容」裡的「解除封鎖」一樣）。
+/// 先用系統的對話框確認：這個標記是 Office 受保護的檢視的依據，不能只靠網頁自己的對話框。
+/// 使用者設定了「自動解除封鎖」時不問。只限 [`crate::workspace::office_target`] 允許的檔案。
 #[tauri::command]
-pub async fn office_preview_unblock(app: AppHandle, path: String) -> Result<(), String> {
+pub async fn office_preview_unblock(
+    app: AppHandle,
+    window: tauri::Window,
+    path: String,
+) -> Result<Unblocked, String> {
     let target = crate::workspace::office_target(&app, std::path::Path::new(&path))?;
-    crate::io::blocking(move || unblock(&target)).await
+    let mut result = Unblocked::Once;
+    if !crate::settings::auto_unblock(&app) {
+        let name = target
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let question = crate::confirm::Question::new(
+            tr!("解除封鎖「{name}」？", name = name),
+            tr!("解除封鎖後，這個檔案會被當成你自己電腦上的檔案，Office 會直接開啟它的內容（和檔案總管「內容」裡的「解除封鎖」一樣）。只解除你信任的檔案。"),
+        );
+        let always = Some((tr!("以後一律自動解除"), false));
+        match crate::confirm::choose(&window, question, tr!("解除封鎖並預覽"), always).await
+        {
+            None => return Ok(Unblocked::Cancelled),
+            Some(false) => {}
+            Some(true) => {
+                crate::settings::set_auto_unblock(&app).await?;
+                result = Unblocked::Always;
+            }
+        }
+    }
+    crate::io::blocking(move || unblock(&target)).await?;
+    Ok(result)
 }
 
 /// 檔案有沒有 Windows 的「從網路下載」標記（`Zone.Identifier` 資料流的 ZoneId 是 3 網際網路或 4 限制的網站）。
@@ -549,12 +587,20 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
-    use super::{extension, internet_zone};
+    use super::{extension, internet_zone, Unblocked};
 
     #[test]
     fn extension_is_lowercase_with_dot() {
         assert_eq!(extension(r"C:\Users\me\報表.XLSX"), ".xlsx");
         assert_eq!(extension("/tmp/無副檔名"), "");
+    }
+
+    #[test]
+    fn unblock_results_match_the_front_end() {
+        let json = |u: Unblocked| serde_json::to_string(&u).unwrap();
+        assert_eq!(json(Unblocked::Cancelled), "\"cancelled\"");
+        assert_eq!(json(Unblocked::Once), "\"once\"");
+        assert_eq!(json(Unblocked::Always), "\"always\"");
     }
 
     #[test]

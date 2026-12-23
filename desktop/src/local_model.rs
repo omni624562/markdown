@@ -108,9 +108,13 @@ fn key() -> Option<String> {
     crate::secrets::get(KEY_SERVICE, KEY_ID).or_else(|| MEMORY_KEY.lock().clone())
 }
 
+pub fn has_key() -> bool {
+    key().is_some()
+}
+
 #[tauri::command]
 pub fn local_model_key_status() -> bool {
-    key().is_some()
+    has_key()
 }
 
 #[tauri::command]
@@ -152,6 +156,37 @@ fn agent(no_proxy: bool) -> ureq::Agent {
         builder = builder.proxy(None);
     }
     builder.build().new_agent()
+}
+
+/// 網址裡的伺服器（`http://主機:連接埠`，小寫）；格式不對時是空的。
+fn server(settings: &serde_json::Value) -> String {
+    let base = settings["localModelUrl"].as_str().and_then(base_url);
+    let base = base.unwrap_or_default().to_ascii_lowercase();
+    let rest = base.find("://").map_or(0, |i| i + 3);
+    let end = base[rest..]
+        .find(['/', '\\', '?', '#'])
+        .map_or(base.len(), |i| rest + i);
+    base[..end].to_string()
+}
+
+/// 存了 API 金鑰時，把網址換到另一台伺服器要問的話：之後金鑰和對話都會送到那裡。
+/// 網頁可能顯示不可信的內容，不能讓它自己改網址就把金鑰帶走。沒有金鑰、還是同一台時不問。
+pub fn server_question(
+    old: &serde_json::Value,
+    new: &serde_json::Value,
+    has_key: bool,
+) -> Option<crate::confirm::Question> {
+    let (from, to) = (server(old), server(new));
+    if !has_key || to.is_empty() || from == to {
+        return None;
+    }
+    Some(crate::confirm::Question::new(
+        tr!("更換地端模型的伺服器"),
+        tr!(
+            "之後問地端模型的內容和存好的 API 金鑰都會送到 {server}。要更換嗎？",
+            server = to
+        ),
+    ))
 }
 
 fn with_key<B>(req: ureq::RequestBuilder<B>) -> ureq::RequestBuilder<B> {
@@ -589,6 +624,32 @@ mod tests {
             doc: None,
             notes: vec![],
         }
+    }
+
+    #[test]
+    fn moving_the_key_to_another_server_is_confirmed() {
+        let v = |url: &str| serde_json::json!({ "localModelUrl": url });
+        let ask = |a: &str, b: &str| server_question(&v(a), &v(b), true).is_some();
+        let old = "http://llm.test:8000/v1";
+        // 同一台伺服器（路徑、大小寫、結尾的 / 不同）：不問。
+        for same in [old, "http://LLM.test:8000/v1/", "http://llm.test:8000/api"] {
+            assert!(!ask(old, same), "{same}");
+        }
+        for other in [
+            "http://llm.test:9000/v1",
+            "https://llm.test:8000/v1",
+            "http://llm.test:8000@other.test/v1",
+            "http://other.test/?http://llm.test:8000/v1",
+        ] {
+            assert!(ask(old, other), "{other}");
+        }
+        // 先清空再填別的，一樣要問；清空本身不問。
+        assert!(!ask(old, ""));
+        assert!(ask("", old));
+        // 沒有金鑰：不問。
+        assert!(server_question(&v(old), &v("http://other.test"), false).is_none());
+        let q = server_question(&v(old), &v("http://other.test/v1"), true).unwrap();
+        assert!(q.message.contains("http://other.test"));
     }
 
     #[test]

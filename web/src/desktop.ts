@@ -1412,7 +1412,7 @@ function bridge(core: TauriCore, event: TauriEvent) {
     /** 檔案有「從網路下載」的標記（例如工作項目的附件），Windows 不讓預覽時是 true。 */
     officePreviewBlocked: (path: string) => core.invoke<boolean>("office_preview_blocked", { path }),
     /** 拿掉「從網路下載」的標記（使用者確認過才呼叫；和檔案總管的「解除封鎖」一樣）。 */
-    officePreviewUnblock: (path: string) => core.invoke<void>("office_preview_unblock", { path }),
+    officePreviewUnblock: (path: string) => core.invoke<"cancelled" | "once" | "always">("office_preview_unblock", { path }),
     /**
      * 準備在分頁裡檢視 PDF、Office 文件（授權和 `readOffice`、`openWithDefault` 一樣）：回傳大小，以及這次複製過、
      * 可以直接用的暫存檔（`local`），或要先複製（`copy`）；兩者都沒有時照原本的方式直接開（小檔案）。
@@ -1498,7 +1498,7 @@ function bridge(core: TauriCore, event: TauriEvent) {
     adoWikiCreate: (w: AdoWiki, path: string, content: string) =>
       core.invoke<string | null>("ado_wiki_create", { projectId: w.projectId, wikiId: w.id, path, content }),
     /** 刪除 Wiki 頁面（子頁面一起刪除）。 */
-    adoWikiDelete: (w: AdoWiki, path: string) => core.invoke<void>("ado_wiki_delete", { projectId: w.projectId, wikiId: w.id, path }),
+    adoWikiDelete: (w: AdoWiki, path: string, etag: string | null) => core.invoke<void>("ado_wiki_delete", { projectId: w.projectId, wikiId: w.id, path, etag }),
     /** 搬移頁面或調整順序（`newPath` 和 `path` 一樣時只調整順序；`newOrder` 從 0 算起，是搬完之後的位置）。 */
     adoWikiMove: (w: AdoWiki, path: string, newPath: string, newOrder?: number) =>
       core.invoke<void>("ado_wiki_move", { projectId: w.projectId, wikiId: w.id, path, newPath, newOrder: newOrder ?? null }),

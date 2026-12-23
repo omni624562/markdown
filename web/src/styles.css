@@ -4297,6 +4297,9 @@ img.capture-size { width: min(var(--pixels) / var(--here-scale, 1), max(var(--ca
 .issue-body .ado-edit { display: flex; flex-direction: column; gap: 6px; }
 .issue-body .ado-edit-note { display: flex; gap: 6px; align-items: center; margin: 0; padding: 6px 10px; border-radius: 6px; background: light-dark(#fff7e6, #3a2f1a); color: light-dark(#8a5a00, #f0c674); font-size: 12.5px; }
 .issue-body .ado-edit-note .icon { flex: none; width: 14px; height: 14px; }
+.issue-body .ado-edit-latest { margin: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; }
+.issue-body .ado-edit-latest > summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
+.issue-body .ado-edit-latest[open] > summary { margin-bottom: 6px; }
 /* 助理的回答放進來的：說明改成淡綠色（和編輯框裡標出來的文字同一個顏色）。 */
 /* 「放進工作項目 ▾」：游標移到選項上，要放進去的區塊框起來；從助理拖過來時，放得下的區塊是虛線框，游標所在的那一個填色。 */
 .issue-body .ado-sec { transition: box-shadow 0.12s, outline-color 0.12s; }

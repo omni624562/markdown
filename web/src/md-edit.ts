@@ -2,6 +2,7 @@
  * 工作項目編輯框（Markdown 的文字框）工具列的動作：粗體、清單、縮排、連結、表格、# 連結工作項目。
  * 只處理文字與選取範圍（不碰畫面，方便測試）；畫面在 app/md-toolbar.ts。
  */
+import { anchorsIn, stripTags } from "./html-anchors.ts";
 
 /** 改完的文字與新的選取範圍。 */
 export interface TextEdit {
@@ -252,11 +253,11 @@ export function stripHeadingAnchors(html: string): string {
 /** HTML 裡已經有的工作項目連結（`#編號`）：編輯時保留，存回去還是連結。 */
 export function workItemLinksIn(html: string): WorkItemLink[] {
   const out: WorkItemLink[] = [];
-  for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
-    const text = m[2].replace(/<[^>]*>/g, "").trim();
-    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(m[1])?.[1]?.replace(/&amp;/g, "&");
+  for (const { attrs, inner } of anchorsIn(html)) {
+    const text = stripTags(inner).trim();
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(attrs)?.[1]?.replace(/&amp;/g, "&");
     // 「#123」，或網頁上提到的「Task 123: 標題」（有提及的標記，編號在網址裡）。
-    const id = /^#(\d+)$/.exec(text)?.[1] ?? (/data-vss-mention/i.test(m[1]) ? /\/_workitems\/edit\/(\d+)/i.exec(href ?? "")?.[1] : undefined);
+    const id = /^#(\d+)$/.exec(text)?.[1] ?? (/data-vss-mention/i.test(attrs) ? /\/_workitems\/edit\/(\d+)/i.exec(href ?? "")?.[1] : undefined);
     if (id && href && SAFE_URL.test(href) && !out.some((x) => x.id === Number(id))) out.push({ id: Number(id), url: href });
   }
   return out;

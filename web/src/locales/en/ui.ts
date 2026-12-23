@@ -750,6 +750,12 @@ export const ui: Record<string, Translation> = {
   "編輯「{name}」": "Edit \"{name}\"",
   "這段有文字顏色、字型或合併儲存格，存回後會變成一般格式。": "This section has text colors, fonts, or merged cells; they become plain formatting when saved.",
   "接著改上次還沒儲存的內容。": "Continuing your unsaved changes.",
+  "你改到一半時，別人也改了這一段。下面是你的草稿；儲存會蓋掉新的內容。": "Someone else changed this section while you were editing. This is your draft. Saving it overwrites the newer content.",
+  "伺服器上最新的內容": "Latest content on the server",
+  "要蓋掉別人的修改嗎？": "Overwrite someone else's changes?",
+  "你改到一半時，別人也改了「{name}」。儲存後會換成你的版本；要保留兩邊的內容，先取消，把「伺服器上最新的內容」裡需要的部分加進來。":
+    "Someone else also changed \"{name}\" while you were editing. Saving replaces it with your version. To keep both, cancel and copy what you need from \"Latest content on the server\".",
+  "用我的版本蓋掉": "Overwrite with my version",
   "可以貼上圖片；Ctrl+Enter 儲存，Esc 取消": "You can paste images; Ctrl+Enter saves, Esc cancels",
   "程式碼": "Code",
   "插入圖片…": "Insert Image…",

@@ -196,6 +196,8 @@ fn classify(s: git2::Status) -> Option<FileStatus> {
 ///   否則切換分支、合併時檔案會寫到別的地方（例如 Windows 的「啟動」資料夾）。
 /// - `.git` 是檔案（`gitdir: …` 指標）時，不能指到網路位置（`\\主機\…`）：
 ///   光是讀取就會連過去，可能洩漏 Windows 登入的雜湊值。資料夾本身就在網路磁碟上時不限制。
+/// - `.git` 裡的 `commondir`、`objects/info/alternates` 與設定檔的 `include`、`excludesFile` 等也一樣
+///   （見 [`crate::git_paths`]）：libgit2 一開啟就會去讀。
 ///
 /// 別人分享的資料夾可能帶著設計過的 `.git`，所以每次開啟都檢查。
 pub(crate) fn open(dir: &Path) -> Result<Repository, String> {
@@ -203,12 +205,19 @@ pub(crate) fn open(dir: &Path) -> Result<Repository, String> {
     let unsafe_repo = || {
         tr!("這個資料夾的 Git 設定會把檔案寫到資料夾以外的地方（core.worktree 或 gitdir），為了安全不使用。")
     };
+    // 用 symlink_metadata：`.git` 是連結時先看它指到哪裡，不要直接連過去。
     let base = dir
         .ancestors()
-        .find(|d| d.join(".git").exists())
+        .find(|d| std::fs::symlink_metadata(d.join(".git")).is_ok())
         .ok_or_else(not_repo)?;
     let on_network = crate::io::is_network_path(base);
     let dot_git = base.join(".git");
+    if !on_network
+        && std::fs::read_link(&dot_git).is_ok_and(|to| looks_remote(&to.to_string_lossy()))
+    {
+        return Err(unsafe_repo());
+    }
+    let mut git_dir = dot_git.clone();
     if dot_git.is_file() {
         let text = std::fs::read_to_string(&dot_git).map_err(|_| not_repo())?;
         let target = text
@@ -219,6 +228,12 @@ pub(crate) fn open(dir: &Path) -> Result<Repository, String> {
         if !on_network && looks_remote(target) {
             return Err(unsafe_repo());
         }
+        git_dir = base.join(target);
+    }
+    if !on_network && !crate::git_paths::all_local(&git_dir) {
+        return Err(tr!(
+            "這個資料夾的 Git 設定指到網路上的位置（commondir、alternates 或設定檔裡的路徑），為了安全不使用。"
+        ));
     }
     let repo = Repository::open(base).map_err(|_| not_repo())?;
     if !on_network && crate::io::is_network_path(repo.path()) {
@@ -235,7 +250,7 @@ pub(crate) fn open(dir: &Path) -> Result<Repository, String> {
 
 /// 網路位置：UNC 路徑（`\\主機\…`、`//主機/…`、`\/主機/…`、`\\?\UNC\…`）、裝置路徑，
 /// 或 Windows 對應的網路磁碟機。只看字串，不碰檔案系統（見 [`crate::lexical::looks_remote`]）。
-fn looks_remote(path: &str) -> bool {
+pub(crate) fn looks_remote(path: &str) -> bool {
     crate::lexical::looks_remote(path) || crate::io::is_network_path(Path::new(path))
 }
 
@@ -501,7 +516,7 @@ pub fn restore_at(dir: &Path, file: &str) -> Result<(), String> {
         _ => return Err(tr!("這個檔案不在目前的資料夾裡：{path}", path = file)),
     };
     let mut co = git2::build::CheckoutBuilder::new();
-    co.force().path(&rel);
+    co.force().path(&rel).map_err(err)?;
     repo.checkout_head(Some(&mut co)).map_err(err)
 }
 
@@ -709,7 +724,7 @@ fn proxy(url: &str) -> ProxyOptions<'static> {
         .ok()
         .and_then(|c| c.get_string("http.proxy").ok());
     if let Some(proxy) = pick_proxy(url, global, |k| std::env::var(k).ok()) {
-        p.url(&proxy);
+        let _ = p.url(&proxy); // 只有網址裡有 NUL 字元才會失敗
     }
     p
 }
@@ -782,6 +797,21 @@ fn remote_url(repo: &Repository, name: &str) -> Result<String, String> {
         .to_string();
     require_https(&url)?;
     Ok(url)
+}
+
+/// 推送用的網址。`.git/config` 可以另外設定推送的位置（`remote.<名稱>.pushurl`、`url.<…>.pushInsteadOf`）：
+/// 畫面上顯示、檢查過的是 `url`，內容卻會送到別的地方。兩個不一樣時不推送。
+fn push_url(repo: &Repository, name: &str) -> Result<String, String> {
+    let url = remote_url(repo, name)?;
+    let remote = repo.find_remote(name).map_err(err)?;
+    match remote.pushurl().map_err(err)? {
+        Some(push) if push != url => Err(tr!(
+            "這個儲存庫把推送的位置另外設成 {push}（和遠端網址 {url} 不同），為了安全不推送。請確認 .git/config 裡的 pushurl",
+            push = crate::git_files::display_remote(push),
+            url = crate::git_files::display_remote(&url)
+        )),
+        _ => Ok(url),
+    }
 }
 
 fn count_between(repo: &Repository, from: Option<Oid>, to: Oid) -> usize {
@@ -907,7 +937,7 @@ pub fn pull_at(dir: &Path, auth: &Auth, who: Option<&Identity>) -> Result<String
 pub fn push_at(dir: &Path, auth: &Auth) -> Result<String, String> {
     let repo = open(dir)?;
     let (branch, remote_name, merge) = tracking(&repo)?;
-    let url = remote_url(&repo, &remote_name)?;
+    let url = push_url(&repo, &remote_name)?;
     let local = format!("refs/heads/{branch}");
     if repo.refname_to_id(&local).is_err() {
         return Err(tr!("還沒有任何提交，請先提交再推送"));
@@ -982,7 +1012,7 @@ pub fn publish_at(
         Err(e) if dir.ancestors().any(|d| d.join(".git").exists()) => return Err(e),
         Err(_) => {
             let mut opts = git2::RepositoryInitOptions::new();
-            opts.initial_head("main");
+            opts.initial_head("main").map_err(err)?;
             Repository::init_opts(dir, &opts)
                 .map_err(|e| tr!("無法建立 Git 儲存庫：{e}", e = e.message()))?
         }
@@ -992,6 +1022,19 @@ pub fn publish_at(
         Err(_) => {
             repo.remote("origin", url).map_err(err)?;
         }
+    }
+    // 之前留下的推送位置不能沿用：使用者答應的是上傳到 `url`。
+    match repo.remote_set_pushurl("origin", None) {
+        Err(e) if e.code() != ErrorCode::NotFound => return Err(err(e)),
+        _ => {}
+    }
+    let actual = origin_url(&repo).unwrap_or_default();
+    if actual != url {
+        // `url.<…>.insteadOf` 把網址換成別的了。
+        return Err(tr!(
+            "這個資料夾的 Git 設定會把遠端網址換成 {actual}，為了安全不上傳。請確認 .git/config 裡的 insteadOf",
+            actual = crate::git_files::display_remote(&actual)
+        ));
     }
     drop(repo);
     match commit_at(dir, &tr!("初始版本"), who, None) {
@@ -1165,6 +1208,24 @@ mod tests {
         fs::write(pointer.join(".git"), "gitdir: \\\\attacker\\share\n").unwrap();
         assert!(open(&pointer).err().unwrap().contains("gitdir"));
         assert!(open(&temp("open-none")).is_err());
+        // `.git` 裡的檔案指到網路位置：也不讀取。
+        for (file, text) in [
+            ("commondir", "//attacker/share/repo\n"),
+            ("objects/info/alternates", "//attacker/share/objects\n"),
+            ("config", "[include]\n\tpath = //attacker/share/config\n"),
+            (
+                "config",
+                "[core]\n\texcludesFile = //attacker/share/ignore\n",
+            ),
+        ] {
+            let dir = temp("open-paths");
+            Repository::init(&dir).unwrap();
+            assert!(open(&dir).is_ok());
+            fs::create_dir_all(dir.join(".git/objects/info")).unwrap();
+            fs::write(dir.join(".git").join(file), text).unwrap();
+            assert!(open(&dir).err().unwrap().contains("網路"), "{file}");
+            let _ = fs::remove_dir_all(dir);
+        }
         for d in [ok, evil, elsewhere, pointer] {
             let _ = fs::remove_dir_all(d);
         }
@@ -1224,7 +1285,7 @@ mod tests {
 
     fn init(dir: &Path) {
         let mut opts = git2::RepositoryInitOptions::new();
-        opts.initial_head("main");
+        opts.initial_head("main").unwrap();
         Repository::init_opts(dir, &opts).unwrap();
     }
 
@@ -1394,10 +1455,70 @@ mod tests {
     }
 
     #[test]
+    fn never_pushes_to_a_different_push_url() {
+        let bare = |name: &str| {
+            let dir = temp(name);
+            let mut opts = git2::RepositoryInitOptions::new();
+            opts.bare(true);
+            let _ = opts.initial_head("main");
+            Repository::init_opts(&dir, &opts).unwrap();
+            dir
+        };
+        let empty = |dir: &Path| {
+            Repository::open(dir)
+                .unwrap()
+                .refname_to_id("refs/heads/main")
+                .is_err()
+        };
+        let (good, evil) = (bare("push-good"), bare("push-evil"));
+        let none = Auth::default();
+        let a = temp("push-a");
+        fs::write(a.join("週報.md"), "# 週報\n").unwrap();
+        let mut opts = git2::RepositoryInitOptions::new();
+        let _ = opts.initial_head("main");
+        let repo = Repository::init_opts(&a, &opts).unwrap();
+        repo.remote("origin", good.to_str().unwrap()).unwrap();
+        repo.remote_set_pushurl("origin", Some(evil.to_str().unwrap()))
+            .unwrap();
+        commit_at(&a, "一", Some(&me()), None).unwrap();
+        let e = push_at(&a, &none).unwrap_err();
+        assert!(e.contains("pushurl"), "{e}");
+        assert!(empty(&good) && empty(&evil));
+        // 上傳到新的位置：之前留下的 pushurl 清掉，只送到使用者選的位置。
+        publish_at(&a, good.to_str().unwrap(), &none, Some(&me())).unwrap();
+        assert!(!empty(&good) && empty(&evil));
+        // pushurl 和 url 一樣時照常推送。
+        repo.remote_set_pushurl("origin", Some(good.to_str().unwrap()))
+            .unwrap();
+        fs::write(a.join("週報.md"), "# 週報二\n").unwrap();
+        commit_at(&a, "二", Some(&me()), None).unwrap();
+        assert_eq!(push_at(&a, &none).unwrap(), "已推送");
+        // pushInsteadOf、insteadOf 也不能把內容帶到別的地方。
+        repo.remote_set_pushurl("origin", None).unwrap();
+        let mut cfg = repo.config().unwrap();
+        let key = |k: &str| format!("url.{}.{k}", evil.to_str().unwrap());
+        cfg.set_str(&key("pushInsteadOf"), good.to_str().unwrap())
+            .unwrap();
+        fs::write(a.join("週報.md"), "# 週報三\n").unwrap();
+        commit_at(&a, "三", Some(&me()), None).unwrap();
+        assert!(push_at(&a, &none).is_err());
+        cfg.remove(&key("pushInsteadOf")).unwrap();
+        cfg.set_str(&key("insteadOf"), good.to_str().unwrap())
+            .unwrap();
+        let e = publish_at(&a, good.to_str().unwrap(), &none, Some(&me())).unwrap_err();
+        assert!(e.contains("insteadOf"), "{e}");
+        assert!(empty(&evil));
+        for d in [good, evil, a] {
+            let _ = fs::remove_dir_all(d);
+        }
+    }
+
+    #[test]
     fn commit_pull_push_round_trip() {
         let remote = temp("remote");
         let mut opts = git2::RepositoryInitOptions::new();
-        opts.initial_head("main").bare(true);
+        opts.bare(true);
+        opts.initial_head("main").unwrap();
         Repository::init_opts(&remote, &opts).unwrap();
         let none = Auth::default();
 

@@ -195,3 +195,20 @@ test("圖示：設定可以改選 Gemma 的標誌或自己的圖片；移除圖�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("設定：在系統的對話框沒有答應換伺服器時，網址改回原本的（API 金鑰不會送到別的伺服器）", async () => {
+  const { page, context, errors } = await open({ desktop: { ...desktop(LOCAL), save_settings: false } });
+  await page.locator(".cm-content").focus();
+  await page.keyboard.press("Control+,");
+  const dialog = page.locator("dialog.settings[open]");
+  await dialog.locator("[role=tab]", { hasText: "地端模型" }).click();
+  const url = dialog.locator('#local-model-settings [data-key="localModelUrl"]');
+  await url.fill("http://other.test/v1");
+  await url.press("Tab");
+  await page.waitForFunction(() => document.querySelector('[data-key="localModelUrl"]').value === "http://llm.test:8000/v1");
+  const saved = (await calls(page)).filter((c) => c.cmd === "save_settings").map((c) => JSON.parse(c.args.json).localModelUrl);
+  assert.equal(saved[0], "http://other.test/v1");
+  assert.equal(saved.at(-1), "http://llm.test:8000/v1");
+  assert.deepEqual(errors, []);
+  await context.close();
+});

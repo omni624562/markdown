@@ -2429,6 +2429,20 @@ fn relation_target(r: &Value) -> Option<u64> {
     url[at + "/workitems/".len()..].parse().ok()
 }
 
+/// 關聯與附件是用「第幾個」移除的：讀完之後、送出之前別人剛好也改了，位置就會跑掉而移除錯的。
+/// 要移除東西、又還沒有檢查修訂版本時，加上「版本要和剛才讀到的一樣」。
+pub(super) fn require_same_rev(ops: &mut Vec<Value>, rev: Option<u64>) {
+    let tested = ops
+        .iter()
+        .any(|op| op["op"] == "test" && op["path"] == "/rev");
+    if let (false, true, Some(rev)) = (tested, ops.iter().any(|op| op["op"] == "remove"), rev) {
+        ops.insert(
+            0,
+            serde_json::json!({ "op": "test", "path": "/rev", "value": rev }),
+        );
+    }
+}
+
 /// 改關聯的 JSON Patch：先移除（由後往前，前面的位置才不會跑掉），再加入（加在最後）。
 /// `relations` 是工作項目目前的關聯（移除時要知道位置；已經有的關聯不重複加）。
 pub(super) fn link_ops(
@@ -2746,6 +2760,7 @@ pub async fn ado_work_item_update(
                 .map_or(&[][..], Vec::as_slice);
             ops.extend(link_ops(&change, relations, &a.url, id)?);
             carry_attachment_comments(&mut ops, &change, relations);
+            require_same_rev(&mut ops, current.get("rev").and_then(Value::as_u64));
         }
         if ops.iter().all(|op| op["op"] == "test") {
             return Ok(());

@@ -131,8 +131,14 @@ fn escape(s: &str) -> String {
     out
 }
 
+/// 最多一層包幾層。一行幾千個 `>` 這種刻意做的文件，一層一層往下處理會把堆疊用完、整個程式關掉；
+/// 超過的部分只留文字。
+const MAX_DEPTH: u32 = 100;
+
 #[derive(Clone, Copy, Default)]
 struct Style {
+    /// 格式一層包一層的層數（見 [`MAX_DEPTH`]）。
+    depth: u32,
     bold: bool,
     italics: bool,
     strike: bool,
@@ -146,6 +152,8 @@ struct Style {
 
 #[derive(Clone, Copy, Default)]
 struct Context {
+    /// 區塊一層包一層的層數（見 [`MAX_DEPTH`]）。
+    depth: u32,
     /// 引言的層數（左邊縮排加框線）。
     quote: u32,
     /// 清單的層數（0 表示不在清單裡）。
@@ -292,6 +300,13 @@ impl<'o> Writer<'o> {
     }
 
     fn children_inline<'a>(&mut self, node: Node<'a>, s: Style, out: &mut String) {
+        if s.depth >= MAX_DEPTH {
+            return self.run(&plain_text(node), s, out);
+        }
+        let s = Style {
+            depth: s.depth + 1,
+            ..s
+        };
         for c in node.children() {
             self.inline(c, s, out);
         }
@@ -358,12 +373,9 @@ impl<'o> Writer<'o> {
                         }
                         None => self.children_inline(node, s, out),
                     }
-                } else if url.len() > 7
-                    && (url[..7].eq_ignore_ascii_case("http://")
-                        || url
-                            .get(..8)
-                            .is_some_and(|p| p.eq_ignore_ascii_case("https://"))
-                        || url[..7].eq_ignore_ascii_case("mailto:"))
+                } else if ["http://", "https://", "mailto:"]
+                    .iter()
+                    .any(|p| starts_with_ignore_case(url, p) && url.len() > p.len())
                 {
                     let id = self.rel("hyperlink", escape(url), true);
                     let _ = write!(out, r#"<w:hyperlink r:id="{id}">{inner}</w:hyperlink>"#);
@@ -425,6 +437,15 @@ impl<'o> Writer<'o> {
     }
 
     fn blocks<'a>(&mut self, node: Node<'a>, ctx: Context) {
+        if ctx.depth >= MAX_DEPTH {
+            let mut runs = String::new();
+            self.run(&plain_text(node), Style::default(), &mut runs);
+            return self.para(&Self::quote_para(ctx), &runs);
+        }
+        let ctx = Context {
+            depth: ctx.depth + 1,
+            ..ctx
+        };
         let children: Vec<Node<'a>> = node.children().collect();
         let mut i = 0;
         while i < children.len() {
@@ -671,8 +692,33 @@ impl<'o> Writer<'o> {
     }
 }
 
+/// 節點裡的文字，不管包了幾層（不用遞迴）；段落之間空一格。
+fn plain_text(node: Node) -> String {
+    let mut out = String::new();
+    for n in node.descendants() {
+        match &n.data().value {
+            NodeValue::Text(t) => out.push_str(t),
+            NodeValue::Code(c) => out.push_str(&c.literal),
+            NodeValue::CodeBlock(c) => out.push_str(&c.literal),
+            NodeValue::SoftBreak | NodeValue::LineBreak | NodeValue::Paragraph
+                if !out.is_empty() =>
+            {
+                out.push(' ');
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 fn alert_title(kind: AlertType) -> &'static str {
     kind.default_title()
+}
+
+/// 開頭是不是 `prefix`（不分大小寫）。中文網址不能直接切前幾個位元組：切在字的中間會出錯。
+fn starts_with_ignore_case(s: &str, prefix: &str) -> bool {
+    s.get(..prefix.len())
+        .is_some_and(|p| p.eq_ignore_ascii_case(prefix))
 }
 
 fn styles() -> String {

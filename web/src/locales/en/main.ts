@@ -1200,9 +1200,6 @@ export const main: Record<string, Translation> = {
   "Office 預覽無法使用：{error}": "Office preview isn't available: {error}",
   "這個檔案是從網路下載的，Windows 不允許預覽。": "This file was downloaded from the internet, so Windows won't preview it.",
   "解除封鎖並預覽…": "Unblock and preview…",
-  "解除封鎖？": "Unblock this file?",
-  "解除封鎖後，這個檔案會被當成你自己電腦上的檔案，Office 會直接開啟它的內容（和檔案總管「內容」裡的「解除封鎖」一樣）。只解除你信任的檔案。": "After unblocking, the file is treated like one created on your computer and Office opens its contents directly (the same as Unblock in File Explorer's Properties). Only unblock files you trust.",
-  "解除封鎖並預覽": "Unblock and preview",
   "用 Office 預覽": "Use Office preview",
   "凍結窗格": "Freeze panes",
   "凍結窗格（{cell} 的上方與左邊）": "Freeze panes (above and left of {cell})",
@@ -1267,7 +1264,6 @@ export const main: Record<string, Translation> = {
   "這個檔案有加密或權限保護（例如公司的敏感度標籤），或是舊版的 Office 格式（.doc、.xls、.ppt），oMarker 內建的檢視讀不到內容": "The file is encrypted or protected (for example, by a sensitivity label), or it's in an older Office format (.doc, .xls, .ppt), so oMarker's built-in view can't read it",
   "從網路下載的檔案自動解除封鎖": "Automatically unblock downloaded files",
   "工作項目的附件等從網路下載的檔案，Windows 不讓預覽；開啟後不再詢問，直接解除封鎖並用 Office 預覽。只在你信任這些檔案的來源時開啟": "Windows won't preview files downloaded from the internet, such as work item attachments. When this is on, they're unblocked and shown in Office preview without asking. Only turn it on if you trust where these files come from.",
-  "以後一律自動解除": "Always unblock",
   "Windows 有安裝 Office 時，Word、PowerPoint 檔用 Office 的預覽顯示，版面、格式與圖表和在 Office 裡一樣；檢視時也可以按「改用內建檢視」切換。Excel 檔先用內建檢視（切分頁比較順，也可以直接修改），要看 Office 的預覽時按「改用 Office 預覽」":
     "When Office is installed on Windows, Word and PowerPoint files are shown with Office's preview, so layout, formatting and charts look the same as in Office. You can also switch with Use built-in view while viewing. Excel files open in the built-in view (faster tab switching, and you can edit cells); click Use Office preview to see Office's preview.",
   // app/attachment-sheet.ts
@@ -1420,6 +1416,7 @@ export const main: Record<string, Translation> = {
   "英文": "English",
   "台灣用語的繁體中文": "Traditional Chinese as used in Taiwan",
   "請把選取的文字翻成{lang}。保留原本的 Markdown 格式。": "Translate the selected text into {lang}. Keep the original Markdown formatting.",
+  "之前問地端模型的內容不會送給 Claude": "Earlier local model messages aren't sent to Claude",
   "地端模型讀不了 PDF：請改用 Claude，或把要問的內容貼成文字": "The local model can't read PDFs. Switch to Claude, or paste the content you want to ask about as text.",
   "這個地端模型沒有設定成可以看圖片（設定 → 地端模型 → 可以看圖片）": "This local model isn't set up to read images (Settings → Local Model → Can read images).",
   "約 {usd}": "About {usd}",

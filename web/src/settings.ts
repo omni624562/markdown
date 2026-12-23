@@ -781,7 +781,7 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
 type Listener = (settings: Settings, changed: (keyof Settings)[]) => void;
 
 /** 從關閉改成開啟時，原生端會用系統的對話框再確認一次的開關（使用者拒絕時存成關閉）。 */
-const CONFIRMED_SWITCHES = ["aiEnabled", "claudeApiEnabled", "gitEnabled", "adoEnabled", "remoteEnabled"] as const;
+const CONFIRMED_SWITCHES = ["aiEnabled", "claudeApiEnabled", "gitEnabled", "adoEnabled", "remoteEnabled", "officePreviewUnblock"] as const;
 
 export class SettingsStore {
   #value: Settings;
@@ -855,6 +855,8 @@ export class SettingsStore {
           }
           const patch: Partial<Settings> = {};
           for (const key of CONFIRMED_SWITCHES) if (this.#value[key] && stored[key] === false) patch[key] = false;
+          // 沒有答應把地端模型換到另一台伺服器（API 金鑰會跟著送過去）：網址改回原本的。
+          if (typeof stored.localModelUrl === "string" && stored.localModelUrl !== this.#value.localModelUrl) patch.localModelUrl = stored.localModelUrl;
           this.update(patch);
         })
         .catch((e) => console.error("儲存設定失敗", e)); // i18n-ignore（開發者主控台）

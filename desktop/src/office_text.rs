@@ -19,6 +19,10 @@ const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
 /// 最多取出幾行（再多搜尋結果也看不完）。
 const MAX_LINES: usize = 200_000;
+/// 一個檔案最多取出多少文字（共用字串、重複的投影片可以讓很小的檔案展開成好幾 TB）。
+const MAX_TEXT_BYTES: usize = 64 * 1024 * 1024;
+/// Excel 一個儲存格最多 32,767 個字；更長的不是正常的檔案，後面不要。
+const MAX_CELL_CHARS: usize = 32_767;
 
 /// 取出檔案裡的文字（依副檔名）；不是支援的類型、讀不到或格式不對時回傳空的。
 pub fn lines(path: &Path) -> Vec<String> {
@@ -251,11 +255,17 @@ fn docx(zip: &[u8]) -> Vec<String> {
 
 fn pptx(zip: &[u8]) -> Vec<String> {
     let all = entries(zip);
-    numbered(&all, "ppt/slides/slide")
-        .into_iter()
-        .filter_map(|e| read_entry(zip, e))
-        .flat_map(|xml| paragraphs(&xml, "p", "t"))
-        .collect()
+    let mut left = MAX_TEXT_BYTES;
+    let mut out = Vec::new();
+    for xml in capped(zip, numbered(&all, "ppt/slides/slide")) {
+        for line in paragraphs(&xml, "p", "t") {
+            if !take(&mut left, line.len()) || out.len() >= MAX_LINES {
+                return out;
+            }
+            out.push(line);
+        }
+    }
+    out
 }
 
 fn xlsx(zip: &[u8]) -> Vec<String> {
@@ -264,11 +274,38 @@ fn xlsx(zip: &[u8]) -> Vec<String> {
     let strings = file(zip, &all, "xl/sharedStrings.xml")
         .map(|xml| shared_strings(&xml))
         .unwrap_or_default();
-    numbered(&all, "xl/worksheets/sheet")
+    let mut left = MAX_TEXT_BYTES;
+    let mut out = Vec::new();
+    for xml in capped(zip, numbered(&all, "xl/worksheets/sheet")) {
+        out.extend(sheet_rows(&xml, &strings, &mut left));
+        if left == 0 || out.len() >= MAX_LINES {
+            break;
+        }
+    }
+    out
+}
+
+/// 依序解壓縮這幾個檔案，加起來太大就停（同一份資料可以在目錄裡列很多次）。
+fn capped<'a>(zip: &'a [u8], entries: Vec<&'a Entry>) -> impl Iterator<Item = Vec<u8>> + 'a {
+    let mut left = MAX_ENTRY_BYTES as usize * 4;
+    entries
         .into_iter()
-        .filter_map(|e| read_entry(zip, e))
-        .flat_map(|xml| sheet_rows(&xml, &strings))
-        .collect()
+        .filter_map(move |e| read_entry(zip, e))
+        .take_while(move |xml| take(&mut left, xml.len()))
+}
+
+/// 從剩下的額度扣掉 `n`；不夠時把額度歸零、回傳 false。
+fn take(left: &mut usize, n: usize) -> bool {
+    match left.checked_sub(n) {
+        Some(rest) => {
+            *left = rest;
+            true
+        }
+        None => {
+            *left = 0;
+            false
+        }
+    }
 }
 
 fn shared_strings(xml: &[u8]) -> Vec<String> {
@@ -279,7 +316,12 @@ fn shared_strings(xml: &[u8]) -> Vec<String> {
         match ev {
             Xml::Start("t", _) => in_text = true,
             Xml::End("t") => in_text = false,
-            Xml::End("si") => out.push(std::mem::take(&mut cur)),
+            Xml::End("si") => {
+                if let Some((at, _)) = cur.char_indices().nth(MAX_CELL_CHARS) {
+                    cur.truncate(at);
+                }
+                out.push(std::mem::take(&mut cur));
+            }
             Xml::Text(t) if in_text => cur.push_str(t),
             _ => {}
         }
@@ -288,8 +330,8 @@ fn shared_strings(xml: &[u8]) -> Vec<String> {
     out
 }
 
-/// 一列一行，儲存格的值用 Tab 分開（共用字串換成文字，數字照原樣）。
-fn sheet_rows(xml: &[u8], strings: &[String]) -> Vec<String> {
+/// 一列一行，儲存格的值用 Tab 分開（共用字串換成文字，數字照原樣）。`left` 是還可以取出多少文字。
+fn sheet_rows(xml: &[u8], strings: &[String], left: &mut usize) -> Vec<String> {
     let mut out = Vec::new();
     let mut row: Vec<String> = Vec::new();
     let mut shared = false;
@@ -314,6 +356,9 @@ fn sheet_rows(xml: &[u8], strings: &[String]) -> Vec<String> {
                 } else {
                     std::mem::take(&mut value)
                 };
+                if !take(left, text.len() + 1) {
+                    return false;
+                }
                 if !text.is_empty() {
                     row.push(text.replace(['\n', '\r', '\t'], " "));
                 }
@@ -416,6 +461,40 @@ pub(crate) mod tests {
         out.extend_from_slice(&start.to_le_bytes());
         out.extend_from_slice(&[0, 0]);
         out
+    }
+
+    #[test]
+    fn a_small_workbook_cannot_expand_without_limit() {
+        // 一個很長的共用字串，被很多列重複使用。
+        let long = "字".repeat(1_000_000);
+        let strings = format!("<sst><si><t>{long}</t></si></sst>");
+        let row = r#"<row><c t="s"><v>0</v></c></row>"#;
+        let sheet = format!("<sheetData>{}</sheetData>", row.repeat(20_000));
+        let z = zip(&[
+            ("xl/sharedStrings.xml", &strings, true),
+            ("xl/worksheets/sheet1.xml", &sheet, true),
+            ("xl/worksheets/sheet2.xml", &sheet, true),
+        ]);
+        let out = xlsx(&z);
+        assert!(!out.is_empty());
+        assert_eq!(out[0].chars().count(), MAX_CELL_CHARS);
+        assert!(out.iter().map(String::len).sum::<usize>() <= MAX_TEXT_BYTES);
+    }
+
+    #[test]
+    fn many_slides_cannot_expand_without_limit() {
+        let text = "字".repeat(4_000_000);
+        let slide = format!("<p><t>{text}</t></p>");
+        let names: Vec<String> = (1..=12)
+            .map(|i| format!("ppt/slides/slide{i}.xml"))
+            .collect();
+        let files: Vec<(&str, &str, bool)> = names
+            .iter()
+            .map(|n| (n.as_str(), slide.as_str(), true))
+            .collect();
+        let out = pptx(&zip(&files));
+        assert!(!out.is_empty());
+        assert!(out.iter().map(String::len).sum::<usize>() <= MAX_TEXT_BYTES);
     }
 
     #[test]

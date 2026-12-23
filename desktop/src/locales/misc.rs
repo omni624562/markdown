@@ -1,6 +1,12 @@
 //! 其他：圖片、PDF、版本記錄、設定等。
 
 pub static EN: &[(&str, &str)] = &[
+    ("解除封鎖「{name}」？", "Unblock “{name}”?"),
+    ("解除封鎖後，這個檔案會被當成你自己電腦上的檔案，Office 會直接開啟它的內容（和檔案總管「內容」裡的「解除封鎖」一樣）。只解除你信任的檔案。", "After unblocking, the file is treated like one created on your computer and Office opens its contents directly (the same as Unblock in File Explorer's Properties). Only unblock files you trust."),
+    ("解除封鎖並預覽", "Unblock and preview"),
+    ("以後一律自動解除", "Always unblock automatically"),
+    ("自動解除封鎖", "Unblock Automatically"),
+    ("開啟後，工作項目的附件等從網路下載的檔案不再詢問，直接解除封鎖，Office 不會再用受保護的檢視開啟它們。要開啟嗎？", "When this is on, files downloaded from the internet, such as work item attachments, are unblocked without asking, and Office no longer opens them in Protected View. Turn it on?"),
     ("壓縮檔裡的檔案只能用 oMarker 內建的檢視", "Files inside a ZIP can only use oMarker's built-in view"),
     ("這台電腦不能用 Office 預覽", "Office preview isn't available on this computer"),
     ("Office 預覽沒有回應", "Office preview isn't responding"),
@@ -103,8 +109,11 @@ pub static EN: &[(&str, &str)] = &[
     ("無法讀取設定：{e}", "Couldn't read the settings: {e}"),
     ("無法儲存設定：{e}", "Couldn't save the settings: {e}"),
     // 1.17.2 安全修正
+    ("這個儲存庫把推送的位置另外設成 {push}（和遠端網址 {url} 不同），為了安全不推送。請確認 .git/config 裡的 pushurl", "This repository pushes to a different address, {push} (the remote URL is {url}), so nothing was pushed, for safety. Check pushurl in .git/config"),
+    ("這個資料夾的 Git 設定會把遠端網址換成 {actual}，為了安全不上傳。請確認 .git/config 裡的 insteadOf", "This folder's Git settings replace the remote URL with {actual}, so nothing was uploaded, for safety. Check insteadOf in .git/config"),
     ("這個資料夾的 Git 設定會把檔案寫到資料夾以外的地方（core.worktree 或 gitdir），為了安全不使用。", "This folder's Git settings would write files outside the folder (core.worktree or gitdir), so it isn't used, for safety."),
     ("遠端網址用的是沒有加密的 HTTP，密碼和內容可能被看到，只能用在區域網路。請改用 HTTPS 的網址：{url}", "The remote uses unencrypted HTTP, so passwords and content could be seen. HTTP is only allowed on a local network. Use an HTTPS URL instead: {url}"),
+    ("這個資料夾的 Git 設定指到網路上的位置（commondir、alternates 或設定檔裡的路徑），為了安全不使用。", "This folder's Git settings point to a network location (commondir, alternates or a path in the config file), so it isn't used, for safety."),
     ("帳號不正確", "Invalid user name."),
     ("HTTP 不會加密，個人存取權杖可能被看到，只能用在公司內部網路的伺服器。請改用 https:// 開頭的網址", "HTTP isn't encrypted, so your personal access token could be seen. It's only allowed for servers on your company network. Use a URL starting with https:// instead."),
     ("請先在設定開啟「啟用 AI 協作」", "Turn on \"Enable AI Collaboration\" in Settings first."),

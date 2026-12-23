@@ -119,3 +119,18 @@ test("刪除頁面前提醒哪些頁面連到這一頁或子頁面", async () =>
   await dialog.getByRole("button", { name: "取消" }).click();
   await context.close();
 });
+
+test("刪除頁面時帶著詢問之前看到的版本（那之後被別人改過，原生端就不刪）", async () => {
+  const { page: p, context } = await wikiPanel({ ado_wiki_page_etag: "v7", ado_wiki_delete: null });
+  await p.locator('#wiki-host .wiki-page[data-path="/產品"]').click();
+  await p.locator(".issue-pane .issue-body", { hasText: "內容" }).waitFor();
+  await p.locator('#tab-bar .tab[aria-selected="true"]').click({ button: "right" });
+  await p.getByRole("menuitem", { name: "刪除這一頁…" }).click();
+  const dialog = p.locator("dialog[open]", { hasText: "刪除 Wiki 頁面？" });
+  await dialog.getByRole("button", { name: "刪除這一頁和子頁面" }).click();
+  await p.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_wiki_delete"));
+  const sent = (await calls(p)).find((c) => c.cmd === "ado_wiki_delete").args;
+  assert.equal(sent.path, "/產品");
+  assert.equal(sent.etag, "v7");
+  await context.close();
+});

@@ -63,6 +63,24 @@ fn headings_get_bookmarks_and_internal_links() {
 }
 
 #[test]
+fn links_to_chinese_file_names_do_not_break_export() {
+    for url in [
+        "規格書說明.md",
+        "文件/規格書.md",
+        "abc規格書.md",
+        "a規格書說明.md",
+        "ab規格書說明.md",
+    ] {
+        let doc = document(&format!("[規格]({url}) 結尾"));
+        assert!(doc.contains("規格"), "{url}");
+        assert!(doc.contains("結尾"), "{url}");
+        assert!(!doc.contains("<w:hyperlink"), "{url}：只有網址才做成連結");
+    }
+    assert!(document("[甲](MAILTO:ming@ado.test)").contains("<w:hyperlink r:id="));
+    assert!(document("[甲](HTTP://ado.test/規格)").contains("<w:hyperlink r:id="));
+}
+
+#[test]
 fn inline_formatting() {
     let doc = document(
         "**粗**、*斜*、~~刪~~、`code`、<u>底線</u>、<mark>螢光</mark>、x<sup>2</sup>、$E=mc^2$",
@@ -181,4 +199,41 @@ fn html_tables_are_exported_as_tables() {
     );
     assert!(doc.contains("後面的段落"));
     assert!(!doc.contains("&lt;table"), "{doc}");
+}
+
+#[test]
+fn deeply_nested_documents_keep_their_text() {
+    // 匯出在 2 MB 堆疊的背景執行緒裡做（和桌面版一樣）。
+    let export = |markdown: String| {
+        std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || document(&markdown))
+            .unwrap()
+            .join()
+            .unwrap()
+    };
+    assert!(export(format!("{} 最裡面", ">".repeat(5000))).contains("最裡面"));
+    let nested = (0..400).fold("最裡面".to_owned(), |s, i| {
+        if i % 2 == 0 {
+            format!("*{s}*")
+        } else {
+            format!("**{s}**")
+        }
+    });
+    assert!(export(nested).contains("最裡面"));
+    // 一般的層數照舊。
+    assert!(export("> > > 三層 **粗**".into()).contains("<w:b/>"));
+}
+
+#[test]
+fn a_ragged_html_table_does_not_explode() {
+    let n = 3000;
+    let html = format!(
+        "<table>{}<tr>{}</tr></table>\n\n結尾",
+        "<tr><td>a</td></tr>".repeat(n),
+        "<td>b</td>".repeat(n)
+    );
+    let doc = document(&html);
+    assert!(doc.contains("結尾"));
+    assert!(doc.len() < 10_000_000, "{}", doc.len());
 }

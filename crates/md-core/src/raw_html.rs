@@ -131,6 +131,9 @@ fn safe_style(style: &str) -> String {
     out.join("; ")
 }
 
+/// 補滿之後最多幾格（原本就有這麼多格的大表格不受限制）。
+const MAX_PADDED_CELLS: usize = 100_000;
+
 /// 整理過的 HTML 表格（[`clean`] 的輸出：標籤成對、屬性有引號）轉成 Markdown 的表格，給匯出 Word 用。
 /// 第一列當標題；儲存格裡的段落、清單項目、換行用 `<br>` 分開，其他標籤拿掉；合併儲存格不展開。
 /// 沒有表格時回傳 None。
@@ -180,6 +183,11 @@ pub(crate) fn table_to_markdown(html: &str) -> Option<String> {
     }
     rows.retain(|r| !r.is_empty());
     let width = rows.iter().map(Vec::len).max()?;
+    // 短的列會補滿到最寬的那一列。刻意做成一列很寬、其他很多列都只有一格時，補出來的格子會多到把記憶體用完。
+    let cells: usize = rows.iter().map(Vec::len).sum();
+    if rows.len().saturating_mul(width) > MAX_PADDED_CELLS.max(cells.saturating_mul(4)) {
+        return None;
+    }
     let line = |r: &[String]| {
         let cells: Vec<&str> = (0..width)
             .map(|i| r.get(i).map_or("", String::as_str))

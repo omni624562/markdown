@@ -536,13 +536,7 @@ fn attachments_dir() -> std::path::PathBuf {
 
 /// 是剛下載到暫存資料夾的附件嗎（`omarker-attachments\<亂數>\檔名`，實際位置也要在裡面）。
 pub fn is_downloaded_attachment(path: &Path) -> bool {
-    let (Ok(real), Ok(base)) = (
-        dunce::canonicalize(path),
-        dunce::canonicalize(attachments_dir()),
-    ) else {
-        return false;
-    };
-    real.parent().and_then(Path::parent) == Some(base.as_path())
+    crate::workspace::in_temp_folder(&attachments_dir(), path)
 }
 
 /// 在 oMarker 的分頁裡檢視附件（PDF、Office 文件）：下載到暫存資料夾，允許分頁讀取那個資料夾
