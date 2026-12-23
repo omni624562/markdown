@@ -9,6 +9,7 @@
  * 一次只有一個預覽。
  */
 import { type PreviewArea, desktop } from "../desktop.ts";
+import { app } from "./context.ts";
 
 /** 可能蓋在預覽上、但點不到（`pointer-events: none`）的浮動元件：用 elementFromPoint 找不到，另外列出來。 */
 const FLOATING = ".app-tip, .toasts > *, .drag-hint, .remote-card-floating, .side-drop, .menu, [popover]:popover-open";
@@ -53,9 +54,14 @@ export async function previewBlocked(path: string): Promise<boolean> {
   }
 }
 
-/** 拿掉檔案「從網路下載」的標記（和檔案總管「內容」裡的「解除封鎖」一樣）。 */
-export async function unblockPreview(path: string): Promise<void> {
-  await desktop?.officePreviewUnblock(path);
+/**
+ * 拿掉檔案「從網路下載」的標記（和檔案總管「內容」裡的「解除封鎖」一樣），回傳有沒有解除。
+ * 原生端先用系統的對話框確認（設定了自動解除時不問）；在那裡勾了「以後一律自動解除」時，這裡的設定跟著開。
+ */
+export async function unblockPreview(path: string): Promise<boolean> {
+  const result = await desktop?.officePreviewUnblock(path);
+  if (result === "always") app.settings.update({ officePreviewUnblock: true });
+  return !!result && result !== "cancelled";
 }
 
 /** 用 Office 預覽開啟 `path`，蓋在 `host` 上（已經開著別的就先關掉）。開不了時丟出錯誤。 */

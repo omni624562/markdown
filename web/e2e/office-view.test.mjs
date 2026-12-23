@@ -314,6 +314,7 @@ test("從網路下載的 Excel 檔：先顯示內建檢視；按「改用 Office
       read_office: { $base64: await excelFile() },
       office_preview_available: true,
       office_preview_blocked: true,
+      office_preview_unblock: "cancelled",
     },
   });
   const calls = (cmd) => page.evaluate((cmd) => window.__fake.calls.filter((c) => c.cmd === cmd).map((c) => c.args), cmd);
@@ -329,15 +330,17 @@ test("從網路下載的 Excel 檔：先顯示內建檢視；按「改用 Office
   assert.equal(await view.locator(".office-sheet table").isVisible(), true);
   assert.equal(await view.locator(".office-preview-toggle").isDisabled(), true);
   assert.deepEqual(await calls("office_preview_open"), []);
-  // 取消：什麼都不改。
+  // 在系統的對話框取消：什麼都不改，還可以再按一次。
   await view.locator(".office-preview-unblock").click();
-  await page.locator("dialog.choice[open]").getByRole("button", { name: "取消", exact: true }).click();
-  assert.deepEqual(await calls("office_preview_unblock"), []);
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "office_preview_unblock"));
+  assert.equal(await view.locator(".office-preview-toggle").isDisabled(), true);
+  assert.deepEqual(await calls("office_preview_open"), []);
+  assert.equal(await page.locator("dialog.choice[open]").count(), 0, "只由系統的對話框問一次");
   // 確認：解除封鎖，改用 Office 預覽。
+  await page.evaluate(() => window.__fake.respond("office_preview_unblock", "once"));
   await view.locator(".office-preview-unblock").click();
-  await page.locator("dialog.choice[open]").getByRole("button", { name: "解除封鎖並預覽", exact: true }).click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "office_preview_open"));
-  assert.deepEqual((await calls("office_preview_unblock")).map((a) => a.path), [`${ROOT}\\下載的報表.xlsx`]);
+  assert.deepEqual((await calls("office_preview_unblock")).map((a) => a.path), [`${ROOT}\\下載的報表.xlsx`, `${ROOT}\\下載的報表.xlsx`]);
   assert.equal(await view.locator(".office-preview-unblock").count(), 0);
   assert.equal(await view.locator(".office-preview-toggle").isDisabled(), false);
   assert.equal(await view.locator(".office-sheet").isHidden(), true);
@@ -458,7 +461,7 @@ test("讀不到的 Word 檔（加密、權限保護或舊版格式）：說明�
   await context.close();
 });
 
-test("從網路下載的檔案：選「以後一律自動解除」之後，下一個下載的檔案按「改用 Office 預覽」不再詢問，直接解除封鎖並預覽", async () => {
+test("從網路下載的檔案：在系統的對話框勾「以後一律自動解除」之後，下一個下載的檔案按「改用 Office 預覽」不再詢問，直接解除封鎖並預覽", async () => {
   const { page, context, errors } = await open({
     desktop: {
       startup_target: { kind: "folder", path: ROOT, name: "產品筆記" },
@@ -466,6 +469,7 @@ test("從網路下載的檔案：選「以後一律自動解除」之後，下�
       read_office: { $base64: await excelFile() },
       office_preview_available: true,
       office_preview_blocked: true,
+      office_preview_unblock: "always",
     },
   });
   const calls = (cmd) => page.evaluate((cmd) => window.__fake.calls.filter((c) => c.cmd === cmd).map((c) => c.args.path), cmd);
@@ -473,7 +477,6 @@ test("從網路下載的檔案：選「以後一律自動解除」之後，下�
   const view = page.locator(".office-view .office-view-content").last();
   await view.locator(".office-preview-toggle").click();
   await view.locator(".office-preview-unblock").click();
-  await page.locator("dialog.choice[open]").getByRole("button", { name: "以後一律自動解除", exact: true }).click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "office_preview_open"));
   // 下一個下載的檔案：不問，直接解除封鎖並預覽。
   await row(page, "下載的預算.xlsx").click();

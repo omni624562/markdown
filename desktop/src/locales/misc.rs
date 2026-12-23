@@ -1,6 +1,12 @@
 //! 其他：圖片、PDF、版本記錄、設定等。
 
 pub static EN: &[(&str, &str)] = &[
+    ("解除封鎖「{name}」？", "Unblock “{name}”?"),
+    ("解除封鎖後，這個檔案會被當成你自己電腦上的檔案，Office 會直接開啟它的內容（和檔案總管「內容」裡的「解除封鎖」一樣）。只解除你信任的檔案。", "After unblocking, the file is treated like one created on your computer and Office opens its contents directly (the same as Unblock in File Explorer's Properties). Only unblock files you trust."),
+    ("解除封鎖並預覽", "Unblock and preview"),
+    ("以後一律自動解除", "Always unblock automatically"),
+    ("自動解除封鎖", "Unblock Automatically"),
+    ("開啟後，工作項目的附件等從網路下載的檔案不再詢問，直接解除封鎖，Office 不會再用受保護的檢視開啟它們。要開啟嗎？", "When this is on, files downloaded from the internet, such as work item attachments, are unblocked without asking, and Office no longer opens them in Protected View. Turn it on?"),
     ("壓縮檔裡的檔案只能用 oMarker 內建的檢視", "Files inside a ZIP can only use oMarker's built-in view"),
     ("這台電腦不能用 Office 預覽", "Office preview isn't available on this computer"),
     ("Office 預覽沒有回應", "Office preview isn't responding"),
