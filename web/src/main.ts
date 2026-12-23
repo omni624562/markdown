@@ -108,7 +108,7 @@ import { initPreviewDrag } from "./app/preview-drag.ts";
 import { initUndoKeys } from "./app/undo-keys.ts";
 import { closeSide, initSideBySide, refreshOtherPane, renderPaneHeads } from "./app/side-by-side.ts";
 import { initStatusView } from "./app/status-view.ts";
-import { autoSaveNow, autoSavePending, exclusiveSave, resumeAutoSave, scheduleDiskSave } from "./app/autosave.ts";
+import { autoSaveNow, autoSavePending, exclusiveSave, markSaved, resumeAutoSave, scheduleDiskSave } from "./app/autosave.ts";
 import { forgetOutlineCollapse, initOutlineList, renderOutline } from "./app/outline-list.ts";
 import { workItemChips, workItemChipsPlugin } from "./app/work-item-chips.ts";
 import { forgetChangeNotice, reloadDoc, startDesktop } from "./app/desktop-startup.ts";
@@ -2236,6 +2236,7 @@ function openOpenedFile(file: OpenedFile): void {
 }
 
 async function save(saveAs: boolean, force = false): Promise<void> {
+  const doc = active;
   if (active.unloaded && !saveAs) {
     toast(t("「{name}」的內容還沒從檔案讀進來，先不存檔，免得把檔案蓋成空白。", { name: active.name }), { tone: "error" });
     return;
@@ -2254,14 +2255,27 @@ async function save(saveAs: boolean, force = false): Promise<void> {
     if (choice !== "overwrite") return;
   }
   // 自動存檔正在寫：等它寫完再存，兩次存檔不會同時寫同一個檔案。
-  const conflict = await exclusiveSave(() => saveNow(saveAs, force));
+  const conflict = await exclusiveSave(async () => {
+    if (backToDoc(doc)) return saveNow(saveAs, force);
+  });
+  // 存檔期間切到別的分頁：要問使用者的時候先回到這一份，免得拿別份的內容來比較。
+  if (conflict && !backToDoc(doc)) return;
   // 檔案的編碼（例如 Big5）寫不進某些字：問要不要改存成 UTF-8，要的話再存一次。
   if (conflict && "chars" in conflict) return void ((await askUtf8(conflict)) && (await save(saveAs)));
   // 衝突處理可能再存一次（覆蓋、另存），要在這次存檔結束之後。
   if (conflict) await resolveConflict(conflict.name, conflict.diskText);
 }
 
-/** 實際存檔；遇到衝突時回傳伺服器（磁碟）上的版本，交給呼叫端處理。 */
+/** 回到要存的那一份文件；已經關掉時回傳 false。 */
+function backToDoc(doc: Doc): boolean {
+  if (doc !== active && docs.includes(doc)) activate(doc);
+  return doc === active;
+}
+
+/**
+ * 實際存檔；遇到衝突時回傳伺服器（磁碟）上的版本，交給呼叫端處理。
+ * 開始時就記下是哪一份文件：存檔期間切換分頁，結果也要記在這一份上（不然另一份會變成這個檔案，下次存檔就蓋掉它）。
+ */
 async function saveNow(saveAs: boolean, force: boolean): Promise<{ name: string; diskText: string } | Extract<SaveOutcome, { status: "unencodable" }> | void> {
   if (review.active) review.finish();
   refreshToc();
@@ -2271,15 +2285,17 @@ async function saveNow(saveAs: boolean, force: boolean): Promise<{ name: string;
   // 編輯中的 Wiki 頁面：存回伺服器（另存新檔則照常存成本機檔案）。
   if (active.wiki && !saveAs && desktop) return saveWikiPage(text, force);
   if (active.attachment && !saveAs && desktop) return saveAttachmentDoc(text);
+  const doc = active;
+  const before = cur.fileHandle?.path;
   let out: Awaited<ReturnType<typeof saveFile>>;
   try {
     out = await saveFile(text, saveFileName(), cur.kind, cur.fileHandle, { saveAs, force });
   } catch (e) {
-    if (isOffline(e) && cur.fileHandle?.path) {
-      showOffline(cur.fileHandle.path);
+    if (isOffline(e) && before) {
+      showOffline(before);
       return;
     }
-    const path = cur.fileHandle?.path;
+    const path = before;
     const message = e instanceof Error ? e.message : String(e);
     if (isRemote(path) && NOT_CONNECTED.some((m) => message.startsWith(m))) {
       if (await suggestReconnect(path, (name) => t("還沒有連線到「{name}」，重新連線後再存檔。", { name }))) return;
@@ -2289,20 +2305,25 @@ async function saveNow(saveAs: boolean, force: boolean): Promise<{ name: string;
   if (!out) return;
   if (out.status === "conflict") return { name: out.name, diskText: out.diskText };
   if (out.status === "unencodable") return out;
-  const before = cur.fileHandle?.path;
-  cur.fileHandle = fileSaved(before, out.handle); // 新檔案：檔案樹要自己更新
+  const handle = fileSaved(before, out.handle); // 新檔案：檔案樹要自己更新
   // 另存成本機檔案之後，這個分頁就是那個檔案，不再對應 Wiki 頁面。
-  if (out.handle) Object.assign(active, { wiki: undefined, attachment: undefined });
-  active.missing = false;
+  if (out.handle) Object.assign(doc, { wiki: undefined, attachment: undefined });
+  doc.missing = false;
   // 已經存成 UTF-8 了。
-  active.lossy = false;
-  // 換了位置：相對路徑的圖片、[[連結]] 要重新對應。
-  preview.invalidate();
-  scheduleRender();
-  if (offline && offline.path === cur.fileHandle?.path) clearOffline();
+  doc.lossy = false;
+  if (offline && offline.path === handle?.path) clearOffline();
   gitPanel?.refreshSoon(300);
-  setBaseline(text, true);
-  setFileName(out.name);
+  if (doc === active) {
+    cur.fileHandle = handle;
+    // 換了位置：相對路徑的圖片、[[連結]] 要重新對應。
+    preview.invalidate();
+    scheduleRender();
+  } else {
+    doc.handle = handle;
+    doc.name = out.name;
+  }
+  markSaved(doc, text);
+  if (doc === active) setFileName(out.name);
   // 存回原本的檔案不跳通知（分頁上的圓點消失就代表存好了）；存成新檔案、下載才說存到哪裡。
   if (!out.handle) toast(t("已下載「{name}」", { name: out.name }), { tone: "success" });
   // 存成新檔案：分頁標題已經換成新名稱，只讓螢幕閱讀器念。
