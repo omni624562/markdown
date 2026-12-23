@@ -212,3 +212,33 @@ test("助理開著時切到工作項目分頁：不用把分頁拖進來，讀�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("問過地端模型之後換成 Claude 接著問：之前的回答不送給 Claude，也說清楚", async () => {
+  const { page, context, errors } = await open({
+    viewport: { width: 1400, height: 900 },
+    desktop: desktop({ ...LOCAL, localModelAdo: true, claudeApiEnabled: true, assistantProvider: "local" }),
+  });
+  await page.keyboard.press("Control+Shift+L");
+  const input = page.locator("#assistant-panel textarea");
+  await input.waitFor();
+  await input.fill("#42 在做什麼？");
+  await input.press("Enter");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "local_model_send"));
+  await page.evaluate(() => {
+    const id = __fake.calls.find((c) => c.cmd === "local_model_send").args.id;
+    __fake.emit("assistant-run", { kind: "delta", id, text: "語系代碼要先正規化" });
+    __fake.emit("assistant-run", { kind: "done", id, usd: 0, monthUsd: 0, stop: null, local: true });
+  });
+  await page.locator("#assistant-panel .assistant-redo").waitFor();
+  await page.locator("#assistant-panel button[title^='模型：']").click();
+  await page.locator(":popover-open button", { hasText: /Haiku|Sonnet|Opus/ }).first().click();
+  await input.fill("接著說");
+  await input.press("Enter");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "assistant_send"));
+  const [call] = await sent(page, "assistant_send");
+  assert.equal(call.args.request.messages.length, 1);
+  assert.doesNotMatch(JSON.stringify(call.args), /正規化|#42/);
+  await page.locator("#assistant-panel .assistant-scope", { hasText: "之前問地端模型的內容不會送給 Claude" }).waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});

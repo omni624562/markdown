@@ -1420,6 +1420,7 @@ export const main: Record<string, Translation> = {
   "英文": "English",
   "台灣用語的繁體中文": "Traditional Chinese as used in Taiwan",
   "請把選取的文字翻成{lang}。保留原本的 Markdown 格式。": "Translate the selected text into {lang}. Keep the original Markdown formatting.",
+  "之前問地端模型的內容不會送給 Claude": "Earlier local model messages aren't sent to Claude",
   "地端模型讀不了 PDF：請改用 Claude，或把要問的內容貼成文字": "The local model can't read PDFs. Switch to Claude, or paste the content you want to ask about as text.",
   "這個地端模型沒有設定成可以看圖片（設定 → 地端模型 → 可以看圖片）": "This local model isn't set up to read images (Settings → Local Model → Can read images).",
   "約 {usd}": "About {usd}",
