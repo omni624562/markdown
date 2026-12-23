@@ -265,6 +265,10 @@ fn temp_name(name: &str) -> String {
 
 /// 是不是 [`write_atomic`] 產生的暫存檔（檔案監看要忽略它們）。
 pub fn is_temp_name(name: &str) -> bool {
+    // Windows 的 ReplaceFileW 取代檔案時短暫出現的 `檔名~RF<十六進位>.TMP`。
+    if let Some((base, hex)) = name.strip_suffix(".TMP").and_then(|n| n.rsplit_once("~RF")) {
+        return !base.is_empty() && !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit());
+    }
     let Some(rest) = name.strip_prefix('.').and_then(|n| n.strip_suffix(".tmp")) else {
         return false;
     };
@@ -336,15 +340,61 @@ fn write_atomic_with(path: &Path, bytes: &[u8], private: bool) -> std::io::Resul
         return Err(e);
     }
     drop(f);
+    if replace_keeping_metadata(&tmp, path, private) {
+        return Ok(());
+    }
     match fs::rename(&tmp, path) {
         Ok(()) => Ok(()),
         Err(e) => {
-            // 只刪自己建立的暫存檔。
-            let _ = fs::remove_file(&tmp);
             // 無法取代（例如原檔正被其他程式以不允許刪除的方式開著）：新內容確定寫得進去，才退回直接覆寫。
-            overwrite_in_place(path, bytes, private).map_err(|_| e)
+            let written = overwrite_in_place(path, bytes, private);
+            // 只刪自己建立的暫存檔；原檔已經不在、又寫不進去時，暫存檔是唯一的一份，留著。
+            if written.is_ok() || path.exists() {
+                let _ = fs::remove_file(&tmp);
+            }
+            written.map_err(|_| e)
         }
     }
+}
+
+/// 用寫好的暫存檔取代原檔，但留住原檔的附加資訊：建立時間、權限、屬性，以及 NTFS 的替代資料流
+/// （例如「從網際網路下載」的標記）。單純改名的話，這些都會換成暫存檔的。
+/// 回傳有沒有換好；沒有原檔、原檔是符號連結、檔案系統不支援時是 false，由呼叫端改名取代。
+#[cfg(windows)]
+fn replace_keeping_metadata(tmp: &Path, path: &Path, _private: bool) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{
+        ReplaceFileW, REPLACEFILE_IGNORE_ACL_ERRORS, REPLACEFILE_IGNORE_MERGE_ERRORS,
+    };
+
+    if !fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) {
+        return false;
+    }
+    let wide = |p: &Path| -> Vec<u16> { p.as_os_str().encode_wide().chain(Some(0)).collect() };
+    let (to, from) = (wide(path), wide(tmp));
+    // SAFETY：兩個路徑都以 0 結尾，呼叫期間有效；其餘參數允許是空的。
+    // 失敗時暫存檔一定還在（原檔可能還在、也可能已經移走），呼叫端會再用改名取代。
+    unsafe {
+        ReplaceFileW(
+            to.as_ptr(),
+            from.as_ptr(),
+            std::ptr::null(),
+            REPLACEFILE_IGNORE_MERGE_ERRORS | REPLACEFILE_IGNORE_ACL_ERRORS,
+            std::ptr::null(),
+            std::ptr::null(),
+        ) != 0
+    }
+}
+
+/// 其他平台：把原檔的權限（例如可以執行）設到暫存檔上，再由呼叫端改名取代。
+#[cfg(not(windows))]
+fn replace_keeping_metadata(tmp: &Path, path: &Path, private: bool) -> bool {
+    if let (false, Ok(meta)) = (private, fs::symlink_metadata(path)) {
+        if meta.is_file() {
+            let _ = fs::set_permissions(tmp, meta.permissions());
+        }
+    }
+    false
 }
 
 /// 直接覆寫原檔。原檔是符號連結時拒絕：直接覆寫會寫到連結指向的檔案，可能在工作區外。
@@ -984,6 +1034,42 @@ mod tests {
         assert_eq!(unique_md_path(&docx), dir.join("週報.md"));
         fs::write(dir.join("週報.md"), "已經有了").unwrap();
         assert_eq!(unique_md_path(&docx), dir.join("週報 (2).md"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn saving_keeps_the_file_metadata() {
+        let dir = std::env::temp_dir().join(format!("md-metadata-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("筆記.md");
+        fs::write(&file, "舊內容").unwrap();
+        #[cfg(windows)]
+        {
+            let stream = |name: &str| dir.join(format!("筆記.md:{name}"));
+            fs::write(stream("Zone.Identifier"), "[ZoneTransfer]\r\nZoneId=3\r\n").unwrap();
+            fs::write(stream("備註"), "王小明").unwrap();
+            let created = fs::metadata(&file).unwrap().created().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            write_atomic(&file, "新內容".as_bytes()).unwrap();
+            assert_eq!(fs::metadata(&file).unwrap().created().unwrap(), created);
+            assert!(fs::read_to_string(stream("Zone.Identifier"))
+                .unwrap()
+                .contains("ZoneId=3"));
+            assert_eq!(fs::read_to_string(stream("備註")).unwrap(), "王小明");
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o750)).unwrap();
+            write_atomic(&file, "新內容".as_bytes()).unwrap();
+            let mode = fs::metadata(&file).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o750);
+        }
+        assert_eq!(fs::read_to_string(&file).unwrap(), "新內容");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        assert!(is_temp_name("筆記.md~RF1a2b3c.TMP"));
+        assert!(!is_temp_name("筆記~RF.TMP") && !is_temp_name("~RF12.TMP"));
         fs::remove_dir_all(&dir).unwrap();
     }
 
