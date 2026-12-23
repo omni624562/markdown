@@ -1381,7 +1381,7 @@ export const main: Record<string, Translation> = {
   "工作項目與 Wiki 的寬度": "Work item and Wiki width",
   "在 oMarker 裡看工作項目、Wiki 頁面時的內容寬度；頁面上方的「內容寬度」按鈕也能切換": "Content width when viewing work items and Wiki pages in oMarker; the width button at the top of the page switches it too",
   "可以讀 Azure DevOps 的內容": "Can read Azure DevOps content",
-  "工作項目、Wiki 頁面、Azure DevOps 儲存庫裡的檔案也能問地端模型；模型伺服器架在公司內部時才打開。Claude API 照樣不送": "Lets you ask the local model about work items, Wiki pages and files in Azure DevOps repositories. Turn on only when the model server runs inside your company. Nothing is sent to the Claude API either way",
+  "工作項目和它的附件、Wiki 頁面、Azure DevOps 儲存庫裡的檔案也能問地端模型；模型伺服器架在公司內部時才打開。Claude API 照樣不送": "Lets you ask the local model about work items and their attachments, Wiki pages and files in Azure DevOps repositories. Turn on only when the model server runs inside your company. Nothing is sent to the Claude API either way",
   "Azure DevOps 的內容不會送給 Claude API；地端模型可以在設定裡允許。": "Azure DevOps content isn't sent to the Claude API; you can allow it for the local model in Settings.",
   "地端模型還沒允許讀 Azure DevOps 的內容。": "The local model isn't allowed to read Azure DevOps content yet.",
   "送到地端模型・修改要按「套用」": "Sent to the local model · changes need Apply",

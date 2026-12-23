@@ -85,6 +85,7 @@ export function openAttachment(href: string, owner?: { id: number; project: stri
         showOffice(path, {
           label: t("附件"),
           linkable: false,
+          ado: true,
           openExternally: () => desktop!.adoAttachmentOpen(link.url, link.name),
           saveSheet: saver && owner ? saver.attachmentSaver(owner, link.url, link.name, edit) : undefined,
         }),
@@ -115,7 +116,7 @@ export function viewRepoDoc(project: string, repo: string, path: string, version
     .adoRepoFileView(project, repo, path, version)
     .then((local) => {
       const opts = { label: t("附件"), linkable: false, openExternally: () => desktop!.openWithDefault(local) };
-      return /\.pdf$/i.test(name) ? showPdf(local, opts) : showOffice(local, opts);
+      return /\.pdf$/i.test(name) ? showPdf(local, opts) : showOffice(local, { ...opts, ado: true });
     })
     .catch(reportError)
     .finally(wait.dismiss);
