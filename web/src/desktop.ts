@@ -1498,7 +1498,7 @@ function bridge(core: TauriCore, event: TauriEvent) {
     adoWikiCreate: (w: AdoWiki, path: string, content: string) =>
       core.invoke<string | null>("ado_wiki_create", { projectId: w.projectId, wikiId: w.id, path, content }),
     /** 刪除 Wiki 頁面（子頁面一起刪除）。 */
-    adoWikiDelete: (w: AdoWiki, path: string) => core.invoke<void>("ado_wiki_delete", { projectId: w.projectId, wikiId: w.id, path }),
+    adoWikiDelete: (w: AdoWiki, path: string, etag: string | null) => core.invoke<void>("ado_wiki_delete", { projectId: w.projectId, wikiId: w.id, path, etag }),
     /** 搬移頁面或調整順序（`newPath` 和 `path` 一樣時只調整順序；`newOrder` 從 0 算起，是搬完之後的位置）。 */
     adoWikiMove: (w: AdoWiki, path: string, newPath: string, newOrder?: number) =>
       core.invoke<void>("ado_wiki_move", { projectId: w.projectId, wikiId: w.id, path, newPath, newOrder: newOrder ?? null }),

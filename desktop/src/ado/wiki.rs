@@ -261,15 +261,25 @@ pub async fn ado_wiki_create(
 }
 
 /// 刪除 Wiki 頁面（只限專案 Wiki）；底下的子頁面會一起刪除（和網頁版一樣）。
+/// `etag` 是問使用者之前看到的版本：刪除前再看一次，那之後被別人改過就不刪。
 #[tauri::command]
 pub async fn ado_wiki_delete(
     app: AppHandle,
     project_id: String,
     wiki_id: String,
     path: String,
+    etag: Option<String>,
 ) -> Result<(), String> {
     let (a, pat) = require(&app)?;
     crate::io::blocking_for(TIMEOUT, move || {
+        if let Some(seen) = etag {
+            let now = read_wiki_page(&a.url, &pat, &project_id, &wiki_id, &path, None)?.etag;
+            if now.is_some_and(|now| now != seen) {
+                return Err(tr!(
+                    "這一頁剛剛被別人改過了，沒有刪除。請重新整理，看過新的內容再決定"
+                ));
+            }
+        }
         let api = wiki_pages_path(&project_id, &wiki_id, &path, None);
         let res = crate::update::agent()
             .delete(&format!("{}{api}&api-version={API_VERSION}", a.url))

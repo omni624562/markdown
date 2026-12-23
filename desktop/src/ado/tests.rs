@@ -2207,3 +2207,25 @@ fn blank_descriptions() {
     assert!(!blank_html("<p><img src=\"https://ado.test/a.png\"></p>"));
     assert!(!blank_html("說明"));
 }
+
+#[test]
+fn removing_by_position_requires_the_version_that_was_read() {
+    let remove = serde_json::json!({ "op": "remove", "path": "/relations/1" });
+    let add = serde_json::json!({ "op": "add", "path": "/relations/-", "value": {} });
+    let test = |rev: u64| serde_json::json!({ "op": "test", "path": "/rev", "value": rev });
+    let run = |ops: Vec<Value>, rev| {
+        let mut ops = ops;
+        require_same_rev(&mut ops, rev);
+        ops
+    };
+    assert_eq!(
+        run(vec![remove.clone()], Some(7)),
+        [test(7), remove.clone()]
+    );
+    // 已經檢查開啟時的版本：不再加。
+    let checked = vec![test(5), remove.clone()];
+    assert_eq!(run(checked.clone(), Some(7)), checked);
+    // 只加入、或讀不到版本時照舊。
+    assert_eq!(run(vec![add.clone()], Some(7)), [add]);
+    assert_eq!(run(vec![remove.clone()], None), [remove]);
+}
