@@ -31,7 +31,7 @@ const DROP = [
 
 /** HTML 裡有這些結構時才值得轉換；只有純文字時直接貼純文字，保留原本的空白與換行。 */
 const STRUCTURE =
-  /<(h[1-6]|ul|ol|li|table|blockquote|pre|code|img|strong|b|em|i|del|s|strike)[\s>]|<a\s[^>]*href|font-weight:\s*(bold|[6-9]00)|font-style:\s*italic/i;
+  /<(h[1-6]|ul|ol|li|table|blockquote|pre|code|img|strong|b|em|i|del|s|strike)[\s>]|<a\s[^<>]*href|font-weight:\s*(bold|[6-9]00)|font-style:\s*italic/i;
 
 export function hasStructure(html: string): boolean {
   return STRUCTURE.test(html);
