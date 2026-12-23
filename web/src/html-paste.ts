@@ -37,6 +37,8 @@ export function hasStructure(html: string): boolean {
   return STRUCTURE.test(html);
 }
 
+/** 工作項目的網址（`…/_workitems/edit/123`）。 */
+const WORK_ITEM_URL = /^https?:\/\/.*\/_workitems\/edit\/\d+/i;
 const SAFE_LINK = /^(https?:|mailto:|#|\.{0,2}\/|[^:/?#]+(?:[/?#]|$))/i;
 
 /**
@@ -170,8 +172,13 @@ function createService(keepImages = false): TurndownService {
     replacement: (content) => (content.trim() ? `~~${content}~~` : content),
   });
   // Azure DevOps 留言裡的 @（`<a href="#" data-vss-mention=…>@名字</a>`）：只留「@名字」，不要變成連到 # 的連結。
+  // 提到的工作項目用同一種標記，但連結是真的：網頁上寫的「Task 123: 標題」保留連結；只有「#123」的留文字，
+  // 顯示時再換成連結（app/work-item-refs.ts），編輯後存回去也會換（md-edit.ts 的 applyWorkItemLinks）。
   td.addRule("ado-mention", {
-    filter: (node) => node.nodeName === "A" && !!(node as El).getAttribute?.("data-vss-mention"),
+    filter: (node) => {
+      if (node.nodeName !== "A" || !(node as El).getAttribute?.("data-vss-mention")) return false;
+      return !WORK_ITEM_URL.test((node as El).getAttribute("href") ?? "") || /^#\d+$/.test((node.textContent ?? "").trim());
+    },
     replacement: (content) => content,
   });
   // 沒有文字也沒有圖片的連結（標題旁邊的錨點 `<a class="anchor"></a>` 等）：看不到，拿掉，不要變成 `[](#…)`。

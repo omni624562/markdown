@@ -73,6 +73,14 @@ function chipElement(id: number, fallback?: string): HTMLElement {
   return el;
 }
 
+/** 已經讀到的工作項目的狀態標籤（不用再問伺服器）。 */
+export function workItemChip(item: AdoWorkItem): HTMLElement {
+  setBounded(chipCache, item.id, { item, at: Date.now() }, app.CACHE_MAX);
+  // 同一個工作項目已經在畫面上、還沒讀到狀態的標籤也一起補上。
+  for (const el of document.querySelectorAll<HTMLElement>(`.wi-chip[data-wi="${item.id}"][hidden]`)) fillChip(el, item.id);
+  return chipElement(item.id);
+}
+
 class ChipWidget extends WidgetType {
   constructor(readonly id: number) {
     super();

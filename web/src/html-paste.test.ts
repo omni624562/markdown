@@ -106,3 +106,10 @@ test("圖片設定過寬度（TFS 網頁上拖小的）：keepImages 時記在�
   assert.equal(md(`<img ${src} alt="圖" width="600">`, false), "![圖](https://ado.test/a.png)");
   assert.equal(md('<img src="file:///C:/a.png" alt="圖" width="600">'), "圖");
 });
+
+test("Azure DevOps 的提及：@人名只留文字，工作項目保留連結，只有 #編號 的留文字", () => {
+  const url = "https://ado.test/c/_workitems/edit/4302";
+  assert.equal(htmlToMarkdown('<a href="#" data-vss-mention="version:2.0,id-2">@李大同</a> 好'), "@李大同 好");
+  assert.equal(htmlToMarkdown(`<a href="${url}" data-vss-mention="version:1.0">Task 4302: 設定白名單</a>`), `[Task 4302: 設定白名單](${url})`);
+  assert.equal(htmlToMarkdown(`<a href="${url}" data-vss-mention="version:1.0">#4302</a>`), "#4302");
+});
