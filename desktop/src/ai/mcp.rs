@@ -296,18 +296,37 @@ fn hidden_char(c: char) -> bool {
             c,
             '\u{00A0}'                    // 不換行空格
                 | '\u{00AD}'              // 軟連字號（不顯示）
+                | '\u{034F}'              // 組合用連接字元（不顯示）
                 | '\u{061C}'              // 阿拉伯文字母標記（雙向文字）
                 | '\u{115F}' | '\u{1160}' | '\u{3164}' | '\u{FFA0}' // 韓文的填充字元（看起來是空白）
                 | '\u{1680}'              // 歐甘文空格
-                | '\u{180E}'              // 蒙古文母音分隔符號
+                | '\u{17B4}' | '\u{17B5}' // 高棉文的隱含母音（不顯示）
+                | '\u{180B}'..='\u{180F}' // 蒙古文的字形選擇與母音分隔符號
                 | '\u{2000}'..='\u{200F}' // 各種寬度的空格、零寬空格、零寬連字控制、LRM／RLM
                 | '\u{2028}'..='\u{202F}' // 行／段落分隔符號、雙向文字的嵌入與覆寫、窄不換行空格
                 | '\u{205F}'..='\u{206F}' // 數學用空格、零寬不換行、雙向文字的隔離（U+2066–U+2069）等
                 | '\u{2800}'              // 空白的點字
                 | '\u{3000}'              // 全形空格
+                | '\u{FE00}'..='\u{FE0E}' // 字形選擇符號（U+FE0F 見 has_hidden）
                 | '\u{FEFF}'              // 零寬不換行空格（BOM）
                 | '\u{FFF9}'..='\u{FFFB}' // 行間註解標記
+                | '\u{1D173}'..='\u{1D17A}' // 樂譜的格式控制（不顯示）
+                // 標籤字元、補充的字形選擇符號：完全不顯示，可以把整段文字藏在裡面。
+                | '\u{E0000}'..='\u{E0FFF}'
         )
+}
+
+/// 有沒有看不見的字元（[`hidden_char`]）。U+FE0F 是表情符號常帶的字形選擇符號，
+/// 緊接在符號或表情符號後面（例如 ⚠️）時不算，其他地方一樣看不見。
+fn has_hidden(text: &str) -> bool {
+    let mut before = None;
+    text.chars().any(|c| {
+        let symbol = before.is_some_and(
+            |b| matches!(b, '©' | '®' | '\u{2000}'..='\u{2BFF}' | '\u{1F000}'..='\u{1FAFF}'),
+        );
+        before = Some(c);
+        hidden_char(c) || (c == '\u{FE0F}' && !symbol)
+    })
 }
 
 /// AI 提供的說明：換行、各種空白換成一般空格，拿掉其他看不見的字元再顯示。
@@ -443,7 +462,7 @@ impl EditorTools {
         if command.is_empty() {
             return Err("command 不能是空的".into()); // i18n-ignore
         }
-        if command.chars().any(hidden_char) {
+        if has_hidden(&command) {
             // 回覆給 AI 的訊息（不是介面）。
             let msg = "指令裡有換行、控制字元、看不見的 Unicode 字元（例如雙向文字控制、零寬字元）或一般空格以外的空白（例如不換行空格、全形空格），使用者在同意的畫面上可能看不出實際會執行什麼，所以不能執行。請改成一行、只用看得見的字元與一般空格；多個指令用分號 ; 串接。"; // i18n-ignore
             return Err(msg.into());
@@ -1058,7 +1077,7 @@ mod tests {
 
     #[test]
     fn commands_with_hidden_characters_are_refused() {
-        let hidden = |s: &str| s.chars().any(hidden_char);
+        let hidden = has_hidden;
         assert!(!hidden("git status"));
         assert!(!hidden(
             "Get-ChildItem -Path 'C:\\Users\\me\\筆記'\t| Select-Object Name"
@@ -1084,6 +1103,27 @@ mod tests {
             assert!(hidden(&format!("rm{c} -rf")), "{:04X}", c as u32);
         }
         assert!(hidden("a\u{2028}b"));
+        // 標籤字元（可以藏一整段文字）、字形選擇符號與其他不顯示的字元
+        for c in [
+            '\u{E0001}',
+            '\u{E0041}',
+            '\u{E007F}',
+            '\u{E0100}',
+            '\u{E01EF}',
+            '\u{FE00}',
+            '\u{FE0F}',
+            '\u{034F}',
+            '\u{180B}',
+            '\u{17B4}',
+            '\u{1D173}',
+        ] {
+            assert!(hidden(&format!("echo a{c}b")), "{:04X}", c as u32);
+            assert!(hidden(&format!("{c}echo")), "{:04X}", c as u32);
+        }
+        // 表情符號帶的 U+FE0F 照常可以用；重複的不行。
+        assert!(!hidden("git commit -m '⚠️ 修正 ❤️'"));
+        assert!(hidden("echo ⚠\u{FE0F}\u{FE0F}"));
+        assert_eq!(visible("說明\u{E0041}\u{E0042}文字⚠️"), "說明文字⚠️");
         // 一般空格以外的空白：可以排成一大片不會折行的空白，把後面的指令擠到看不到的地方。
         for c in ['\u{00A0}', '\u{2003}', '\u{202F}', '\u{3000}', '\u{3164}'] {
             assert!(
