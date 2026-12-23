@@ -267,6 +267,8 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
 
 /** 長文字段落沒有存的修改（切換分頁、重新讀取時內容會重畫，回來時接著改）：`編號:欄位` → Markdown。 */
 const drafts = new Map<string, string>();
+/** 開始改這份草稿時伺服器上的內容（HTML）：接著改的時候不一樣了，就是別人也改過。 */
+const draftBases = new Map<string, string>();
 /** 還沒儲存的修改裡選過的 @ 與 # （重畫後接著改，存回去還是 @、連結）。 */
 const draftRefs = new Map<string, { people: Mention[]; links: WorkItemLink[] }>();
 
@@ -323,6 +325,9 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
     const html = original();
     const markdown = html ? htmlToMarkdown(html, { keepImages: true }) : "";
     const old = [...box.childNodes];
+    const base = draft !== undefined ? (draftBases.get(key) ?? html) : html;
+    /** 改到一半時別人也改了這一段：儲存會蓋掉新的內容，先說清楚、存之前再問一次。 */
+    const changed = base !== html;
     const editor = document.createElement("div");
     editor.className = "ado-edit";
     if (lossyHtml(html)) {
@@ -336,6 +341,17 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
       note.className = "ado-edit-note";
       note.append(icon("history"), t("接著改上次還沒儲存的內容。"));
       editor.append(note);
+    }
+    if (changed) {
+      const note = document.createElement("p");
+      note.className = "ado-edit-note";
+      note.append(icon("circle-alert"), t("你改到一半時，別人也改了這一段。下面是你的草稿；儲存會蓋掉新的內容。"));
+      const latest = document.createElement("details");
+      latest.className = "ado-edit-latest";
+      const summary = document.createElement("summary");
+      summary.textContent = t("伺服器上最新的內容");
+      latest.append(summary, ...old.map((n) => n.cloneNode(true)));
+      editor.append(note, latest);
     }
     const textarea = mdField({ value: draft ?? markdown });
     current = textarea;
@@ -367,12 +383,14 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
     textarea.focus();
     textarea.addEventListener("input", () => {
       drafts.set(key, textarea.value);
+      draftBases.set(key, base);
       draftRefs.set(key, { people: people.mentions(), links: hashes.links() });
     });
     then?.(textarea);
     const close = () => {
       current = null;
       drafts.delete(key);
+      draftBases.delete(key);
       box.replaceChildren(...old);
       edit.hidden = false;
     };
@@ -381,6 +399,16 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
       // 沒有改：直接收起來（不要把原本的 HTML 換成轉換過的版本）。
       if (text === markdown.trim()) return close();
       save.disabled = true;
+      if (changed) {
+        const choice = await choose(t("要蓋掉別人的修改嗎？"), t("你改到一半時，別人也改了「{name}」。儲存後會換成你的版本；要保留兩邊的內容，先取消，把「伺服器上最新的內容」裡需要的部分加進來。", { name }), [
+          { id: "overwrite", label: t("用我的版本蓋掉"), danger: true },
+          { id: "cancel", label: t("取消"), primary: true },
+        ]);
+        if (choice !== "overwrite") {
+          save.disabled = false;
+          return;
+        }
+      }
       const value = text ? applyWorkItemLinks(applyMentions(htmlForAdo(renderMarkdown(text, { kind: "markdown" }).html), people.mentions()), hashes.links()) : "";
       // 存成功後內容會重畫：先拿掉暫存，免得重畫時又打開編輯；沒存成功（編輯框還在）再放回去。
       drafts.delete(key);
