@@ -103,6 +103,8 @@ pub static EN: &[(&str, &str)] = &[
     ("無法讀取設定：{e}", "Couldn't read the settings: {e}"),
     ("無法儲存設定：{e}", "Couldn't save the settings: {e}"),
     // 1.17.2 安全修正
+    ("這個儲存庫把推送的位置另外設成 {push}（和遠端網址 {url} 不同），為了安全不推送。請確認 .git/config 裡的 pushurl", "This repository pushes to a different address, {push} (the remote URL is {url}), so nothing was pushed, for safety. Check pushurl in .git/config"),
+    ("這個資料夾的 Git 設定會把遠端網址換成 {actual}，為了安全不上傳。請確認 .git/config 裡的 insteadOf", "This folder's Git settings replace the remote URL with {actual}, so nothing was uploaded, for safety. Check insteadOf in .git/config"),
     ("這個資料夾的 Git 設定會把檔案寫到資料夾以外的地方（core.worktree 或 gitdir），為了安全不使用。", "This folder's Git settings would write files outside the folder (core.worktree or gitdir), so it isn't used, for safety."),
     ("遠端網址用的是沒有加密的 HTTP，密碼和內容可能被看到，只能用在區域網路。請改用 HTTPS 的網址：{url}", "The remote uses unencrypted HTTP, so passwords and content could be seen. HTTP is only allowed on a local network. Use an HTTPS URL instead: {url}"),
     ("帳號不正確", "Invalid user name."),
