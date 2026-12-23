@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { CHAT_LIMITS, loadChat, saveChat } from "./assistant-chat-store.ts";
+import { sendableHistory } from "./assistant-text.ts";
 
 const data = new Map<string, string>();
 (globalThis as { localStorage?: unknown }).localStorage = {
@@ -57,4 +58,23 @@ test("太多、太大時丟掉最久沒用的專案，目前這個一定留著�
   saveChat(ROOT, many, 6000);
   assert.equal(loadChat(ROOT)?.transcript.length, CHAT_LIMITS.items);
   assert.equal(loadChat(ROOT)?.transcript[0].question, "q5");
+});
+
+test("問地端模型的那幾輪記得住，送到 Claude 時不帶；以前存的對話標成不知道是問誰的", () => {
+  const history = [
+    { role: "user" as const, content: "工作項目在做什麼？", local: true },
+    { role: "assistant" as const, content: "工作項目的內容", local: true },
+    { role: "user" as const, content: "公開的問題" },
+    { role: "assistant" as const, content: "公開的回答" },
+  ];
+  saveChat(ROOT, { history, transcript: [{ question: "公開的問題", answer: "公開的回答" }] });
+  const saved = loadChat(ROOT)!;
+  assert.deepEqual(saved.history, history);
+  assert.equal(saved.untagged, undefined);
+  assert.deepEqual(sendableHistory(saved.history, false).map((m) => m.content), ["公開的問題", "公開的回答"]);
+  assert.deepEqual(sendableHistory(saved.history, true)[0], { role: "user", content: "工作項目在做什麼？" });
+  const old = JSON.parse(data.get([...data.keys()][0])!);
+  for (const chat of Object.values(old) as { untagged?: boolean }[]) delete chat.untagged;
+  data.set([...data.keys()][0], JSON.stringify(old));
+  assert.equal(loadChat(ROOT)?.untagged, true);
 });

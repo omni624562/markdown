@@ -53,8 +53,10 @@ import {
   LOCAL_HIDDEN_ACTIONS,
   FOLLOW_UPS,
   type FollowUp,
+  type ChatTurn,
+  sendableHistory,
 } from "../assistant-text.ts";
-import { type AssistantImage, type AssistantMessage, type AssistantRunEvent, type AssistantUsage, desktop, native } from "../desktop.ts";
+import { type AssistantImage, type AssistantRunEvent, type AssistantUsage, desktop, native } from "../desktop.ts";
 import { isMobileApp } from "../platform.ts";
 import { currentLang, t } from "../i18n.ts";
 import { ASSISTANT_FONT_RANGE, CLAUDE_MODELS, type ClaudeModel, DEFAULTS as DEFAULT_SETTINGS } from "../settings.ts";
@@ -92,6 +94,8 @@ interface Pending {
   mode: ActionMode;
   /** 流程圖：插入時包成 ```mermaid 區塊。 */
   mermaid: boolean;
+  /** 問地端模型的（之後換成 Claude 時不送過去）。 */
+  local: boolean;
   /** 取代或插入的範圍：送出當下選取的範圍與文字（套用前確認沒被改過；插入的位置是範圍的結尾）。 */
   range: { from: number; to: number; original: string };
   question: string;
@@ -132,7 +136,7 @@ let countEl!: HTMLElement;
 let costEl!: HTMLButtonElement;
 let modelBtn!: HTMLButtonElement;
 let notice!: HTMLElement;
-let history: AssistantMessage[] = [];
+let history: ChatTurn[] = [];
 /** 這次要附上的圖片（貼上或按迴紋針選的）；送出後清空。 */
 interface Attached extends AssistantImage {
   name: string;
@@ -494,7 +498,7 @@ function renderCost(): void {
     return;
   }
   const doc = docIncluded() ? (viewedDoc()?.text ?? app.editor.text).length : 0;
-  const before = history.reduce((n, m) => n + m.content.length, 0);
+  const before = sendableHistory(history, false).reduce((n, m) => n + m.content.length, 0);
   const files = attached.length * IMAGE_CHARS + pdfs.reduce((n, p) => n + p.pages * PDF_PAGE_CHARS, 0);
   const usd = estimateUsd(question.length + doc + selection().text.length + before + files + SYSTEM_CHARS, app.settings.value.claudeModel);
   costEl.hidden = false;
@@ -962,7 +966,7 @@ async function send(question: string, action: AssistantAction | null = null, cou
   const sent = compare ? t("「{old}」和「{new}」兩份文件", { old: compare.old.name, new: compare.next.name }) : undefined;
   if (!local && !(await confirmFirst(content.length + (citeDoc?.text.length ?? 0) + noteChars + system.length + images.length * IMAGE_CHARS + pdfChars, model, draft ? draftDoc : docIncluded(), sent))) return;
   // 會改文件的動作、工作項目草稿、比較兩份文件不接續之前的對話（只看這一次的內容）。
-  const messages = conversation(mode === "answer" && !solo ? history : [], content);
+  const messages = conversation(mode === "answer" && !solo ? sendableHistory(history, local) : [], content);
   if (images.length) messages[messages.length - 1] = { ...messages[messages.length - 1], images };
   if (citeDoc) messages[messages.length - 1] = { ...messages[messages.length - 1], doc: citeDoc };
   if (notes?.length) {
@@ -1011,6 +1015,13 @@ async function send(question: string, action: AssistantAction | null = null, cou
     thumb.alt = img.name;
     userBubble.append(thumb);
   }
+  // 之前問地端模型的那幾輪不送給 Claude：說清楚，免得以為它記得。
+  if (!local && mode === "answer" && !solo && history.some((m) => m.local)) {
+    const s = document.createElement("small");
+    s.className = "assistant-scope";
+    s.textContent = t("之前問地端模型的內容不會送給 Claude");
+    userBubble.append(s);
+  }
   const sentImages = sendImages;
   if (!solo) attached = [];
   renderChips();
@@ -1025,7 +1036,7 @@ async function send(question: string, action: AssistantAction | null = null, cou
   answer.classList.add("loading");
   answer.textContent = t("思考中…");
   const id = nextId++;
-  pending = { id, answer, text: "", question, shown, sources: new Map(), cites: [], plain: "", action, userBubble, images: sentImages, compare, mode, mermaid: !!action?.mermaid, range: { from: sel.from, to: sel.to, original: sel.text } };
+  pending = { id, answer, text: "", question, shown, sources: new Map(), cites: [], plain: "", action, userBubble, images: sentImages, compare, mode, mermaid: !!action?.mermaid, local, range: { from: sel.from, to: sel.to, original: sel.text } };
   // 比較是從對話框送出的：輸入框裡打到一半的問題留著。
   if (!compare) input.value = "";
   setRunning(true);
@@ -1112,7 +1123,8 @@ function onRun(e: AssistantRunEvent): void {
         // 卡片加在回答後面：捲到看得到「建立工作項目…」。
         log.scrollTop = log.scrollHeight;
       }
-      history = [...history, { role: "user" as const, content: p.question }, { role: "assistant" as const, content: p.cites.length ? p.plain : p.text }].slice(-12);
+      const from = p.local ? { local: true } : {};
+      history = [...history, { role: "user" as const, content: p.question, ...from }, { role: "assistant" as const, content: p.cites.length ? p.plain : p.text, ...from }].slice(-12);
     }
   }
   persistChat();
@@ -1260,7 +1272,9 @@ function syncChat(): void {
   log.replaceChildren();
   const saved = root ? loadChat(root) : null;
   if (saved) {
-    history = saved.history;
+    // 以前存的對話沒有記是問誰的：設定過地端模型就當成問地端模型的，不送給 Claude。
+    const local = saved.untagged && !!app.settings.value.localModelUrl;
+    history = local ? saved.history.map((m) => ({ ...m, local: true })) : saved.history;
     transcript = saved.transcript;
     const note = document.createElement("small");
     note.className = "assistant-restored";

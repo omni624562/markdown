@@ -481,6 +481,19 @@ export function userContent(question: string, ctx: AssistantContext): string {
   return parts.join("\n\n");
 }
 
+/** 對話紀錄裡的一則：`local` 是問地端模型的（可能有 Azure DevOps 的內容）。 */
+export interface ChatTurn extends AssistantMessage {
+  local?: boolean;
+}
+
+/**
+ * 接著問時可以一起送的對話：地端模型都看得到；送到 Claude 時不帶問地端模型的那幾輪
+ * （那些內容說好留在公司裡，換模型也一樣）。
+ */
+export function sendableHistory(history: readonly ChatTurn[], local: boolean): AssistantMessage[] {
+  return history.filter((m) => local || !m.local).map(({ role, content }) => ({ role, content }));
+}
+
 /** 對話紀錄（只留問題與回答的文字）加上這一輪的訊息。 */
 export function conversation(history: AssistantMessage[], content: string): AssistantMessage[] {
   return [...history, { role: "user", content }];
