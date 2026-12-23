@@ -132,3 +132,13 @@ test("存到 Azure DevOps：圖片的寬度寫成 width，說明文字去掉尺�
   assert.equal(htmlForAdo('<img src="a.png" alt="圖 | 600x300">'), '<img src="a.png" alt="圖" width="600" height="300">');
   assert.equal(htmlForAdo('<p><img src="a.png" alt="甲|乙">圖|600</p>'), '<p><img src="a.png" alt="甲|乙">圖|600</p>');
 });
+
+test("網頁上提到的「Task 123: 標題」：編輯後存回去還是提及的連結", () => {
+  const html = '<div>看 <a href="https://ado.test/c/_workitems/edit/4302" data-vss-mention="version:1.0">Task 4302: 設定白名單</a></div>';
+  const links = workItemLinksIn(html);
+  assert.deepEqual(links, [{ id: 4302, url: "https://ado.test/c/_workitems/edit/4302" }]);
+  assert.equal(
+    applyWorkItemLinks('<p>看 <a href="https://ado.test/c/_workitems/edit/4302">Task 4302: 設定白名單</a>、<a href="https://ado.test/x">文件</a></p>', links),
+    '<p>看 <a href="https://ado.test/c/_workitems/edit/4302" data-vss-mention="version:1.0">Task 4302: 設定白名單</a>、<a href="https://ado.test/x">文件</a></p>',
+  );
+});

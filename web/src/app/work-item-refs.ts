@@ -1,13 +1,18 @@
 /**
  * 工作項目、Wiki 內容裡的「#編號」（例如「Story #1895964 / Task #1895969」）換成工作項目連結。
  * 先在背景問伺服器有沒有這個工作項目，有才換：「#100 號」這類寫法、沒有權限看的項目都維持原本的文字。
+ * 說明、留言、Wiki 頁面裡的（`titles`）和 Azure DevOps 網頁一樣，顯示成「Task 123：標題」加上狀態；在網頁上提到的
+ * 「Task 123: 標題」也換成同一種樣子。讀不到時保留原本的文字。
  * 換好的連結和其他工作項目連結一樣：滑鼠停一下顯示摘要卡片，點一下在 oMarker 開啟。
  */
 import { setBounded } from "../bounded.ts";
 import { type AdoWorkItem, desktop } from "../desktop.ts";
-import { findWorkItemRefs } from "../work-item-refs.ts";
+import { t } from "../i18n.ts";
+import { parseRemoteLink } from "../remote-links.ts";
+import { findWorkItemRefs, isRefLabel, kindBefore } from "../work-item-refs.ts";
 import { watchLinkCards } from "./ado-links.ts";
 import { app } from "./context.ts";
+import { workItemChip } from "./work-item-chips.ts";
 
 /** 查過的編號：工作項目，或 null（伺服器上沒有、沒有權限看）。 */
 const known = new Map<number, { item: AdoWorkItem | null; at: number }>();
@@ -42,9 +47,41 @@ function refLink(item: AdoWorkItem, text: string): HTMLAnchorElement {
   return a;
 }
 
-/** 換掉已經查過、確定有的「#編號」；回傳還沒查過的編號。 */
-function wrap(body: HTMLElement): number[] {
+/** 同一段（同一列、同一項）裡已經寫了標題：只留編號，不要重複。 */
+function titleShown(el: Element | null, item: AdoWorkItem): boolean {
+  return !!el?.closest("tr, li, p, blockquote, div")?.textContent?.includes(item.title);
+}
+
+/** 顯示成「Task 123：標題」。 */
+function showTitle(a: HTMLAnchorElement, item: AdoWorkItem): void {
+  a.classList.add("wi-ref-title");
+  a.textContent = t("{label}：{title}", { label: `${item.kind} ${item.id}`, title: item.title });
+}
+
+/** 內容裡連到工作項目、文字是編號或「Task 123: 標題」的連結：換成目前的標題。自己取的連結文字不動。 */
+function relabel(body: HTMLElement): number[] {
+  const base = app.ado?.account?.url;
+  if (!base) return [];
   const unknown = new Set<number>();
+  for (const a of body.querySelectorAll<HTMLAnchorElement>("a[href]:not(.wi-ref, .wi-ref-title)")) {
+    // 相關工作項目本來就是這個樣子；標題、標頭裡的不換。
+    if (a.closest('.ado-sec[data-kind="relations"], .ado-sec[data-kind="attachments"], .ado-hero, h1, h2, h3, h4, h5, h6, summary, pre')) continue;
+    const link = parseRemoteLink(a.getAttribute("href") ?? "", base);
+    if (link?.kind !== "workitem" || !isRefLabel(a.textContent ?? "", link.id)) continue;
+    const item = lookup(link.id);
+    if (item === undefined) unknown.add(link.id);
+    if (!item) continue;
+    showTitle(a, item);
+    // 預覽加的狀態標籤可能還沒讀到（藏著）：換成已經知道狀態的。
+    if (a.nextElementSibling?.classList.contains("wi-chip")) a.nextElementSibling.remove();
+    a.after(workItemChip(item));
+  }
+  return [...unknown];
+}
+
+/** 換掉已經查過、確定有的「#編號」；回傳還沒查過的編號。 */
+function wrap(body: HTMLElement, titles: boolean): number[] {
+  const unknown = new Set<number>(titles ? relabel(body) : []);
   const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
     acceptNode: (n) => (n.textContent?.includes("#") && !n.parentElement?.closest(SKIP) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
   });
@@ -58,7 +95,15 @@ function wrap(body: HTMLElement): number[] {
       const item = lookup(ref.id);
       if (item === undefined) unknown.add(ref.id);
       if (!item) continue;
-      parts.push(text.slice(at, ref.index), refLink(item, text.slice(ref.index, ref.index + ref.length)));
+      const link = refLink(item, text.slice(ref.index, ref.index + ref.length));
+      let before = text.slice(at, ref.index);
+      if (titles && !titleShown(node.parentElement, item)) {
+        // 前面已經寫了「Task」：不要變成「Task Task 123」。
+        before = before.slice(0, before.length - kindBefore(before, item.kind));
+        showTitle(link, item);
+      }
+      parts.push(before, link);
+      if (titles) parts.push(workItemChip(item));
       at = ref.index + ref.length;
     }
     if (!parts.length) continue;
@@ -84,18 +129,18 @@ async function check(ids: number[]): Promise<void> {
   }
 }
 
-/** 工作項目、Wiki 內容顯示之後呼叫（`decorate`）：內容裡的「#編號」換成工作項目連結。 */
-export function linkWorkItemRefs(body: HTMLElement): void {
+/** 工作項目、Wiki 內容顯示之後呼叫（`decorate`）：內容裡的「#編號」換成工作項目連結。`titles`：連標題和狀態一起顯示。 */
+export function linkWorkItemRefs(body: HTMLElement, { titles = false } = {}): void {
   if (!desktop || !app.ado?.account) return;
   if (!watched.has(body)) {
     watched.add(body);
     watchLinkCards(body, (a) => (a.classList.contains("wi-ref") ? { kind: "workitem", id: Number(a.dataset.wiRef) } : null));
   }
-  const ask = wrap(body).filter((id) => !pending.has(id));
+  const ask = wrap(body, titles).filter((id) => !pending.has(id));
   if (!ask.length) return;
   for (const id of ask) pending.add(id);
   void check(ask).then(() => {
     // 這段時間內容可能重畫過（同一個元素）：照目前的內容再換一次。
-    if (body.isConnected) wrap(body);
+    if (body.isConnected) wrap(body, titles);
   });
 }

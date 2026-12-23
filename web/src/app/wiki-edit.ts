@@ -433,7 +433,7 @@ export function showWikiPage(wiki: AdoWiki, path: string): void {
     // 頁名當成內容最上面的大標題（往下捲時標頭帶出頁名）；內文裡的「#編號」換成工作項目連結。
     decorate: (body) => {
       markPageHero(body, title);
-      linkWorkItemRefs(body);
+      linkWorkItemRefs(body, { titles: true });
     },
     // 內文裡的相對連結（子頁面、其他頁面、儲存庫裡的檔案）都在 oMarker 裡開。
     link: (href) => followWikiLink(wiki, path, href),

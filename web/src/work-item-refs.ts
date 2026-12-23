@@ -17,3 +17,20 @@ const REF = /(?<![\p{L}\p{N}_&#/\\])#(\d{3,9})(?![\p{L}\p{N}_])/gu;
 export function findWorkItemRefs(text: string): WorkItemRef[] {
   return [...text.matchAll(REF)].map((m) => ({ index: m.index, length: m[0].length, id: Number(m[1]) }));
 }
+
+/** `before` 結尾是工作項目的類型（「Task 」；User Story 也認「Story 」）時，回傳那一段的長度；不是時是 0。 */
+export function kindBefore(before: string, kind: string): number {
+  const words = kind.split(" ");
+  for (let i = 0; i < words.length; i++) {
+    const name = words.slice(i).join(" ").toLowerCase();
+    const at = before.trimEnd().length - name.length;
+    if (name && at >= 0 && before.slice(at).trimEnd().toLowerCase() === name && !/[\p{L}\p{N}_-]/u.test(before[at - 1] ?? "")) return before.length - at;
+  }
+  return 0;
+}
+
+/** 連結的文字是「#123」「Task 123」「Task 123: 標題」這類（不是自己取的名字）。 */
+export function isRefLabel(text: string, id: number): boolean {
+  // \uff1a 是全形冒號。
+  return new RegExp(`^(?:[\\p{L}][\\p{L} ]{0,40} )?#?${id}(?:\\s*[:\\uff1a].*)?$`, "su").test(text.trim());
+}

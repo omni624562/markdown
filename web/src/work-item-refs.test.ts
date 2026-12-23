@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findWorkItemRefs } from "./work-item-refs.ts";
+import { findWorkItemRefs, isRefLabel, kindBefore } from "./work-item-refs.ts";
 
 const ids = (text: string) => findWorkItemRefs(text).map((r) => r.id);
 
@@ -19,4 +19,17 @@ test("不是工作項目的「#」：條列編號、網址、字元參照、接�
   assert.deepEqual(ids("abc#1234 ##1234 C:\\#1234"), []);
   assert.deepEqual(ids("#123abc #1234_5"), [], "後面接著字母、數字");
   assert.deepEqual(ids("#1234567890"), [], "超過九位數");
+});
+
+test("前面已經寫了類型：算出要拿掉的長度", () => {
+  assert.equal(kindBefore("請看 Task ", "Task"), 5);
+  assert.equal(kindBefore("Story ", "User Story"), 6);
+  assert.equal(kindBefore("User Story ", "User Story"), 11);
+  assert.equal(kindBefore("subtask ", "Task"), 0);
+  assert.equal(kindBefore("和 ", "Task"), 0);
+});
+
+test("連結文字是編號或「類型 編號: 標題」才算，自己取的名字不算", () => {
+  for (const s of ["#4302", "4302", "Task 4302", "Task 4302: 設定白名單", "User Story 4302：標題"]) assert.equal(isRefLabel(s, 4302), true, s);
+  for (const s of ["白名單的工作", "Task 43021: 標題", "看 #4302 這項"]) assert.equal(isRefLabel(s, 4302), false, s);
 });

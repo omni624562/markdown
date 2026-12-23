@@ -268,8 +268,8 @@ export function showWorkItem(item: AdoWorkItem): void {
       editing.enhance(body);
       // 排序、卡片／清單放到附件段落的標題列（「加入附件…」左邊）。
       placeAttachmentTools(body);
-      // 說明、留言裡的「#編號」：換成工作項目連結。
-      linkWorkItemRefs(body);
+      // 說明、留言裡的「#編號」、提到的工作項目：換成有標題和狀態的連結。
+      linkWorkItemRefs(body, { titles: true });
       // 把檔案拖到這個工作項目上：加入附件。
       setAttachTarget(`ado:${item.id}`, (files) => void editing.attach(files));
     },

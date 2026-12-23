@@ -196,6 +196,15 @@ export interface WorkItemLink {
 const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const SAFE_URL = /^https?:\/\//i;
 
+/** 比對網址用：專案名稱是中文時，轉成 HTML 後會變成 `%E7…`。 */
+function plainUrl(url: string): string {
+  try {
+    return decodeURI(url);
+  } catch {
+    return url;
+  }
+}
+
 /**
  * 轉好的 HTML 裡，文字中的 `#編號`（這次選過、或原本就連著的工作項目）換成 Azure DevOps 的工作項目連結
  * （和網頁版打 # 選的一樣）；連結、程式碼裡的不換，`#123abc`、`a#123` 這類也不換。
@@ -203,11 +212,15 @@ const SAFE_URL = /^https?:\/\//i;
 export function applyWorkItemLinks(html: string, links: readonly WorkItemLink[]): string {
   const byId = new Map(links.filter((l) => SAFE_URL.test(l.url)).map((l) => [String(l.id), l.url]));
   if (!byId.size) return html;
+  // 網頁上提到的「Task 123: 標題」在編輯框裡是一般連結：補回提及的標記，網頁上才會照樣顯示標題和狀態。
+  const urls = new Set([...byId.values()].map(plainUrl));
   let skip = 0;
   return html
     .split(/(<[^>]*>)/)
     .map((part) => {
       if (part.startsWith("<")) {
+        const href = /^<a\b[^>]*\bhref="([^"]*)"/i.exec(part)?.[1];
+        if (href !== undefined && urls.has(plainUrl(href.replace(/&amp;/g, "&"))) && !part.includes("data-vss-mention")) part = `${part.slice(0, -1)} data-vss-mention="version:1.0">`;
         const tag = /^<(\/?)(a|code|pre)\b/i.exec(part);
         if (tag) skip = Math.max(0, skip + (tag[1] ? -1 : 1));
         return part;
@@ -241,8 +254,9 @@ export function workItemLinksIn(html: string): WorkItemLink[] {
   const out: WorkItemLink[] = [];
   for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
     const text = m[2].replace(/<[^>]*>/g, "").trim();
-    const id = /^#(\d+)$/.exec(text)?.[1];
     const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(m[1])?.[1]?.replace(/&amp;/g, "&");
+    // 「#123」，或網頁上提到的「Task 123: 標題」（有提及的標記，編號在網址裡）。
+    const id = /^#(\d+)$/.exec(text)?.[1] ?? (/data-vss-mention/i.test(m[1]) ? /\/_workitems\/edit\/(\d+)/i.exec(href ?? "")?.[1] : undefined);
     if (id && href && SAFE_URL.test(href) && !out.some((x) => x.id === Number(id))) out.push({ id: Number(id), url: href });
   }
   return out;
