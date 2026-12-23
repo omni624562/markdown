@@ -13,7 +13,6 @@ import { announce } from "../ui/toast.ts";
 import { shortcutHue, shortcutInitial } from "../wiki-shortcuts.ts";
 import { fillAvatar } from "../ui/avatars.ts";
 import { htmlToMarkdown } from "../html-paste.ts";
-import { pasteImagesInto } from "./work-item-attach.ts";
 import { type Iteration, type LongField, iterationGroups, longFields, lossyHtml, parseTags } from "../work-item-fields.ts";
 import { app } from "./context.ts";
 import { type Mention, applyMentions, mentionsIn } from "../mentions.ts";
@@ -340,7 +339,6 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
     }
     const textarea = mdField({ value: draft ?? markdown });
     current = textarea;
-    pasteImagesInto(textarea, h.project);
     textarea.setAttribute("aria-label", name);
     // 打 @ 提及同事、# 連結工作項目（原本就有的存回去還是 @、連結）。要在編輯框自己的按鍵處理之前接上。
     const project = () => h.detail()?.project ?? h.project;
@@ -569,7 +567,6 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
   const main = document.createElement("div");
   main.className = "ado-compose-main";
   const textarea = mdField({ placeholder: t("寫留言…（可以用 Markdown，打 @ 通知同事）") });
-  pasteImagesInto(textarea, h.project);
   textarea.setAttribute("aria-label", t("留言"));
   // 要在留言框自己的按鍵處理之前：清單開著時 Enter 是選人。
   const people = mentionPicker(textarea, () => h.detail()?.project ?? "");
