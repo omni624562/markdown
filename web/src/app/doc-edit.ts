@@ -37,6 +37,8 @@ export interface DocEditHost {
   saver: SheetSaver;
   key: string;
   name: string;
+  /** 內容改了（打字、存檔、放棄修改）。 */
+  changed(): void;
   /** 存好之後重畫一般的檢視（`data` 是新的檔案內容）。 */
   rerender(data: ArrayBuffer): Promise<void>;
 }
@@ -250,6 +252,7 @@ export function setupDocEdit(host: DocEditHost): void {
   tools.hidden = false;
 
   const update = () => {
+    host.changed();
     const editing = !!state.editor;
     editButton.hidden = editing;
     save.hidden = done.hidden = !editing;
@@ -282,6 +285,7 @@ export function setupDocEdit(host: DocEditHost): void {
   /** 打字、貼上、快速鍵。 */
   function wire(editor: HTMLElement): void {
     editor.addEventListener("input", () => {
+      host.changed();
       if (!state.dirty) {
         state.dirty = true;
         update();

@@ -341,3 +341,36 @@ for (const [name, settings, reason] of [
     await context.close();
   });
 }
+
+test("在內建檢視改了 Excel 附件的格子：還沒存就問，送出的是改過的內容；復原後是原本的", async () => {
+  const { page, context, errors } = await withAttachments({ ...LOCAL, localModelAdo: true });
+  await openSheet(page);
+  await chip(page, "設備清單.xlsx").waitFor();
+  assert.match(await ask(page), /印表機\\+t12/);
+  const done = () =>
+    page.evaluate(() => {
+      const { id } = window.__fake.calls.filter((c) => c.cmd === "local_model_send").at(-1).args;
+      window.__fake.emit("assistant-run", { kind: "delta", id, text: "好的。" });
+      window.__fake.emit("assistant-run", { kind: "done", id, usd: 0, monthUsd: 0, stop: null, local: true, inputTokens: 1, outputTokens: 1 });
+    });
+  /** 再問一題，回傳這次附上的文件。 */
+  const again = async (n) => {
+    await done();
+    await page.locator("#assistant-panel textarea:not(:disabled)").fill("再看一次");
+    await page.locator("#assistant-panel textarea").press("Enter");
+    await page.waitForFunction((n) => window.__fake.calls.filter((c) => c.cmd === "local_model_send").length === n, n);
+    return JSON.stringify((await sent(page, "local_model_send")).at(-1).args.request.messages.at(-1));
+  };
+  const cell = page.locator(".office-view .office-sheet").last().locator('tbody tr td[data-c="1"]').first();
+  await cell.click();
+  await page.keyboard.insertText("35");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector(".office-view .sheet-save.sheet-dirty"));
+  assert.match(await again(2), /印表機\\+t35/);
+  await cell.click();
+  await page.keyboard.press("Control+z");
+  await page.waitForFunction(() => !document.querySelector(".office-view .sheet-save.sheet-dirty"));
+  assert.match(await again(3), /印表機\\+t12/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
