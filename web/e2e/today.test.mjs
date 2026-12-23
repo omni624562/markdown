@@ -105,3 +105,24 @@ test("今天總覽：舊版伺服器不支援「提到我」時寫出原因；�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("今天總覽：標頭的「內容寬度」三種都有作用", async () => {
+  const { page, context, errors, view } = await openToday();
+  await page.setViewportSize({ width: 2200, height: 900 });
+  const btn = page.locator(".issue-pane:not([hidden]) #issue-width");
+  const pick = async (label) => {
+    await btn.click();
+    await page.locator("[role=menu] [role=menuitemradio]").filter({ hasText: label }).first().click();
+    await page.waitForTimeout(50);
+    return view.evaluate((el) => ({ page: Math.round(el.getBoundingClientRect().width), room: el.closest(".issue-scroll").clientWidth }));
+  };
+  const text = await pick("跟文字欄寬一樣");
+  const wide = await pick("寬（預設）");
+  const full = await pick("填滿視窗");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/today-full.png` });
+  assert.ok(text.page < wide.page && wide.page < full.page, JSON.stringify({ text, wide, full }));
+  assert.equal(wide.page, 1440 - 64);
+  assert.equal(full.page, full.room - 64, "填滿時左右只留 32px");
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -251,3 +251,28 @@ test("修改紀錄：Word 附件換成新版本時按「比較新舊版本」，
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("修改紀錄：照「內容寬度」的設定調整，填滿視窗時左右只留邊距", async () => {
+  const width = async (itemWidth) => {
+    const { page, context, errors } = await open({
+      viewport: { width: 2200, height: 900 },
+      desktop: { ado_account: { url: "https://ado.test/c", name: "王小明" }, ado_work_item: DETAIL, ado_work_item_history: [HISTORY], load_settings: JSON.stringify({ itemWidth }) },
+    });
+    await page.keyboard.press("Control+P");
+    await page.locator("dialog[open] input").first().fill("#42");
+    await page.locator("dialog[open] [role=option]").first().waitFor();
+    await page.keyboard.press("Enter");
+    await page.locator(".issue-pane button[aria-label^='修改紀錄']").click();
+    const head = page.locator(".issue-body .wih-head");
+    await head.waitFor();
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/history-${itemWidth}.png` });
+    const out = await head.evaluate((el) => ({ head: Math.round(el.getBoundingClientRect().width), room: el.closest(".issue-scroll").clientWidth }));
+    assert.deepEqual(errors, []);
+    await context.close();
+    return out;
+  };
+  const [text, wide, full] = await Promise.all(["text", "wide", "full"].map(width));
+  assert.ok(text.head < wide.head, JSON.stringify({ text, wide }));
+  assert.equal(wide.head, 1440 - 64);
+  assert.equal(full.head, full.room - 64);
+});
