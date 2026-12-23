@@ -167,6 +167,9 @@ fn find(app: &AppHandle, id: &str) -> Result<Batch, String> {
 
 // ---- Claude API ----
 
+/// 回應最多讀多少。
+const MAX_RESPONSE: u64 = 512 * 1024 * 1024;
+
 /// 呼叫批次的端點；`body` 有內容時是 POST。回傳回應的文字。
 fn call(url: &str, key: &str, body: Option<String>) -> Result<String, String> {
     let connect = |e: ureq::Error| tr!("無法連線到 Claude API（{e}）", e = e);
@@ -192,11 +195,17 @@ fn call(url: &str, key: &str, body: Option<String>) -> Result<String, String> {
             .map_err(connect)?,
     };
     let status = res.status().as_u16();
-    let text = res.into_body().read_to_string().unwrap_or_default();
+    // 結果可能很大（一次很多份文件），預設的 10 MB 不夠。
+    let text = res
+        .into_body()
+        .into_with_config()
+        .limit(MAX_RESPONSE)
+        .read_to_string();
     if status == 200 {
-        Ok(text)
+        // 讀到一半斷線不能當成沒有結果：批次會被記成已經完成，付了錢的內容就領不回來了。
+        text.map_err(connect)
     } else {
-        Err(status_message(status, &text))
+        Err(status_message(status, &text.unwrap_or_default()))
     }
 }
 
@@ -556,6 +565,30 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    /// 只回一次 `response` 的本機伺服器，回傳它的網址。
+    fn serve(response: Vec<u8>) -> String {
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/results", server.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut c, _) = server.accept().unwrap();
+            let _ = c.read(&mut [0u8; 4096]);
+            let _ = c.write_all(&response);
+        });
+        url
+    }
+
+    #[test]
+    fn a_dropped_connection_is_not_an_empty_result() {
+        let head = |len: usize| format!("HTTP/1.1 200 OK\r\nContent-Length: {len}\r\n\r\n");
+        let cut = [head(1000).as_bytes(), b"{\"custom_id\""].concat();
+        assert!(call(&serve(cut), "k", None).is_err());
+        // 超過 10 MB 的結果也讀得完。
+        let big = vec![b'a'; 11 * 1024 * 1024];
+        let whole = [head(big.len()).as_bytes(), &big].concat();
+        assert_eq!(call(&serve(whole), "k", None).unwrap().len(), big.len());
     }
 
     #[test]
