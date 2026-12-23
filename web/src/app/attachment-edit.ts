@@ -14,6 +14,7 @@ import { saveDraft } from "../session.ts";
 import { announce, toast } from "../ui/toast.ts";
 import { openAttachment, showRepoFile } from "./ado-files.ts";
 import { replaceAttachment } from "./attachment-sheet.ts";
+import { markSaved } from "./autosave.ts";
 import { app } from "./context.ts";
 import { anchorItems, closeItemsWhere, itemSlot, openNextBeside, tabOrder } from "./item-tabs.ts";
 import { renderWikiBar } from "./wiki-edit.ts";
@@ -71,7 +72,7 @@ export async function saveAttachmentDoc(text: string): Promise<void> {
   const next = await replaceAttachment({ id: a.workItem, project: a.project }, a.url, a.name, new TextEncoder().encode(body));
   if (next === null) return;
   doc.attachment = { ...a, url: next };
-  app.setBaseline(text, true);
+  markSaved(doc, text);
   app.persistSession();
   app.renderTabs();
   announce(t("已存回附件「{name}」", { name: a.name }));

@@ -23,6 +23,7 @@ import { anchorItems, closeItemsWhere, itemSlot, openItem, openNextBeside, tabOr
 import { forgetListCopies, withOfflineCopy } from "./offline-copies.ts";
 import { adoMe, wikiCheckedAt, wikiNewer, renderWikiBar } from "./wiki-edit.ts";
 import { wikiPanel, barShortcuts, setBarShortcuts, openBarShortcut } from "./work-items-panel.ts";
+import { markSaved } from "./autosave.ts";
 import { app } from "./context.ts";
 import { askNewWikiPage } from "./wiki-new-page.ts";
 import { backlinkWarning } from "./wiki-backlinks.ts";
@@ -406,7 +407,7 @@ export async function saveWikiPage(text: string, force: boolean): Promise<{ name
   wikiNewer.delete(doc.id);
   doc.wiki = { ...target, etag: out.etag ?? target.etag };
   storage.save(`wiki-base:${doc.id}`, text);
-  app.setBaseline(text, true);
+  markSaved(doc, text);
   app.persistSession();
   app.renderTabs();
   renderWikiBar();

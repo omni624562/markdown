@@ -5,6 +5,7 @@
 import { desktop } from "../desktop.ts";
 import { saveFile } from "../files.ts";
 import { t } from "../i18n.ts";
+import type { Doc } from "../main.ts";
 import { loadDraft } from "../session.ts";
 import { toast } from "../ui/toast.ts";
 import { refreshToc } from "./activity-bar.ts";
@@ -63,18 +64,14 @@ export async function autoSaveNow(): Promise<void> {
     else gitPanel?.refreshSoon(300);
     if (doc === app.active) {
       app.cur.fileHandle = out.handle;
-      app.setBaseline(text, true);
+      markSaved(doc, text);
       renderSaveState();
       app.renderTabs(); // app.setBaseline 已經更新了 app.active.dirty，renderSaveState 不會重畫分頁
       // 存檔期間又打了字：再排一次。
       if (app.editor.text !== text) scheduleDiskSave();
     } else {
       doc.handle = out.handle;
-      doc.baseline = app.hash(text);
-      doc.fileBacked = true;
-      doc.dirty = app.hash(doc.state?.doc.toString() ?? loadDraft(doc.id) ?? "") !== doc.baseline;
-      app.persistSession();
-      app.renderTabs();
+      markSaved(doc, text);
     }
   } catch (e) {
     if (isOffline(e)) showOffline(path);
@@ -85,6 +82,19 @@ export async function autoSaveNow(): Promise<void> {
   } finally {
     saving = false;
   }
+}
+
+/** 這份文件的 `text` 已經存好了：不管它現在是不是目前的分頁，都記在它自己身上。 */
+export function markSaved(doc: Doc, text: string): void {
+  if (doc === app.active) {
+    app.setBaseline(text, true);
+    return;
+  }
+  doc.baseline = app.hash(text);
+  doc.fileBacked = true;
+  doc.dirty = app.hash(doc.state?.doc.toString() ?? loadDraft(doc.id) ?? "") !== doc.baseline;
+  app.persistSession();
+  app.renderTabs();
 }
 
 /** 自動存檔排好了、還沒存（切換分頁、關閉專案前先存）。 */
