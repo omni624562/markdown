@@ -250,6 +250,21 @@ pub fn resolve_inside(root: &Path, path: &Path) -> Result<PathBuf, String> {
     real_inside(root, path).map(|_| path.to_path_buf())
 }
 
+/// `path` 是 oMarker 的暫存資料夾 `base` 裡的檔案（`base\<亂數>\檔名`，解析符號連結後的實際位置也要是）。
+///
+/// 和 [`real_inside`] 一樣先只看字串：不在 `base` 底下的路徑（例如 `\\主機\共用\…`）完全不碰檔案系統。
+pub(crate) fn in_temp_folder(base: &Path, path: &Path) -> bool {
+    let Ok(real_base) = dunce::canonicalize(base) else {
+        return false;
+    };
+    let spelled = path.to_string_lossy();
+    [base, real_base.as_path()]
+        .iter()
+        .any(|b| crate::lexical::within(&spelled, &b.to_string_lossy(), cfg!(windows)))
+        && dunce::canonicalize(path)
+            .is_ok_and(|real| real.parent().and_then(Path::parent) == Some(real_base.as_path()))
+}
+
 /// 確認 `path` 位於 `root` 之內，回傳解析符號連結後的實際位置。
 ///
 /// 先只用字串確認 `path` 寫在工作區資料夾（或它解析連結後的位置）底下，通過之後才碰檔案系統：
@@ -926,7 +941,8 @@ fn move_in(root: &Path, path: &Path, dir: &Path) -> Result<(PathBuf, PathBuf), S
     let from = resolve_inside(root, path)?;
     check_entry(root, &from, &tr!("不能移動專案資料夾本身"))?;
     let dest = resolve_inside(root, dir)?;
-    if in_git_dir(&dest) {
+    // 寫法和實際位置都要看：指到 `.git` 的連結、8.3 短檔名（`GIT~1`）寫起來都不像 `.git`。
+    if in_git_dir(&dest) || in_git_dir(&real_inside(root, dir)?) {
         return Err(git_locked());
     }
     if !fs::metadata(&dest).is_ok_and(|m| m.is_dir()) {
@@ -1160,6 +1176,8 @@ fn sheet_save_target(app: &AppHandle, path: &Path) -> Result<PathBuf, String> {
         .state::<Workspace>()
         .root()
         .ok_or_else(|| tr!("只能存回目前開啟的資料夾裡的檔案"))?;
+    // 先確認寫在專案資料夾底下，才去看磁碟（見 [`real_inside`]）。
+    let path = &resolve_inside(&root, path)?;
     let entry = check_entry(&root, path, &tr!("路徑無效"))?;
     let meta = fs::symlink_metadata(&entry).map_err(|e| {
         crate::io::describe(&e, &tr!("無法讀取「{name}」", name = display_name(&entry)))
@@ -1961,6 +1979,42 @@ mod tests {
             assert!(ok(&dir.join("g"), "h").is_ok());
         }
         assert!(dir.join(".git").join("config").exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn temp_files_are_recognized_by_spelling_first() {
+        let dir = temp_ws("tempbase");
+        let base = dir.join("暫存");
+        fs::create_dir_all(base.join("0a1b/深")).unwrap();
+        fs::write(base.join("0a1b/a.pdf"), "x").unwrap();
+        fs::write(base.join("0a1b/深/b.pdf"), "x").unwrap();
+        assert!(in_temp_folder(&base, &base.join("0a1b/a.pdf")));
+        assert!(!in_temp_folder(&base, &base.join("0a1b/深/b.pdf")));
+        assert!(!in_temp_folder(&base, &base.join("0a1b/沒有.pdf")));
+        assert!(!in_temp_folder(&base, &base.join("0a1b/../0a1b/a.pdf")));
+        // 寫法不在暫存資料夾底下的不解析（即使連結最後指到裡面）。
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(base.join("0a1b"), dir.join("連結")).unwrap();
+            assert!(!in_temp_folder(&base, &dir.join("連結/a.pdf")));
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn files_cannot_be_moved_into_git_through_a_link() {
+        let dir = temp_ws("movegit");
+        fs::create_dir_all(dir.join(".git/hooks")).unwrap();
+        fs::write(dir.join("a.md"), "x").unwrap();
+        let locked = Err(git_locked());
+        assert_eq!(move_in(&dir, &dir.join("a.md"), &dir.join(".git")), locked);
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.join(".git/hooks"), dir.join("h")).unwrap();
+            assert_eq!(move_in(&dir, &dir.join("a.md"), &dir.join("h")), locked);
+        }
+        assert!(dir.join("a.md").exists());
         fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -136,10 +136,7 @@ pub fn is_extracted(path: &Path) -> bool {
 }
 
 fn is_extracted_in(base: &Path, path: &Path) -> bool {
-    let (Ok(real), Ok(base)) = (dunce::canonicalize(path), dunce::canonicalize(base)) else {
-        return false;
-    };
-    real.parent().and_then(Path::parent) == Some(base.as_path())
+    crate::workspace::in_temp_folder(base, path)
 }
 
 /// 不能交給系統預設的程式開啟的路徑：壓縮檔的暫存檔（[`is_extracted`]），或寫法上經過 `omarker-zip`
@@ -153,10 +150,12 @@ fn never_open_externally_in(base: &Path, path: &Path) -> bool {
         || path
             .components()
             .any(|c| c.as_os_str().eq_ignore_ascii_case("omarker-zip"))
-        || matches!(
-            (dunce::canonicalize(path), dunce::canonicalize(base)),
-            (Ok(real), Ok(base)) if real.starts_with(&base)
-        )
+        // 網路位置不會在暫存資料夾裡，也不能去解析它（光是解析就會連過去）。
+        || (!crate::lexical::looks_remote(&path.to_string_lossy())
+            && matches!(
+                (dunce::canonicalize(path), dunce::canonicalize(base)),
+                (Ok(real), Ok(base)) if real.starts_with(&base)
+            ))
 }
 
 /// 在暫存資料夾裡建立一個亂數命名的資料夾。
