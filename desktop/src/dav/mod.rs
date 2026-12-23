@@ -999,6 +999,8 @@ pub async fn dav_download(path: String, dav: State<'_, Dav>) -> Result<Option<St
     .await?;
     crate::io::blocking(move || {
         std::fs::write(&dest, bytes).map_err(|e| crate::io::describe(&e, &tr!("無法存檔")))?;
+        // 和瀏覽器、工作項目的附件一樣標上「從網際網路下載」，Windows 和 Office 才會當成外來的檔案。
+        crate::ado::mark_downloaded(&dest);
         Ok(Some(crate::files::path_string(&dest)))
     })
     .await
