@@ -45,15 +45,15 @@ export function insertImages(textarea: TextField, project: string, files: File[]
     .catch(reportError);
 }
 
-/** 說明、留言的編輯框（Markdown）：貼上圖片時上傳成附件，在游標位置插入圖片。 */
-export function pasteImagesInto(textarea: TextField, project: string): void {
+/** 說明、留言的編輯框（Markdown）：貼上圖片時上傳成附件，在游標位置插入圖片。由工具列（md-toolbar.ts）接上，有「插入圖片…」的就能貼。 */
+export function pasteImagesInto(textarea: TextField, project: () => string): void {
   textarea.addEventListener("paste", (e) => {
     const images = imageFiles(e.clipboardData?.files);
     if (!images.length || !desktop) return;
     e.preventDefault();
     insertImages(
       textarea,
-      project,
+      project(),
       images.map((f) => new File([f], pastedName(f), { type: f.type })),
     );
   });

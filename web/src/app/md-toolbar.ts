@@ -18,7 +18,7 @@ import {
 } from "../md-edit.ts";
 import { icon } from "../ui/icons.ts";
 import type { TextField } from "./md-field.ts";
-import { insertImages } from "./work-item-attach.ts";
+import { insertImages, pasteImagesInto } from "./work-item-attach.ts";
 
 export interface MarkdownToolsOptions {
   /** 圖片上傳到哪個專案。 */
@@ -74,7 +74,7 @@ function tools(): Tool[][] {
 
 /**
  * 把編輯框包進有工具列的框裡，回傳整個框（放到原本編輯框的位置）。
- * @ 與 # 的清單（mentionPicker、hashPicker）要另外接上；這裡的按鈕只是插入 `@`、`#` 打開清單。
+ * 貼上的圖片會上傳成附件，和「插入圖片…」一樣。@ 與 # 的清單（mentionPicker、hashPicker）要另外接上；這裡的按鈕只是插入 `@`、`#` 打開清單。
  */
 export function markdownTools(textarea: TextField, opts: MarkdownToolsOptions): HTMLElement {
   const box = document.createElement("div");
@@ -89,6 +89,7 @@ export function markdownTools(textarea: TextField, opts: MarkdownToolsOptions): 
     file.value = "";
     insertImages(textarea, opts.project(), files);
   });
+  pasteImagesInto(textarea, opts.project);
   const byKey = new Map<string, Tool>();
   for (const [i, group] of tools().entries()) {
     if (i) bar.append(Object.assign(document.createElement("span"), { className: "md-toolbar-sep" }));

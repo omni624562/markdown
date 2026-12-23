@@ -252,3 +252,36 @@ test("內建螢幕 175%、外接 100%：在外接螢幕上看，截圖照內建�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("編輯留言時貼上圖片：上傳後放在游標的位置，原本的圖還在；存回去兩張都有", async () => {
+  const OLD = "https://ado.test/c/_apis/wit/attachments/old?fileName=a.png";
+  const NEW = "https://ado.test/c/_apis/wit/attachments/new?fileName=b.png";
+  const { page, context, errors } = await open({
+    desktop: {
+      ...desktop,
+      ado_attachment_upload: NEW,
+      ado_work_item: { ...DETAIL, comments: [{ id: 7, author: "王小明", created: "2026-10-28T01:00:00Z", text: `<p>原本的圖</p><p><img src="${OLD}" alt="a.png"></p>` }] },
+    },
+  });
+  await openItem(page);
+  const mine = page.locator(".ado-comment[data-index='0']");
+  await mine.hover();
+  await mine.locator("button[aria-label='編輯留言']").click();
+  const box = mine.locator(".ado-comment-edit .md-field .cm-content");
+  await box.click();
+  await box.press("Control+End");
+  await box.press("Enter");
+  await box.evaluate((el) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], "image.png", { type: "image/png" }));
+    el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }));
+  });
+  await page.waitForFunction(() => document.querySelector(".ado-comment-edit .md-field").value.includes("attachments/new"));
+  assert.equal((await calls(page)).filter((c) => c.cmd === "ado_attachment_upload").length, 1, "只上傳一次");
+  await box.press("Control+Enter");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_comment_update"));
+  const { html } = (await calls(page)).find((c) => c.cmd === "ado_comment_update").args;
+  assert.ok(html.indexOf("attachments/old") > 0 && html.indexOf("attachments/new") > html.indexOf("attachments/old"), html);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
