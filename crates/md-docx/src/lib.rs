@@ -358,12 +358,9 @@ impl<'o> Writer<'o> {
                         }
                         None => self.children_inline(node, s, out),
                     }
-                } else if url.len() > 7
-                    && (url[..7].eq_ignore_ascii_case("http://")
-                        || url
-                            .get(..8)
-                            .is_some_and(|p| p.eq_ignore_ascii_case("https://"))
-                        || url[..7].eq_ignore_ascii_case("mailto:"))
+                } else if ["http://", "https://", "mailto:"]
+                    .iter()
+                    .any(|p| starts_with_ignore_case(url, p) && url.len() > p.len())
                 {
                     let id = self.rel("hyperlink", escape(url), true);
                     let _ = write!(out, r#"<w:hyperlink r:id="{id}">{inner}</w:hyperlink>"#);
@@ -673,6 +670,12 @@ impl<'o> Writer<'o> {
 
 fn alert_title(kind: AlertType) -> &'static str {
     kind.default_title()
+}
+
+/// 開頭是不是 `prefix`（不分大小寫）。中文網址不能直接切前幾個位元組：切在字的中間會出錯。
+fn starts_with_ignore_case(s: &str, prefix: &str) -> bool {
+    s.get(..prefix.len())
+        .is_some_and(|p| p.eq_ignore_ascii_case(prefix))
 }
 
 fn styles() -> String {
