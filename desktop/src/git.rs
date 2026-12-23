@@ -196,6 +196,8 @@ fn classify(s: git2::Status) -> Option<FileStatus> {
 ///   否則切換分支、合併時檔案會寫到別的地方（例如 Windows 的「啟動」資料夾）。
 /// - `.git` 是檔案（`gitdir: …` 指標）時，不能指到網路位置（`\\主機\…`）：
 ///   光是讀取就會連過去，可能洩漏 Windows 登入的雜湊值。資料夾本身就在網路磁碟上時不限制。
+/// - `.git` 裡的 `commondir`、`objects/info/alternates` 與設定檔的 `include`、`excludesFile` 等也一樣
+///   （見 [`crate::git_paths`]）：libgit2 一開啟就會去讀。
 ///
 /// 別人分享的資料夾可能帶著設計過的 `.git`，所以每次開啟都檢查。
 pub(crate) fn open(dir: &Path) -> Result<Repository, String> {
@@ -203,12 +205,19 @@ pub(crate) fn open(dir: &Path) -> Result<Repository, String> {
     let unsafe_repo = || {
         tr!("這個資料夾的 Git 設定會把檔案寫到資料夾以外的地方（core.worktree 或 gitdir），為了安全不使用。")
     };
+    // 用 symlink_metadata：`.git` 是連結時先看它指到哪裡，不要直接連過去。
     let base = dir
         .ancestors()
-        .find(|d| d.join(".git").exists())
+        .find(|d| std::fs::symlink_metadata(d.join(".git")).is_ok())
         .ok_or_else(not_repo)?;
     let on_network = crate::io::is_network_path(base);
     let dot_git = base.join(".git");
+    if !on_network
+        && std::fs::read_link(&dot_git).is_ok_and(|to| looks_remote(&to.to_string_lossy()))
+    {
+        return Err(unsafe_repo());
+    }
+    let mut git_dir = dot_git.clone();
     if dot_git.is_file() {
         let text = std::fs::read_to_string(&dot_git).map_err(|_| not_repo())?;
         let target = text
@@ -219,6 +228,12 @@ pub(crate) fn open(dir: &Path) -> Result<Repository, String> {
         if !on_network && looks_remote(target) {
             return Err(unsafe_repo());
         }
+        git_dir = base.join(target);
+    }
+    if !on_network && !crate::git_paths::all_local(&git_dir) {
+        return Err(tr!(
+            "這個資料夾的 Git 設定指到網路上的位置（commondir、alternates 或設定檔裡的路徑），為了安全不使用。"
+        ));
     }
     let repo = Repository::open(base).map_err(|_| not_repo())?;
     if !on_network && crate::io::is_network_path(repo.path()) {
@@ -235,7 +250,7 @@ pub(crate) fn open(dir: &Path) -> Result<Repository, String> {
 
 /// 網路位置：UNC 路徑（`\\主機\…`、`//主機/…`、`\/主機/…`、`\\?\UNC\…`）、裝置路徑，
 /// 或 Windows 對應的網路磁碟機。只看字串，不碰檔案系統（見 [`crate::lexical::looks_remote`]）。
-fn looks_remote(path: &str) -> bool {
+pub(crate) fn looks_remote(path: &str) -> bool {
     crate::lexical::looks_remote(path) || crate::io::is_network_path(Path::new(path))
 }
 
@@ -1165,6 +1180,24 @@ mod tests {
         fs::write(pointer.join(".git"), "gitdir: \\\\attacker\\share\n").unwrap();
         assert!(open(&pointer).err().unwrap().contains("gitdir"));
         assert!(open(&temp("open-none")).is_err());
+        // `.git` 裡的檔案指到網路位置：也不讀取。
+        for (file, text) in [
+            ("commondir", "//attacker/share/repo\n"),
+            ("objects/info/alternates", "//attacker/share/objects\n"),
+            ("config", "[include]\n\tpath = //attacker/share/config\n"),
+            (
+                "config",
+                "[core]\n\texcludesFile = //attacker/share/ignore\n",
+            ),
+        ] {
+            let dir = temp("open-paths");
+            Repository::init(&dir).unwrap();
+            assert!(open(&dir).is_ok());
+            fs::create_dir_all(dir.join(".git/objects/info")).unwrap();
+            fs::write(dir.join(".git").join(file), text).unwrap();
+            assert!(open(&dir).err().unwrap().contains("網路"), "{file}");
+            let _ = fs::remove_dir_all(dir);
+        }
         for d in [ok, evil, elsewhere, pointer] {
             let _ = fs::remove_dir_all(d);
         }

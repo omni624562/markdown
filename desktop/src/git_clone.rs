@@ -90,7 +90,7 @@ pub(crate) async fn clone_and_open(
 }
 
 fn origin_url(dir: &std::path::Path) -> Option<String> {
-    let repo = git2::Repository::open(dir).ok()?;
+    let repo = crate::git::open(dir).ok()?;
     let remote = repo.find_remote("origin").ok()?;
     remote.url().ok().map(str::to_owned)
 }
