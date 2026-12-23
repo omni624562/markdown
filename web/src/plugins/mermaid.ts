@@ -82,8 +82,7 @@ export function setMermaidBlockRemote(fn: () => boolean): void {
  * `host` 是圖要放的地方：在它裡面量文字，方塊才會和顯示時的字型一樣寬。圖的字型跟著外面（`fontFamily: "inherit"`），
  * 在 body 裡量的話用的是介面的字型，預覽換了文件字型（例如等寬、楷體）時長的標籤會被切掉。
  */
-export async function renderMermaid(code: string, host?: Element): Promise<string> {
-  const block = blockRemote();
+export async function renderMermaid(code: string, host?: Element, block = blockRemote()): Promise<string> {
   const mermaid = await loadMermaid(block);
   const style = host?.isConnected ? getComputedStyle(host) : null;
   const font = style ? `${style.fontFamily}|${style.fontSize}|${style.fontWeight}` : "";
@@ -135,13 +134,14 @@ function diagramTools(svg: string, actions: DiagramActions): HTMLElement {
 /**
  * 把 ```mermaid 程式碼區塊換成圖。保留 data-sourcepos，捲動同步才不會失準。
  * 預覽中的圖加上工具列（匯出的 HTML、PDF 不加）。
+ * `block`：這裡的圖要不要封鎖遠端圖片；沒給時和目前的文件一樣（按過「載入遠端圖片」的文件不封鎖）。
  */
-export function mermaidPlugin(enabled: () => boolean, actions?: DiagramActions): PreviewPlugin {
+export function mermaidPlugin(enabled: () => boolean, actions?: DiagramActions, block?: () => boolean): PreviewPlugin {
   /** 畫好（或畫失敗）之後填進圖框。 */
   const fill = async (figure: HTMLElement, source: string, withTools: boolean) => {
     try {
       // 預覽裡的圖框在畫面上：在圖框裡量字（和預覽同一個字型）；匯出時還沒放進畫面，照預覽的字型量。
-      const svg = await renderMermaid(source, figure.isConnected ? figure : (document.getElementById("preview") ?? undefined));
+      const svg = await renderMermaid(source, figure.isConnected ? figure : (document.getElementById("preview") ?? undefined), block?.());
       figure.innerHTML = svg;
       if (withTools && actions) {
         figure.classList.add("has-tools");
