@@ -5952,6 +5952,9 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-sheet-bar .office-sheet-tabs { flex: 0 1 auto; max-width: 62%; }
 .office-sheet-hscroll { flex: 1 1 120px; min-width: 120px; align-self: center; margin: 0 6px; overflow-x: auto; overflow-y: hidden; }
 .office-sheet-hscroll > div { height: 1px; }
+/* 只畫出前面一部分時的提示（滑過看完整的說明）。 */
+.office-sheet-limit { flex: 0 1 auto; min-width: 0; align-self: center; padding: 0 10px; border-left: 1px solid var(--border); color: var(--muted); font-size: 12px; line-height: 1.6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+.office-sheet-limit[hidden] { display: none; }
 .office-sheet-hscroll.idle { visibility: hidden; }
 .office-view-content .office-sheet.hscroll-outside { overflow-x: hidden; }
 /* 凍結窗格時一次捲一整欄、一整列（和 Excel 一樣），不會有半欄、半列藏在凍結的格子後面。 */
@@ -6006,7 +6009,7 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .office-view:is(.office-excel, .office-previewing) > .office-view-content { flex: 1; min-height: 0; width: 100%; max-width: none; box-sizing: border-box; display: flex; flex-direction: column; padding: 0; }
 .office-excel .office-sheet { flex: 1 1 auto; min-height: 120px; }
 .issue-scroll:has(> :is(.office-excel, .office-previewing)) > .issue-stale { flex: none; }
-.office-view :is(.office-sheet-bar, .office-sheet-tools, .office-sheet-note) { flex: none; }
+.office-view :is(.office-sheet-bar, .office-sheet-tools) { flex: none; }
 .office-view-content .office-sheet table.sheet-grid { display: table; width: max-content; min-width: 100%; max-width: none; margin: 0; overflow: visible; border-collapse: separate; border-spacing: 0; background: var(--bg); font: 13px/1.45 var(--font-ui); font-variant-numeric: tabular-nums; }
 .office-view-content .sheet-grid :is(th, td) { box-sizing: border-box; min-width: 0; padding: 4px 8px; border: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); vertical-align: top; text-align: left; text-wrap: wrap; }
 /* 格子和 Excel 一樣是白底黑字（深色主題也一樣）：檔案裡的字色、底色是照白底配的，換成深色底會看不清楚。 */
@@ -6088,7 +6091,6 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .sheet-resize-tip { position: fixed; z-index: 31; pointer-events: none; padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--fg); font: 12px var(--font-ui); white-space: nowrap; }
 .sheet-comment-box { position: fixed; z-index: 50; max-width: min(360px, calc(100vw - 16px)); max-height: 50vh; overflow: auto; padding: 8px 10px; border: 1px solid #c8c6c4; border-radius: 4px; background: #fffbe6; color: #000; box-shadow: 0 4px 12px rgb(0 0 0 / 0.18); font: 13px/1.5 var(--font-ui); white-space: pre-wrap; overflow-wrap: anywhere; }
 .sheet-comment-box[hidden] { display: none; }
-.office-sheet-note { color: var(--subtle); font-size: 0.9em; }
 /* Office 預覽（app/office-preview.ts）：原生的預覽視窗蓋在這一塊上面；還沒開好時看得到「讀取中」。 */
 .office-view :is(.office-sheet, .office-sheet-bar, .office-sheet-tabs, .office-sheet-tools, .office-doc, .office-preview-host)[hidden] { display: none; }
 .office-preview-host { flex: 1; min-height: 200px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border-strong); border-radius: 6px; background: #fff; color: #555; }
