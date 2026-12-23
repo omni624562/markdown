@@ -152,6 +152,7 @@ pub static EN: &[(&str, &str)] = &[
     ("更新工作項目失敗：連不到 Azure DevOps 伺服器，請確認網路或 VPN 連線（{e}）", "Couldn't update the work item: couldn't reach the Azure DevOps server. Check your network or VPN connection ({e})."),
     ("更新工作項目失敗：個人存取權杖無效或已過期，或權杖沒有「工作項目：讀取與寫入」的權限", "Couldn't update the work item: the personal access token is invalid or expired, or it lacks the Work Items (Read & write) scope."),
     ("更新工作項目失敗：沒有權限修改這個工作項目", "Couldn't update the work item: you don't have permission to change it."),
+    ("這一頁剛剛被別人改過了，沒有刪除。請重新整理，看過新的內容再決定", "Someone else just changed this page, so it wasn't deleted. Refresh and look at the new content before you decide"),
     ("這個工作項目在你開啟之後被別人改過了，請重新整理後再試一次", "Someone else changed this work item after you opened it. Refresh and try again."),
     ("更新工作項目失敗：伺服器回應 {code}", "Couldn't update the work item: the server responded {code}."),
     ("更新工作項目失敗：{message}", "Couldn't update the work item: {message}"),
