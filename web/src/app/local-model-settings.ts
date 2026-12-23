@@ -234,7 +234,7 @@ export function localModelSettings(): { desc: string; content: HTMLElement[] } |
     row(
       "localModelAdo",
       t("可以讀 Azure DevOps 的內容"),
-      t("工作項目、Wiki 頁面、Azure DevOps 儲存庫裡的檔案也能問地端模型；模型伺服器架在公司內部時才打開。Claude API 照樣不送"),
+      t("工作項目和它的附件、Wiki 頁面、Azure DevOps 儲存庫裡的檔案也能問地端模型；模型伺服器架在公司內部時才打開。Claude API 照樣不送"),
       ado,
     ),
     row("local-model-key", t("API 金鑰（選填）"), t("伺服器要求時才需要"), keyBox, keyText),

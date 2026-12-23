@@ -242,3 +242,102 @@ test("問過地端模型之後換成 Claude 接著問：之前的回答不送給
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+const ATT = "https://ado.test/c/_apis/wit/attachments/";
+const attached = (name, id) => ({ name, url: ATT + id, size: 120, created: "2026-10-29T03:00:00Z", comment: null });
+
+/** 有一個 Excel、一個文字檔附件的工作項目。 */
+async function withAttachments(settings) {
+  const { default: JSZip } = await import("jszip");
+  const zip = new JSZip();
+  const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  zip.file("xl/workbook.xml", `<workbook ${ns}><sheets><sheet name="設備" sheetId="1" r:id="rId1"/></sheets></workbook>`);
+  zip.file("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
+  zip.file("xl/worksheets/sheet1.xml", `<worksheet ${ns}><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>印表機</t></is></c><c r="B1"><v>12</v></c></row></sheetData></worksheet>`);
+  const opened = await open({
+    viewport: { width: 1400, height: 900 },
+    desktop: {
+      ...desktop(settings),
+      ado_work_item: { $by: "id", values: { 42: { ...item, attachments: [attached("設備清單.xlsx", "x1"), attached("交付報告.md", "m1")] } } },
+      ado_attachment_view: "C:\\Users\\me\\AppData\\Local\\Temp\\omarker-attachments\\0a1b\\設備清單.xlsx",
+      read_office: { $base64: (await zip.generateAsync({ type: "nodebuffer" })).toString("base64") },
+      ado_attachment_text: "# 交付報告\n\n第一版已經交付。\n",
+    },
+  });
+  await openItem(opened.page);
+  return opened;
+}
+
+async function ask(page) {
+  const input = page.locator("#assistant-panel textarea");
+  await input.fill("請整理重點");
+  await input.press("Enter");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "local_model_send"));
+  return JSON.stringify((await sent(page, "local_model_send")).at(-1).args.request);
+}
+const chip = (page, name) => page.locator("#assistant-panel .assistant-chip", { hasText: name });
+const openSheet = async (page) => {
+  await page.locator(".ado-att", { hasText: "設備清單.xlsx" }).click();
+  await page.locator(".office-view .office-sheet table").last().waitFor();
+  await page.keyboard.press("Control+Shift+L");
+};
+
+test("工作項目的 Excel 附件：允許之後可以問地端模型，送出的是表格的文字", async () => {
+  const { page, context, errors } = await withAttachments({ ...LOCAL, localModelAdo: true });
+  await openSheet(page);
+  await chip(page, "設備清單.xlsx").waitFor();
+  assert.match(await ask(page), /印表機\\+t12/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("工作項目的文字檔附件：閱讀時、修改時都可以問地端模型", async () => {
+  const { page, context, errors } = await withAttachments({ ...LOCAL, localModelAdo: true });
+  await page.locator(".ado-att", { hasText: "交付報告.md" }).locator(".ado-att-open, a, button").first().click();
+  await page.locator(".issue-body", { hasText: "第一版已經交付" }).waitFor();
+  await page.keyboard.press("Control+Shift+L");
+  await chip(page, "交付報告.md").waitFor();
+  assert.match(await ask(page), /第一版已經交付/);
+  // 第一題答完。
+  await page.evaluate(() => {
+    const { id } = window.__fake.calls.find((c) => c.cmd === "local_model_send").args;
+    window.__fake.emit("assistant-run", { kind: "delta", id, text: "已交付第一版。" });
+    window.__fake.emit("assistant-run", { kind: "done", id, usd: 0, monthUsd: 0, stop: null, local: true, inputTokens: 10, outputTokens: 5 });
+  });
+  // 換成修改：送出的是編輯區裡現在的文字。
+  await openItem(page);
+  await page.locator(".ado-att", { hasText: "交付報告.md" }).locator(".ado-att-edit").click();
+  await page.waitForFunction(() => document.querySelector(".cm-content")?.textContent.includes("第一版已經交付"));
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.insertText("第二版下週交付。");
+  await page.locator("#assistant-panel textarea:not(:disabled)").fill("第二版呢？");
+  await page.locator("#assistant-panel textarea").press("Enter");
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "local_model_send").length === 2);
+  assert.match(JSON.stringify((await sent(page, "local_model_send"))[1].args.request), /第二版下週交付/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+for (const [name, settings, reason] of [
+  ["Claude API", { claudeApiEnabled: true, localModelAdo: true }, "Azure DevOps 的內容不會送給 Claude API"],
+  ["還沒允許的地端模型", LOCAL, "地端模型還沒允許讀 Azure DevOps 的內容"],
+]) {
+  test(`工作項目的附件不送給${name}：Excel 檢視、正在修改的文字檔都說明原因`, async () => {
+    const { page, context, errors } = await withAttachments(settings);
+    const notice = page.locator("#assistant-panel .assistant-notice", { hasText: reason });
+    await page.locator(".ado-att", { hasText: "交付報告.md" }).locator(".ado-att-edit").click();
+    await page.waitForFunction(() => document.querySelector(".cm-content")?.textContent.includes("第一版已經交付"));
+    await page.keyboard.press("Control+Shift+L");
+    await notice.waitFor();
+    assert.equal(await page.locator("#assistant-panel textarea").isDisabled(), true);
+    await page.keyboard.press("Control+Shift+L");
+    await openItem(page);
+    await openSheet(page);
+    await notice.waitFor();
+    assert.equal(await page.locator("#assistant-panel textarea").isDisabled(), true);
+    assert.equal((await sent(page, "assistant_send")).length + (await sent(page, "local_model_send")).length, 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}

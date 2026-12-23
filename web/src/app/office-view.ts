@@ -49,6 +49,8 @@ export interface OfficeOptions {
    * 「另存到電腦…」（`saveAs`；沒給時不顯示按鈕）。
    */
   contained?: { saveAs?(): Promise<void> };
+  /** Azure DevOps 的附件（工作項目、儲存庫裡的）：內容只有允許讀 Azure DevOps 的地端模型可以問，不送給 Claude。 */
+  ado?: boolean;
   /** 可以在內建檢視裡修改並存回（目前開啟的資料夾裡的 Excel、Word 檔，見 app/sheet-edit.ts、app/doc-edit.ts）。 */
   editable?: boolean;
   /** 改好的 Excel、Word 存到別的地方（例如工作項目的附件：上傳後換掉原本的附件）；有給時一樣可以修改。 */
@@ -136,15 +138,27 @@ async function openMailAttachment(a: MailAttachment, mail: string, all: readonly
   const data = bytesToBase64(a.content());
   // 這封郵件是從壓縮檔裡開的：它的附件一樣只在 oMarker 裡看（放在壓縮檔的暫存資料夾，原生端不會交給預設的程式）。
   const path = await d.viewTempFile(a.name, data, contained);
-  const opts = { label: t("「{name}」的附件", { name: mail }), linkable: false, openExternally: () => d.openWithDefault(path), contained: contained ? {} : undefined };
+  const opts = { label: t("「{name}」的附件", { name: mail }), linkable: false, openExternally: () => d.openWithDefault(path), contained: contained ? {} : undefined, ado: isAdoOffice(from) };
   await (isPdfName(a.name) ? (await import("./pdf-view.ts")).showPdf(path, opts) : showOffice(path, opts));
 }
 
 /**
  * 檢視分頁裡的文字（key 是分頁的 key）：助理讀正在看的 Office 文件、郵件時用。
- * 只記本機專案裡的檔案（下載到暫存資料夾的 Azure DevOps 附件不記，那些內容不送給 AI）。
+ * 只記本機專案裡的檔案；Azure DevOps 的附件另外記在 `adoText`，不會混在一起。
  */
 const viewedText = new Map<string, { name: string; text: string }>();
+/** Azure DevOps 附件的分頁：讀好的文字，還沒讀好時是 null。 */
+const adoText = new Map<string, { name: string; text: string } | null>();
+
+/** 分頁 `key` 是 Azure DevOps 的 Office 附件、郵件（包括郵件裡再打開的附件）嗎。 */
+export function isAdoOffice(key: string): boolean {
+  return adoText.has(key);
+}
+
+/** Azure DevOps 附件的文字；還沒讀好時是 null。呼叫的人要先確認目前的模型可以讀 Azure DevOps 的內容。 */
+export function adoOfficeText(key: string): { name: string; text: string } | null {
+  return adoText.get(key) ?? null;
+}
 
 /** 分頁 `key` 顯示的 Office 文件、郵件的文字；不是這種分頁、還沒讀好或不是本機專案的檔案時回傳 null。 */
 export function officeText(key: string | null): { name: string; text: string } | null {
@@ -862,6 +876,7 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
   if (!d || !kind) return Promise.resolve();
   const name = basename(path);
   const key = `office:${path}`;
+  if (opts.ado) adoText.set(key, null);
   // 從檔案面板重新開啟：重新讀檔、重畫（切換分頁回來才用留著的畫面）。
   rendered.delete(key);
   issueView.forget(key);
@@ -930,7 +945,8 @@ export function showOffice(path: string, opts: OfficeOptions = {}): Promise<void
               }),
             );
           }
-          if (viewedFile(key)) viewedText.set(key, { name, text: plainText(data) });
+          if (opts.ado) adoText.set(key, { name, text: plainText(data) });
+          else if (viewedFile(key)) viewedText.set(key, { name, text: plainText(data) });
         },
         (e) => {
           const error = Object.assign(document.createElement("p"), {

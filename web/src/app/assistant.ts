@@ -3,7 +3,7 @@
  *
  * 三層保護：設定的總開關（預設關閉，原生端開啟時再確認一次）、每個專案各自允許（新專案預設不允許）、
  * Azure DevOps／GitHub 的工作項目、Wiki 不送（原生端也會擋 Azure DevOps 的儲存庫）；
- * 只有地端模型、設定打開「可以讀 Azure DevOps 的內容」時，Azure DevOps 的工作項目、Wiki 頁面、儲存庫可以送。
+ * 只有地端模型、設定打開「可以讀 Azure DevOps 的內容」時，Azure DevOps 的工作項目（和附件）、Wiki 頁面、儲存庫可以送。
  * 每個專案第一次送出前先確認要送什麼、大約多少錢；修改文件一律變成建議卡片，由使用者按「套用」。
  * API 金鑰只存在原生端，這裡只知道有沒有設定。
  */
@@ -78,7 +78,7 @@ import { issueView } from "./wiki-edit.ts";
 import { settingsDialog } from "./settings-ui.ts";
 import { viewedFile } from "../item-tabs.ts";
 import { isInside } from "../paths.ts";
-import { officeText } from "./office-view.ts";
+import { adoOfficeText, isAdoOffice, officeText } from "./office-view.ts";
 import { COMPARE_LIMIT, type CompareSide, compareAllowed, compareContent, comparePrompt } from "../assistant-compare.ts";
 import { openCompare } from "./assistant-compare.ts";
 import { initViewSelectionBar } from "./view-selection-bar.ts";
@@ -221,10 +221,11 @@ function blocked(): { message: string; action?: { label: string; run: () => void
       return { message: t("這個檢視分頁的內容助理讀不到（只讀得到專案裡的 Word、Excel、PowerPoint 與郵件；PDF 請用附件）。") };
     }
     // 允許讀、只是內容還沒讀好：等一下就可以問，不要說成還沒允許。
-    if (ADO_VIEWS.test(issueView.shownKey) && adoAllowed()) return { message: t("內容還在讀取，讀好就可以問。") };
-    return ADO_VIEWS.test(issueView.shownKey) ? adoBlocked() : { message: t("這裡是 Azure DevOps／GitHub 的內容，不會送給 AI。") };
+    if (isAdoView(issueView.shownKey) && adoAllowed()) return { message: t("內容還在讀取，讀好就可以問。") };
+    return isAdoView(issueView.shownKey) ? adoBlocked() : { message: t("這裡是 Azure DevOps／GitHub 的內容，不會送給 AI。") };
   }
-  if (app.active.wiki && !issueView.shownKey && !adoAllowed()) return adoBlocked();
+  // 正在編輯 Wiki 頁面、工作項目的文字檔附件。
+  if ((app.active.wiki || app.active.attachment) && !issueView.shownKey && !adoAllowed()) return adoBlocked();
   // Android 版沒有專案資料夾：不分專案，開了助理、有金鑰就能用。
   if (isMobileApp) return null;
   const root = app.workspaceRoot?.path;
@@ -241,8 +242,13 @@ function blocked(): { message: string; action?: { label: string; run: () => void
   return null;
 }
 
-/** Azure DevOps 的檢視分頁：工作項目、它的修改紀錄、Wiki 頁面、儲存庫的檔案。 */
-const ADO_VIEWS = /^(ado|ado-history|wiki|repo):/;
+/** Azure DevOps 的檢視分頁：工作項目、它的修改紀錄、Wiki 頁面、文字檔（附件與儲存庫裡的，`file:網址`，見 app/ado-files.ts）。 */
+const ADO_VIEWS = /^(ado|ado-history|wiki|file):/;
+
+/** 分頁 `key` 的內容來自 Azure DevOps（包括 Word、Excel、PowerPoint、郵件附件）。 */
+function isAdoView(key: string): boolean {
+  return ADO_VIEWS.test(key) || isAdoOffice(key);
+}
 
 /** 可以把 Azure DevOps 的內容送給 AI：只有地端模型、設定打開「可以讀 Azure DevOps 的內容」時。 */
 function adoAllowed(): boolean {
@@ -274,10 +280,11 @@ function adoBlocked(): { message: string; action?: { label: string; run: () => v
 
 /**
  * 正在看的檢視分頁可以問的內容：專案資料夾裡的 Office 文件、郵件，
- * 或（地端模型允許時）Azure DevOps 的工作項目、Wiki 頁面、儲存庫的檔案。不能問時是 null。
+ * 或（地端模型允許時）Azure DevOps 的工作項目、附件、Wiki 頁面、儲存庫的檔案。不能問時是 null。
  */
 function viewedDoc(): { name: string; text: string } | null {
   const key = issueView.shownKey;
+  if (key && isAdoOffice(key)) return adoAllowed() ? adoOfficeText(key) : null;
   if (key && ADO_VIEWS.test(key)) {
     const text = issueView.markdown;
     return adoAllowed() && text ? { name: issueView.shownTitle || key, text } : null;
