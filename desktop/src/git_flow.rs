@@ -36,7 +36,7 @@ pub fn branches_at(dir: &Path) -> Result<Branches, String> {
         repo.branches(Some(kind))
             .map(|it| {
                 it.filter_map(Result::ok)
-                    .filter_map(|(b, _)| b.name().ok().flatten().map(str::to_string))
+                    .filter_map(|(b, _)| b.name().ok().map(str::to_string))
                     .collect()
             })
             .unwrap_or_default()
@@ -470,7 +470,7 @@ mod tests {
 
     fn init(dir: &Path) -> Repository {
         let mut opts = git2::RepositoryInitOptions::new();
-        opts.initial_head("main");
+        opts.initial_head("main").unwrap();
         Repository::init_opts(dir, &opts).unwrap()
     }
 
