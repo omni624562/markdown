@@ -111,6 +111,7 @@ where
 
 /// 儲存設定。從關閉改成「啟用 AI 協作」「Claude API 助理」，或重新開啟關掉的整合功能（Git、Azure DevOps、遠端資料夾）時，
 /// 用系統的對話框再確認一次；使用者拒絕的項目存成關閉，並回傳 `false`（前端會把開關改回去）。
+/// 存了地端模型的 API 金鑰時，把網址換到另一台伺服器也要確認。
 /// 內容不是 JSON 物件時不存（壞掉的設定檔會讓關掉的功能全部變回開啟）。
 #[tauri::command]
 pub async fn save_settings(
@@ -137,10 +138,17 @@ pub async fn save_settings(
             .as_ref()
             .is_some_and(|v| v["claudeApiEnabled"] == true),
     };
-    let accepted = review(&mut value, on, &off, |q| {
+    let mut accepted = review(&mut value, on, &off, |q| {
         crate::confirm::confirm(&window, Some(q))
     })
     .await;
+    // 存了地端模型的 API 金鑰時，換伺服器要確認；拒絕時網址維持原本的。
+    let old = current.unwrap_or_default();
+    let question = crate::local_model::server_question(&old, &value, crate::local_model::has_key());
+    if !crate::confirm::confirm(&window, question).await {
+        value["localModelUrl"] = old["localModelUrl"].as_str().unwrap_or_default().into();
+        accepted = false;
+    }
     let json = if accepted {
         json
     } else {

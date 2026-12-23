@@ -59,6 +59,8 @@ pub static EN: &[(&str, &str)] = &[
     ("請先在設定打開「傳給 ChatGPT」", "Turn on \"Send to ChatGPT\" in Settings first."),
     ("無法開啟 ChatGPT 桌面版（請確認已經安裝，或在設定改用網頁版）：{e}", "Couldn't open the ChatGPT desktop app (make sure it's installed, or switch to the web version in Settings): {e}"),
     ("無法開啟 ChatGPT：{e}", "Couldn't open ChatGPT: {e}"),
+    ("更換地端模型的伺服器", "Change the Local Model Server"),
+    ("之後問地端模型的內容和存好的 API 金鑰都會送到 {server}。要更換嗎？", "From now on, what you ask the local model and your saved API key will be sent to {server}. Change it?"),
     ("啟用 Claude API 助理", "Turn On Claude API Assistant"),
     ("啟用後，你在允許 AI 的專案裡送出的內容（目前的文件、選取的文字、你的問題）會送到 Anthropic 的 Claude API，費用算在你的 API 金鑰上。公司的電腦請保持關閉。要啟用嗎？", "Once on, what you send from projects that allow AI (the current document, the selected text, your question) goes to Anthropic's Claude API and is billed to your API key. Keep this off on work computers. Turn it on?"),
     ("這不是 Claude API 的金鑰（應該以 sk-ant- 開頭）", "This isn't a Claude API key (it should start with sk-ant-)."),
