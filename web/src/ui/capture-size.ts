@@ -6,7 +6,9 @@
  *
  * - 設定過寬度的圖（`![說明|600](…)`、Wiki 的 ` =600x`、TFS 網頁上調整過的）照設定的寬度；比頁面寬的照樣縮到放得下（CSS 的 max-width）。
  * - 截圖不會記錄是在哪個螢幕截的。在 175% 的內建螢幕截的圖，拿到 100% 的外接螢幕看，照目前的螢幕換算還是太大：
- *   預設照接著的螢幕裡最高的縮放比例換算（設定 imageScale），在哪個螢幕看都一樣大。
+ *   預設照接著的螢幕裡最高的縮放比例換算（設定 imageScale）。
+ * - 但也可能是在 100% 的螢幕截的，照最高的比例換算就太小、看不清楚：這樣換算最多縮到 480px 寬（CSS 的 --capture-min），
+ *   本來就不到 480px 的照目前的螢幕換算，不再縮。
  * - 最寬 600px（CSS 的 --capture-max），和 TFS 網頁上差不多。要看細節時點圖片放大。
  * - oMarker 的「介面大小」是使用者要放大的，不扣掉。
  * - 寬度用 CSS 變數算：視窗移到另一個縮放比例不同的螢幕時跟著換。
@@ -41,6 +43,7 @@ export function initCaptureSize(o: CaptureSizeOptions): () => void {
   let highest = 1;
   const paint = () => {
     const here = screenScale(window.devicePixelRatio, o.uiScale());
+    document.documentElement.style.setProperty("--here-scale", String(here));
     document.documentElement.style.setProperty("--screen-scale", String(o.useHighest() ? Math.max(here, highest) : here));
   };
   const update = () => {

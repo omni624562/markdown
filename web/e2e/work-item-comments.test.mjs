@@ -223,22 +223,32 @@ test("螢幕縮放 150%：說明、留言裡的截圖照截圖當時的大小；
   await context.close();
 });
 
-test("內建螢幕 175%、外接 100%：在外接螢幕上看，截圖照內建螢幕換算；設定改成「依目前的螢幕」後照原本的像素", async () => {
+test("內建螢幕 175%、外接 100%：在外接螢幕上看，寬的截圖照內建螢幕換算，但不會縮到 480 以下；設定改成「依目前的螢幕」後照原本的像素", async () => {
   const maker = await open({});
-  const shot = await maker.page.evaluate(() => {
-    const c = Object.assign(document.createElement("canvas"), { width: 350, height: 175 });
-    c.getContext("2d").fillRect(0, 0, 350, 175);
-    return c.toDataURL("image/png");
-  });
+  const WIDTHS = [350, 518, 822, 945, 1400];
+  const shots = await maker.page.evaluate(
+    (widths) =>
+      widths.map((width) => {
+        const c = Object.assign(document.createElement("canvas"), { width, height: 175 });
+        c.getContext("2d").fillRect(0, 0, width, 175);
+        return c.toDataURL("image/png");
+      }),
+    WIDTHS,
+  );
   await maker.context.close();
-  const text = `<p><img src="${shot}" alt="截圖"></p><p><img src="${shot}" alt="設定過" width="300"></p>`;
+  const text = `${shots.map((s, i) => `<p><img src="${s}" alt="寬${WIDTHS[i]}"></p>`).join("")}<p><img src="${shots[0]}" alt="設定過" width="300"></p>`;
   const { page, context, errors } = await open({
     deviceScaleFactor: 1,
     desktop: { ...desktop, max_screen_scale: 1.75, ado_work_item: { ...DETAIL, comments: [{ id: 7, author: "王小明", created: "2026-10-28T01:00:00Z", text }] } },
   });
   await openItem(page);
   const width = (alt) => page.locator(`.issue-body img[alt="${alt}"]`).evaluate((el) => el.decode().then(() => new Promise((r) => requestAnimationFrame(() => r(Math.round(el.getBoundingClientRect().width))))));
-  assert.equal(await width("截圖"), 200);
+  const all = async () => {
+    const out = [];
+    for (const w of WIDTHS) out.push(await width(`寬${w}`));
+    return out;
+  };
+  assert.deepEqual(await all(), [350, 480, 480, 540, 600]);
   assert.equal(await width("設定過"), 300);
   await page.keyboard.press("Control+Shift+P");
   await page.locator("dialog[open] input").first().fill("設定");
@@ -248,7 +258,7 @@ test("內建螢幕 175%、外接 100%：在外接螢幕上看，截圖照內建�
   await field.waitFor();
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/set.png` });
   await field.selectOption("current");
-  assert.equal(await width("截圖"), 350);
+  assert.deepEqual(await all(), [350, 518, 600, 600, 600]);
   assert.deepEqual(errors, []);
   await context.close();
 });
