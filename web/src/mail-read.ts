@@ -94,7 +94,10 @@ export function readMsg(data: ArrayBuffer): Mail {
     attachments.push({ name, size: a.contentLength ?? 0, cid, content: () => reader.getAttachment(a).content });
   }
 
-  const body = el("div");
+  // 內文放在另外一份沒有顯示的文件裡解析：放在畫面這一份的話，還沒清掉的遠端圖片會先連出去（寄件人就知道你開了信），
+  // 拿掉危險內容在之後的 cleanOfficeHtml。
+  const inert = document.implementation.createHTMLDocument("");
+  const body = inert.createElement("div");
   body.className = "office-mail-body";
   const html = info.bodyHtml || (info.html ? new TextDecoder().decode(info.html) : "");
   const used = new Set<string>();
@@ -106,13 +109,11 @@ export function readMsg(data: ArrayBuffer): Mail {
     });
   } else {
     for (const para of (info.body ?? "").split(/\r?\n\r?\n/)) {
-      const p = el("p");
+      const p = inert.createElement("p");
       p.className = "office-mail-text";
       p.textContent = para;
       body.append(p);
     }
   }
-  const out = el("div");
-  out.append(head, body);
-  return { subject: info.subject ?? "", text: (info.body || body.textContent || "").trim(), html: out.innerHTML, attachments: attachments.filter((a) => !a.cid || !used.has(a.cid)).map(({ name, size, content }) => ({ name, size, content })) };
+  return { subject: info.subject ?? "", text: (info.body || body.textContent || "").trim(), html: head.outerHTML + body.outerHTML, attachments: attachments.filter((a) => !a.cid || !used.has(a.cid)).map(({ name, size, content }) => ({ name, size, content })) };
 }
