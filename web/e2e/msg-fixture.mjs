@@ -32,7 +32,7 @@ export function mailFile({ png, images = [] }) {
     entries[parent].children.push(i);
     return i;
   };
-  const html = '<html><head><style>p{color:red}</style><script>alert(1)</script></head><body><p>大家好，<b>上線時程</b>如下：</p><img src="cid:chart@ado.test"><p><a href="https://ado.test/wiki">Wiki</a> <a href="javascript:alert(1)">危險</a></p></body></html>';
+  const html = '<html><head><style>p{color:red}</style><script>alert(1)</script></head><body><img src="https://evil.example/track.png"><p>大家好，<b>上線時程</b>如下：</p><img src="cid:chart@ado.test"><p><a href="https://ado.test/wiki">Wiki</a> <a href="javascript:alert(1)">危險</a></p></body></html>';
   add(0, "__substg1.0_0037001F", utf16("上線時程確認"));
   add(0, "__substg1.0_0C1A001F", utf16("王小明"));
   add(0, "__substg1.0_5D01001F", utf16("ming@ado.test"));
