@@ -551,6 +551,23 @@ function editableTags(hero: HTMLElement, h: WorkItemEditHooks): void {
   meta.append(add);
 }
 
+/** 還沒送出（或改到一半）的留言：工作項目重畫（改了狀態、重新讀取）、切換分頁再回來時接著寫。 */
+interface CommentDraft {
+  text: string;
+  people: Mention[];
+  links: WorkItemLink[];
+}
+const commentDrafts = new Map<string, CommentDraft>();
+
+/** 打字時記下留言草稿；空的就拿掉。已經不在畫面上的編輯框不算（免得清掉新的那一份）。 */
+function keepComment(key: string, field: TextField, people: { mentions(): Mention[] }, hashes: { links(): WorkItemLink[] }): void {
+  field.addEventListener("input", () => {
+    if (!field.isConnected) return;
+    if (field.value.trim()) commentDrafts.set(key, { text: field.value, people: people.mentions(), links: hashes.links() });
+    else commentDrafts.delete(key);
+  });
+}
+
 /** 留言框：放在留言段落的最上面。平常是一行，點一下展開；可以用 Markdown，Ctrl+Enter 送出。 */
 function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
   const box = body.querySelector<HTMLElement>('.ado-sec[data-kind="comments"] > .ado-sec-body');
@@ -566,11 +583,14 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
   fillAvatar(avatar, me);
   const main = document.createElement("div");
   main.className = "ado-compose-main";
-  const textarea = mdField({ placeholder: t("寫留言…（可以用 Markdown，打 @ 通知同事）") });
+  const key = String(h.id);
+  const draft = commentDrafts.get(key);
+  const textarea = mdField({ value: draft?.text, placeholder: t("寫留言…（可以用 Markdown，打 @ 通知同事）") });
   textarea.setAttribute("aria-label", t("留言"));
   // 要在留言框自己的按鍵處理之前：清單開著時 Enter 是選人。
-  const people = mentionPicker(textarea, () => h.detail()?.project ?? "");
-  const hashes = hashPicker(textarea, () => h.detail()?.project ?? "", [], h.detail()?.id);
+  const people = mentionPicker(textarea, () => h.detail()?.project ?? "", draft?.people);
+  const hashes = hashPicker(textarea, () => h.detail()?.project ?? "", draft?.links, h.detail()?.id);
+  keepComment(key, textarea, people, hashes);
   const actions = document.createElement("div");
   actions.className = "ado-compose-actions";
   const hint = document.createElement("span");
@@ -592,6 +612,7 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
   box.prepend(wrap);
   const open = (on: boolean) => wrap.classList.toggle("open", on);
   textarea.addEventListener("focus", () => open(true));
+  if (draft) open(true);
   const commentsSec = box.closest<HTMLElement>(".ado-sec");
   if (commentsSec) {
     const sink: AnswerSink = {
@@ -609,6 +630,7 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
     acceptAnswerDrop(commentsSec, sink);
   }
   cancel.addEventListener("click", () => {
+    commentDrafts.delete(key);
     textarea.value = "";
     open(false);
   });
@@ -623,10 +645,13 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
     if (!text) return textarea.focus();
     send.disabled = true;
     const html = applyWorkItemLinks(applyMentions(htmlForAdo(renderMarkdown(text, { kind: "markdown" }).html), people.mentions()), hashes.links());
+    // 送出後會重畫：先拿掉草稿，免得送出的內容又出現在留言框；沒送成功再放回去。
+    const sent = commentDrafts.get(key);
+    commentDrafts.delete(key);
     if (await h.apply({ comment: html }, t("已新增留言"))) {
       textarea.value = "";
       open(false);
-    }
+    } else if (sent) commentDrafts.set(key, sent);
     send.disabled = false;
   };
   send.addEventListener("click", () => void submit());
@@ -714,11 +739,15 @@ function manageComments(body: HTMLElement, h: WorkItemEditHooks): void {
       });
       return b;
     };
+    const key = `${h.id}:${id}`;
+    const edit = () => {
+      card.open = true;
+      editComment(cardBody, c.text, async (html) => h.editComment(id, html, t("已修改留言")), () => h.detail()?.project ?? "", key);
+    };
+    // 重畫之前正在改這則留言：接著改。
+    if (commentDrafts.has(key)) edit();
     tools.append(
-      button(t("編輯留言"), "pencil", () => {
-        card.open = true;
-        editComment(cardBody, c.text, async (html) => h.editComment(id, html, t("已修改留言")), () => h.detail()?.project ?? "");
-      }),
+      button(t("編輯留言"), "pencil", edit),
       button(t("刪除留言"), "trash", () => {
         void (async () => {
           const answer = await choose(t("刪除留言"), t("要刪除這則留言嗎？刪除後無法復原。"), [
@@ -734,15 +763,17 @@ function manageComments(body: HTMLElement, h: WorkItemEditHooks): void {
 }
 
 /** 在留言卡片裡用 Markdown 改留言；存檔成功後整個工作項目會重新讀取、重畫。 */
-function editComment(cardBody: HTMLElement, html: string, save: (html: string) => Promise<boolean>, project: () => string): void {
+function editComment(cardBody: HTMLElement, html: string, save: (html: string) => Promise<boolean>, project: () => string, key: string): void {
   if (cardBody.querySelector(".ado-comment-edit")) return;
   const original = [...cardBody.childNodes];
   const form = document.createElement("div");
   form.className = "ado-compose open ado-comment-edit";
-  const textarea = mdField({ value: htmlToMarkdown(html, { keepImages: true }).trim() });
+  const draft = commentDrafts.get(key);
+  const textarea = mdField({ value: draft?.text ?? htmlToMarkdown(html, { keepImages: true }).trim() });
   // 原本的 @ 存回去還是 @；也可以再 @ 別人。
-  const people = mentionPicker(textarea, project, mentionsIn(html));
-  const hashes = hashPicker(textarea, project, workItemLinksIn(html));
+  const people = mentionPicker(textarea, project, [...mentionsIn(html), ...(draft?.people ?? [])]);
+  const hashes = hashPicker(textarea, project, [...workItemLinksIn(html), ...(draft?.links ?? [])]);
+  keepComment(key, textarea, people, hashes);
   textarea.setAttribute("aria-label", t("編輯留言"));
   const actions = document.createElement("div");
   actions.className = "ado-compose-actions";
@@ -765,13 +796,21 @@ function editComment(cardBody: HTMLElement, html: string, save: (html: string) =
   main.append(actions);
   form.append(main);
   cardBody.replaceChildren(form);
-  textarea.focus();
-  const close = () => cardBody.replaceChildren(...original);
+  // 重畫時接著改的不搶游標（可能正在別的地方打字）。
+  if (!draft) textarea.focus();
+  const close = () => {
+    commentDrafts.delete(key);
+    cardBody.replaceChildren(...original);
+  };
   const submit = async () => {
     const text = textarea.value.trim();
     if (!text) return textarea.focus();
     ok.disabled = true;
-    if (!(await save(applyWorkItemLinks(applyMentions(htmlForAdo(renderMarkdown(text, { kind: "markdown" }).html), people.mentions()), hashes.links())))) ok.disabled = false;
+    const sent = commentDrafts.get(key);
+    commentDrafts.delete(key);
+    if (await save(applyWorkItemLinks(applyMentions(htmlForAdo(renderMarkdown(text, { kind: "markdown" }).html), people.mentions()), hashes.links()))) return;
+    if (sent) commentDrafts.set(key, sent);
+    ok.disabled = false;
   };
   cancel.addEventListener("click", close);
   ok.addEventListener("click", () => void submit());
