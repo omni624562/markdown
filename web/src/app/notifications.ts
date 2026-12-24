@@ -601,17 +601,7 @@ function fill(): void {
     box.hidePopover();
     void import("./today.ts").then(({ openToday }) => openToday());
   });
-  // Sprint 進度：和「今天」總覽放在一起（最常用的兩個檢查）。
-  const review = el("button", "notif-settings notif-sprint-review");
-  review.type = "button";
-  review.id = "notif-sprint-review";
-  review.append(icon("gauge"), el("span", "", t("Sprint 進度")));
-  review.title = t("Sprint 進度");
-  review.addEventListener("click", () => {
-    box.hidePopover();
-    void openSprintReview();
-  });
-  foot.append(today, review, settings);
+  foot.append(today, settings);
   box.replaceChildren(head, ...status, body, foot);
   box.scrollTop = keep;
   if (focused) (box.querySelector<HTMLElement>(`#${focused}:not(:disabled)`) ?? box.querySelector<HTMLElement>(".notif-open, #notif-settings"))?.focus();
