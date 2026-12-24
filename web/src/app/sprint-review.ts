@@ -355,7 +355,7 @@ async function closeParent(w: AdoWorkItem, ctx: Ctx): Promise<void> {
 
 function progress(items: AdoWorkItem[], done: number): HTMLElement {
   const box = el("span", "sr-progress");
-  box.append(progressBar(progressOf(items), false), el("span", "", t("完成 {done}／{total}", { done, total: items.length })));
+  box.append(progressBar(progressOf(items), false), el("span", "sr-progress-text", t("完成 {done}／{total}", { done, total: items.length })));
   return box;
 }
 
@@ -386,20 +386,68 @@ function foldables(ctx: Ctx): Foldable[] {
     .map(personFold);
 }
 
-/** 收起來的卡片：底下有要注意的項目時標出幾件，不會漏看。 */
-function foldedNotes(items: readonly AdoWorkItem[], ctx: Ctx, person = false): HTMLElement[] {
-  const count = (key: Warning) => ctx.summary.warnings[key].filter((w) => items.includes(w)).length;
-  const notes: HTMLElement[] = [];
-  const add = (n: number, className: string, text: string) => {
-    if (n) notes.push(el("span", `sr-note ${className}`.trim(), text));
+/**
+ * 上層（或人）那一行右邊的標記欄：和下面各列同樣的幾欄、同樣的位置，每張卡片上下對齊。
+ * 展開時只有上層自己的「沒有說明」；收起來時每一欄寫有幾件（「沒有說明」連上層自己也算，同一欄只有一個標記），不會漏看。
+ */
+function headSlots(ctx: Ctx, group: { folded: boolean; items: readonly AdoWorkItem[]; own: AdoWorkItem | null; person?: boolean }): HTMLElement[] {
+  if (!group.folded) return group.person ? [] : descColumn(group.own, ctx);
+  const used = ctx.summary.warnings;
+  const empty = ctx.summary.emptyDescription;
+  const inside = (list: readonly AdoWorkItem[]) => list.filter((w) => group.items.includes(w)).length;
+  const out: HTMLElement[] = [];
+  const slot = (kind: string, note: HTMLElement | null) => {
+    const box = el("span", `sr-slot ${kind}`);
+    if (note) box.append(note);
+    out.push(box);
   };
-  const unassigned = person ? 0 : count("unassigned");
-  const stale = count("stale");
-  const nodesc = ctx.summary.emptyDescription ? count("nodesc") : 0;
-  add(unassigned, "hot", t("沒有指派 {n}", { n: unassigned }));
-  add(stale, "", t("沒更新 {n}", { n: stale }));
-  add(nodesc, "desc", t("沒有說明 {n}", { n: nodesc }));
-  return notes;
+  // 和各列一樣，只留這一頁用得到的欄位（沒有的那一欄留空，位置不變）。依人分組時不用再寫「沒有指派」。
+  if (used.unassigned.length) {
+    const n = group.person ? 0 : inside(used.unassigned);
+    slot("unassigned", n ? el("span", "sr-note hot", t("沒有指派 {n}", { n })) : null);
+  }
+  if (used.stale.length) {
+    const n = inside(used.stale);
+    slot("stale", n ? el("span", "sr-note", t("沒更新 {n}", { n })) : null);
+  }
+  if (empty && used.nodesc.length) {
+    const below = group.items.filter((w) => empty.has(w.id)).length;
+    const own = group.own && empty.has(group.own.id) ? group.own : null;
+    const n = below + (own ? 1 : 0);
+    let note: HTMLElement | null = null;
+    if (n) {
+      note = el("span", "sr-note desc");
+      note.append(icon("pencil"), t("沒有說明 {n}", { n }));
+      // 滑過去說明算了哪些：上層自己、底下的，或兩個都有。
+      if (own && below) note.title = t("{kind} 本身和底下 {n} 件沒有說明", { kind: own.kind, n: below });
+      else if (own) note.title = t("{kind} 本身沒有說明", { kind: own.kind });
+      else note.title = t("底下 {n} 件沒有說明", { n: below });
+    }
+    slot("desc", note);
+  }
+  return out;
+}
+
+/**
+ * 欄位的寬度照這一頁最寬的那一個：兩位數的件數、不同語言的文字都不會把某一張卡片的欄位擠歪。
+ * 進度旁邊的「完成 7／11」也一樣，進度條才會一樣長。
+ */
+function alignSlots(page: HTMLElement): void {
+  const widest = (selector: string) => {
+    let width = 0;
+    for (const node of page.querySelectorAll<HTMLElement>(selector)) width = Math.max(width, node.getBoundingClientRect().width);
+    return Math.ceil(width);
+  };
+  const set = (name: string, width: number) => {
+    if (width) page.style.setProperty(name, `${width}px`);
+  };
+  // 先拿掉上次量的，才量得到文字本身的寬度。
+  page.style.removeProperty("--sr-progress-text");
+  set("--sr-progress-text", widest(".sr-tail .sr-progress-text"));
+  for (const kind of ["unassigned", "stale", "desc"]) {
+    page.style.removeProperty(`--sr-slot-${kind}`);
+    set(`--sr-slot-${kind}`, widest(`.sr-slot.${kind} > *`));
+  }
 }
 
 /** 依 Story：每個上層一張卡，照 Backlog 的順序；都完成的留在原位、預設收起來（不知道順序時排在最後）。 */
@@ -450,12 +498,12 @@ function storyList(ctx: Ctx): HTMLElement[] {
       }
       const tail = el("span", "sr-tail");
       tail.append(progress(g.items, g.done), avatar(p.assignedTo));
-      if (folded) head.append(...foldedNotes(g.items, ctx));
-      head.append(...descColumn(p, ctx), tail);
+      head.append(...headSlots(ctx, { folded, items: g.items, own: p }), tail);
     } else {
       const tail = el("span", "sr-tail");
-      tail.append(progress(g.items, g.done));
-      head.append(el("span", "sr-loose", t("沒有上層的項目")), ...(folded ? foldedNotes(g.items, ctx) : []), ...descColumn(null, ctx), tail);
+      // 沒有負責人：留著頭像的位置，進度條才會和其他卡片一樣長。
+      tail.append(progress(g.items, g.done), el("span", "sr-avatar-space"));
+      head.append(el("span", "sr-loose", t("沒有上層的項目")), ...headSlots(ctx, { folded, items: g.items, own: null }), tail);
     }
     card.append(head);
     cards.push(card);
@@ -486,8 +534,10 @@ function personList(ctx: Ctx): HTMLElement[] {
     if (!p.name && open.length) {
       head.append(button("btn sr-take", t("全部指派給我"), () => void ctx.update(open, { assignToMe: true })));
     }
-    if (folded) head.append(...foldedNotes(open, ctx, !p.name));
-    head.append(progress(p.items, p.done));
+    // 右邊和各列的狀態、指派、時間一樣寬，收起來時的件數才會和各列的標記對齊。
+    const tail = el("span", "sr-tail");
+    tail.append(progress(p.items, p.done));
+    head.append(el("span", "sr-grow"), ...headSlots(ctx, { folded: folded && !!open.length, items: open, own: null, person: true }), tail);
     card.append(head);
     if (open.length && folded) return card;
     if (open.length) {
@@ -989,6 +1039,7 @@ function draw(body: HTMLElement): void {
     const top = body.closest<HTMLElement>(".issue-scroll")?.scrollTop ?? 0;
     const focused = page.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.keep : undefined;
     page.replaceChildren(...out);
+    alignSlots(page);
     // 用鍵盤移動、收合時：重畫之後焦點還在同一個按鈕上，可以接著按。
     if (focused) page.querySelector<HTMLElement>(`[data-keep="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
     const scroller = body.closest<HTMLElement>(".issue-scroll");
