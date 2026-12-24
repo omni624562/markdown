@@ -48,6 +48,51 @@ test("只算沒有子項目在這個 Sprint 的（Story 本身不算），移除
   );
 });
 
+test("有 Backlog 的順序時：上層和底下的項目都照順序，完成的留在原位，沒有上層的放最後", () => {
+  const story = (id: number, state = "Active") => item(id, state, { kind: "User Story" });
+  const data = {
+    items: [story(10), story(20), item(11, "Active"), item(12, "Active"), item(21, "Closed"), item(31, "Active"), story(40), item(50, "Active"), item(61, "Active")],
+    links: [
+      [11, 10],
+      [12, 10],
+      [21, 20],
+      [31, 30],
+      [40, 400],
+      [61, 60],
+    ] as [number, number][],
+    // 30、60 是別的 Sprint 的 Story；400 是 Feature（它自己的順序不能拿來和 Story 比）。
+    parents: [story(30), story(60), item(400, "Active", { kind: "Feature" })],
+    ranks: [
+      [20, 1],
+      [30, 2.5],
+      [40, 3],
+      [10, 4],
+      [400, 0.5],
+      [12, 100],
+      [11, 200],
+      [50, 0],
+    ] as [number, number][],
+  };
+  const s = summarize(data, NOW);
+  assert.equal(s.ranked, true);
+  // 60 沒有排過順序：在有順序的後面。
+  assert.deepEqual(
+    s.groups.map((g) => [g.parent?.id ?? null, g.items.map((w) => w.id)]),
+    [
+      [20, [21]],
+      [30, [31]],
+      [400, [40]],
+      [10, [12, 11]],
+      [60, [61]],
+      [null, [50]],
+    ],
+  );
+  // 讀不到順序：照舊，還沒完成的在前。
+  const old = summarize({ ...data, ranks: null }, NOW);
+  assert.equal(old.ranked, false);
+  assert.deepEqual(old.groups.map((g) => g.parent?.id ?? null), [10, 30, 60, 400, 20, null]);
+});
+
 test("要注意：還沒完成、沒有指派、好幾天沒更新、底下都完成了的上層", () => {
   const data = {
     items: [

@@ -63,6 +63,8 @@ const view = {
   who: "all" as "all" | "me",
   filter: null as Warning | null,
   selected: new Set<number>(),
+  /** 展開了「已經完成的 N 件」的上層（沒有上層的是 0）；背景更新重畫時不要收回去。 */
+  expanded: new Set<number>(),
 };
 
 interface Loaded {
@@ -361,7 +363,7 @@ function descColumn(w: AdoWorkItem | null, ctx: Ctx): HTMLElement[] {
   return [box];
 }
 
-/** 依 Story：每個上層一張卡；都完成的收在最後的「已經完成的」裡。 */
+/** 依 Story：每個上層一張卡，照 Backlog 的順序；都完成的留在原位、底下的項目收起來（不知道順序時整組收在最後）。 */
 function storyList(ctx: Ctx): HTMLElement[] {
   const cards: HTMLElement[] = [];
   const finished: HTMLElement[] = [];
@@ -402,8 +404,16 @@ function storyList(ctx: Ctx): HTMLElement[] {
     card.append(head);
     const rows = el("div", "sr-rows");
     rows.append(...g.items.map((w) => itemRow(w, ctx)));
-    card.append(rows);
-    if (g.done === g.items.length && !closable.has(g.parent?.id ?? -1)) finished.push(card);
+    const complete = g.done === g.items.length && !closable.has(g.parent?.id ?? -1);
+    if (complete && ctx.summary.ranked) {
+      const fold = el("details", "sr-done-rows");
+      fold.append(el("summary", "", t("已經完成的 {n} 件", { n: g.items.length })), rows);
+      const id = g.parent?.id ?? 0;
+      fold.open = view.expanded.has(id);
+      fold.addEventListener("toggle", () => void (fold.open ? view.expanded.add(id) : view.expanded.delete(id)));
+      card.append(fold);
+    } else card.append(rows);
+    if (complete && !ctx.summary.ranked) finished.push(card);
     else cards.push(card);
   }
   if (finished.length) {

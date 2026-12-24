@@ -1541,6 +1541,7 @@ export const ui: Record<string, Translation> = {
   "底下都完成了": "Everything under it is done",
   "關閉 {kind}": "Close {kind}",
   "沒有上層的項目": "No parent",
+  "已經完成的 {n} 件": "{n} finished items",
   "已經完成的 {n} 組": "{n} finished groups",
   "全部指派給我": "Assign all to me",
   "還沒完成": "Not done",

@@ -316,6 +316,29 @@ test("Sprint 進度：沒有說明的（上層、Feature、已經完成的也算
   await context.close();
 });
 
+test("Sprint 進度：照 Backlog 的順序排，完成的上層留在原位、項目收起來，重新整理後展開的還開著", async () => {
+  const closed = { ...DONE_STORY, state: "Closed" };
+  const data = { ...DATA, parents: [closed], ranks: [[510, 1], [500, 2], [503, 10], [501, 20], [502, 30]] };
+  const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [data] });
+  await notice.locator(".notif-open").click();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  const cards = () => view.locator(":scope > .sr-card").evaluateAll((list) => list.map((c) => c.dataset.id ?? "-"));
+  assert.deepEqual(await cards(), ["510", "500", "-"]);
+  assert.deepEqual(await view.locator('.sr-card[data-id="500"] .sr-row').evaluateAll((l) => l.map((r) => r.dataset.id)), ["503", "501", "502"]);
+  const done = view.locator('.sr-card[data-id="510"]');
+  assert.equal(await done.locator(".sr-row").first().isVisible(), false);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}.png`, fullPage: true });
+  await done.locator("summary", { hasText: "已經完成的 2 件" }).click();
+  await done.locator(".sr-row").first().waitFor();
+  // 有人在網頁上調整了順序：重新整理就換過來，展開的不收回去。
+  await page.evaluate((d) => window.__fake.respond("ado_sprint_items", d), { ...data, ranks: [[500, 1], [510, 2]] });
+  await page.locator('.issue-pane [data-act="refresh"], .issue-pane button[title*="重新整理"]').first().click();
+  await page.waitForFunction(() => document.querySelector(".sr-page > .sr-card")?.dataset.id === "500");
+  assert.equal(await done.locator(".sr-row").first().isVisible(), true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Sprint 進度：讀不到說明時不顯示「沒有說明」", async () => {
   const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [{ ...DATA, emptyDescription: null }] });
   await notice.locator(".notif-open").click();

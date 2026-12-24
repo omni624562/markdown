@@ -908,6 +908,9 @@ pub struct SprintItems {
     /// 說明是空的工作項目（Sprint 裡的、上層與再上一層）：Bug 看說明或重現步驟，寫了一個就算有。
     /// 讀不到（伺服器沒有這些欄位、讀取失敗）時是 None，畫面上就不顯示這一項。
     pub(super) empty_description: Option<Vec<u64>>,
+    /// Backlog 的順序（工作項目, 順序；小的在前），和 Azure DevOps 網頁的 Sprint「Backlog」頁面一樣。
+    /// 沒有順序的不在裡面；讀不到時是 None，畫面照完成多少排。
+    pub(super) ranks: Option<Vec<(u64, f64)>>,
 }
 
 /// Sprint 進度用：一個 Sprint 裡所有的工作項目（不只指派給我的，最多 600 個），連同上層項目。
@@ -972,16 +975,65 @@ pub async fn ado_sprint_items(
             parents.extend(fetch_work_items(&a.url, &pat, chunk)?);
         }
         let all: Vec<u64> = ids.iter().chain(outside.iter()).copied().collect();
-        let empty_description = empty_descriptions(&a.url, &pat, &all);
+        // 兩個都是另外讀的欄位，一起送出。
+        let (empty_description, ranks) = std::thread::scope(|s| {
+            let ranks = s.spawn(|| backlog_ranks(&a.url, &pat, &all));
+            (
+                empty_descriptions(&a.url, &pat, &all),
+                ranks.join().unwrap_or(None),
+            )
+        });
         Ok(SprintItems {
             items,
             links,
             parents,
             truncated,
             empty_description,
+            ranks,
         })
     })
     .await
+}
+
+/// Backlog 順序的欄位：Agile、CMMI 範本是 StackRank，Scrum 範本是 BacklogPriority。
+const RANK_FIELDS: [&str; 2] = [
+    "Microsoft.VSTS.Common.StackRank",
+    "Microsoft.VSTS.Common.BacklogPriority",
+];
+
+/// 工作項目在 Backlog 上的順序。兩個欄位先一起讀，伺服器少了其中一個（回錯誤）時一個一個試。
+fn backlog_ranks(base: &str, pat: &str, ids: &[u64]) -> Option<Vec<(u64, f64)>> {
+    let read = |fields: &str| -> Result<Vec<(u64, f64)>, String> {
+        let mut ranks = vec![];
+        for chunk in ids.chunks(200) {
+            let list: Vec<String> = chunk.iter().map(u64::to_string).collect();
+            let res = get(
+                base,
+                pat,
+                &format!(
+                    "/_apis/wit/workitems?ids={}&fields=System.Id,{fields}&errorPolicy=omit",
+                    list.join(",")
+                ),
+                &tr!("讀取工作項目"),
+            )?;
+            ranks.extend(values(&res).iter().filter_map(rank_of));
+        }
+        Ok(ranks)
+    };
+    read(&RANK_FIELDS.join(","))
+        .or_else(|_| read(RANK_FIELDS[0]))
+        .or_else(|_| read(RANK_FIELDS[1]))
+        .ok()
+}
+
+/// (工作項目, 順序)；沒有排過順序的是 None。
+pub(super) fn rank_of(v: &Value) -> Option<(u64, f64)> {
+    let id = v.get("id")?.as_u64()?;
+    let fields = v.get("fields")?;
+    let rank = RANK_FIELDS
+        .iter()
+        .find_map(|name| fields.get(name).and_then(Value::as_f64))?;
+    Some((id, rank))
 }
 
 /// 說明是空的工作項目。先連重現步驟一起讀；流程範本沒有這個欄位（伺服器回錯誤）時只讀說明。
