@@ -411,6 +411,18 @@ kbd {
 .sr-note { flex: none; padding: 0 7px; border-radius: 999px; background: light-dark(#fff4d6, rgba(229, 192, 123, 0.16)); color: light-dark(#8a5a00, #e5c07b); font-size: 12px; line-height: 20px; white-space: nowrap; }
 .sr-note.hot { background: var(--danger-soft); color: var(--danger); }
 .sr-note.ok { background: light-dark(#e6f4ea, rgba(152, 195, 121, 0.14)); color: var(--success); }
+.sr-note.quiet { background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--muted); }
+/*
+ * 標題和說明的標籤放在同一格（不換行）：擠的時候（視窗窄、標題長、又有要注意的標記）先縮標籤，標題晚一點才截斷。
+ * 標籤從前面截（direction: rtl 讓「…」出現在左邊），留下最要緊的「…沒有子項目」；完整的說明在提示裡。
+ */
+.sr-solo-main { display: flex; flex: 1 1 0; align-items: center; gap: 8px; min-width: 160px; container-type: inline-size; }
+.sr-solo-main > .sr-parent { flex: 1 1 auto; min-width: 0; }
+.sr-solo-main > .sr-note { flex: 0 1000 auto; min-width: 7.5em; overflow: hidden; text-overflow: ellipsis; direction: rtl; }
+/* 這一格連 300px 都不到時（很窄的視窗）整個讓給標題，標題不會只剩一兩個字，也不會留一個看不懂的半截標籤。 */
+@container (max-width: 300px) { .sr-solo-main > .sr-note { display: none; } }
+/* 自己一張卡片的 Story（沒有子項目在這個 Sprint）：完成的和完成的各列一樣畫掉。 */
+.sr-solo.done .sr-parent .sr-title { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent); }
 .sr-note.desc { display: inline-flex; align-items: center; gap: 4px; background: light-dark(#f1ecfa, rgba(180, 150, 240, 0.16)); color: light-dark(#6a3fb0, #c8b4f2); }
 .sr-note.desc .icon { width: 12px; height: 12px; }
 .sr-chip[data-warning="nodesc"] b { color: light-dark(#6a3fb0, #c8b4f2); }

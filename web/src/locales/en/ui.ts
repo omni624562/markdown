@@ -1549,6 +1549,8 @@ export const ui: Record<string, Translation> = {
   "找不到「{kind}」完成的狀態": "Couldn’t find a done state for “{kind}”",
   "完成 {done}／{total}": "{done}/{total} done",
   "底下都完成了": "Everything under it is done",
+  "這個 Sprint 沒有子項目": "This Sprint: no child items",
+  "這個 Sprint 裡沒有它的子項目，照 {kind} 自己的狀態算一件": "None of its child items are in this Sprint, so it counts as one item by the {kind}’s own state",
   "關閉 {kind}": "Close {kind}",
   "沒有上層的項目": "No parent",
   "拖曳調整順序（也可以按 ↑ ↓）": "Drag to reorder (or press ↑ ↓)",
