@@ -2,8 +2,8 @@
  * Sprint 進度（連上 Azure DevOps 時）：Sprint 結束前，一個分頁看完 Task 完成了沒。資料的規則在 sprint-review.ts。
  *
  * - 上方：Sprint 的日期、還剩幾個工作天；三張卡片：完成幾件（算件數、不看工時）、各狀態、要注意的（點一下只看那些）。
- * - 依 Story（預設）：每個上層項目一張卡，進度條與「完成 3／5」，底下列出各項；都完成的收起來。
- *   底下都完成、自己還沒關的上層有「關閉」按鈕。依人：每個人還沒完成的，沒有指派的放最後（可以全部指派給我）。
+ * - 依 Story（預設）：每個上層項目一張卡，進度條與「完成 3／5」，底下列出各項；都完成的預設收起來，
+ *   每張卡片都可以收合（sprint-fold.ts）。底下都完成、自己還沒關的上層有「關閉」按鈕。依人：每個人還沒完成的，沒有指派的放最後（可以全部指派給我）。
  * - 每一列就是工作項目：狀態、指派點一下就改，標題點一下在 oMarker 裡打開。
  * - 要注意的清單可以勾選好幾件一起改（沿用工作項目面板的「一起改」），或移到下一個 Sprint（先列出來確認）。
  * - 團隊與 Sprint：設定的預設專案與團隊（和工作項目面板的 Sprint 篩選一樣，見 sprintTeam），預設是目前的 Sprint。
@@ -18,6 +18,8 @@ import {
   REMIND_WORKDAYS,
   STALE_DAYS,
   type SprintData,
+  type SprintGroup,
+  type SprintPerson,
   type SprintSummary,
   type Warning,
   byPerson,
@@ -49,6 +51,7 @@ import { app } from "./context.ts";
 import { openItem } from "./item-tabs.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { afterDrag, dragHandle } from "./sprint-drag.ts";
+import { type Foldable, foldAll, foldArrow, isFolded } from "./sprint-fold.ts";
 import { issueView } from "./wiki-edit.ts";
 import { bulkEditWorkItems } from "./work-item-bulk.ts";
 import { editWhenOpened } from "./work-item-edit.ts";
@@ -66,8 +69,6 @@ const view = {
   who: "all" as "all" | "me",
   filter: null as Warning | null,
   selected: new Set<number>(),
-  /** 展開了「已經完成的 N 件」的上層（沒有上層的是 0）；背景更新重畫時不要收回去。 */
-  expanded: new Set<number>(),
 };
 
 interface Loaded {
@@ -369,18 +370,52 @@ function descColumn(w: AdoWorkItem | null, ctx: Ctx): HTMLElement[] {
   return [box];
 }
 
-/** 依 Story：每個上層一張卡，照 Backlog 的順序；都完成的留在原位、底下的項目收起來（不知道順序時整組收在最後）。 */
+/** 上層的卡片：都完成的（不用再關閉上層）預設收起來。 */
+const groupFold = (g: SprintGroup, ctx: Ctx): Foldable => ({
+  key: `story:${g.parent?.id ?? 0}`,
+  shut: g.done === g.items.length && !ctx.summary.closable.some((w) => w.id === g.parent?.id),
+});
+const personFold = (p: SprintPerson): Foldable => ({ key: `person:${p.name ?? ""}`, shut: false });
+
+/** 現在畫著的、可以收合的卡片（「全部收合」用）。只看要注意的那些時沒有。 */
+function foldables(ctx: Ctx): Foldable[] {
+  if (view.filter) return [];
+  if (groupMode() === "story") return ctx.summary.groups.map((g) => groupFold(g, ctx));
+  return byPerson(ctx.summary.counted)
+    .filter((p) => p.done < p.items.length)
+    .map(personFold);
+}
+
+/** 收起來的卡片：底下有要注意的項目時標出幾件，不會漏看。 */
+function foldedNotes(items: readonly AdoWorkItem[], ctx: Ctx, person = false): HTMLElement[] {
+  const count = (key: Warning) => ctx.summary.warnings[key].filter((w) => items.includes(w)).length;
+  const notes: HTMLElement[] = [];
+  const add = (n: number, className: string, text: string) => {
+    if (n) notes.push(el("span", `sr-note ${className}`.trim(), text));
+  };
+  const unassigned = person ? 0 : count("unassigned");
+  const stale = count("stale");
+  const nodesc = ctx.summary.emptyDescription ? count("nodesc") : 0;
+  add(unassigned, "hot", t("沒有指派 {n}", { n: unassigned }));
+  add(stale, "", t("沒更新 {n}", { n: stale }));
+  add(nodesc, "desc", t("沒有說明 {n}", { n: nodesc }));
+  return notes;
+}
+
+/** 依 Story：每個上層一張卡，照 Backlog 的順序；都完成的留在原位、預設收起來（不知道順序時排在最後）。 */
 function storyList(ctx: Ctx): HTMLElement[] {
   const cards: HTMLElement[] = [];
-  const finished: HTMLElement[] = [];
   const closable = new Set(ctx.summary.closable.map((w) => w.id));
   const reorder = ctx.reorder;
   // 可以排先後的上層（沒有上層的那一組固定在最後）：卡片與它的位置看哪個項目，先後一樣。
   const placed: HTMLElement[] = [];
   const anchors = ctx.summary.groups.map((g) => g.anchor).filter((a): a is number => a !== null);
   for (const g of ctx.summary.groups) {
-    const card = el("section", "sr-card");
+    const card = el("section", reorder ? "sr-card sr-tree ordered" : "sr-card sr-tree");
     const head = el("div", "sr-card-head");
+    const fold = groupFold(g, ctx);
+    const folded = isFolded(fold);
+    const arrow = foldArrow(fold, g.parent ? `#${g.parent.id} ${g.parent.title}` : t("沒有上層的項目"), ctx.rerender);
     if (reorder && g.anchor !== null) {
       const anchor = g.anchor;
       placed.push(card);
@@ -388,8 +423,9 @@ function storyList(ctx: Ctx): HTMLElement[] {
       if (anchor === g.parent?.id && anchors.length > 1)
         head.append(dragHandle({ id: anchor, el: card, siblings: () => placed, move: (from, to) => reorder(moveTo(anchors, from, to), anchor) }));
       else head.append(el("span", "sr-grip-space"));
-      head.append(el("span", "sr-order", String(placed.length)));
-    }
+      head.append(arrow, el("span", "sr-order", String(placed.length)));
+    } else if (reorder) head.append(el("span", "sr-grip-space"), arrow, el("span", "sr-order-space"));
+    else head.append(arrow);
     if (g.grand) {
       // 上層所屬的 Feature：一行小字，點了打開。
       const f = g.grand;
@@ -414,13 +450,16 @@ function storyList(ctx: Ctx): HTMLElement[] {
       }
       const tail = el("span", "sr-tail");
       tail.append(progress(g.items, g.done), avatar(p.assignedTo));
+      if (folded) head.append(...foldedNotes(g.items, ctx));
       head.append(...descColumn(p, ctx), tail);
     } else {
       const tail = el("span", "sr-tail");
       tail.append(progress(g.items, g.done));
-      head.append(el("span", "sr-loose", t("沒有上層的項目")), ...descColumn(null, ctx), tail);
+      head.append(el("span", "sr-loose", t("沒有上層的項目")), ...(folded ? foldedNotes(g.items, ctx) : []), ...descColumn(null, ctx), tail);
     }
     card.append(head);
+    cards.push(card);
+    if (folded) continue;
     const rows = el("div", "sr-rows");
     const list: HTMLElement[] = [];
     const ids = g.items.map((w) => w.id);
@@ -428,22 +467,7 @@ function storyList(ctx: Ctx): HTMLElement[] {
       ids.length > 1 ? dragHandle({ id: w.id, el: row, siblings: () => list, move: (from, to) => reorder!(moveTo(ids, from, to), w.id) }) : el("span", "sr-grip-space");
     list.push(...g.items.map((w) => itemRow(w, ctx, reorder ? { grip: grip(w) } : {})));
     rows.append(...list);
-    const complete = g.done === g.items.length && !closable.has(g.parent?.id ?? -1);
-    if (complete && ctx.summary.ranked) {
-      const fold = el("details", "sr-done-rows");
-      fold.append(el("summary", "", t("已經完成的 {n} 件", { n: g.items.length })), rows);
-      const id = g.parent?.id ?? 0;
-      fold.open = view.expanded.has(id);
-      fold.addEventListener("toggle", () => void (fold.open ? view.expanded.add(id) : view.expanded.delete(id)));
-      card.append(fold);
-    } else card.append(rows);
-    if (complete && !ctx.summary.ranked) finished.push(card);
-    else cards.push(card);
-  }
-  if (finished.length) {
-    const fold = el("details", "sr-finished");
-    fold.append(el("summary", "", t("已經完成的 {n} 組", { n: finished.length })), ...finished);
-    cards.push(fold);
+    card.append(rows);
   }
   return cards;
 }
@@ -451,15 +475,21 @@ function storyList(ctx: Ctx): HTMLElement[] {
 /** 依人：每個人還沒完成的；全部完成的人只留一行。沒有指派的放最後。 */
 function personList(ctx: Ctx): HTMLElement[] {
   return byPerson(ctx.summary.counted).map((p) => {
-    const card = el("section", "sr-card");
+    const card = el("section", "sr-card sr-tree");
     const head = el("div", "sr-card-head");
-    head.append(avatar(p.name), el("span", "sr-person", p.name ?? t("沒有指派")));
     const open = p.items.filter((w) => !isDone(w));
+    const fold = personFold(p);
+    const folded = isFolded(fold);
+    // 都完成的人本來就只有一行：留著箭頭的位置，名字才會對齊。
+    head.append(open.length ? foldArrow(fold, p.name ?? t("沒有指派"), ctx.rerender) : el("span", "sr-fold-space"));
+    head.append(avatar(p.name), el("span", "sr-person", p.name ?? t("沒有指派")));
     if (!p.name && open.length) {
       head.append(button("btn sr-take", t("全部指派給我"), () => void ctx.update(open, { assignToMe: true })));
     }
+    if (folded) head.append(...foldedNotes(open, ctx, !p.name));
     head.append(progress(p.items, p.done));
     card.append(head);
+    if (open.length && folded) return card;
     if (open.length) {
       const rows = el("div", "sr-rows");
       rows.append(...open.map((w) => itemRow(w, ctx)));
@@ -780,6 +810,8 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
   const areaSlot = el("span", "sr-area-slot");
   if (scope?.areas.length) areaSlot.append(areaButton(scope.project, scope.areas));
   tools.append(areaSlot, el("span", "sr-sep"), groupSeg(ctx), el("span", "sr-sep"), whoPick(ctx));
+  const folds = ctx ? foldables(ctx) : [];
+  if (ctx && folds.length > 1) tools.append(el("span", "sr-sep"), foldAll(folds, ctx.rerender));
   row2.append(tools);
   // 篩選「要注意的」時用下面那一列的按鈕（移勾選的），上面不再放一個一樣的。
   if (ctx?.next && !view.filter)
@@ -859,6 +891,8 @@ function stickyBar(ctx: Ctx): { wrap: HTMLElement; bar: HTMLElement; areaSlot: H
   }
   const areaSlot = el("span", "sr-area-slot");
   row1.append(el("span", "sr-grow"), areaSlot, groupSeg(ctx), whoPick(ctx));
+  const folds = foldables(ctx);
+  if (folds.length > 1) row1.append(foldAll(folds, ctx.rerender, true));
   const row2 = el("div", "sr-sticky-row");
   row2.append(chipRow(ctx));
   bar.append(row1, row2);
@@ -953,10 +987,10 @@ function draw(body: HTMLElement): void {
     else if (view.filter) out.push(...warningList(ctx, view.filter));
     else out.push(...(groupMode() === "person" ? personList(ctx) : storyList(ctx)));
     const top = body.closest<HTMLElement>(".issue-scroll")?.scrollTop ?? 0;
-    const grip = page.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.grip : undefined;
+    const focused = page.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.keep : undefined;
     page.replaceChildren(...out);
-    // 用鍵盤移動時：重畫之後焦點還在同一個把手上，可以接著按。
-    if (grip) page.querySelector<HTMLElement>(`.sr-grip[data-grip="${grip}"]`)?.focus({ preventScroll: true });
+    // 用鍵盤移動、收合時：重畫之後焦點還在同一個按鈕上，可以接著按。
+    if (focused) page.querySelector<HTMLElement>(`[data-keep="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
     const scroller = body.closest<HTMLElement>(".issue-scroll");
     if (scroller) scroller.scrollTop = top;
     watchSticky(scroller, summary, sticky, head.querySelector(".sr-area-slot"));

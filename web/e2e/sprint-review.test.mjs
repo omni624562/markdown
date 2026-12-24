@@ -317,7 +317,7 @@ test("Sprint 進度：沒有說明的（上層、Feature、已經完成的也算
   await context.close();
 });
 
-test("Sprint 進度：照 Backlog 的順序排，完成的上層留在原位、項目收起來，重新整理後展開的還開著", async () => {
+test("Sprint 進度：照 Backlog 的順序排，完成的上層留在原位、預設收起來，重新整理後展開的還開著", async () => {
   const closed = { ...DONE_STORY, state: "Closed" };
   const data = { ...DATA, parents: [closed], ranks: [[510, 1], [500, 2], [503, 10], [501, 20], [502, 30]] };
   const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [data] });
@@ -327,15 +327,58 @@ test("Sprint 進度：照 Backlog 的順序排，完成的上層留在原位、�
   assert.deepEqual(await cards(), ["510", "500", "-"]);
   assert.deepEqual(await view.locator('.sr-card[data-id="500"] .sr-row').evaluateAll((l) => l.map((r) => r.dataset.id)), ["503", "501", "502"]);
   const done = view.locator('.sr-card[data-id="510"]');
-  assert.equal(await done.locator(".sr-row").first().isVisible(), false);
+  assert.equal(await done.locator(".sr-row").count(), 0);
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}.png`, fullPage: true });
-  await done.locator("summary", { hasText: "已經完成的 2 件" }).click();
+  await done.locator(".sr-fold").click();
   await done.locator(".sr-row").first().waitFor();
   // 有人在網頁上調整了順序：重新整理就換過來，展開的不收回去。
   await page.evaluate((d) => window.__fake.respond("ado_sprint_items", d), { ...data, ranks: [[500, 1], [510, 2]] });
   await page.locator('.issue-pane [data-act="refresh"], .issue-pane button[title*="重新整理"]').first().click();
   await page.waitForFunction(() => document.querySelector(".sr-page > .sr-card")?.dataset.id === "500");
   assert.equal(await done.locator(".sr-row").first().isVisible(), true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("收合：箭頭收起一張卡片並標出要注意的件數；全部收合、全部展開；重新打開後還記得；編號對齊上層的標籤", async () => {
+  const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [RANKED] });
+  await notice.locator(".notif-open").click();
+  const card = view.locator('.sr-card[data-id="500"]');
+  await card.locator(".sr-row").first().waitFor();
+  const left = (sel) => view.locator(sel).first().evaluate((e) => Math.round(e.getBoundingClientRect().left));
+  assert.equal(await left('.sr-row[data-id="503"] .sr-id'), await left('.sr-card[data-id="500"] .sr-kind'));
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-open.png` });
+  assert.equal(await card.locator(".sr-card-head .sr-note").count(), 0);
+  await card.locator(".sr-fold").focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await card.locator(".sr-row").count(), 0);
+  assert.deepEqual(await card.locator(".sr-card-head .sr-note").allTextContents(), ["沒有指派 1", "沒更新 1"]);
+  // 重畫之後焦點還在箭頭上。
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-expanded")), "false");
+  const all = view.locator(".sr-toolbar .sr-fold-all");
+  assert.equal(await all.textContent(), "全部收合");
+  await all.click();
+  assert.equal(await view.locator(".sr-row").count(), 0);
+  assert.equal(await all.textContent(), "全部展開");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-shut.png` });
+  // 依人分組各自記得。
+  await view.locator(".sr-toolbar .sr-seg button", { hasText: "依人" }).click();
+  assert.ok((await view.locator(".sr-row").count()) > 0);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-person.png` });
+  await view.locator(".sr-fold").first().click();
+  await view.locator(".sr-toolbar .sr-seg button", { hasText: "依上層" }).click();
+  assert.equal(await view.locator(".sr-row").count(), 0);
+  // 只看要注意的：平鋪的清單，沒有全部收合。
+  await view.locator('.sr-summary .sr-chip[data-warning="open"]').click();
+  assert.equal(await view.locator(".sr-fold-all").count(), 0);
+  await view.locator('.sr-summary .sr-chip[data-warning="open"]').click();
+  // 重新打開 oMarker。
+  await page.reload();
+  await page.locator("#side-page-sprint").click();
+  await view.locator(".sr-card").first().waitFor();
+  assert.equal(await view.locator(".sr-row").count(), 0);
+  await view.locator(".sr-toolbar .sr-fold-all").click();
+  assert.equal(await view.locator('.sr-card[data-id="500"] .sr-row').count(), 3);
   assert.deepEqual(errors, []);
   await context.close();
 });
