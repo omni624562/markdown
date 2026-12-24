@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { byPerson, currentSprint, inAreas, nextSprint, summarize, workdaysLeft } from "./sprint-review.ts";
+import { byPerson, currentSprint, inAreas, moveTo, nextSprint, previewRanks, summarize, workdaysLeft } from "./sprint-review.ts";
 
 const NOW = new Date("2026-12-17T10:00:00+08:00"); // 週四
 const item = (id: number, state: string, more: Record<string, unknown> = {}) => ({
@@ -91,6 +91,29 @@ test("有 Backlog 的順序時：上層和底下的項目都照順序，完成�
   const old = summarize({ ...data, ranks: null }, NOW);
   assert.equal(old.ranked, false);
   assert.deepEqual(old.groups.map((g) => g.parent?.id ?? null), [10, 30, 60, 400, 20, null]);
+});
+
+test("移動順序：先照新的先後顯示；上層是 Feature 時位置看底下第一個 Story", () => {
+  assert.deepEqual(moveTo([1, 2, 3, 4], 0, 2), [2, 3, 1, 4]);
+  assert.deepEqual(moveTo([1, 2, 3, 4], 3, 0), [4, 1, 2, 3]);
+  const story = (id: number) => item(id, "Active", { kind: "User Story" });
+  const data = {
+    items: [story(10), story(20), item(11, "Active"), item(21, "Active"), story(40), item(50, "Active")],
+    links: [
+      [11, 10],
+      [21, 20],
+      [40, 400],
+    ] as [number, number][],
+    parents: [item(400, "Active", { kind: "Feature" })],
+    ranks: [
+      [10, 1],
+      [40, 2],
+    ] as [number, number][],
+  };
+  const anchors = (d: typeof data) => summarize(d, NOW).groups.map((g) => g.anchor);
+  assert.deepEqual(anchors(data), [10, 40, 20, null]);
+  // 20 還沒有順序，移到最前面。
+  assert.deepEqual(anchors({ ...data, ranks: previewRanks(data.ranks, [20, 10, 40]) }), [20, 10, 40, null]);
 });
 
 test("要注意：還沒完成、沒有指派、好幾天沒更新、底下都完成了的上層", () => {

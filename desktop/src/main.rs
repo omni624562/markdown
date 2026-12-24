@@ -580,6 +580,8 @@ fn main() {
             ado::ado_work_item_create,
             ado::ado_work_item_delete,
             ado::ado_work_item_restore,
+            ado::ado_reorder,
+            ado::ado_reorder_undo,
             ado::ado_wiki_save,
             ado::ado_wiki_page_info,
             ado::ado_wiki_page_etag,

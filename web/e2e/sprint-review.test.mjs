@@ -340,6 +340,91 @@ test("Sprint 進度：照 Backlog 的順序排，完成的上層留在原位、�
   await context.close();
 });
 
+/** 三個上層都有順序；500 底下的 502 還沒有順序。 */
+const RANKED = {
+  ...DATA,
+  items: [...ITEMS, item(530, "搜尋結果可以依日期篩選", { kind: "User Story", assignedTo: "張志豪" }), item(531, "加上日期的選單", { assignedTo: "張志豪" })],
+  links: [...DATA.links, [531, 530]],
+  ranks: [[500, 10], [530, 20], [510, 30], [503, 1], [501, 2]],
+};
+const cardIds = (view) => view.locator(":scope > .sr-card").evaluateAll((list) => list.map((c) => c.dataset.id ?? "-"));
+const reorders = async (page) => (await calls(page)).filter((c) => c.cmd.startsWith("ado_reorder")).map((c) => [c.cmd, c.args]);
+
+/** 按住 `id` 的把手，拖到 `target` 的上緣或下緣附近（還沒放開）。 */
+async function dragTo(page, view, id, target, edge) {
+  const grip = view.locator(`.sr-grip[data-grip="${id}"]`);
+  await grip.scrollIntoViewIfNeeded();
+  const a = await grip.boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  const b = await view.locator(target).boundingBox();
+  await page.mouse.move(a.x + 20, edge === "top" ? b.y + 4 : b.y + b.height - 4, { steps: 6 });
+}
+
+test("調整順序：拖曳上層，先照新的先後顯示、存回伺服器，可以復原", async () => {
+  const change = [{ id: 530, before: 20, after: 9 }];
+  const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [RANKED], ado_reorder: [change], ado_reorder_undo: [null] });
+  await notice.locator(".notif-open").click();
+  await view.locator(".sr-card").first().waitFor();
+  assert.deepEqual(await cardIds(view), ["500", "530", "510", "-"]);
+  assert.deepEqual(await view.locator(".sr-order").allTextContents(), ["1", "2", "3"]);
+  await dragTo(page, view, 530, '.sr-card[data-id="500"]', "top");
+  await view.locator(".sr-ghost").waitFor();
+  // 拖曳中背景讀到新的資料：不要重畫，放下之後再換上。
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-drag.png` });
+  await page.evaluate((d) => window.__fake.respond("ado_sprint_items", d), { ...RANKED, ranks: RANKED.ranks.map(([id, r]) => [id, id === 530 ? 9 : r]) });
+  await page.mouse.up();
+  await page.waitForFunction(() => document.querySelector(".sr-page > .sr-card")?.dataset.id === "530");
+  assert.equal(await view.locator(".sr-ghost, .sr-drop").count(), 0);
+  const toast = page.locator(".toast", { hasText: "已把 #530 移到第 1 個" });
+  await toast.waitFor();
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-done.png` });
+  assert.deepEqual(await reorders(page), [["ado_reorder", { order: [530, 500, 510], moved: 530 }]]);
+  await page.evaluate((d) => window.__fake.respond("ado_sprint_items", d), RANKED);
+  await toast.getByRole("button", { name: "復原" }).click();
+  await page.waitForFunction(() => document.querySelector(".sr-page > .sr-card")?.dataset.id === "500");
+  assert.deepEqual((await reorders(page))[1], ["ado_reorder_undo", { changes: change }]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("調整順序：底下的項目拖到最後、按 ↑ 移一格焦點留在把手上；按 Esc 取消、沒存成放回原位、只看我時沒有把手", async () => {
+  const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [RANKED], ado_reorder: { $error: "順序剛剛被別人改過了，沒有移動。請看過新的順序再試一次" } });
+  await notice.locator(".notif-open").click();
+  await view.locator(".sr-card").first().waitFor();
+  const rows = () => view.locator('.sr-card[data-id="500"] .sr-row').evaluateAll((l) => l.map((r) => r.dataset.id));
+  assert.deepEqual(await rows(), ["503", "501", "502"]);
+  // Esc：不動，也不送出。
+  await dragTo(page, view, 503, '.sr-row[data-id="502"]', "bottom");
+  await view.locator(".sr-ghost").waitFor();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  assert.equal(await view.locator(".sr-ghost, .sr-drop, .sr-dragging").count(), 0);
+  assert.deepEqual(await reorders(page), []);
+  // 沒存成：說原因，放回原位。
+  await dragTo(page, view, 503, '.sr-row[data-id="502"]', "bottom");
+  await page.mouse.up();
+  await page.locator(".toast", { hasText: "順序剛剛被別人改過了" }).waitFor();
+  assert.deepEqual(await rows(), ["503", "501", "502"]);
+  assert.deepEqual(await reorders(page), [["ado_reorder", { order: [501, 502, 503], moved: 503 }]]);
+  // 鍵盤：往上一格，焦點還在同一個把手上。
+  await page.evaluate((d) => {
+    window.__fake.respond("ado_reorder", [{ id: 501, before: 2, after: 0.5 }]);
+    window.__fake.respond("ado_sprint_items", d);
+  }, { ...RANKED, ranks: RANKED.ranks.map(([id, r]) => [id, id === 501 ? 0.5 : r]) });
+  await view.locator('.sr-grip[data-grip="501"]').focus();
+  await page.keyboard.press("ArrowUp");
+  await page.locator(".toast", { hasText: "已把 #501 移到第 1 個" }).waitFor();
+  assert.deepEqual(await rows(), ["501", "503", "502"]);
+  assert.equal(await page.evaluate(() => document.activeElement?.dataset.grip), "501");
+  // 沒有上層的那一組不能拖；只看我時看不到別人的項目，不能調整。
+  assert.equal(await view.locator('.sr-grip[data-grip="520"]').count(), 0);
+  await view.locator(".sr-toolbar select").last().selectOption("me");
+  await page.waitForFunction(() => !document.querySelector(".sr-grip"));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Sprint 進度：讀不到說明時不顯示「沒有說明」", async () => {
   const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [{ ...DATA, emptyDescription: null }] });
   await notice.locator(".notif-open").click();
