@@ -416,13 +416,10 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
     const hits = sorted.filter(match).length;
     found.hidden = !query;
     found.textContent = hits ? t("{total} 個附件中有 {n} 個符合", { total: entries.length, n: hits }) : t("沒有符合「{text}」的附件", { text: query });
-    // 篩選時不收合：收合時蓋住的（inert）馬上恢復、「顯示其他 N 個附件」馬上藏起來，不要等到下一個畫面。
-    if (query) {
-      for (const e of entries) e.tile.inert = e.row.inert = false;
-      more.hidden = true;
-    }
-    // 量位置要等排好（卡片一列放幾個看寬度）。
-    requestAnimationFrame(clip);
+    // 篩選時不收合，也就不用量位置：馬上套用，收合時蓋住的（inert）立刻可以點，「顯示其他 N 個附件」和截掉的高度也不會多留一個畫面。
+    if (query) clip();
+    // 其他時候量位置要等排好（卡片一列放幾個看寬度）。
+    else requestAnimationFrame(clip);
   }
   // 寬度變了（一列放得下的卡片數不同）：重新決定收合到哪裡。
   const watch = new ResizeObserver(() => (view.isConnected ? clip() : watch.disconnect()));
