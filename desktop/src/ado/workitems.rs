@@ -996,7 +996,7 @@ pub async fn ado_sprint_items(
 }
 
 /// Backlog 順序的欄位：Agile、CMMI 範本是 StackRank，Scrum 範本是 BacklogPriority。
-const RANK_FIELDS: [&str; 2] = [
+pub(super) const RANK_FIELDS: [&str; 2] = [
     "Microsoft.VSTS.Common.StackRank",
     "Microsoft.VSTS.Common.BacklogPriority",
 ];
@@ -2817,43 +2817,49 @@ pub async fn ado_work_item_update(
         if ops.iter().all(|op| op["op"] == "test") {
             return Ok(());
         }
-        let res = crate::update::agent()
-            .patch(&format!(
-                "{}/_apis/wit/workitems/{id}?api-version={API_VERSION}",
-                a.url
-            ))
-            .config()
-            .http_status_as_error(false)
-            .build()
-            .header("Authorization", &basic(&pat))
-            .header("Accept", "application/json")
-            .header("Content-Type", "application/json-patch+json")
-            .send(&Value::Array(ops).to_string());
-        let mut r = res.map_err(|e| {
-            tr!(
-                "更新工作項目失敗：連不到 Azure DevOps 伺服器，請確認網路或 VPN 連線（{e}）",
-                e = e
-            )
-        })?;
-        let code = r.status().as_u16();
-        if code < 400 {
-            return Ok(());
-        }
-        let text = r.body_mut().read_to_string().unwrap_or_default();
-        let message = serde_json::from_str::<Value>(&text)
-            .ok()
-            .and_then(|v| str_of(&v, "message").map(str::to_string))
-            .unwrap_or_default();
-        Err(match code {
-            401 => tr!("更新工作項目失敗：個人存取權杖無效或已過期，或權杖沒有「工作項目：讀取與寫入」的權限"),
-            403 => tr!("更新工作項目失敗：沒有權限修改這個工作項目"),
-            // 修訂版本不同：開啟之後被別人改過了。
-            409 | 412 => tr!("這個工作項目在你開啟之後被別人改過了，請重新整理後再試一次"),
-            _ if message.is_empty() => tr!("更新工作項目失敗：伺服器回應 {code}", code = code),
-            _ => tr!("更新工作項目失敗：{message}", message = message),
-        })
+        patch_item(&a.url, &pat, id, &Value::Array(ops))
     })
     .await
+}
+
+/// 送出一個工作項目的 JSON Patch，錯誤換成看得懂的說明。
+pub(super) fn patch_item(base: &str, pat: &str, id: u64, ops: &Value) -> Result<(), String> {
+    let res = crate::update::agent()
+        .patch(&format!(
+            "{base}/_apis/wit/workitems/{id}?api-version={API_VERSION}"
+        ))
+        .config()
+        .http_status_as_error(false)
+        .build()
+        .header("Authorization", &basic(pat))
+        .header("Accept", "application/json")
+        .header("Content-Type", "application/json-patch+json")
+        .send(&ops.to_string());
+    let mut r = res.map_err(|e| {
+        tr!(
+            "更新工作項目失敗：連不到 Azure DevOps 伺服器，請確認網路或 VPN 連線（{e}）",
+            e = e
+        )
+    })?;
+    let code = r.status().as_u16();
+    if code < 400 {
+        return Ok(());
+    }
+    let text = r.body_mut().read_to_string().unwrap_or_default();
+    let message = serde_json::from_str::<Value>(&text)
+        .ok()
+        .and_then(|v| str_of(&v, "message").map(str::to_string))
+        .unwrap_or_default();
+    Err(match code {
+        401 => tr!(
+            "更新工作項目失敗：個人存取權杖無效或已過期，或權杖沒有「工作項目：讀取與寫入」的權限"
+        ),
+        403 => tr!("更新工作項目失敗：沒有權限修改這個工作項目"),
+        // 修訂版本不同：開啟之後被別人改過了。
+        409 | 412 => tr!("這個工作項目在你開啟之後被別人改過了，請重新整理後再試一次"),
+        _ if message.is_empty() => tr!("更新工作項目失敗：伺服器回應 {code}", code = code),
+        _ => tr!("更新工作項目失敗：{message}", message = message),
+    })
 }
 
 #[derive(Deserialize, Debug, Default)]

@@ -1993,6 +1993,132 @@ fn reads_the_backlog_order() {
 }
 
 #[test]
+fn moving_an_item_only_changes_what_it_must() {
+    let plan = |order: &[(u64, Option<f64>)], moved| plan_ranks(order, moved);
+    // 中間、最前面、最後面：只改移動的那一個。
+    let moved = (9, Some(500.0));
+    assert_eq!(
+        plan(&[(1, Some(10.0)), moved, (2, Some(20.0))], 9),
+        Ok(vec![(9, 15.0)])
+    );
+    assert_eq!(plan(&[moved, (1, Some(10.0))], 9), Ok(vec![(9, 9.0)]));
+    assert_eq!(plan(&[moved, (1, Some(1.0))], 9), Ok(vec![(9, 0.5)]));
+    assert_eq!(plan(&[(1, Some(10.0)), moved], 9), Ok(vec![(9, 11.0)]));
+    // 後面的還沒有順序：接在有順序的後面就好。
+    assert_eq!(
+        plan(&[(1, Some(10.0)), moved, (2, None)], 9),
+        Ok(vec![(9, 11.0)])
+    );
+    // 放到還沒有順序的後面：前面那幾個也要給順序。
+    assert_eq!(
+        plan(&[(1, Some(10.0)), (2, None), (9, None), (3, None)], 9),
+        Ok(vec![(2, 11.0), (9, 12.0)])
+    );
+    // 都還沒有順序。
+    assert_eq!(
+        plan(&[(1, None), (9, None), (2, None)], 9),
+        Ok(vec![(1, 1_000_001_000.0), (9, 1_000_002_000.0)])
+    );
+    // 別人改過先後、有順序的跑到沒有順序的後面、中間放不下：不動。
+    assert!(plan(&[(1, Some(20.0)), moved, (2, Some(10.0))], 9).is_err());
+    assert!(plan(&[(1, None), moved, (2, Some(10.0))], 9).is_err());
+    assert!(plan(&[(1, Some(10.0)), moved, (2, Some(10.0))], 9).is_err());
+    assert!(plan(&[(1, Some(10.0))], 9).is_err());
+}
+
+#[test]
+fn changing_the_order_touches_only_the_rank_field() {
+    let field = "Microsoft.VSTS.Common.StackRank";
+    assert_eq!(
+        rank_ops(field, Some(15.0), Some(3)),
+        json!([
+            {"op": "test", "path": "/rev", "value": 3},
+            {"op": "add", "path": "/fields/Microsoft.VSTS.Common.StackRank", "value": 15.0},
+        ])
+    );
+    // 復原成還沒排過順序。
+    assert_eq!(
+        rank_ops(field, None, None),
+        json!([{"op": "remove", "path": "/fields/Microsoft.VSTS.Common.StackRank"}])
+    );
+}
+
+type Backlog = std::sync::Arc<Mutex<Vec<(u64, Option<f64>)>>>;
+
+/// 模擬伺服器上的三個項目：讀取、寫入順序（只收順序的欄位），寫第 `fail` 個時拒絕。
+fn fake_backlog(fail: u64) -> (String, Backlog) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let items = std::sync::Arc::new(Mutex::new(vec![(1, Some(10.0)), (2, None), (3, None)]));
+    let shared = items.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut req = String::new();
+            let mut buf = [0u8; 4096];
+            // 標頭和內容可能分兩次送到。
+            loop {
+                let n = stream.read(&mut buf).unwrap_or(0);
+                req.push_str(&String::from_utf8_lossy(&buf[..n]));
+                if n == 0 || req.starts_with("GET") || req.ends_with(']') {
+                    break;
+                }
+            }
+            let mut items = shared.lock();
+            let (status, body) = if req.starts_with("GET") {
+                let list: Vec<Value> = items
+                    .iter()
+                    .map(|(id, r)| json!({"id": id, "rev": 1, "fields": r.map_or(json!({}), |r| json!({"Microsoft.VSTS.Common.StackRank": r}))}))
+                    .collect();
+                ("200 OK", json!({ "value": list }).to_string())
+            } else {
+                let id: u64 = req
+                    .split("/workitems/")
+                    .nth(1)
+                    .and_then(|r| r.split('?').next())
+                    .and_then(|id| id.parse().ok())
+                    .unwrap();
+                let ops: Value =
+                    serde_json::from_str(&req[req.find("\r\n\r\n").unwrap()..]).unwrap();
+                if id == fail {
+                    ("403 Forbidden", "{}".to_string())
+                } else {
+                    let item = items.iter_mut().find(|i| i.0 == id).unwrap();
+                    item.1 = ops[1]["value"].as_f64();
+                    ("200 OK", "{}".to_string())
+                }
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    (base, items)
+}
+
+#[test]
+fn a_failed_move_puts_everything_back() {
+    // 2 不動、3 移到最後：2 先給順序，寫 3 被拒絕時 2 放回還沒排過的樣子。
+    let (base, items) = fake_backlog(3);
+    assert!(reorder(&base, "pat", &[1, 2, 3], 3).is_err());
+    assert_eq!(*items.lock(), [(1, Some(10.0)), (2, None), (3, None)]);
+    let (base, items) = fake_backlog(0);
+    let changes = reorder(&base, "pat", &[3, 1, 2], 3).unwrap();
+    assert_eq!(
+        changes,
+        [RankChange {
+            id: 3,
+            before: None,
+            after: 9.0
+        }]
+    );
+    assert_eq!(*items.lock(), [(1, Some(10.0)), (2, None), (3, Some(9.0))]);
+}
+
+#[test]
 fn filter_kinds_merges_projects_in_order_without_duplicates() {
     let new_state = json!([{"name": "New", "category": "Proposed"}]);
     let contoso = json!({"value": [

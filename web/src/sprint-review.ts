@@ -39,6 +39,8 @@ export interface SprintGroup {
   grand: AdoWorkItem | null;
   items: AdoWorkItem[];
   done: number;
+  /** 這一組的位置看哪個工作項目的順序（通常是上層自己）；沒有上層的是 null。 */
+  anchor: number | null;
 }
 
 export interface SprintPerson {
@@ -110,7 +112,7 @@ export function summarize(data: SprintData, now: Date, keep: (w: AdoWorkItem) =>
     const parent = lookup(pid);
     const key = parent?.id ?? null;
     let g = groups.get(key);
-    if (!g) groups.set(key, (g = { parent, grand: parent ? lookup(parentOf.get(parent.id)) : null, items: [], done: 0 }));
+    if (!g) groups.set(key, (g = { parent, grand: parent ? lookup(parentOf.get(parent.id)) : null, items: [], done: 0, anchor: null }));
     g.items.push(w);
     if (isDone(w)) g.done++;
   }
@@ -121,7 +123,8 @@ export function summarize(data: SprintData, now: Date, keep: (w: AdoWorkItem) =>
   const inOrder = (a: number, b: number) => (a === b ? 0 : a < b ? -1 : 1);
   if (ranked) for (const g of groups.values()) g.items.sort((a, b) => inOrder(rank(a), rank(b)) || a.id - b.id);
   // Feature、Epic 自己的順序是另一份 Backlog 的，不能和 Story 比：底下直接是 Story 時用第一個 Story 的順序。
-  const groupRank = (g: SprintGroup) => (g.parent && !PORTFOLIO.has(g.parent.kind) ? rank(g.parent) : rank(g.items[0]));
+  for (const g of groups.values()) if (g.parent) g.anchor = PORTFOLIO.has(g.parent.kind) ? g.items[0].id : g.parent.id;
+  const groupRank = (g: SprintGroup) => ranks.get(g.anchor ?? 0) ?? Infinity;
   // 讀不到順序時的排法：還沒完成的在前（完成比例低的在前），同樣時依編號；沒有上層的放最後。
   const list = [...groups.values()].sort((a, b) => {
     if (!a.parent !== !b.parent) return a.parent ? -1 : 1;
@@ -156,6 +159,22 @@ export function summarize(data: SprintData, now: Date, keep: (w: AdoWorkItem) =>
     },
     emptyDescription: empty,
   };
+}
+
+/** 把第 `from` 個移到第 `to` 個。 */
+export function moveTo<T>(list: readonly T[], from: number, to: number): T[] {
+  const out = [...list];
+  out.splice(to, 0, ...out.splice(from, 1));
+  return out;
+}
+
+/** 還沒存好之前先照新的先後顯示：`order` 的項目依序給暫時的順序，從原本最前面的那個開始。 */
+export function previewRanks(ranks: readonly [number, number][], order: readonly number[]): [number, number][] {
+  const map = new Map(ranks);
+  const known = order.map((id) => map.get(id)).filter((r): r is number => r !== undefined);
+  const start = known.length ? Math.min(...known) : 0;
+  order.forEach((id, i) => map.set(id, start + i / 1000));
+  return [...map];
 }
 
 /** 依人分：有指派的依名字排，沒有指派的放最後；每個人的項目還沒完成的在前。 */

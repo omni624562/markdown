@@ -462,6 +462,13 @@ export interface AdoWorkItemDetail extends AdoWorkItem {
 }
 
 /** 要更新的工作項目欄位（沒給的不改）。 */
+/** 順序改了的工作項目；`before` 是 null 表示原本還沒排過。 */
+export interface RankChange {
+  id: number;
+  before: number | null;
+  after: number;
+}
+
 export interface AdoWorkItemChange {
   /** 加入附件：先用 adoAttachmentUpload 上傳，這裡放回傳的網址。 */
   attachments?: string[];
@@ -1316,6 +1323,10 @@ function bridge(core: TauriCore, event: TauriEvent) {
       core.invoke<void>("ado_work_item_update", { id, change: { ...change, rev: change.rev ?? null } }),
     /** 刪除工作項目：移到回收筒（網頁版可以還原），子項目不會一起刪除。 */
     adoWorkItemDelete: (id: number) => core.invoke<void>("ado_work_item_delete", { id }),
+    /** 調整 Backlog 的順序：把 `moved` 移到 `order`（移動之後，同一層的先後）裡的位置。回傳改了哪些，復原時送回去。 */
+    adoReorder: (order: number[], moved: number) => core.invoke<RankChange[]>("ado_reorder", { order, moved }),
+    /** 復原剛才的移動（之後又被別人改過就不動，回傳錯誤）。 */
+    adoReorderUndo: (changes: RankChange[]) => core.invoke<void>("ado_reorder_undo", { changes }),
     /** 從回收筒還原工作項目（刪除後的「復原」）。 */
     adoWorkItemRestore: (project: string, id: number) => core.invoke<void>("ado_work_item_restore", { project, id }),
     /** 改一則留言（`html` 是新的內容）；只能改自己的。 */

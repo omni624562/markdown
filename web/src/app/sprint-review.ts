@@ -24,7 +24,9 @@ import {
   currentSprint,
   inAreas,
   isDone,
+  moveTo,
   nextSprint,
+  previewRanks,
   sprintDay,
   staleDays,
   summarize,
@@ -46,6 +48,7 @@ import { commands } from "./commands.ts";
 import { app } from "./context.ts";
 import { openItem } from "./item-tabs.ts";
 import { openWorkItemById } from "./quick-open.ts";
+import { afterDrag, dragHandle } from "./sprint-drag.ts";
 import { issueView } from "./wiki-edit.ts";
 import { bulkEditWorkItems } from "./work-item-bulk.ts";
 import { editWhenOpened } from "./work-item-edit.ts";
@@ -250,10 +253,11 @@ function avatar(name: string | null, size = ""): HTMLElement {
 }
 
 /** 一個工作項目的一列：編號、標題（點了打開）、要注意的標記、狀態與指派（點了改）、更新時間。 */
-function itemRow(w: AdoWorkItem, ctx: Ctx, opts: { check?: boolean } = {}): HTMLElement {
+function itemRow(w: AdoWorkItem, ctx: Ctx, opts: { check?: boolean; grip?: (row: HTMLElement) => HTMLElement } = {}): HTMLElement {
   const row = el("div", "sr-row");
   row.dataset.id = String(w.id);
   row.classList.toggle("done", isDone(w));
+  if (opts.grip) row.append(opts.grip(row));
   if (opts.check) {
     const box = el("input", "sr-check");
     box.type = "checkbox";
@@ -333,6 +337,8 @@ interface Ctx {
   rerender(): void;
   update(items: AdoWorkItem[], change: AdoWorkItemChange, step?: (i: number) => void): Promise<void>;
   reload(): void;
+  /** 調整順序：`order` 是移動之後同一層的先後。看不到全部的項目（只看我、只讀了前 600 個）或不知道順序時是 null。 */
+  reorder: ((order: number[], moved: number) => void) | null;
 }
 
 /** 把上層項目關閉：用這個類型「完成」那一類的第一個狀態。 */
@@ -368,9 +374,22 @@ function storyList(ctx: Ctx): HTMLElement[] {
   const cards: HTMLElement[] = [];
   const finished: HTMLElement[] = [];
   const closable = new Set(ctx.summary.closable.map((w) => w.id));
+  const reorder = ctx.reorder;
+  // 可以排先後的上層（沒有上層的那一組固定在最後）：卡片與它的位置看哪個項目，先後一樣。
+  const placed: HTMLElement[] = [];
+  const anchors = ctx.summary.groups.map((g) => g.anchor).filter((a): a is number => a !== null);
   for (const g of ctx.summary.groups) {
     const card = el("section", "sr-card");
     const head = el("div", "sr-card-head");
+    if (reorder && g.anchor !== null) {
+      const anchor = g.anchor;
+      placed.push(card);
+      // 上層是 Feature 時位置跟著底下的 Story，不能整組拖（拖底下的 Story）。
+      if (anchor === g.parent?.id && anchors.length > 1)
+        head.append(dragHandle({ id: anchor, el: card, siblings: () => placed, move: (from, to) => reorder(moveTo(anchors, from, to), anchor) }));
+      else head.append(el("span", "sr-grip-space"));
+      head.append(el("span", "sr-order", String(placed.length)));
+    }
     if (g.grand) {
       // 上層所屬的 Feature：一行小字，點了打開。
       const f = g.grand;
@@ -403,7 +422,12 @@ function storyList(ctx: Ctx): HTMLElement[] {
     }
     card.append(head);
     const rows = el("div", "sr-rows");
-    rows.append(...g.items.map((w) => itemRow(w, ctx)));
+    const list: HTMLElement[] = [];
+    const ids = g.items.map((w) => w.id);
+    const grip = (w: AdoWorkItem) => (row: HTMLElement) =>
+      ids.length > 1 ? dragHandle({ id: w.id, el: row, siblings: () => list, move: (from, to) => reorder!(moveTo(ids, from, to), w.id) }) : el("span", "sr-grip-space");
+    list.push(...g.items.map((w) => itemRow(w, ctx, reorder ? { grip: grip(w) } : {})));
+    rows.append(...list);
     const complete = g.done === g.items.length && !closable.has(g.parent?.id ?? -1);
     if (complete && ctx.summary.ranked) {
       const fold = el("details", "sr-done-rows");
@@ -883,7 +907,7 @@ function draw(body: HTMLElement): void {
   refetch = mine;
 
   const render = () => {
-    if (!loaded) return;
+    if (!loaded || afterDrag(render)) return;
     if (!page.isConnected) {
       // 讀到時已經切到別的內容（例如按了「復原」換回工作項目）：留著的畫面是舊的，回來時重畫。
       if (refetch === mine) issueView.forget("sprint-review");
@@ -902,6 +926,7 @@ function draw(body: HTMLElement): void {
       next: nextSprint(loaded.sprints, loaded.sprint),
       rerender: render,
       reload: () => void fetchItems(),
+      reorder: loaded.data.ranks?.length && !loaded.data.truncated && view.who === "all" ? (order, moved) => void reorder(order, moved) : null,
       update: async (items, change, step) => {
         const failed: string[] = [];
         for (const [i, w] of items.entries()) {
@@ -928,7 +953,10 @@ function draw(body: HTMLElement): void {
     else if (view.filter) out.push(...warningList(ctx, view.filter));
     else out.push(...(groupMode() === "person" ? personList(ctx) : storyList(ctx)));
     const top = body.closest<HTMLElement>(".issue-scroll")?.scrollTop ?? 0;
+    const grip = page.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.grip : undefined;
     page.replaceChildren(...out);
+    // 用鍵盤移動時：重畫之後焦點還在同一個把手上，可以接著按。
+    if (grip) page.querySelector<HTMLElement>(`.sr-grip[data-grip="${grip}"]`)?.focus({ preventScroll: true });
     const scroller = body.closest<HTMLElement>(".issue-scroll");
     if (scroller) scroller.scrollTop = top;
     watchSticky(scroller, summary, sticky, head.querySelector(".sr-area-slot"));
@@ -944,10 +972,52 @@ function draw(body: HTMLElement): void {
     page.replaceChildren(header(null, scope, redraw), el("p", "sr-note-line sr-error", errorMessage(e)));
   };
 
+  /** 調整順序：先照新的先後顯示，存好之後可以復原；沒存成就放回原位。一次做一個。 */
+  let moving = false;
+  const reorder = async (order: number[], moved: number) => {
+    const before = loaded;
+    if (moving || !before?.data.ranks) return render();
+    const show = (ranks: [number, number][]) => {
+      // 存檔中換了 Sprint：不要把舊的畫回來。
+      if (loaded?.sprint.path === before.sprint.path) loaded = { ...loaded, data: { ...loaded.data, ranks } };
+      render();
+    };
+    moving = true;
+    // 正在讀的是移動之前的順序：不要用。
+    seq++;
+    show(previewRanks(before.data.ranks, order));
+    try {
+      const changes = await desktop!.adoReorder(order, moved);
+      const ranks = new Map(before.data.ranks);
+      for (const c of changes) ranks.set(c.id, c.after);
+      show([...ranks]);
+      toast(t("已把 {id} 移到第 {n} 個，團隊在 Azure DevOps 也會看到", { id: `#${moved}`, n: order.indexOf(moved) + 1 }), {
+        tone: "success",
+        duration: 10000,
+        action: {
+          label: t("復原"),
+          run: () =>
+            void desktop!
+              .adoReorderUndo(changes)
+              .then(() => announce(t("已復原順序")))
+              .catch((e) => toast(errorMessage(e), { tone: "error" }))
+              .finally(sprintItemsChanged),
+        },
+      });
+    } catch (e) {
+      show(before.data.ranks);
+      toast(errorMessage(e), { tone: "error" });
+    } finally {
+      moving = false;
+    }
+    await fetchItems();
+  };
+
   let seq = 0;
   let savedAt = Date.now();
   const fetchItems = async () => {
-    if (!scope?.sprint) return;
+    // 正在存順序：存完會再讀一次。
+    if (!scope?.sprint || moving) return;
     const sprint = scope.sprint;
     const my = ++seq;
     const areas = chosenAreas(scope.project, scope.areas);
