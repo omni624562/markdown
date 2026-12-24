@@ -48,6 +48,8 @@ export interface WikiPanelHooks<W extends WikiInfo> {
   recent?(wiki: W, scope: string[] | null): void;
   /** 哪些頁面連到這一頁。 */
   backlinks?(wiki: W, path: string): void;
+  /** 下載到電腦（有子頁面的連同底下的頁面）：每一列的按鈕、右鍵選單。 */
+  download?(wiki: W, path: string): void;
   canCreate?(wiki: W): boolean;
   /**
    * 調整頁面在同一層的順序（`index` 從 0 算起，是搬完之後的位置）：拖曳、右鍵選單「往上移／往下移」、Alt+↑／↓。
@@ -237,6 +239,15 @@ export class WikiPanel<W extends WikiInfo> {
         run: () => {
           const m = at();
           if (m) this.#h.backlinks?.(m.s.wiki, m.path);
+        },
+      },
+      {
+        label: t("下載到電腦…"),
+        icon: "download",
+        when: () => !!this.#h.download && !!at(),
+        run: () => {
+          const m = at();
+          if (m) this.#h.download?.(m.s.wiki, m.path);
         },
       },
       {

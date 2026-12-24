@@ -43,6 +43,7 @@ import { app } from "./context.ts";
 import { findItemTab, moveTab } from "./item-tabs.ts";
 import { openWikiRecent } from "./wiki-history.ts";
 import { openWikiBacklinks } from "./wiki-backlinks.ts";
+import { downloadWikiPage } from "./wiki-download.ts";
 import { moveWikiPage } from "./wiki-move.ts";
 import { bulkEditWorkItems } from "./work-item-bulk.ts";
 import { manageMembers } from "./work-item-members.ts";
@@ -1248,6 +1249,7 @@ export function initWorkItemsPanel(): void {
         create: (wiki, parent) => void createWikiPage(wiki, parent).catch(reportError),
         recent: (wiki, scope) => openWikiRecent(wiki, scope),
         backlinks: (wiki, path) => void openWikiBacklinks(wiki, path).catch(reportError),
+        download: (wiki, path) => void downloadWikiPage(wiki, path).catch(reportError),
         move: (wiki, path, to) => void moveWikiPage(wiki, path, to).catch(reportError),
         canCreate: (wiki) => !wiki.code,
         async reorder(wiki, path, index) {

@@ -611,6 +611,13 @@ export class WikiSection<W extends WikiInfo> {
       this.#host.pick(this.wiki, page.path);
     });
     li.append(toggle, b);
+    if (this.#h.download) {
+      // 不佔位置（見 styles.css 的 `.wiki-over`）：放在一個寬度是 0 的格子裡，往左蓋在名稱的尾端。
+      const over = document.createElement("span");
+      over.className = "wiki-over";
+      over.append(this.#downloadButton(page));
+      li.append(over);
+    }
     if (this.canCreate()) li.append(this.#addButton(page.path));
     li.append(this.#pinButton(page.path));
     return li;
@@ -723,6 +730,20 @@ export class WikiSection<W extends WikiInfo> {
     b.setAttribute("aria-label", label);
     b.append(icon("plus"));
     b.addEventListener("click", () => this.#h.create?.(this.wiki, path));
+    return b;
+  }
+
+  /** 「下載到電腦」的按鈕（滑鼠移到列上才出現）；有子頁面的會連同底下的頁面一起下載。 */
+  #downloadButton(page: WikiTreePage): HTMLButtonElement {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "wiki-add wiki-download";
+    const name = pageName(page.path);
+    const label = page.children.length ? t("把「{name}」和底下的頁面下載到電腦…", { name }) : t("把「{name}」下載到電腦…", { name });
+    b.title = label;
+    b.setAttribute("aria-label", label);
+    b.append(icon("download"));
+    b.addEventListener("click", () => this.#h.download?.(this.wiki, page.path));
     return b;
   }
 

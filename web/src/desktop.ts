@@ -547,6 +547,15 @@ export interface AdoWikiChange {
   commitId: string;
 }
 
+/** 下載到電腦的結果：`path` 是存下來的檔案（只有一頁）或資料夾；`failed…` 是讀不到、沒有存下來的。 */
+export interface AdoWikiDownload {
+  path: string;
+  pages: number;
+  attachments: number;
+  failedPages: number;
+  failedAttachments: number;
+}
+
 /** Wiki 每一頁的內文（找哪些頁面連到某一頁用）；`skipped` 是讀不到的頁面數。 */
 export interface AdoWikiSources {
   pages: { path: string; text: string }[];
@@ -1505,6 +1514,21 @@ function bridge(core: TauriCore, event: TauriEvent) {
         mappedPath: w.mappedPath || "/",
         version: w.version ?? null,
       }),
+    /** 把一頁（有子頁面時連同底下所有頁面）下載到電腦：原生端問存在哪裡，取消時回傳 null。 */
+    adoWikiDownload: (w: AdoWiki, path: string) =>
+      core.invoke<AdoWikiDownload | null>("ado_wiki_download", {
+        projectId: w.projectId,
+        wikiId: w.id,
+        repositoryId: w.repositoryId || null,
+        mappedPath: w.mappedPath || "/",
+        version: w.version ?? null,
+        path,
+      }),
+    adoWikiDownloadCancel: () => core.invoke<void>("ado_wiki_download_cancel"),
+    /** 在檔案總管中顯示剛下載的檔案或資料夾。 */
+    adoWikiDownloadReveal: (path: string) => core.invoke<void>("ado_wiki_download_reveal", { path }),
+    onWikiDownloadProgress: (fn: (p: { done: number; total: number }) => void) =>
+      event.listen<{ done: number; total: number }>("wiki-download-progress", (e) => fn(e.payload)),
     /** 建立新的 Wiki 頁面（已經有同名的頁面時失敗），回傳新頁面的版本。 */
     adoWikiCreate: (w: AdoWiki, path: string, content: string) =>
       core.invoke<string | null>("ado_wiki_create", { projectId: w.projectId, wikiId: w.id, path, content }),

@@ -32,6 +32,7 @@ import { hideItem, itemOpened } from "./item-tabs.ts";
 import { offlineRefs, issueOffline } from "./offline-copies.ts";
 import { openWikiHistory } from "./wiki-history.ts";
 import { openWikiBacklinks } from "./wiki-backlinks.ts";
+import { downloadWikiPage } from "./wiki-download.ts";
 import { moveWikiPage } from "./wiki-move.ts";
 import { workItemOpened } from "./work-item-updates.ts";
 import { barShortcuts, toggleWikiShortcut, wikiPanel, workItemsPanel, markBarShortcuts } from "./work-items-panel.ts";
@@ -403,6 +404,7 @@ export function showWikiPage(wiki: AdoWiki, path: string): void {
     addChild: wiki.code ? undefined : () => void createWikiPage(wiki, path).catch(reportError),
     remove: wiki.code ? undefined : () => void deleteWikiPage(wiki, path).catch(reportError),
     backlinks: () => void openWikiBacklinks(wiki, path).catch(reportError),
+    download: () => void downloadWikiPage(wiki, path).catch(reportError),
     move: wiki.code ? undefined : () => void moveWikiPage(wiki, path).catch(reportError),
     shortcut: {
       has: () => barShortcuts.some((s) => isWikiShortcut(s) && s.wiki === wiki.id && s.path === path),
@@ -599,6 +601,7 @@ const ITEM_TITLES: Record<string, () => string> = {
   "item-add-child": () => t("Wiki：新增子頁面"),
   "item-shortcut": () => t("顯示中的工作項目或 Wiki 頁面：放到左側圖示列"),
   "item-copy-markdown": () => t("顯示中的工作項目或 Wiki 頁面：複製成 Markdown 文件"),
+  "item-download": () => t("Wiki：下載到電腦…"),
   "item-keep-offline": () => t("Wiki：保留離線"),
   "item-delete-page": () => t("Wiki：刪除這一頁…"),
   "item-delete": () => t("刪除顯示中的工作項目…"),

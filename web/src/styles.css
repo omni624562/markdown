@@ -3253,6 +3253,12 @@ button.git-info:disabled { cursor: default; }
 .wiki-pin:hover { background: var(--active-line); color: var(--fg); }
 .wiki-add { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; opacity: 0; }
 .wiki-add svg { width: 14px; height: 14px; }
+.wiki-download svg { width: 13px; height: 13px; }
+/* 「下載到電腦」不另外佔一格（每一列多留一格，很深的頁面名稱會更早換行）：滑鼠移到列上時才出現，名稱很長時蓋在它的尾端。 */
+.wiki-over { position: relative; flex: none; align-self: center; width: 0; height: 24px; }
+.wiki-over > .wiki-download { position: absolute; top: 0; right: 0; background: var(--surface); pointer-events: none; }
+.wiki-row:hover .wiki-over > .wiki-download, .wiki-over > .wiki-download:focus-visible { pointer-events: auto; }
+.wiki-over > .wiki-download:hover { background: color-mix(in srgb, var(--fg) 8%, var(--surface)); }
 .wiki-row:hover .wiki-add, .wiki-add:focus-visible { opacity: 1; }
 .wiki-add:hover { background: var(--active-line); color: var(--fg); }
 .wiki-new { display: inline-flex; gap: 6px; align-items: center; justify-content: center; min-height: 30px; padding: 0 10px; border: 1px dashed var(--border-strong); border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
