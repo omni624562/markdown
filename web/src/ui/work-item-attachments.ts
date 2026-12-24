@@ -107,6 +107,9 @@ function sortMenu(button: HTMLButtonElement, entries: () => MenuEntry[]): void {
   menus.push({ button, root: setupMenu(button, null, entries) });
 }
 
+/** 附件段落（`.ado-att-view`）換回文件時要做的事（見 resumeAttachments）。 */
+const resumes = new WeakMap<Element, () => void>();
+
 export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): void {
   const title = [...body.querySelectorAll("h2")].find((el) => isAttachmentsTitle(el.textContent ?? ""));
   const list = title?.nextElementSibling;
@@ -422,9 +425,22 @@ export function decorateAttachments(body: HTMLElement, h: AttachmentHandlers): v
     else requestAnimationFrame(clip);
   }
   // 寬度變了（一列放得下的卡片數不同）：重新決定收合到哪裡。
+  // 畫面離開文件就停止觀察：重畫之後換掉的舊畫面才不會一直被抓著、越積越多。
   const watch = new ResizeObserver(() => (view.isConnected ? clip() : watch.disconnect()));
-  watch.observe(view);
-  render();
+  /** 開始觀察寬度，照目前的設定排一次。 */
+  const start = () => {
+    watch.observe(view);
+    render();
+  };
+  // 切到別的分頁時畫面只是先留著，切回來換上的還是這一個（不重畫），觀察卻已經停了：那時重新開始。
+  // 離開的這段時間寬度變了，或在別的工作項目換了排序、卡片或清單、展開（設定是共用的），也在這時候跟上。
+  resumes.set(view, start);
+  start();
+}
+
+/** 留著的畫面換回文件之後呼叫（切換分頁回來，沒有重畫）：附件段落重新觀察寬度、照目前的設定排一次。 */
+export function resumeAttachments(body: HTMLElement): void {
+  for (const view of body.querySelectorAll(".ado-att-view")) resumes.get(view)?.();
 }
 
 /** 排序、檢視方式等工具移到附件段落的標題列（段落整理好之後呼叫；「加入附件…」在它右邊）。 */

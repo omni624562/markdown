@@ -10,7 +10,7 @@ import { issueFileName, stateTone, workItemMarkdown, workItemIdOf } from "../iss
 import type { IssueFact } from "../ui/issue-view.ts";
 import { choose } from "../ui/choice.ts";
 import { announce } from "../ui/toast.ts";
-import { decorateAttachments, placeAttachmentTools } from "../ui/work-item-attachments.ts";
+import { decorateAttachments, placeAttachmentTools, resumeAttachments } from "../ui/work-item-attachments.ts";
 import { decorateHistory } from "../ui/work-item-history-look.ts";
 import { decorateWorkItem, type SectionKind } from "../ui/work-item-look.ts";
 import { decorateMarks } from "../ui/work-item-marks.ts";
@@ -273,6 +273,8 @@ export function showWorkItem(item: AdoWorkItem): void {
       // 把檔案拖到這個工作項目上：加入附件。
       setAttachTarget(`ado:${item.id}`, (files) => void editing.attach(files));
     },
+    // 切換分頁回來、換上留著的畫面：附件段落重新看寬度決定收合到哪裡。
+    restored: resumeAttachments,
     insertLink: () => insertIssueLink(item),
     history: () => showWorkItemHistory(item),
     teams: () => teamsEntries(detail, app.ado?.account?.name ?? ""),

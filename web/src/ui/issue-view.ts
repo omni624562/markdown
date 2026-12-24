@@ -87,6 +87,11 @@ export interface IssueSource {
   link?(href: string): boolean;
   /** 內容畫好之後調整樣子（例如工作項目比照 TFS 網頁）；每次重畫都會呼叫。 */
   decorate?(body: HTMLElement): void;
+  /**
+   * 切換分頁回來、直接換上之前畫好的畫面時呼叫（沒有重畫，不會呼叫 `decorate`）：
+   * 畫面離開文件時停掉的東西（例如觀察寬度）在這裡接回去。
+   */
+  restored?(body: HTMLElement): void;
   /** 狀態列上顯示的摘要（例如工作項目的狀態、留言數、更新時間）；還沒讀到時回傳空的。 */
   facts?(): IssueFact[];
 }
@@ -987,6 +992,7 @@ export class IssueView {
     this.#body.replaceChildren(...kept.nodes);
     this.#meta.replaceChildren(...kept.meta);
     this.#h.restored?.(this.#body, kept.data);
+    this.#source?.restored?.(this.#body);
     // 「Teams」按鈕：換回留著的畫面不會再跑 #decorate()，這裡也要更新（否則切回分頁後按鈕不見）。
     this.#updateTeams();
     // 標頭有類型標籤的才是工作項目：Wiki 頁面留著的是來源圖示與位置，也不是空的。
