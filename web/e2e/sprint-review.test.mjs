@@ -509,6 +509,116 @@ test("調整順序：底下的項目拖到最後、按 ↑ 移一格焦點留在
   await context.close();
 });
 
+/** 530、540 是同一個 Feature 底下的兩個 Story，都沒有子項目在這個 Sprint；540 沒有指派、8 天沒更新、沒有說明，530 只有沒有說明。 */
+const ALONE = {
+  ...DATA,
+  items: [
+    ...ITEMS,
+    item(530, "搜尋結果可以依日期篩選", { kind: "User Story", state: "New", assignedTo: "張志豪" }),
+    item(540, "匯出報表改成背景執行", { kind: "User Story", assignedTo: null, changed: "2026-11-25T08:00:00Z" }),
+  ],
+  links: [...DATA.links, [530, 600], [540, 600], [500, 400]],
+  parents: [DONE_STORY, item(600, "搜尋與報表", { kind: "Feature", assignedTo: "李大同" }), item(400, "結帳體驗", { kind: "Feature", assignedTo: "李大同" })],
+  ranks: [[500, 10], [530, 20], [510, 30], [540, 40], [503, 1], [501, 2]],
+  emptyDescription: [530, 540],
+};
+
+test("沒有子項目在這個 Sprint 的 Story 自己一張卡片：排在 Backlog 的位置，只有一行，右邊是它自己的狀態、指派與更新時間", async () => {
+  const data = { ...ALONE, ranks: ALONE.ranks.map(([id, r]) => [id, id === 540 ? 25 : r]) };
+  const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [ALONE], ado_reorder: [[{ id: 540, before: 40, after: 25 }]] });
+  await notice.locator(".notif-open").click();
+  await view.locator(".sr-card").first().waitFor();
+  // 兩個 Story 不擠在 Feature 底下：各自一張，編號和 Backlog 一樣（510 排在它們中間）。
+  assert.deepEqual(await cardIds(view), ["500", "530", "510", "540", "-"]);
+  assert.deepEqual(await view.locator(".sr-order").allTextContents(), ["1", "2", "3", "4"]);
+  const solo = (id) => view.locator(`.sr-card[data-id="${id}"]`);
+  assert.deepEqual(await view.locator(".sr-solo").evaluateAll((l) => l.map((c) => c.dataset.id)), ["530", "540"]);
+  for (const id of [530, 540]) {
+    // 沒有東西可以展開：沒有箭頭、沒有進度、底下沒有列；上面那一行是它的 Feature。
+    assert.equal(await solo(id).locator(".sr-fold, .sr-progress, .sr-rows, .sr-close").count(), 0, String(id));
+    assert.equal(await solo(id).locator(".sr-grand").textContent(), "Feature#600搜尋與報表");
+    assert.equal(await solo(id).locator(".sr-note.quiet").textContent(), "這個 Sprint 沒有子項目");
+    assert.equal(await solo(id).locator(".sr-note.quiet").getAttribute("title"), "這個 Sprint 裡沒有它的子項目，照 User Story 自己的狀態算一件");
+  }
+  // 件數照舊：每個還是照自己的狀態算一件（6 件變 8 件，完成 3 件）；自己一張的不算「可以關閉的上層」。
+  assert.equal(await view.locator(".sr-big b").textContent(), "3");
+  assert.match(await view.locator(".sr-big").textContent(), /8/);
+  const chips = await view.locator(".sr-summary .sr-chip").evaluateAll((list) => list.map((b) => `${b.dataset.warning}=${b.querySelector("b").textContent}`));
+  assert.deepEqual(chips, ["open=5", "unassigned=2", "nodesc=2", "closable=1", "stale=2"]);
+  // 標記、狀態、指派、更新時間和各列在同樣的欄位。
+  const edges = (box, sel) => box.locator(sel).evaluateAll((l) => l.map((s) => [Math.round(s.getBoundingClientRect().left), Math.round(s.getBoundingClientRect().right)]));
+  const row = view.locator('.sr-row[data-id="503"]');
+  const cells = ".sr-slot, .sr-state, .sr-who, .sr-when";
+  assert.deepEqual(await solo(540).locator(".sr-card-head .sr-slot").allTextContents(), ["沒有指派", "8 天沒更新", "沒有說明"]);
+  assert.equal((await edges(row, cells)).length, 6);
+  assert.deepEqual(await edges(solo(540).locator(".sr-card-head"), cells), await edges(row, cells));
+  // 530 只有「沒有說明」：前面空著的兩欄不留，說明的標籤緊接在它前面；留下的欄位位置不變。
+  assert.deepEqual(await solo(530).locator(".sr-card-head .sr-slot").allTextContents(), ["沒有說明"]);
+  assert.deepEqual(await edges(solo(530).locator(".sr-card-head"), cells), (await edges(row, cells)).slice(2));
+  const gap = (id, next) => solo(id).evaluate((c, next) => Math.round(c.querySelector(next).getBoundingClientRect().left - c.querySelector(".sr-note.quiet").getBoundingClientRect().right), next);
+  assert.equal(await gap(530, ".sr-slot"), 8);
+  // 標題和其他卡片的標題對齊（留著箭頭的位置）。
+  const left = (sel) => view.locator(sel).evaluate((e) => Math.round(e.getBoundingClientRect().left));
+  assert.equal(await left('.sr-card[data-id="530"] .sr-parent'), await left('.sr-card[data-id="500"] .sr-parent'));
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-solo.png` });
+  // 「全部收合」只收有東西可以收的；自己一張的照樣看得到狀態。
+  await view.locator(".sr-toolbar .sr-fold-all").click();
+  assert.equal(await view.locator(".sr-rows").count(), 0);
+  assert.equal(await solo(530).locator(".sr-state").textContent(), "New");
+  await view.locator(".sr-toolbar .sr-fold-all").click();
+  // 點狀態直接改，和各列一樣。
+  await solo(530).locator(".sr-state").click();
+  await page.getByRole("menuitemradio", { name: "Active" }).or(page.getByRole("menuitem", { name: "Active" })).first().click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_update"));
+  assert.deepEqual(await updates(page), [[530, { state: "Active", rev: null }]]);
+  // 可以拖：按 ↑ 往前一格，存回伺服器。
+  assert.equal(await view.locator('.sr-grip[data-grip="530"], .sr-grip[data-grip="540"]').count(), 2);
+  await page.evaluate((d) => window.__fake.respond("ado_sprint_items", d), data);
+  await view.locator('.sr-grip[data-grip="540"]').focus();
+  await page.keyboard.press("ArrowUp");
+  await page.locator(".toast", { hasText: "已把 #540 移到第 3 個" }).waitFor();
+  assert.deepEqual(await reorders(page), [["ado_reorder", { order: [500, 530, 540, 510], moved: 540 }]]);
+  assert.deepEqual(await cardIds(view), ["500", "530", "540", "510", "-"]);
+  // 依人：照舊是那個人底下的一列。
+  await view.locator(".sr-toolbar .sr-seg button", { hasText: "依人" }).click();
+  await view.locator('.sr-row[data-id="530"]').waitFor();
+  assert.equal(await view.locator(".sr-solo").count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("自己一張卡片的 Story：完成的畫掉；沒有上層的 Story 也自己一張，沒有上層的 Bug 照舊放最後；讀不到順序時沒有把手", async () => {
+  const data = {
+    ...DATA,
+    items: [...ITEMS, item(530, "搜尋結果可以依日期篩選", { kind: "User Story", state: "Closed", assignedTo: "張志豪" }), item(540, "匯出報表改成背景執行", { kind: "User Story" })],
+    links: [...DATA.links, [530, 600]],
+    parents: [DONE_STORY, item(600, "搜尋與報表", { kind: "Feature" })],
+  };
+  const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [data] });
+  await notice.locator(".notif-open").click();
+  await view.locator(".sr-card").first().waitFor();
+  // 沒有順序：還沒完成的在前，完成的在後；沒有上層的 Bug（520）還是在最後那一組。
+  assert.deepEqual(await cardIds(view), ["500", "540", "510", "530", "-"]);
+  assert.deepEqual(await view.locator(".sr-solo").evaluateAll((l) => l.map((c) => [c.dataset.id, c.classList.contains("done"), c.querySelectorAll(".sr-grand").length])), [
+    ["540", false, 0],
+    ["530", true, 1],
+  ]);
+  assert.match(await view.locator('.sr-card[data-id="530"] .sr-parent .sr-title').evaluate((e) => getComputedStyle(e).textDecorationLine), /line-through/);
+  assert.equal(await view.locator('.sr-card:not([data-id]) .sr-row[data-id="520"]').count(), 1);
+  // 自己沒有要注意的：不留空的欄位，標籤緊接在狀態前面，狀態還是和各列對齊。
+  const edge = (sel, side) => view.locator(sel).evaluate((e, side) => Math.round(e.getBoundingClientRect()[side]), side);
+  assert.equal(await view.locator('.sr-card[data-id="540"] .sr-card-head .sr-slot').count(), 0);
+  assert.equal((await edge('.sr-card[data-id="540"] .sr-state', "left")) - (await edge('.sr-card[data-id="540"] .sr-note.quiet', "right")), 8);
+  assert.equal(await edge('.sr-card[data-id="540"] .sr-state', "left"), await edge('.sr-row[data-id="503"] .sr-state', "left"));
+  assert.equal(await edge('.sr-card[data-id="540"] .sr-when', "right"), await edge('.sr-row[data-id="503"] .sr-when', "right"));
+  assert.equal(await view.locator(".sr-grip").count(), 0);
+  // 標題照樣和其他卡片對齊。
+  const left = (sel) => view.locator(sel).evaluate((e) => Math.round(e.getBoundingClientRect().left));
+  assert.equal(await left('.sr-card[data-id="540"] .sr-parent'), await left('.sr-card[data-id="500"] .sr-parent'));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("Sprint 進度：讀不到說明時不顯示「沒有說明」", async () => {
   const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [{ ...DATA, emptyDescription: null }] });
   await notice.locator(".notif-open").click();

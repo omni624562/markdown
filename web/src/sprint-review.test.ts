@@ -61,6 +61,7 @@ test("有 Backlog 的順序時：上層和底下的項目都照順序，完成�
       [61, 60],
     ] as [number, number][],
     // 30、60 是別的 Sprint 的 Story；400 是 Feature（它自己的順序不能拿來和 Story 比）。
+    // 40 底下沒有項目在這個 Sprint：自己一組，排在它自己的位置。
     parents: [story(30), story(60), item(400, "Active", { kind: "Feature" })],
     ranks: [
       [20, 1],
@@ -81,7 +82,7 @@ test("有 Backlog 的順序時：上層和底下的項目都照順序，完成�
     [
       [20, [21]],
       [30, [31]],
-      [400, [40]],
+      [40, [40]],
       [10, [12, 11]],
       [60, [61]],
       [null, [50]],
@@ -90,30 +91,107 @@ test("有 Backlog 的順序時：上層和底下的項目都照順序，完成�
   // 讀不到順序：照舊，還沒完成的在前。
   const old = summarize({ ...data, ranks: null }, NOW);
   assert.equal(old.ranked, false);
-  assert.deepEqual(old.groups.map((g) => g.parent?.id ?? null), [10, 30, 60, 400, 20, null]);
+  assert.deepEqual(old.groups.map((g) => g.parent?.id ?? null), [10, 30, 40, 60, 20, null]);
 });
 
-test("移動順序：先照新的先後顯示；上層是 Feature 時位置看底下第一個 Story", () => {
+test("Story 那一層、沒有子項目在這個 Sprint 的：自己一組，排在 Backlog 的位置，照自己的狀態算一件", () => {
+  const story = (id: number, state = "Active", kind = "User Story") => item(id, state, { kind });
+  const data = {
+    items: [
+      story(30, "New"),
+      story(10),
+      item(11, "Closed"),
+      item(12, "Closed"),
+      story(40, "Closed"),
+      story(50),
+      item(60, "Active", { kind: "Bug" }),
+      item(70, "Active"),
+      item(80, "Active", { kind: "Bug" }),
+      story(90, "New", "Product Backlog Item"),
+    ],
+    links: [
+      [30, 400],
+      [10, 400],
+      [11, 10],
+      [12, 10],
+      [40, 400],
+      [70, 400],
+      [80, 410],
+    ] as [number, number][],
+    parents: [item(400, "Active", { kind: "Feature" }), item(410, "Active", { kind: "Feature" })],
+    ranks: [
+      [30, 1],
+      [10, 2],
+      [40, 3],
+      [50, 4],
+      [80, 5],
+      [90, 6],
+      [70, 7],
+    ] as [number, number][],
+  };
+  const s = summarize(data, NOW);
+  // 同一個 Feature 的 30、40 不擠在一起，各自排在自己的位置；沒有上層的 Story（50、90）、直接在 Feature 底下的 Bug（80）也一樣。
+  // 直接掛在 Feature 底下的 Task（70）照舊放在 Feature 那一組；沒有上層的 Bug（60）照舊放最後。
+  assert.deepEqual(
+    s.groups.map((g) => [g.parent?.id ?? null, g.items.map((w) => w.id), g.solo, g.grand?.id ?? null, g.anchor]),
+    [
+      [30, [30], true, 400, 30],
+      [10, [11, 12], false, 400, 10],
+      [40, [40], true, 400, 40],
+      [50, [50], true, null, 50],
+      [80, [80], true, 410, 80],
+      [90, [90], true, null, 90],
+      [400, [70], false, null, 70],
+      [null, [60], false, null, null],
+    ],
+  );
+  assert.deepEqual(
+    s.groups.map((g) => g.done),
+    [0, 2, 1, 0, 0, 0, 0, 0],
+  );
+  // 件數不變：每一個還是照自己的狀態算一件。
+  assert.deepEqual(
+    s.counted.map((w) => w.id),
+    [30, 11, 12, 40, 50, 60, 70, 80, 90],
+  );
+  assert.equal(s.done, 3);
+  // 可以關閉的上層只有底下都完成的 10：自己一組的 Story 底下沒有東西，不算。
+  assert.deepEqual(
+    s.closable.map((w) => w.id),
+    [10],
+  );
+  // 只看一部分時：有子項目在這個 Sprint（但沒列出來）的 Story 不會變成自己一組。
+  const mine = summarize(data, NOW, (w) => w.id === 30 || w.id === 10);
+  assert.deepEqual(
+    mine.groups.map((g) => [g.parent?.id, g.solo]),
+    [[30, true]],
+  );
+});
+
+test("移動順序：先照新的先後顯示；自己一組的 Story 看它自己的順序，上層是 Feature 時看底下第一個項目", () => {
   assert.deepEqual(moveTo([1, 2, 3, 4], 0, 2), [2, 3, 1, 4]);
   assert.deepEqual(moveTo([1, 2, 3, 4], 3, 0), [4, 1, 2, 3]);
   const story = (id: number) => item(id, "Active", { kind: "User Story" });
   const data = {
-    items: [story(10), story(20), item(11, "Active"), item(21, "Active"), story(40), item(50, "Active")],
+    items: [story(10), story(20), item(11, "Active"), item(21, "Active"), story(40), item(50, "Active"), item(71, "Active")],
     links: [
       [11, 10],
       [21, 20],
       [40, 400],
+      [71, 400],
     ] as [number, number][],
     parents: [item(400, "Active", { kind: "Feature" })],
     ranks: [
       [10, 1],
+      [71, 1.5],
       [40, 2],
     ] as [number, number][],
   };
   const anchors = (d: typeof data) => summarize(d, NOW).groups.map((g) => g.anchor);
-  assert.deepEqual(anchors(data), [10, 40, 20, null]);
+  // 71 是直接掛在 Feature 底下的 Task：Feature 那一組的位置看它。
+  assert.deepEqual(anchors(data), [10, 71, 40, 20, null]);
   // 20 還沒有順序，移到最前面。
-  assert.deepEqual(anchors({ ...data, ranks: previewRanks(data.ranks, [20, 10, 40]) }), [20, 10, 40, null]);
+  assert.deepEqual(anchors({ ...data, ranks: previewRanks(data.ranks, [20, 10, 40]) }), [20, 10, 40, 71, null]);
 });
 
 test("要注意：還沒完成、沒有指派、好幾天沒更新、底下都完成了的上層", () => {
