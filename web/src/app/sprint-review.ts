@@ -274,12 +274,17 @@ function itemRow(w: AdoWorkItem, ctx: Ctx, opts: { check?: boolean; grip?: (row:
   const open = button("sr-open", "", () => void openWorkItemById(w.id));
   open.title = t("在 oMarker 裡打開");
   open.append(el("span", "sr-id", `#${w.id}`), el("span", "sr-title", w.title));
-  row.append(open);
-  // 標記各有固定的欄位（沒有就留空），每一列的「沒有指派」「幾天沒更新」「沒有說明」和狀態都對齊。
+  row.append(open, ...itemSlots(w, ctx), ...itemTail(w, ctx));
+  return row;
+}
+
+/** 一個工作項目要注意的標記，各有固定的欄位（沒有就留空）：每一列的「沒有指派」「幾天沒更新」「沒有說明」和狀態都對齊。 */
+function itemSlots(w: AdoWorkItem, ctx: Ctx): HTMLElement[] {
+  const out: HTMLElement[] = [];
   const slot = (kind: string, note?: HTMLElement) => {
     const box = el("span", `sr-slot ${kind}`);
     if (note) box.append(note);
-    row.append(box);
+    out.push(box);
   };
   // 只留這一頁用得到的欄位（例如都有指派時不留「沒有指派」的空位）。
   const used = ctx.summary.warnings;
@@ -287,6 +292,11 @@ function itemRow(w: AdoWorkItem, ctx: Ctx, opts: { check?: boolean; grip?: (row:
   if (used.unassigned.length) slot("unassigned", !isDone(w) && !w.assignedTo ? el("span", "sr-note hot", t("沒有指派")) : undefined);
   if (used.stale.length) slot("stale", days !== null && days >= STALE_DAYS ? el("span", "sr-note", t("{n} 天沒更新", { n: days })) : undefined);
   if (used.nodesc.length) slot("desc", ctx.summary.emptyDescription?.has(w.id) ? noDescription() : undefined);
+  return out;
+}
+
+/** 一個工作項目的狀態、指派（點了改）與更新時間。 */
+function itemTail(w: AdoWorkItem, ctx: Ctx): HTMLElement[] {
   // 狀態：點一下選新的狀態。
   const state = el("button", "sr-state");
   state.type = "button";
@@ -312,8 +322,7 @@ function itemRow(w: AdoWorkItem, ctx: Ctx, opts: { check?: boolean; grip?: (row:
     { label: t("取消指派"), icon: "user-x", when: () => !!w.assignedTo, run: () => void ctx.update([w], { assignedTo: "" }) },
   ]);
   const when = el("span", "sr-when", w.changed ? timeAgo(Date.parse(w.changed)) : "");
-  row.append(state, who, when);
-  return row;
+  return [state, who, when];
 }
 
 /** 「✎ 沒有說明」的標記（工作項目的列、上層與 Feature 那一行）。 */
@@ -380,7 +389,7 @@ const personFold = (p: SprintPerson): Foldable => ({ key: `person:${p.name ?? ""
 /** 現在畫著的、可以收合的卡片（「全部收合」用）。只看要注意的那些時沒有。 */
 function foldables(ctx: Ctx): Foldable[] {
   if (view.filter) return [];
-  if (groupMode() === "story") return ctx.summary.groups.map((g) => groupFold(g, ctx));
+  if (groupMode() === "story") return ctx.summary.groups.filter((g) => !g.solo).map((g) => groupFold(g, ctx));
   return byPerson(ctx.summary.counted)
     .filter((p) => p.done < p.items.length)
     .map(personFold);
@@ -462,8 +471,9 @@ function storyList(ctx: Ctx): HTMLElement[] {
     const card = el("section", reorder ? "sr-card sr-tree ordered" : "sr-card sr-tree");
     const head = el("div", "sr-card-head");
     const fold = groupFold(g, ctx);
-    const folded = isFolded(fold);
-    const arrow = foldArrow(fold, g.parent ? `#${g.parent.id} ${g.parent.title}` : t("沒有上層的項目"), ctx.rerender);
+    const folded = !g.solo && isFolded(fold);
+    // 自己一張卡片的 Story 沒有東西可以展開：留著箭頭的位置，標題和其他卡片對齊。
+    const arrow = g.solo ? el("span", "sr-fold-space") : foldArrow(fold, g.parent ? `#${g.parent.id} ${g.parent.title}` : t("沒有上層的項目"), ctx.rerender);
     if (reorder && g.anchor !== null) {
       const anchor = g.anchor;
       placed.push(card);
@@ -490,15 +500,30 @@ function storyList(ctx: Ctx): HTMLElement[] {
       const open = button("sr-open sr-parent", "", () => void openWorkItemById(p.id));
       open.title = t("在 oMarker 裡打開");
       open.append(el("span", "sr-kind", p.kind), el("span", "sr-id", `#${p.id}`), el("span", "sr-title", p.title));
-      head.append(open);
-      if (closable.has(p.id)) {
-        head.append(el("span", "sr-note ok", t("底下都完成了")));
-        const close = button("btn btn-primary sr-close", t("關閉 {kind}", { kind: p.kind }), () => void closeParent(p, ctx).catch(() => {}));
-        head.append(close);
-      }
       const tail = el("span", "sr-tail");
-      tail.append(progress(g.items, g.done), avatar(p.assignedTo));
-      head.append(...headSlots(ctx, { folded, items: g.items, own: p }), tail);
+      if (g.solo) {
+        // 沒有子項目在這個 Sprint 的 Story：只有這一行。右邊不是進度，是它自己的標記、狀態、指派與更新時間，和各列同樣的欄位。
+        card.classList.add("sr-solo");
+        card.classList.toggle("done", isDone(p));
+        const none = el("span", "sr-note quiet", t("這個 Sprint 沒有子項目"));
+        none.title = t("這個 Sprint 裡沒有它的子項目，照 {kind} 自己的狀態算一件", { kind: p.kind });
+        tail.append(...itemTail(p, ctx));
+        // 標記照各列的欄位排；前面空著的欄位不留（靠右的欄位位置不變），說明的標籤才不會離狀態很遠、把標題擠短。
+        const slots = itemSlots(p, ctx);
+        const first = slots.findIndex((s) => s.childElementCount > 0);
+        const main = el("span", "sr-solo-main");
+        main.append(open, none);
+        head.append(main, ...(first < 0 ? [] : slots.slice(first)), tail);
+      } else {
+        head.append(open);
+        if (closable.has(p.id)) {
+          head.append(el("span", "sr-note ok", t("底下都完成了")));
+          const close = button("btn btn-primary sr-close", t("關閉 {kind}", { kind: p.kind }), () => void closeParent(p, ctx).catch(() => {}));
+          head.append(close);
+        }
+        tail.append(progress(g.items, g.done), avatar(p.assignedTo));
+        head.append(...headSlots(ctx, { folded, items: g.items, own: p }), tail);
+      }
     } else {
       const tail = el("span", "sr-tail");
       // 沒有負責人：留著頭像的位置，進度條才會和其他卡片一樣長。
@@ -507,7 +532,7 @@ function storyList(ctx: Ctx): HTMLElement[] {
     }
     card.append(head);
     cards.push(card);
-    if (folded) continue;
+    if (folded || g.solo) continue;
     const rows = el("div", "sr-rows");
     const list: HTMLElement[] = [];
     const ids = g.items.map((w) => w.id);
@@ -865,7 +890,7 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
   row2.append(tools);
   // 篩選「要注意的」時用下面那一列的按鈕（移勾選的），上面不再放一個一樣的。
   if (ctx?.next && !view.filter)
-    row2.append(moveButton(ctx, () => [...ctx.summary.warnings.open, ...ctx.summary.groups.map((g) => g.parent).filter((p): p is AdoWorkItem => !!p && !isDone(p) && ctx.loaded.data.items.some((w) => w.id === p.id))], true));
+    row2.append(moveButton(ctx, () => [...ctx.summary.warnings.open, ...ctx.summary.groups.filter((g) => !g.solo).map((g) => g.parent).filter((p): p is AdoWorkItem => !!p && !isDone(p) && ctx.loaded.data.items.some((w) => w.id === p.id))], true));
   head.append(row2);
   return head;
 }

@@ -3,6 +3,8 @@
  *
  * - 算件數、不看工時：算的是 Sprint 裡「沒有子項目在這個 Sprint 的」工作項目（通常是 Task、Bug）；
  *   Story 這種上層項目本身不算，它底下的才算。移除的（Removed）不算。
+ * - 分組：每個上層一組。Story 那一層、自己沒有子項目在這個 Sprint 的，自己一組（`solo`），
+ *   排在它在 Backlog 的位置，不和同一個 Feature 的其他 Story 擠成一組。
  * - 完成：狀態是完成那一類（Closed、Done…，`stateTone`）。
  * - 要注意：還沒完成、沒有指派（還沒完成的）、好幾天沒更新（還沒完成的）、可以關閉的上層（底下都完成了、自己還沒關）、
  *   沒有說明（Feature、Story、Task、Bug 都算，已經完成的也算；原生端判斷，見 `emptyDescription`）。
@@ -41,6 +43,11 @@ export interface SprintGroup {
   done: number;
   /** 這一組的位置看哪個工作項目的順序（通常是上層自己）；沒有上層的是 null。 */
   anchor: number | null;
+  /**
+   * Story 那一層、沒有子項目在這個 Sprint 的：自己一組。`parent` 是它自己、`items` 只有它（照它自己的狀態算一件），
+   * `grand` 是它的上層（例如 Feature）。
+   */
+  solo: boolean;
 }
 
 export interface SprintPerson {
@@ -68,6 +75,14 @@ export interface SprintSummary {
 
 /** Story 上面的層級。 */
 const PORTFOLIO = new Set(["Epic", "Feature"]);
+/** Story 那一層的類型（Agile、Scrum、CMMI 流程）。 */
+const STORY_KINDS = new Set(["User Story", "Product Backlog Item", "Requirement"]);
+
+/**
+ * 沒有子項目在這個 Sprint 的項目，是不是 Story 那一層的（自己一組）：直接在 Feature、Epic 底下的（Task 除外），
+ * 或沒有上層、類型是 Story 的。Task、Bug 沒有上層時照舊放在「沒有上層的項目」。
+ */
+const standsAlone = (w: AdoWorkItem, parent: AdoWorkItem | null): boolean => (parent ? PORTFOLIO.has(parent.kind) && w.kind !== "Task" : STORY_KINDS.has(w.kind));
 
 export const isDone = (w: { state: string }): boolean => stateTone(w.state) === "closed";
 const isRemoved = (w: { state: string }): boolean => stateTone(w.state) === "removed";
@@ -110,9 +125,14 @@ export function summarize(data: SprintData, now: Date, keep: (w: AdoWorkItem) =>
   for (const w of counted) {
     const pid = parentOf.get(w.id);
     const parent = lookup(pid);
+    if (standsAlone(w, parent)) {
+      // 沒有子項目在這個 Sprint，不會有別的項目把它當上層：用它的編號當這一組的 key 不會撞到。
+      groups.set(w.id, { parent: w, grand: parent, items: [w], done: isDone(w) ? 1 : 0, anchor: w.id, solo: true });
+      continue;
+    }
     const key = parent?.id ?? null;
     let g = groups.get(key);
-    if (!g) groups.set(key, (g = { parent, grand: parent ? lookup(parentOf.get(parent.id)) : null, items: [], done: 0, anchor: null }));
+    if (!g) groups.set(key, (g = { parent, grand: parent ? lookup(parentOf.get(parent.id)) : null, items: [], done: 0, anchor: null, solo: false }));
     g.items.push(w);
     if (isDone(w)) g.done++;
   }
@@ -122,8 +142,8 @@ export function summarize(data: SprintData, now: Date, keep: (w: AdoWorkItem) =>
   const rank = (w: AdoWorkItem) => ranks.get(w.id) ?? Infinity;
   const inOrder = (a: number, b: number) => (a === b ? 0 : a < b ? -1 : 1);
   if (ranked) for (const g of groups.values()) g.items.sort((a, b) => inOrder(rank(a), rank(b)) || a.id - b.id);
-  // Feature、Epic 自己的順序是另一份 Backlog 的，不能和 Story 比：底下直接是 Story 時用第一個 Story 的順序。
-  for (const g of groups.values()) if (g.parent) g.anchor = PORTFOLIO.has(g.parent.kind) ? g.items[0].id : g.parent.id;
+  // Feature、Epic 自己的順序是另一份 Backlog 的，不能和 Story 比：底下直接掛著項目（例如 Task）時用第一個的順序。
+  for (const g of groups.values()) if (g.parent && !g.solo) g.anchor = PORTFOLIO.has(g.parent.kind) ? g.items[0].id : g.parent.id;
   const groupRank = (g: SprintGroup) => ranks.get(g.anchor ?? 0) ?? Infinity;
   // 讀不到順序時的排法：還沒完成的在前（完成比例低的在前），同樣時依編號；沒有上層的放最後。
   const list = [...groups.values()].sort((a, b) => {
@@ -134,7 +154,8 @@ export function summarize(data: SprintData, now: Date, keep: (w: AdoWorkItem) =>
     if ((ra === 1) !== (rb === 1)) return ra === 1 ? 1 : -1;
     return (a.parent?.id ?? 0) - (b.parent?.id ?? 0);
   });
-  const closable = list.filter((g) => g.parent && !unfinished.has(g.parent.id) && !isDone(g.parent) && !isRemoved(g.parent)).map((g) => g.parent!);
+  // 自己一組的 Story 底下沒有東西，不是「底下都完成了」。
+  const closable = list.filter((g) => g.parent && !g.solo && !unfinished.has(g.parent.id) && !isDone(g.parent) && !isRemoved(g.parent)).map((g) => g.parent!);
   const open = counted.filter((w) => !isDone(w));
   // 沒有說明：清單上看得到的（算進來的、它們的上層與再上一層），上層的放前面。
   const empty = data.emptyDescription ? new Set(data.emptyDescription) : null;
