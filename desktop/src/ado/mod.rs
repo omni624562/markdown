@@ -27,6 +27,7 @@ mod teams;
 #[cfg(test)]
 mod tests;
 mod wiki;
+mod wiki_download;
 mod workitems;
 
 pub use access::*;
@@ -38,6 +39,7 @@ pub use repos::*;
 pub use search::*;
 pub use teams::*;
 pub use wiki::*;
+pub use wiki_download::*;
 pub use workitems::*;
 
 const SERVICE: &str = "omarker-ado";

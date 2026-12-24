@@ -77,6 +77,8 @@ export interface IssueSource {
   backlinks?(): void;
   /** 「改名或搬移」（Wiki 頁面；不能搬的不給）。 */
   move?(): void;
+  /** 「下載到電腦」（Wiki 頁面：有子頁面的連同底下的頁面）。 */
+  download?(): void;
   /** 「放到左側圖示列」：有沒有放、放上去或拿掉（不能放的不給）。 */
   shortcut?: { has(): boolean; toggle(): void };
   /** 標頭的「專注」：是不是正在專注在這一項、開始或結束（工作項目才有）。 */
@@ -411,6 +413,13 @@ export class IssueView {
         icon: "link-2",
         when: () => !!this.#source?.backlinks,
         run: () => this.#source?.backlinks?.(),
+      },
+      {
+        id: "item-download",
+        label: t("下載到電腦…"),
+        icon: "download",
+        when: () => !!this.#source?.download,
+        run: () => this.#source?.download?.(),
       },
       {
         id: "item-delete-page",

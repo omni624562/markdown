@@ -87,6 +87,18 @@ pub static EN: &[(&str, &str)] = &[
     ("讀取 Wiki 頁面的修改紀錄", "Loading the wiki page history"),
     ("讀取 Wiki 的最近修改", "Loading recent wiki changes"),
     ("讀取 Wiki 頁面的內容", "Loading wiki page contents"),
+    ("讀取檔案失敗", "Couldn't read the file"),
+    ("伺服器的回應不是預期的格式", "The server's response wasn't in the expected format"),
+    ("「{name}」沒有內容可以下載", "\"{name}\" has nothing to download"),
+    (
+        "「{name}」底下有 {n} 頁，一次最多下載 {max} 頁；要整個 Wiki 可以用「Azure DevOps：下載儲存庫…」",
+        "\"{name}\" has {n} pages; up to {max} can be downloaded at once. For the whole wiki, use \"Azure DevOps: Download Repository…\"",
+    ),
+    (
+        "「{name}」和底下的頁面（共 {n} 頁）要下載到哪個資料夾",
+        "Choose a folder for \"{name}\" and the pages under it ({n} pages)",
+    ),
+    ("只能顯示剛下載的檔案或資料夾", "Only files and folders that were just downloaded can be shown"),
     ("{what}失敗：伺服器沒有提供頁面的檔案位置", "{what} failed: The server didn't provide the page's file location."),
     ("建立 Wiki 頁面", "Creating the wiki page"),
     ("刪除 Wiki 頁面", "Deleting the wiki page"),

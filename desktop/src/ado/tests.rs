@@ -2370,3 +2370,307 @@ fn removing_by_position_requires_the_version_that_was_read() {
     assert_eq!(run(vec![add.clone()], Some(7)), [add]);
     assert_eq!(run(vec![remove.clone()], None), [remove]);
 }
+
+/// Wiki 的頁面檔案清單（頁面路徑、儲存庫裡的路徑、內容編號）。
+fn wiki_files(pages: &[(&str, &str)]) -> Vec<(String, String, String)> {
+    pages
+        .iter()
+        .map(|(page, git)| (page.to_string(), git.to_string(), "0".to_string()))
+        .collect()
+}
+
+#[test]
+fn wiki_download_names_each_page_after_its_title() {
+    let files = wiki_files(&[
+        ("/產品", "/產品.md"),
+        ("/產品/安裝說明", "/產品/安裝說明.md"),
+        ("/產品/安裝說明/Windows 版", "/產品/安裝說明/Windows-版.md"),
+        ("/產品/安裝說明/常見問題?", "/產品/安裝說明/常見問題%3F.md"),
+        (
+            "/產品/規格/architecture.md",
+            "/產品/規格/architecture.md.md",
+        ),
+        ("/產品說明", "/產品說明.md"),
+        ("/其他", "/其他.md"),
+    ]);
+    let plan = plan_download(&files, "/產品");
+    let got: Vec<(&str, &str)> = plan
+        .iter()
+        .map(|p| (p.page.as_str(), p.file.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            // 這一頁自己放在最上層，子頁面在旁邊；再下一層放在和上層同名的資料夾裡。
+            ("/產品", "產品.md"),
+            ("/產品/安裝說明", "安裝說明.md"),
+            ("/產品/安裝說明/Windows 版", "安裝說明/Windows 版.md"),
+            // Windows 不能用的字元換掉。
+            ("/產品/安裝說明/常見問題?", "安裝說明/常見問題_.md"),
+            // 名稱本來就以 .md 結尾：不再加一次；上層沒有自己的內容（只有資料夾）也照樣建立資料夾。
+            ("/產品/規格/architecture.md", "規格/architecture.md"),
+        ]
+    );
+    assert_eq!(plan[2].git, "/產品/安裝說明/Windows-版.md");
+    // 名稱開頭一樣的別頁（/產品說明）不算在底下；大小寫不同也找得到。
+    assert_eq!(plan_download(&files, "/其他/").len(), 1);
+    assert_eq!(
+        plan_download(&wiki_files(&[("/API/Guide", "/API/Guide.md")]), "/api").len(),
+        1
+    );
+    assert!(plan_download(&files, "/沒有這一頁").is_empty());
+    // 樹狀目錄給的名稱和檔名對不上（`-` 和空白）時也找得到；對得上的時候不會多抓別頁。
+    let mixed = wiki_files(&[
+        ("/order api/安裝", "/order-api/安裝.md"),
+        ("/order-api", "/order%2Dapi.md"),
+    ]);
+    assert_eq!(plan_download(&mixed, "/order-api").len(), 1);
+    assert_eq!(plan_download(&mixed, "/order api").len(), 1);
+    assert_eq!(plan_download(&mixed[..1], "/order-api")[0].file, "安裝.md");
+}
+
+#[test]
+fn wiki_download_keeps_names_apart() {
+    // 子頁面和這一頁同名、兩頁只差在不能用的字元、只差大小寫：加編號，不會互相蓋掉。
+    let files = wiki_files(&[
+        ("/產品", "/產品.md"),
+        ("/產品/產品", "/產品/產品.md"),
+        ("/產品/A?", "/產品/A%3F.md"),
+        ("/產品/A*", "/產品/A%2A.md"),
+        ("/產品/readme", "/產品/readme.md"),
+        ("/產品/README", "/產品/README.md"),
+        ("/產品/A?/一", "/產品/A%3F/一.md"),
+        ("/產品/A*/一", "/產品/A%2A/一.md"),
+    ]);
+    let plan = plan_download(&files, "/產品");
+    let mut names: Vec<String> = plan.iter().map(|p| p.file.to_lowercase()).collect();
+    names.sort();
+    let total = names.len();
+    names.dedup();
+    assert_eq!(names.len(), total, "{plan:?}");
+    let file_of = |page: &str| {
+        plan.iter()
+            .find(|p| p.page == page)
+            .map(|p| p.file.clone())
+            .unwrap()
+    };
+    assert_eq!(file_of("/產品"), "產品.md");
+    assert_eq!(file_of("/產品/產品"), "產品 (2).md");
+    // 兩個上層各有自己的資料夾。
+    assert_ne!(
+        file_of("/產品/A?/一").rsplit_once('/').unwrap().0,
+        file_of("/產品/A*/一").rsplit_once('/').unwrap().0
+    );
+}
+
+#[test]
+fn wiki_download_points_attachments_at_the_local_copy() {
+    let text = "![圖](/.attachments/image-1.png)\n\
+        ![圖 =300x](/.attachments/%E6%88%AA%E5%9C%96%20(1).png =300x)\n\
+        [規格](/.attachments/spec.pdf) 和 [別頁](/產品/安裝說明)\n\
+        <img src=\"/.attachments/image-1.png\" width=\"200\">\n\
+        [ref]: /.attachments/ref.png\n\
+        ![外部](https://ado.test/.attachments/x.png)";
+    let (out, names) = relink_attachments(text, "../.attachments/");
+    assert_eq!(
+        out,
+        "![圖](../.attachments/image-1.png)\n\
+        ![圖 =300x](../.attachments/%E6%88%AA%E5%9C%96%20(1).png =300x)\n\
+        [規格](../.attachments/spec.pdf) 和 [別頁](/產品/安裝說明)\n\
+        <img src=\"../.attachments/image-1.png\" width=\"200\">\n\
+        [ref]: ../.attachments/ref.png\n\
+        ![外部](https://ado.test/.attachments/x.png)"
+    );
+    // 檔名已解碼、同一個只算一次。
+    assert_eq!(
+        names,
+        vec!["image-1.png", "截圖 (1).png", "spec.pdf", "ref.png"]
+            .into_iter()
+            .map(String::from)
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn wiki_download_only_saves_plainly_named_attachments() {
+    assert!(plain_attachment("image-1.png"));
+    assert!(plain_attachment("截圖 (1).png"));
+    // 資料夾、往上層、Windows 不能用的名稱：不下載。
+    for bad in [
+        "", "a/b.png", "..", "../x.png", "a\\b.png", "a:b.png", ".order",
+    ] {
+        assert!(!plain_attachment(bad), "{bad}");
+    }
+    assert_eq!(attachments_prefix("產品.md"), ".attachments/");
+    assert_eq!(
+        attachments_prefix("安裝說明/Windows 版.md"),
+        "../.attachments/"
+    );
+    assert_eq!(attachments_prefix("a/b/c.md"), "../../.attachments/");
+}
+
+/// 模擬 Wiki 的 Git 儲存庫：`items?path=…&download=true` 回傳 `files` 裡的內容，其他 404。
+fn fake_wiki_repo(files: Vec<(&'static str, &'static str, Vec<u8>)>) -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut buf = [0u8; 4096];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]).into_owned();
+            let target = req.split(' ').nth(1).unwrap_or("");
+            let path = target
+                .split_once("path=")
+                .map(|(_, rest)| rest.split('&').next().unwrap_or(""))
+                .map(crate::dav::decode_percent)
+                .unwrap_or_default();
+            match files.iter().find(|(p, _, _)| *p == path) {
+                Some((_, mime, body)) => {
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\ncontent-type: {mime}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = stream.write_all(body);
+                }
+                None => {
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 404 Not Found\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}"
+                    );
+                }
+            }
+        }
+    });
+    base
+}
+
+#[test]
+fn wiki_download_writes_pages_and_their_attachments() {
+    use std::sync::atomic::AtomicBool;
+    let png = vec![0x89, b'P', b'N', b'G', 0, 1, 2, 3];
+    let base = fake_wiki_repo(vec![
+        (
+            "/產品.md",
+            "text/plain",
+            "# 產品\n\n![圖](/.attachments/image-1.png)\n".into(),
+        ),
+        (
+            "/產品/安裝-說明.md",
+            "text/plain",
+            "步驟：![步驟](/.attachments/image-1.png) [規格](/.attachments/沒有這個.pdf)\n".into(),
+        ),
+        (
+            "/產品/安裝-說明/Windows.md",
+            "text/plain",
+            "![圖](/.attachments/image-1.png)\n".into(),
+        ),
+        ("/.attachments/image-1.png", "image/png", png.clone()),
+    ]);
+    let repo = WikiRepo {
+        base,
+        version: String::new(),
+        pat: "pat".into(),
+        mapped: "/".into(),
+    };
+    let files = wiki_files(&[
+        ("/產品", "/產品.md"),
+        ("/產品/安裝 說明", "/產品/安裝-說明.md"),
+        ("/產品/安裝 說明/Windows", "/產品/安裝-說明/Windows.md"),
+        ("/產品/讀不到", "/產品/讀不到.md"),
+    ]);
+    let plan = plan_download(&files, "/產品");
+    let existing: std::collections::HashSet<String> =
+        ["/.attachments/image-1.png".to_string()].into();
+    let tmp = std::env::temp_dir().join(format!("omarker-wiki-download-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+    let dir = tmp.join("產品");
+    fs::create_dir(&dir).unwrap();
+    let seen = Mutex::new(vec![]);
+    let progress = |done: usize, total: usize| seen.lock().push((done, total));
+    let go = AtomicBool::new(false);
+    let folder = Target::Folder(dir.clone());
+    let done = run(&progress, &go, &repo, &plan, &existing, &folder).unwrap();
+    assert_eq!(
+        done,
+        Some(WikiDownload {
+            path: crate::files::path_string(&dir),
+            pages: 3,
+            attachments: 1,
+            // 讀不到的那一頁、儲存庫裡沒有的附件：照實回報，其他的照樣存下來。
+            failed_pages: 1,
+            failed_attachments: 1,
+        })
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("產品.md")).unwrap(),
+        "# 產品\n\n![圖](.attachments/image-1.png)\n"
+    );
+    // 子頁面放在這一頁旁邊，附件的資料夾也在同一層。
+    assert_eq!(
+        fs::read_to_string(dir.join("安裝 說明.md")).unwrap(),
+        "步驟：![步驟](.attachments/image-1.png) [規格](.attachments/沒有這個.pdf)\n"
+    );
+    // 再下一層放在和上層頁面同名的資料夾裡：連結往上一層找。
+    assert_eq!(
+        fs::read_to_string(dir.join("安裝 說明").join("Windows.md")).unwrap(),
+        "![圖](../.attachments/image-1.png)\n"
+    );
+    assert_eq!(
+        fs::read(dir.join(".attachments").join("image-1.png")).unwrap(),
+        png
+    );
+    assert!(!dir.join("讀不到.md").exists());
+    assert_eq!(seen.lock().first(), Some(&(0, 4)));
+    assert_eq!(seen.lock().last(), Some(&(5, 5)));
+
+    // 只有一頁：存成使用者選的檔案，附件放在旁邊的 .attachments。
+    let single = tmp.join("我的檔名.md");
+    let one = plan_download(&files[..1], "/產品");
+    let file = Target::File(single.clone());
+    let done = run(&|_, _| {}, &go, &repo, &one, &existing, &file)
+        .unwrap()
+        .unwrap();
+    assert_eq!((done.pages, done.attachments, done.failed_pages), (1, 1, 0));
+    assert_eq!(done.path, crate::files::path_string(&single));
+    assert_eq!(
+        fs::read_to_string(&single).unwrap(),
+        "# 產品\n\n![圖](.attachments/image-1.png)\n"
+    );
+    assert!(tmp.join(".attachments").join("image-1.png").exists());
+
+    // 每一頁都讀不到：回報錯誤，剛建立的資料夾不留著。
+    let empty = tmp.join("空的");
+    fs::create_dir(&empty).unwrap();
+    let none = plan_download(&files[3..], "/產品/讀不到");
+    let e = run(
+        &|_, _| {},
+        &go,
+        &repo,
+        &none,
+        &existing,
+        &Target::Folder(empty.clone()),
+    )
+    .unwrap_err();
+    assert!(e.contains("404"), "{e}");
+    assert!(!empty.exists());
+
+    // 按了取消：停下來，剛建立的資料夾不留著，也不當成錯誤。
+    let stopped = tmp.join("取消");
+    fs::create_dir(&stopped).unwrap();
+    let stop = AtomicBool::new(true);
+    let done = run(
+        &|_, _| {},
+        &stop,
+        &repo,
+        &plan,
+        &existing,
+        &Target::Folder(stopped.clone()),
+    );
+    assert_eq!(done, Ok(None));
+    assert!(!stopped.exists());
+    let _ = fs::remove_dir_all(&tmp);
+}
