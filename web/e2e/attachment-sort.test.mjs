@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import { open } from "./helpers.mjs";
 
 const NAMES = [
@@ -54,6 +55,19 @@ const sec = (page) => page.locator('.ado-sec[data-kind="attachments"]');
 /** 看得到、可以點的附件（收合時被蓋住的是 inert）。 */
 const visibleNames = (page, selector) =>
   page.locator(selector).evaluateAll((els) => els.filter((el) => !el.hidden && !el.closest("[inert]") && !el.inert).map((el) => el.querySelector(".ado-att-name").textContent));
+/**
+ * 等到看得到的附件是 `expected` 再比對。收合時蓋住哪些，是下一個畫面量過位置才決定的：
+ * 排序、清掉篩選之後不能馬上看（慢的機器上那個畫面還沒到），也不能只等 `.ado-att-clipped`（之前收合時就有了）。
+ */
+async function expectVisible(page, selector, expected) {
+  const deadline = Date.now() + 10_000;
+  let names = await visibleNames(page, selector);
+  while (!isDeepStrictEqual(names, expected) && Date.now() < deadline) {
+    await page.waitForTimeout(20);
+    names = await visibleNames(page, selector);
+  }
+  assert.deepEqual(names, expected);
+}
 const byDate = [...ATTACHMENTS].sort((a, b) => b.created.localeCompare(a.created)).map((a) => a.name);
 
 test("附件很多：預設新到舊的卡片、收合成 2 列；排序、切成清單、展開都記在設定裡", async () => {
@@ -81,7 +95,7 @@ test("附件很多：預設新到舊的卡片、收合成 2 列；排序、切�
   assert.match(await head.locator(".ado-att-sort").textContent(), /排序：名稱（A → Z）/);
   // 名稱的順序照瀏覽器的語系（和 Node 不一定一樣）。
   const byName = await page.evaluate((names) => [...names].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })), NAMES);
-  assert.deepEqual(await visibleNames(page, ".ado-atts .ado-att"), byName.slice(0, cols * 2));
+  await expectVisible(page, ".ado-atts .ado-att", byName.slice(0, cols * 2));
 
   // 展開：全部看得到，按鈕變成「收合」。
   await more.click();
@@ -129,19 +143,33 @@ test("附件篩選：只列出符合的、不收合；Esc 清掉；只有一個�
   const s = sec(page);
   await s.locator("table.ado-att-table").waitFor();
   const filter = s.locator(".ado-att-filter");
+  const more = s.locator(".ado-att-more");
+  // 名稱的順序照瀏覽器的語系（和 Node 不一定一樣）。
+  const byName = await page.evaluate((names) => [...names].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })), NAMES);
   await filter.fill("xlsx");
   await s.locator(".ado-att-found:not([hidden])").waitFor();
-  const hits = await page.evaluate((names) => names.filter((n) => n.endsWith(".xlsx")).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })), NAMES);
+  const hits = byName.filter((n) => n.endsWith(".xlsx"));
   assert.deepEqual(await visibleNames(page, ".ado-att-table tbody tr"), hits);
   assert.equal((await s.locator(".ado-att-found").textContent()).trim(), `${NAMES.length} 個附件中有 ${hits.length} 個符合`);
-  assert.equal(await s.locator(".ado-att-more").isHidden(), true);
+  await more.waitFor({ state: "hidden" });
   assert.equal(await s.evaluate((el) => el.open), true, "在篩選框打字不會收合段落");
   await filter.fill("不存在的檔案");
   assert.match(await s.locator(".ado-att-found").textContent(), /沒有符合「不存在的檔案」的附件/);
   await filter.press("Escape");
   assert.equal(await filter.inputValue(), "");
-  await page.waitForFunction(() => document.querySelector(".ado-att-list.ado-att-clipped"));
-  assert.equal((await visibleNames(page, ".ado-att-table tbody tr")).length, 8);
+  // 清掉篩選：又收合成 8 個，按鈕也回來（蓋住的那幾個是同一次收合決定的）。
+  await expectVisible(page, ".ado-att-table tbody tr", byName.slice(0, 8));
+  assert.equal(await s.locator(".ado-att-list.ado-att-clipped").count(), 1);
+  assert.equal((await more.textContent()).trim(), `顯示其他 ${NAMES.length - 8} 個附件`);
+  // 開始篩選的那一刻，「顯示其他 N 個附件」就藏起來、蓋住的也馬上可以點，不等下一個畫面：
+  // 在頁面裡輸入之後不讓出執行權、直接看（畫面來得早或晚都一樣）。
+  const atOnce = await filter.evaluate((input) => {
+    input.value = "pdf";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    const sec = input.closest(".ado-sec");
+    return { more: sec.querySelector(".ado-att-more").hidden, covered: sec.querySelectorAll(".ado-att-table tbody tr:not([hidden])[inert]").length };
+  });
+  assert.deepEqual(atOnce, { more: true, covered: 0 });
   // 點清單的一列：開啟那個附件（圖片放大）。
   await context.close();
 
