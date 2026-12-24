@@ -26,6 +26,8 @@ export interface SprintData {
   truncated?: boolean;
   /** 說明是空的工作項目（Sprint 裡的、上層與再上一層）；讀不到時是 null 或沒有，畫面上不顯示這一項。 */
   emptyDescription?: number[] | null;
+  /** Backlog 的順序（工作項目, 順序；小的在前）；讀不到、或更新前存下的副本是 null 或沒有，照完成多少排。 */
+  ranks?: [number, number][] | null;
 }
 
 export type Warning = "open" | "unassigned" | "nodesc" | "stale" | "closable";
@@ -53,12 +55,17 @@ export interface SprintSummary {
   /** 各狀態的件數（照第一次出現的順序）。 */
   states: [string, number][];
   groups: SprintGroup[];
+  /** 照 Azure DevOps 的 Backlog 順序排（都完成的上層也留在原本的位置）。 */
+  ranked: boolean;
   /** 可以關閉的上層：底下在這個 Sprint 的都完成了，自己還沒關。 */
   closable: AdoWorkItem[];
   warnings: Record<Warning, AdoWorkItem[]>;
   /** 說明是空的（畫面上每一列標出來）；不知道時是 null（不顯示「沒有說明」）。 */
   emptyDescription: Set<number> | null;
 }
+
+/** Story 上面的層級。 */
+const PORTFOLIO = new Set(["Epic", "Feature"]);
 
 export const isDone = (w: { state: string }): boolean => stateTone(w.state) === "closed";
 const isRemoved = (w: { state: string }): boolean => stateTone(w.state) === "removed";
@@ -107,9 +114,18 @@ export function summarize(data: SprintData, now: Date, keep: (w: AdoWorkItem) =>
     g.items.push(w);
     if (isDone(w)) g.done++;
   }
-  // 上層的排序：還沒完成的在前（完成比例低的在前），同樣時依編號；沒有上層的放最後。
+  // 和 Azure DevOps 網頁的 Sprint「Backlog」頁面同樣的順序：上層、每個上層底下的項目都照順序，沒有排過順序的在後面。
+  const ranks = new Map(data.ranks ?? []);
+  const ranked = ranks.size > 0;
+  const rank = (w: AdoWorkItem) => ranks.get(w.id) ?? Infinity;
+  const inOrder = (a: number, b: number) => (a === b ? 0 : a < b ? -1 : 1);
+  if (ranked) for (const g of groups.values()) g.items.sort((a, b) => inOrder(rank(a), rank(b)) || a.id - b.id);
+  // Feature、Epic 自己的順序是另一份 Backlog 的，不能和 Story 比：底下直接是 Story 時用第一個 Story 的順序。
+  const groupRank = (g: SprintGroup) => (g.parent && !PORTFOLIO.has(g.parent.kind) ? rank(g.parent) : rank(g.items[0]));
+  // 讀不到順序時的排法：還沒完成的在前（完成比例低的在前），同樣時依編號；沒有上層的放最後。
   const list = [...groups.values()].sort((a, b) => {
     if (!a.parent !== !b.parent) return a.parent ? -1 : 1;
+    if (ranked) return inOrder(groupRank(a), groupRank(b)) || (a.parent?.id ?? 0) - (b.parent?.id ?? 0);
     const ra = a.done / a.items.length;
     const rb = b.done / b.items.length;
     if ((ra === 1) !== (rb === 1)) return ra === 1 ? 1 : -1;
@@ -129,6 +145,7 @@ export function summarize(data: SprintData, now: Date, keep: (w: AdoWorkItem) =>
     done: counted.length - open.length,
     states: [...states.entries()],
     groups: list,
+    ranked,
     closable,
     warnings: {
       open,

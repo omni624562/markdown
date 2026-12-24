@@ -1978,6 +1978,21 @@ fn builds_the_sprint_query() {
 }
 
 #[test]
+fn reads_the_backlog_order() {
+    let of = |fields: Value| rank_of(&json!({"id": 7, "fields": fields}));
+    assert_eq!(
+        of(json!({"Microsoft.VSTS.Common.StackRank": 1000000002.5})),
+        Some((7, 1000000002.5))
+    );
+    // Scrum 範本的欄位；整數也可以。
+    assert_eq!(
+        of(json!({"Microsoft.VSTS.Common.BacklogPriority": 12})),
+        Some((7, 12.0))
+    );
+    assert_eq!(of(json!({"System.Title": "還沒排過順序"})), None);
+}
+
+#[test]
 fn filter_kinds_merges_projects_in_order_without_duplicates() {
     let new_state = json!([{"name": "New", "category": "Proposed"}]);
     let contoso = json!({"value": [

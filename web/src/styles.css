@@ -437,6 +437,7 @@ kbd {
 .sr-check { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .sr-bulk { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06); }
 .sr-bulk-count { flex: 1; color: var(--muted); font-size: 13px; }
+.sr-done-rows > summary { padding: 7px 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; cursor: pointer; }
 .sr-finished > summary { margin: 6px 0 10px; color: var(--muted); font-size: 13px; cursor: pointer; }
 .sr-note-line { color: var(--muted); }
 .sr-error { color: var(--danger); }
