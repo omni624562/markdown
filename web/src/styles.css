@@ -390,6 +390,9 @@ kbd {
 /* 上層、Feature 那一行右邊：和各列的狀態、指派、最後更新（含中間的間距）一樣寬，「沒有說明」才會和各列對齊。 */
 .sr-tail { display: inline-flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; width: calc(104px + 8px + 36px + 8px + 72px); }
 .sr-tail .sr-progress { flex: 1; width: auto; margin-left: 0; }
+.sr-avatar-space { flex: none; width: 30px; }
+/* 寬度照這一頁最寬的（alignSlots 量出來的）：每張卡片的進度條一樣長。 */
+.sr-tail .sr-progress-text { min-width: var(--sr-progress-text, 0px); text-align: right; }
 .sr-card-head + .sr-rows { border-top: 1px solid var(--border); }
 .sr-card.all-done .sr-card-head { color: var(--muted); }
 .sr-person, .sr-loose { font-weight: 600; }
@@ -426,9 +429,11 @@ kbd {
 .issue-body .sr-avatar.none { background: transparent; box-shadow: inset 0 0 0 1.5px var(--border); color: var(--muted); }
 /* 各列的標記欄：固定寬度、靠右，沒有標記也留著，狀態和標記都對齊。 */
 .sr-slot { display: flex; flex: none; justify-content: flex-end; }
-.sr-slot.unassigned { min-width: 64px; }
-.sr-slot.stale { min-width: 88px; }
-.sr-slot.desc { min-width: 88px; }
+/* 寬度照這一頁最寬的標記（alignSlots 量出來的），量不到時用下面的。 */
+.sr-slot .sr-note { font-variant-numeric: tabular-nums; }
+.sr-slot.unassigned { min-width: var(--sr-slot-unassigned, 64px); }
+.sr-slot.stale { min-width: var(--sr-slot-stale, 88px); }
+.sr-slot.desc { min-width: var(--sr-slot-desc, 88px); }
 .sr-nodesc .sr-slot.desc { width: 124px; }
 .sr-nodesc .sr-write { flex: 1; justify-content: center; }
 .sr-open .sr-note { align-self: center; }

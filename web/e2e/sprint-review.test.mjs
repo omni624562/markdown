@@ -383,6 +383,47 @@ test("收合：箭頭收起一張卡片並標出要注意的件數；全部收�
   await context.close();
 });
 
+test("收合：件數各在固定的欄位，每張卡片上下對齊，也和展開的各列對齊（兩位數的件數也一樣）", async () => {
+  const many = Array.from({ length: 11 }, (_, i) => item(700 + i, `整理報表 ${i + 1}`, { state: "New", assignedTo: null, changed: "2026-11-20T08:00:00Z" }));
+  const data = {
+    ...RANKED,
+    items: [...RANKED.items, item(600, "報表中心", { kind: "User Story", assignedTo: "李大同" }), ...many],
+    links: [...RANKED.links, ...many.map((w) => [w.id, 600])],
+    ranks: [...RANKED.ranks, [600, 40]],
+    emptyDescription: [500, 502, 531, ...many.map((w) => w.id)],
+  };
+  const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [data] });
+  await notice.locator(".notif-open").click();
+  await view.locator('.sr-card[data-id="600"] .sr-row').first().waitFor();
+  for (const id of [500, 600]) await view.locator(`.sr-card[data-id="${id}"] .sr-fold`).click();
+  const notes = (id) => view.locator(`.sr-card[data-id="${id}"] .sr-card-head .sr-slot`).evaluateAll((l) => l.map((s) => s.textContent));
+  // 500 自己和底下的 502 沒有說明：同一欄只有一個標記，一起算（滑過去說明算了哪些）。
+  assert.deepEqual(await notes(500), ["沒有指派 1", "沒更新 1", "沒有說明 2"]);
+  assert.equal(await view.locator('.sr-card[data-id="500"] .sr-card-head .sr-slot.desc .sr-note').getAttribute("title"), "User Story 本身和底下 1 件沒有說明");
+  assert.deepEqual(await notes(600), ["沒有指派 11", "沒更新 11", "沒有說明 11"]);
+  assert.equal(await view.locator('.sr-card[data-id="600"] .sr-card-head .sr-slot.desc .sr-note').getAttribute("title"), "底下 11 件沒有說明");
+  // 每一欄的左右邊界：收起來的兩張、展開的 530 底下那一列都一樣。
+  const columns = (sel) => (typeof sel === "string" ? view.locator(sel) : sel).locator(".sr-slot").evaluateAll((l) => l.map((s) => [s.className.split(" ").pop(), Math.round(s.getBoundingClientRect().left), Math.round(s.getBoundingClientRect().right)]));
+  const first = await columns('.sr-card[data-id="500"] .sr-card-head');
+  assert.deepEqual(first.map((c) => c[0]), ["unassigned", "stale", "desc"]);
+  assert.deepEqual(await columns('.sr-card[data-id="600"] .sr-card-head'), first);
+  assert.deepEqual(await columns('.sr-row[data-id="531"]'), first);
+  // 展開的上層那一行只有自己的「沒有說明」，位置也在同一欄。
+  assert.deepEqual(await columns('.sr-card[data-id="530"] .sr-card-head'), [first[2]]);
+  // 進度條一樣長：「完成 0／11」比「完成 0／1」寬，也不會把哪一條擠短。
+  const bars = await view.locator(".sr-card-head .sr-progress > :first-child").evaluateAll((l) => l.map((b) => Math.round(b.getBoundingClientRect().width)));
+  assert.equal(new Set(bars).size, 1, String(bars));
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-cols.png` });
+  // 依人：收起來的人和別人底下的各列也對齊。
+  await view.locator(".sr-toolbar .sr-seg button", { hasText: "依人" }).click();
+  await view.locator(".sr-card .sr-fold").last().click();
+  const folded = await columns(".sr-card:has(.sr-fold[aria-expanded=false]) .sr-card-head");
+  assert.equal(folded.length, 3);
+  assert.deepEqual(await columns(view.locator(".sr-row").first()), folded);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 /** 三個上層都有順序；500 底下的 502 還沒有順序。 */
 const RANKED = {
   ...DATA,
