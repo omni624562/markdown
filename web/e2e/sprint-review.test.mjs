@@ -182,7 +182,7 @@ test("Sprint 進度：選區域（含子區域）只看那些，下次打開還�
   await context.close();
 });
 
-test("Sprint 進度的入口：起始頁、鈴鐺下面、今天總覽的 Sprint 卡片（進度）", async () => {
+test("Sprint 進度的入口：起始頁、今天總覽的 Sprint 卡片（進度）", async () => {
   const { page, context, errors, view } = await openReview({ ado_work_items_due: [[]], ado_work_items_mentioned: [[]], ado_wikis: [[]] });
   await page.keyboard.press("Escape");
   // 起始頁：「今天」的下一行。
@@ -191,9 +191,10 @@ test("Sprint 進度的入口：起始頁、鈴鐺下面、今天總覽的 Sprint
   assert.deepEqual(await page.locator(".start-work .start-action").evaluateAll((list) => list.slice(0, 2).map((b) => b.className.split(" ").pop())), ["start-work-today", "start-work-sprint"]);
   await start.click();
   await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
-  // 鈴鐺下面：今天總覽、Sprint 進度、通知設定。
+  // 按鈕只留左側圖示列的：鈴鐺下面、工作項目面板上方都沒有。
+  assert.equal(await page.locator("#workitems-sprint-review").count(), 0);
   await page.locator("#top-notifications").click();
-  assert.deepEqual(await page.locator(".notif-foot > button").evaluateAll((list) => list.map((b) => b.id)), ["notif-today", "notif-sprint-review", "notif-settings"]);
+  assert.deepEqual(await page.locator(".notif-foot > button").evaluateAll((list) => list.map((b) => b.id)), ["notif-today", "notif-settings"]);
   await page.locator("#notif-today").click();
   // 今天總覽：Sprint 卡片寫出還剩幾個工作天與完成幾件，點了打開 Sprint 進度。
   const card = page.locator(".today-sprint");

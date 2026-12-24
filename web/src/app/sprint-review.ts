@@ -7,7 +7,7 @@
  * - 每一列就是工作項目：狀態、指派點一下就改，標題點一下在 oMarker 裡打開。
  * - 要注意的清單可以勾選好幾件一起改（沿用工作項目面板的「一起改」），或移到下一個 Sprint（先列出來確認）。
  * - 團隊與 Sprint：設定的預設專案與團隊（和工作項目面板的 Sprint 篩選一樣，見 sprintTeam），預設是目前的 Sprint。
- * - 入口：工作項目面板上方的按鈕、指令面板「Azure DevOps：Sprint 進度」（可以釘到標題列）、
+ * - 入口：左側圖示列（sprint-tab.ts，按鈕只留這一個）、起始頁、「今天」總覽的卡片、指令面板「Azure DevOps：Sprint 進度」（可以釘到標題列）、
  *   Sprint 結束前 2 個工作天鈴鐺提醒一次（`checkSprintReminder`）。
  */
 import { type AdoTeamIteration, type AdoWorkItem, type AdoWorkItemChange, desktop } from "../desktop.ts";
@@ -1161,14 +1161,4 @@ export function initSprintReview(): void {
     when: available,
     run: () => void openSprintReview(),
   });
-  const refresh = document.getElementById("workitems-refresh");
-  if (!refresh) return;
-  const b = el("button", "btn icon-only");
-  b.type = "button";
-  b.id = "workitems-sprint-review";
-  b.title = t("Sprint 進度：這個 Sprint 完成了多少、還剩哪些");
-  b.setAttribute("aria-label", t("Sprint 進度"));
-  b.append(icon("gauge"));
-  b.addEventListener("click", () => void openSprintReview());
-  refresh.before(b);
 }
