@@ -29,6 +29,7 @@ export function dragHandle(opts: { id: number; el: HTMLElement; siblings: () => 
   handle.type = "button";
   handle.className = "sr-grip";
   handle.dataset.grip = String(opts.id);
+  handle.dataset.keep = `grip:${opts.id}`;
   handle.title = t("拖曳調整順序（也可以按 ↑ ↓）");
   handle.setAttribute("aria-label", t("調整 {id} 的順序", { id: opts.id }));
   handle.append(icon("grip-vertical"));
@@ -94,7 +95,7 @@ function drag(down: PointerEvent, handle: HTMLElement, opts: { el: HTMLElement; 
       const r = el.getBoundingClientRect();
       ghost = el.cloneNode(true) as HTMLElement;
       // 只帶著上層那一行走，底下的項目不用跟著（太高會蓋住要放的地方）。
-      for (const x of ghost.querySelectorAll(".sr-rows, .sr-done-rows")) x.remove();
+      for (const x of ghost.querySelectorAll(".sr-rows")) x.remove();
       ghost.classList.add("sr-ghost");
       ghost.inert = true;
       ghost.style.left = `${r.left + 12}px`;

@@ -444,13 +444,26 @@ kbd {
 .sr-card-head:hover .sr-grip, .sr-row:hover .sr-grip, .sr-grip:focus-visible { opacity: 1; }
 .sr-grip:hover { background: var(--menu-hover); color: var(--fg); }
 .sr-order { flex: none; min-width: 18px; color: var(--muted); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.sr-order-space { flex: none; width: 18px; }
 .sr-dragging { opacity: 0.35; }
 .sr-drag-on, .sr-drag-on * { cursor: grabbing !important; user-select: none; }
 .sr-drop { position: fixed; z-index: 30; height: 3px; margin-top: -1.5px; border-radius: 2px; background: var(--accent); pointer-events: none; }
 .sr-drop::before { content: ""; position: absolute; left: -4px; top: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
 .sr-page > .sr-ghost { position: fixed; z-index: 31; box-sizing: border-box; margin: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); box-shadow: 0 10px 28px rgb(0 0 0 / 0.22); pointer-events: none; }
-.sr-done-rows > summary { padding: 7px 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; cursor: pointer; }
-.sr-finished > summary { margin: 6px 0 10px; color: var(--muted); font-size: 13px; cursor: pointer; }
+/* 收合的箭頭、全部收合。 */
+.sr-fold, .sr-fold-space { flex: none; width: 20px; height: 24px; }
+.sr-fold { display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
+.sr-fold:hover { background: var(--menu-hover); color: var(--fg); }
+.sr-fold .icon { width: 16px; height: 16px; }
+.sr-fold-all { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: 13px var(--font-ui); white-space: nowrap; cursor: pointer; }
+.sr-fold-all:hover { background: var(--menu-hover); }
+.sr-fold-all .icon { width: 14px; height: 14px; color: var(--muted); }
+/* 底下的項目往右縮：編號對齊上層那一行「User Story」標籤的左邊（把手 18、箭頭 20、順序 18，間距各 8）。 */
+.sr-tree { --sr-indent: 40px; }
+.sr-tree.ordered { --sr-indent: 92px; }
+.sr-tree .sr-row { padding-left: var(--sr-indent); }
+.sr-tree.ordered .sr-row { padding-left: calc(var(--sr-indent) - 26px); }
+.sr-tree .sr-grand { padding-left: var(--sr-indent); }
 .sr-note-line { color: var(--muted); }
 .sr-error { color: var(--danger); }
 .sr-move-dialog { width: min(560px, calc(100vw - 32px)); }
@@ -464,6 +477,7 @@ kbd {
   .sr-tail { width: 100%; }
   .sr-grand .sr-tail { display: none; }
   .sr-when, .sr-note, .sr-slot { display: none; }
+  .sr-tree.ordered { --sr-indent: 56px; }
 }
 /* 寬度照「內容寬度」的設定（.issue-body），不要自己再限制。 */
 .today-page { padding: 4px 0 32px; font-family: var(--font-ui); }
