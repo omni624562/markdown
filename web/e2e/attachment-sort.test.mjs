@@ -142,14 +142,16 @@ test("附件篩選：只列出符合的、不收合；Esc 清掉；只有一個�
   await page.waitForFunction(() => document.querySelector(".ado-att-list.ado-att-clipped"));
   assert.equal(await s.locator(".ado-att-more").isVisible(), true);
   // 開始篩選的同一刻就不收合、按鈕也藏起來、蓋住的馬上可以點：不會多留一個畫面（在同一段程式裡打字、馬上看）。
+  // 篩選「.」每個附件都符合，比收合的上限多：照樣全部列出、不收合，原本蓋住的那幾個也恢復
+  // （符合的不到 8 個時本來就不會收合、也沒有蓋住的，看不出來）。
   const atOnce = await s.evaluate((el) => {
     const input = el.querySelector(".ado-att-filter");
-    input.value = "pdf";
+    input.value = ".";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     const rows = [...el.querySelectorAll(".ado-att-table tbody tr")].filter((tr) => !tr.hidden);
     return { more: el.querySelector(".ado-att-more").hidden, clipped: !!el.querySelector(".ado-att-clipped"), maxHeight: el.querySelector(".ado-att-list").style.maxHeight, inert: rows.filter((tr) => tr.inert).length, rows: rows.length };
   });
-  assert.deepEqual(atOnce, { more: true, clipped: false, maxHeight: "", inert: 0, rows: NAMES.filter((n) => n.endsWith(".pdf")).length });
+  assert.deepEqual(atOnce, { more: true, clipped: false, maxHeight: "", inert: 0, rows: NAMES.length });
   const filter = s.locator(".ado-att-filter");
   await filter.fill("xlsx");
   await s.locator(".ado-att-found:not([hidden])").waitFor();
@@ -164,6 +166,10 @@ test("附件篩選：只列出符合的、不收合；Esc 清掉；只有一個�
   assert.equal(await filter.inputValue(), "");
   await page.waitForFunction(() => document.querySelector(".ado-att-list.ado-att-clipped"));
   assert.equal((await visibleNames(page, ".ado-att-table tbody tr")).length, 8);
+  // 清掉篩選後「顯示其他 N 個附件」要回來：看得到，不只是文字還在（藏起來的元素一樣讀得到文字）。
+  const more = s.locator(".ado-att-more");
+  assert.equal(await more.isVisible(), true);
+  assert.equal((await more.textContent()).trim(), `顯示其他 ${NAMES.length - 8} 個附件`);
   // 點清單的一列：開啟那個附件（圖片放大）。
   await context.close();
 
