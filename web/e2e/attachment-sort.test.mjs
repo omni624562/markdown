@@ -55,6 +55,16 @@ const sec = (page) => page.locator('.ado-sec[data-kind="attachments"]');
 const visibleNames = (page, selector) =>
   page.locator(selector).evaluateAll((els) => els.filter((el) => !el.hidden && !el.closest("[inert]") && !el.inert).map((el) => el.querySelector(".ado-att-name").textContent));
 const byDate = [...ATTACHMENTS].sort((a, b) => b.created.localeCompare(a.created)).map((a) => a.name);
+/** 收合到哪裡要等下一個畫面才量（requestAnimationFrame）：等到看得到的附件是預期的那幾個，不要賭它已經套用。 */
+async function expectNames(page, selector, expected) {
+  const deadline = Date.now() + 5000;
+  let got = await visibleNames(page, selector);
+  while (JSON.stringify(got) !== JSON.stringify(expected) && Date.now() < deadline) {
+    await page.waitForTimeout(50);
+    got = await visibleNames(page, selector);
+  }
+  assert.deepEqual(got, expected);
+}
 
 test("附件很多：預設新到舊的卡片、收合成 2 列；排序、切成清單、展開都記在設定裡", async () => {
   const { page, context, errors } = await open({ desktop });
@@ -81,7 +91,7 @@ test("附件很多：預設新到舊的卡片、收合成 2 列；排序、切�
   assert.match(await head.locator(".ado-att-sort").textContent(), /排序：名稱（A → Z）/);
   // 名稱的順序照瀏覽器的語系（和 Node 不一定一樣）。
   const byName = await page.evaluate((names) => [...names].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })), NAMES);
-  assert.deepEqual(await visibleNames(page, ".ado-atts .ado-att"), byName.slice(0, cols * 2));
+  await expectNames(page, ".ado-atts .ado-att", byName.slice(0, cols * 2));
 
   // 展開：全部看得到，按鈕變成「收合」。
   await more.click();
@@ -128,6 +138,18 @@ test("附件篩選：只列出符合的、不收合；Esc 清掉；只有一個�
   await openItem(page);
   const s = sec(page);
   await s.locator("table.ado-att-table").waitFor();
+  // 還沒篩選：收合成 8 個，下面有「顯示其他 N 個附件」。
+  await page.waitForFunction(() => document.querySelector(".ado-att-list.ado-att-clipped"));
+  assert.equal(await s.locator(".ado-att-more").isVisible(), true);
+  // 開始篩選的同一刻就不收合、按鈕也藏起來、蓋住的馬上可以點：不會多留一個畫面（在同一段程式裡打字、馬上看）。
+  const atOnce = await s.evaluate((el) => {
+    const input = el.querySelector(".ado-att-filter");
+    input.value = "pdf";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    const rows = [...el.querySelectorAll(".ado-att-table tbody tr")].filter((tr) => !tr.hidden);
+    return { more: el.querySelector(".ado-att-more").hidden, clipped: !!el.querySelector(".ado-att-clipped"), maxHeight: el.querySelector(".ado-att-list").style.maxHeight, inert: rows.filter((tr) => tr.inert).length, rows: rows.length };
+  });
+  assert.deepEqual(atOnce, { more: true, clipped: false, maxHeight: "", inert: 0, rows: NAMES.filter((n) => n.endsWith(".pdf")).length });
   const filter = s.locator(".ado-att-filter");
   await filter.fill("xlsx");
   await s.locator(".ado-att-found:not([hidden])").waitFor();
