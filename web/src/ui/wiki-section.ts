@@ -325,6 +325,27 @@ export class WikiSection<W extends WikiInfo> {
       };
       walk(this.#scope());
       this.status.textContent = found.length ? t("找到 {n} 頁", { n: found.length }) : t("找不到符合的頁面");
+      // 只找了一部分（篩選了最上層頁面或「只看這裡」）而其他地方還有符合的：講清楚，並可以直接找整個 Wiki。
+      let everywhere = 0;
+      const count = (list: WikiTreePage[]) => {
+        for (const p of list) {
+          if (pageName(p.path).toLowerCase().includes(q)) everywhere++;
+          count(p.children);
+        }
+      };
+      count(this.pages);
+      if (everywhere > found.length) {
+        const all = document.createElement("button");
+        all.type = "button";
+        all.className = "btn btn-small wiki-search-all";
+        all.textContent = t("找整個 Wiki（{n} 頁）", { n: everywhere });
+        all.addEventListener("click", () => {
+          this.#prefs.shown = [];
+          this.setRoot(null);
+        });
+        this.status.textContent = found.length ? t("目前的範圍裡找到 {n} 頁", { n: found.length }) : t("目前的範圍裡找不到符合的頁面");
+        this.status.append(" ", all);
+      }
       this.#list.replaceChildren(...found.slice(0, MAX_RESULTS).map((p) => this.#row(p, 0, true)));
       this.#rove();
       this.#renderContent(raw);
@@ -563,7 +584,11 @@ export class WikiSection<W extends WikiInfo> {
   #rove(active?: HTMLButtonElement): void {
     const buttons = [...this.#list.querySelectorAll<HTMLButtonElement>(".wiki-page")];
     const target = active ?? buttons.find((b) => b.getAttribute("aria-current") === "true") ?? buttons[0];
-    for (const b of buttons) b.tabIndex = b === target ? 0 : -1;
+    for (const b of buttons) {
+      b.tabIndex = b === target ? 0 : -1;
+      // 列上的小按鈕（新增子頁面、下載、釘選）也只有這一列的在 Tab 順序裡，不然每一列多三站，要按幾百次才出得去。
+      for (const extra of b.closest(".wiki-row")?.querySelectorAll<HTMLButtonElement>(".wiki-add, .wiki-pin") ?? []) extra.tabIndex = b === target ? 0 : -1;
+    }
   }
 
   focusPage(path: string): void {

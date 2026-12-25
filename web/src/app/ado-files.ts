@@ -18,7 +18,7 @@ import { isWikiShortcut } from "../wiki-shortcuts.ts";
 import { wikiPageLink, pageName, flattenPages } from "../wiki-text.ts";
 import { attachmentFolder } from "./folder-list.ts";
 import { reportError } from "./git-actions.ts";
-import { insertAtCursor } from "./image-paste.ts";
+import { insertLinkIntoDoc } from "./insert-link.ts";
 import { anchorItems, closeItemsWhere, itemSlot, openItem, openNextBeside, tabOrder } from "./item-tabs.ts";
 import { forgetListCopies, withOfflineCopy } from "./offline-copies.ts";
 import { adoMe, wikiCheckedAt, wikiNewer, renderWikiBar } from "./wiki-edit.ts";
@@ -228,8 +228,7 @@ export function showRepoFile(link: RepoFileLink, owner?: { id: number; project: 
       return files ? `${block}\n\n${files}` : block;
     },
     insertLink: () => {
-      insertAtCursor(wikiPageLink(link.name, webUrl));
-      announce(t("已插入「{name}」的連結", { name: link.name }));
+      insertLinkIntoDoc(wikiPageLink(link.name, webUrl), link.name);
     },
     edit: link.kind === "attachment" && owner ? () => void editAttachment(owner, link.url).catch(reportError) : undefined,
     decorate: listed?.decorate,

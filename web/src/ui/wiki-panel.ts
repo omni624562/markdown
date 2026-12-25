@@ -335,7 +335,7 @@ export class WikiPanel<W extends WikiInfo> {
       if (seq !== this.#seq) return;
       this.#wikis = wikis;
       this.#retry = null;
-      this.#status.textContent = wikis.length ? "" : t("這個集合裡沒有 Wiki");
+      this.#status.textContent = wikis.length ? "" : t("這個組織（或集合）還沒有任何 Wiki");
       // 等著要標出的頁面在沒勾的 Wiki：先加進來（不存，下次打開還是原本勾的）。
       const saved = this.#sections.length ? this.#sections.map((s) => s.wiki.id) : this.#h.load();
       const ids = pickWikis(wikis, saved, this.#pendingReveal?.wiki ?? null);

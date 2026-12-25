@@ -793,6 +793,8 @@ export class IssueView {
       this.#externalBtn.replaceChildren(icon(external.icon));
     }
     this.#pane.dataset.sourceName = source.origin.text;
+    // 這一區的名稱照正在看的內容（Wiki 頁面、Sprint 進度…），不是一律叫「工作項目內容」。
+    this.#pane.setAttribute("aria-label", source.origin.kind === "ado" ? t("工作項目內容") : source.origin.kind === "wiki" ? t("Wiki 頁面內容") : source.origin.text || t("工作項目內容"));
     if (source.origin.editable) this.#pane.dataset.editable = "true";
     else delete this.#pane.dataset.editable;
     // 換內容時標頭的標題直接藏起來，不要淡出：淡出的那一下已經換成新分頁的標題，看起來像閃了一下。

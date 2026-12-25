@@ -245,6 +245,8 @@ export function setWikiRight(on: boolean): void {
   if (on && !app.rightOutlineShown) setRightOutline(true);
   else app.applyLayout();
   if (on && !wikiPlacedRight()) toast(t("視窗寬一點時 Wiki 才會放在右側（現在先留在左邊）。"));
+  // 移過去之後直接顯示 Wiki 那一頁：不然右側還停在大綱，樹狀目錄像是不見了。
+  else if (on) selectRightTab("wiki");
   if (!on) showPanel("wiki");
 }
 

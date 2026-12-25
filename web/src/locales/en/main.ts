@@ -72,7 +72,8 @@ export const main: Record<string, Translation> = {
   "開啟資料夾或切換專案": "Open a Folder or Switch Projects",
 
   // 工作項目
-  "已插入「#{id}」的連結": "Inserted a link to \"#{id}\".",
+  "已把「{label}」的連結插入「{doc}」": "Inserted a link to \"{label}\" into \"{doc}\".",
+  "去看看": "Show me",
   "找到 {n} 個工作項目": ["{n} work item found", "{n} work items found"],
   "{n} 個指派給你、還沒結束的工作項目": "{n} open work items assigned to you",
   "找不到符合的工作項目": "No matching work items",
@@ -791,8 +792,8 @@ export const main: Record<string, Translation> = {
   "這一版和目前的內容相同。": "This version is the same as the current content.",
   "Wiki：頁面的修改紀錄…": "Wiki: Page History…",
   "從程式碼儲存庫發佈的 Wiki 要在儲存庫裡新增 Markdown 檔（用 Git 提交）。": "For a wiki published from a code repository, add a Markdown file to the repository (commit it with Git).",
-  "新頁面會放在「{name}」底下。": "The new page will go under “{name}”.",
-  "新頁面會放在 Wiki 的最上層。": "The new page will go at the top level of the wiki.",
+  "新頁面會放在「{wiki}」的「{name}」底下。": "The new page will go under “{name}” in “{wiki}”.",
+  "新頁面會放在「{wiki}」的最上層。": "The new page will go at the top level of “{wiki}”.",
   "請輸入頁面標題。": "Enter a page title.",
   "頁面標題不能有 /、\\、#。": "Page titles can't contain /, \\, or #.",
   "頁面標題不能以「.」開頭或結尾。": "Page titles can't start or end with “.”.",
