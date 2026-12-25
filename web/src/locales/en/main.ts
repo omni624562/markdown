@@ -626,7 +626,7 @@ export const main: Record<string, Translation> = {
   "所有專案": "All Projects",
   "搜尋標題、內容或 #編號": "Search titles, content, or #ID",
   "{n} 個符合篩選條件的工作項目": "{n} work items match the filters",
-  "{n} 個符合篩選條件的工作項目（只列最近更新的）": "{n} work items match the filters (most recently updated only)",
+  "{n} 個最近更新的，還有更多沒列出來": "{n} most recently updated; more are not listed",
   "沒有符合篩選條件的工作項目": "No work items match the filters.",
   "人": "Person",
   "我建立的": "Created by Me",
