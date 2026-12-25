@@ -94,3 +94,16 @@ test("還沒建立就關分頁、按「捨棄」：先問；取消就留著，�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("草稿：正在填標題時按 Esc 不會離開這個分頁", async () => {
+  const { page, context, errors } = await open({ desktop: desktop() });
+  const draft = await openDraft(page);
+  await draft.locator(".wi-draft-title").focus();
+  await page.keyboard.type("改一下");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  assert.equal(await draft.isVisible(), true, "草稿還在畫面上");
+  assert.match(await draft.locator(".wi-draft-title").inputValue(), /改一下/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
