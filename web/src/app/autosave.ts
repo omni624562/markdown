@@ -88,6 +88,8 @@ export async function autoSaveNow(): Promise<void> {
 export function markSaved(doc: Doc, text: string): void {
   if (doc === app.active) {
     app.setBaseline(text, true);
+    // 狀態列跟著更新：存回 Wiki、存回附件之後不能還寫著「尚未存回…」（按它又會再存一次）。
+    renderSaveState();
     return;
   }
   doc.baseline = app.hash(text);
