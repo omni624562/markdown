@@ -57,6 +57,7 @@ export async function resolveMergeConflict(path: string, theirs: string): Promis
     hint: t("每一段選「採用遠端」或「保留本機」，處理完存檔，再到原始碼控制按「完成合併」"),
     acceptLabel: t("採用遠端"),
     rejectLabel: t("保留本機"),
+    other: true,
   });
   if (!started) toast(t("這個檔案已經處理好了，存檔後按「完成合併」。"));
   showPanel("git", false);

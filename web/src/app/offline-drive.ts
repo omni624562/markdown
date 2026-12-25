@@ -123,6 +123,7 @@ export async function resolveConflict(name: string, diskText: string): Promise<v
       hint: t("逐段選擇要採用哪個版本，全部處理完會自動存檔。"),
       acceptLabel: wiki || isRemote(app.cur.fileHandle?.path) ? t("採用伺服器版本") : t("採用磁碟版本"),
       rejectLabel: t("保留我的版本"),
+      other: true,
       onFinish: () => void app.save(false, true).catch(reportError),
     });
     if (!started) await app.save(false, true);

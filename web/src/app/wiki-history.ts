@@ -132,6 +132,7 @@ async function compareWikiRevision(target: WikiHistoryTarget & { wiki: AdoWiki |
     hint: t("「採用這一版」會把那一段換回那時的內容，可以用 Ctrl+Z 復原；處理完按 Ctrl+S 存回 Wiki"),
     acceptLabel: t("採用這一版"),
     rejectLabel: t("保留目前"),
+    other: true,
   });
   if (!started) toast(t("這一版和目前的內容相同。"));
 }

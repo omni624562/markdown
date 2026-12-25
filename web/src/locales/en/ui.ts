@@ -435,6 +435,8 @@ export const ui: Record<string, Translation> = {
   "這一段採用新的內容": "Use the new content for this chunk",
   "這一段維持原本的內容": "Keep the original content for this chunk",
   "還有 {n} 處差異": ["{n} change left", "{n} changes left"],
+  "還有 {n} 處差異沒有決定": ["{n} difference is still undecided", "{n} differences are still undecided"],
+  "沒有決定的地方，要用哪一邊的內容存檔？": "Which side should be saved for the undecided parts?",
   "全部{label}": "{label} (All)",
   // symbol-picker.ts
   "插入符號": "Insert Symbol",
