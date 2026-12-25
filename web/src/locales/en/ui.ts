@@ -1566,7 +1566,6 @@ export const ui: Record<string, Translation> = {
   "找不到專案：請先在「設定 → Azure DevOps」選預設專案": "No project found: choose a default project in Settings → Azure DevOps",
   "「{project}」沒有團隊，看不到 Sprint": "“{project}” has no teams, so there are no Sprints",
   "選取 {id}": "Select {id}",
-  "在 oMarker 裡打開": "Open in oMarker",
   "{n} 天沒更新": "No update for {n} days",
   "改狀態": "Change state",
   "找不到「{kind}」完成的狀態": "Couldn’t find a done state for “{kind}”",
