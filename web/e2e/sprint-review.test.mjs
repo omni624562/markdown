@@ -298,14 +298,21 @@ test("Sprint 進度：沒有說明的（上層、Feature、已經完成的也算
   await notice.locator(".notif-open").click();
   await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
   assert.equal(await view.locator('.sr-summary .sr-chip[data-warning="nodesc"] b').textContent(), "5");
-  // Story 的那張卡：上面一行是它所屬的 Feature；Feature、Story、各列都標出「沒有說明」。
+  // Story 的那張卡：它所屬的 Feature 是卡片上面的小標題（不在卡片裡）；Feature、Story、各列都標出「沒有說明」。
   const card = view.locator('.sr-card[data-id="500"]');
-  assert.match(await card.locator(".sr-grand").textContent(), /Feature#400結帳體驗沒有說明/);
+  assert.equal(await card.locator(".sr-grand").count(), 0, "Feature 不在卡片裡");
+  const feature = view.locator('.sr-grand[data-id="400"]');
+  assert.equal(await feature.textContent(), "Feature#400結帳體驗1 個 User Story沒有說明");
+  assert.equal(await feature.evaluate((el) => el.nextElementSibling.dataset.id), "500", "小標題就在卡片上面");
+  // 小標題從卡片的左邊開始，左邊不留空白。
+  const lefts = await page.evaluate(() => ["400", "500"].map((id, i) => Math.round(document.querySelector(i ? `.sr-card[data-id="${id}"]` : `.sr-grand[data-id="${id}"] .sr-kind`).getBoundingClientRect().left)));
+  assert.ok(lefts[0] - lefts[1] <= 12, `Feature 的標籤靠左：${lefts}`);
   assert.equal(await card.locator(".sr-card-head .sr-note.desc").count(), 1);
   assert.equal(await card.locator('.sr-row[data-id="501"] .sr-note.desc').count(), 1, "已經完成的也算");
   assert.equal(await card.locator('.sr-row[data-id="502"] .sr-note.desc').count(), 0);
   // 上層、Feature、各列的「沒有說明」在同一欄，上下對齊。
-  const rights = await card.locator(".sr-slot.desc").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)));
+  const rights = await view.locator('.sr-grand[data-id="400"] .sr-slot.desc, .sr-card[data-id="500"] .sr-slot.desc').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)));
+  assert.ok(rights.length >= 4);
   assert.equal(new Set(rights).size, 1, `沒有對齊：${rights}`);
   await view.locator('.sr-summary .sr-chip[data-warning="nodesc"]').click();
   await page.waitForFunction(() => document.querySelector(".sr-nodesc"));
@@ -539,9 +546,9 @@ test("沒有子項目在這個 Sprint 的 Story 自己一張卡片：排在 Back
   const solo = (id) => view.locator(`.sr-card[data-id="${id}"]`);
   assert.deepEqual(await view.locator(".sr-solo").evaluateAll((l) => l.map((c) => c.dataset.id)), ["530", "540"]);
   for (const id of [530, 540]) {
-    // 沒有東西可以展開：沒有箭頭、沒有進度、底下沒有列；上面那一行是它的 Feature。
+    // 沒有東西可以展開：沒有箭頭、沒有進度、底下沒有列；它的 Feature 是卡片上面的小標題。
     assert.equal(await solo(id).locator(".sr-fold, .sr-progress, .sr-rows, .sr-close").count(), 0, String(id));
-    assert.equal(await solo(id).locator(".sr-grand").textContent(), "Feature#600搜尋與報表");
+    assert.equal(await solo(id).evaluate((c) => c.previousElementSibling.textContent), "Feature#600搜尋與報表1 個 User Story");
     assert.equal(await solo(id).locator(".sr-note.quiet").textContent(), "這個 Sprint 沒有子項目");
     assert.equal(await solo(id).locator(".sr-note.quiet").getAttribute("title"), "這個 Sprint 裡沒有它的子項目，照 User Story 自己的狀態算一件");
   }
@@ -606,7 +613,7 @@ test("自己一張卡片的 Story：完成的畫掉；沒有上層的 Story 也�
   assert.deepEqual(await cardIds(view), ["500", "540", "510", "530", "-"]);
   assert.deepEqual(await view.locator(".sr-solo").evaluateAll((l) => l.map((c) => [c.dataset.id, c.classList.contains("done"), c.querySelectorAll(".sr-grand").length])), [
     ["540", false, 0],
-    ["530", true, 1],
+    ["530", true, 0],
   ]);
   assert.match(await view.locator('.sr-card[data-id="530"] .sr-parent .sr-title').evaluate((e) => getComputedStyle(e).textDecorationLine), /line-through/);
   assert.equal(await view.locator('.sr-card:not([data-id]) .sr-row[data-id="520"]').count(), 1);

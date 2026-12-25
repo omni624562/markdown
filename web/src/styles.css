@@ -428,8 +428,20 @@ kbd {
 .sr-note.desc { display: inline-flex; align-items: center; gap: 4px; background: light-dark(#f1ecfa, rgba(180, 150, 240, 0.16)); color: light-dark(#6a3fb0, #c8b4f2); }
 .sr-note.desc .icon { width: 12px; height: 12px; }
 .sr-chip[data-warning="nodesc"] b { color: light-dark(#6a3fb0, #c8b4f2); }
-.sr-grand { display: flex; align-items: center; gap: 8px; padding: 8px 12px 0; font-size: 12.5px; color: var(--muted); }
+/* Feature：卡片外面的小標題；左右和卡片裡的內容對齊（卡片的邊框 1px + 內距），右邊的欄位才會和各列同一欄。 */
+.sr-grand { display: flex; align-items: center; gap: 8px; margin: 16px 0 6px; padding: 0 13px 0 9px; font-size: 12.5px; color: var(--muted); }
+.sr-grand:first-child { margin-top: 4px; }
+.sr-grand .sr-open { flex: 0 1 auto; padding: 0; font-size: 13px; }
 .sr-grand .sr-title { font-weight: 600; color: var(--fg); }
+.sr-grand .sr-kind { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.sr-grand-count { flex: none; white-space: nowrap; }
+/* 分隔線畫到最右邊；文字與「沒有說明」蓋在線上（底色和頁面一樣）。 */
+.sr-grand { position: relative; }
+.sr-grand::after { position: absolute; top: 50%; right: 0; left: 9px; border-top: 1px solid var(--border); content: ""; }
+.sr-grand > :is(.sr-open, .sr-grand-count, span:first-child), .sr-grand .sr-slot:not(:empty) { position: relative; z-index: 1; background: var(--bg); }
+.sr-grand > :is(.sr-grand-count, span:first-child) { padding-right: 8px; }
+.sr-grand-rule { flex: 1; min-width: 12px; }
+.sr-grand.none { padding-left: 9px; }
 .sr-kind-head { padding: 10px 12px 2px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .sr-kind-head + .sr-rows { border-top: 0; }
 .sr-nodesc .sr-rows + .sr-kind-head { border-top: 1px solid var(--border); }
@@ -487,7 +499,6 @@ kbd {
 .sr-tree.ordered .sr-card-head > :is(.sr-grip, .sr-grip-space, .sr-fold, .sr-fold-space) { margin-right: -4px; }
 .sr-tree .sr-row { padding-left: var(--sr-indent); }
 .sr-tree.ordered .sr-row { padding-left: 26px; }
-.sr-tree .sr-grand { padding-left: var(--sr-indent); }
 .sr-note-line { color: var(--muted); }
 .sr-error { color: var(--danger); }
 /* 正在存：卡片先淡掉、不能再點，存好重畫之後恢復。 */

@@ -466,7 +466,28 @@ function storyList(ctx: Ctx): HTMLElement[] {
   // 可以排先後的上層（沒有上層的那一組固定在最後）：卡片與它的位置看哪個項目，先後一樣。
   const placed: HTMLElement[] = [];
   const anchors = ctx.summary.groups.map((g) => g.anchor).filter((a): a is number => a !== null);
-  for (const g of ctx.summary.groups) {
+  const groups = ctx.summary.groups;
+  for (const [index, g] of groups.entries()) {
+    // Feature 是卡片外面的小標題（Feature → 上層的卡片 → 各列，三層分開）：連續幾張卡片同一個 Feature 只寫一次；
+    // 順序照原本的，不重排。前面有 Feature、這一張沒有時寫「沒有 Feature」，才看得出不屬於上面那一個。
+    const before = groups[index - 1]?.grand?.id;
+    if (g.grand && g.grand.id !== before) {
+      const f = g.grand;
+      let end = index;
+      while (groups[end + 1]?.grand?.id === f.id) end++;
+      const under = groups.slice(index, end + 1).flatMap((x) => (x.parent ? [x.parent.kind] : []));
+      const line = el("div", "sr-grand");
+      line.dataset.id = String(f.id);
+      const open = button("sr-open", "", () => void openWorkItemById(f.id));
+      open.append(el("span", "sr-kind", f.kind), el("span", "sr-id", `#${f.id}`), el("span", "sr-title", f.title));
+      const count = el("span", "sr-grand-count", new Set(under).size === 1 ? t("{n} 個 {kind}", { n: under.length, kind: under[0] }) : t("{n} 個", { n: under.length }));
+      line.append(open, count, el("span", "sr-grand-rule"), ...descColumn(f, ctx), el("span", "sr-tail"));
+      cards.push(line);
+    } else if (!g.grand && before !== undefined) {
+      const line = el("div", "sr-grand none");
+      line.append(el("span", "", t("沒有 Feature")), el("span", "sr-grand-rule"));
+      cards.push(line);
+    }
     const card = el("section", reorder ? "sr-card sr-tree ordered" : "sr-card sr-tree");
     const head = el("div", "sr-card-head");
     const fold = groupFold(g, ctx);
@@ -483,15 +504,6 @@ function storyList(ctx: Ctx): HTMLElement[] {
       head.append(arrow, el("span", "sr-order", String(placed.length)));
     } else if (reorder) head.append(el("span", "sr-grip-space"), arrow, el("span", "sr-order-space"));
     else head.append(arrow);
-    if (g.grand) {
-      // 上層所屬的 Feature：一行小字，點了打開。
-      const f = g.grand;
-      const line = el("div", "sr-grand");
-      const open = button("sr-open", "", () => void openWorkItemById(f.id));
-      open.append(el("span", "sr-kind", f.kind), el("span", "sr-id", `#${f.id}`), el("span", "sr-title", f.title));
-      line.append(open, ...descColumn(f, ctx), el("span", "sr-tail"));
-      card.append(line);
-    }
     if (g.parent) {
       const p = g.parent;
       card.dataset.id = String(p.id);
