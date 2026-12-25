@@ -490,6 +490,8 @@ kbd {
 .sr-tree .sr-grand { padding-left: var(--sr-indent); }
 .sr-note-line { color: var(--muted); }
 .sr-error { color: var(--danger); }
+/* 正在存：卡片先淡掉、不能再點，存好重畫之後恢復。 */
+.sr-page.sr-saving :is(.sr-card, .sr-summary, .sr-toolbar, .sr-move) { opacity: 0.6; pointer-events: none; }
 .sr-move-dialog { width: min(560px, calc(100vw - 32px)); }
 .sr-move-list { display: flex; flex-direction: column; max-height: min(50vh, 420px); overflow: auto; margin: 8px 0 14px; border: 1px solid var(--border); border-radius: 8px; }
 .sr-move-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 14px; cursor: pointer; }
@@ -3177,6 +3179,7 @@ button.git-info:disabled { cursor: default; }
 .multi-select-caption { flex: none; padding: 8px 12px 2px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .multi-select-search { flex: none; margin: 6px 6px 2px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--fg); font: 12.5px var(--font-ui); }
 .multi-select-list { flex: 1 1 auto; min-height: 0; padding: 2px 4px 4px; overflow-y: auto; }
+.multi-select-status { display: flex; gap: 8px; align-items: center; padding: 6px 10px; color: var(--muted); font-size: 12.5px; }
 .multi-select-item { display: flex; gap: 8px; align-items: center; min-height: 28px; padding: 0 8px; border-radius: 5px; font-size: 13px; cursor: pointer; }
 .multi-select-item[hidden] { display: none; }
 .multi-select-item:hover { background: var(--active-line); }

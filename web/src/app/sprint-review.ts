@@ -915,8 +915,8 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
   if (ctx && folds.length > 1) tools.append(el("span", "sr-sep"), foldAll(folds, ctx.rerender));
   row2.append(tools);
   // 篩選「要注意的」時用下面那一列的按鈕（移勾選的），上面不再放一個一樣的。
-  if (ctx?.next && !view.filter)
-    row2.append(moveButton(ctx, () => ctx.summary.warnings.open, true));
+  // 沒有還沒完成的就不放（沒有東西可以移）。
+  if (ctx?.next && !view.filter && ctx.summary.warnings.open.length) row2.append(moveButton(ctx, () => ctx.summary.warnings.open, true));
   head.append(row2);
   return head;
 }
@@ -1032,7 +1032,8 @@ function draw(body: HTMLElement): void {
   page.dataset.pageHero = "";
   body.replaceChildren(page);
   const redraw = () => draw(body);
-  page.append(header(null, null, redraw), el("p", "sr-note-line", t("讀取中…")));
+  // 標題下面已經寫「讀取中…」，這裡不再寫一次。
+  page.append(header(null, null, redraw));
   let scope: Scope | null = null;
   let loaded: Loaded | null = null;
   // 換了區域：重新向伺服器查（只查選的區域，見 ado_sprint_items）。
@@ -1063,6 +1064,11 @@ function draw(body: HTMLElement): void {
       reload: () => void fetchItems(),
       reorder: loaded.data.ranks?.length && !loaded.data.truncated && view.who === "all" ? (order, moved) => void reorder(order, moved) : null,
       update: async (items, change, step) => {
+        // 存的時候整頁先淡掉、不能再點（伺服器慢時連點兩次會送兩次），標題旁寫「儲存中…」。
+        if (page.classList.contains("sr-saving")) return;
+        page.classList.add("sr-saving");
+        page.setAttribute("aria-busy", "true");
+        setSync(page, { text: t("儲存中…"), error: false });
         const failed: string[] = [];
         for (const [i, w] of items.entries()) {
           step?.(i + 1);
@@ -1072,6 +1078,8 @@ function draw(body: HTMLElement): void {
             failed.push(t("{id}：{reason}", { id: w.id, reason: errorMessage(e) }));
           }
         }
+        page.classList.remove("sr-saving");
+        page.removeAttribute("aria-busy");
         if (failed.length) toast(t("改好 {ok} 個，{fail} 個沒改成：{details}", { ok: items.length - failed.length, fail: failed.length, details: failed.join(t("；")) }), { tone: "error", duration: 15000 });
         else announce(t("已修改 {n} 個工作項目", { n: items.length }));
         void workItemsPanel?.refresh(true);
@@ -1105,7 +1113,9 @@ function draw(body: HTMLElement): void {
       setSync(page, { text: t("更新失敗，顯示的是 {time} 的資料：{reason}", { time: timeText(savedAt), reason: errorMessage(e) }), error: true });
       return;
     }
-    page.replaceChildren(header(null, scope, redraw), el("p", "sr-note-line sr-error", errorMessage(e)));
+    const line = el("p", "sr-note-line sr-error", t("讀不到 Sprint 的資料：{reason}", { reason: errorMessage(e) }));
+    line.append(" ", button("btn btn-small load-retry", t("重試"), redraw));
+    page.replaceChildren(header(null, scope, redraw), line);
   };
 
   /** 調整順序：先照新的先後顯示，存好之後可以復原；沒存成就放回原位。一次做一個。 */

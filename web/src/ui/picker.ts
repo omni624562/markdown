@@ -73,6 +73,8 @@ export class Picker<T> {
   #list: HTMLUListElement;
   #opts: PickerOptions<T>;
   #items: T[] = [];
+  /** 剛打開、還沒畫過這一次的結果。 */
+  #fresh = false;
   #active = 0;
   #seq = 0;
   #tips: HTMLElement;
@@ -134,6 +136,7 @@ export class Picker<T> {
 
   open(initial = ""): void {
     if (this.#dialog.open) return;
+    this.#fresh = true;
     this.#input.value = initial;
     this.#renderTips();
     void this.#refresh();
@@ -199,11 +202,33 @@ export class Picker<T> {
       if (shown) this.#render(list, true);
       else late = list;
     };
-    const items = await this.#opts.query(this.#input.value, more);
+    const fresh = this.#fresh;
+    this.#fresh = false;
+    const pending = this.#opts.query(this.#input.value, more);
+    let items: T[];
+    if (pending instanceof Promise) {
+      // 剛打開、要等伺服器：上一次的結果先清掉，等一下子還沒到就寫「讀取中…」（不要一片空白）；
+      // 讀不到就在清單裡講，不要留著空的對話框。
+      if (fresh) this.#list.replaceChildren();
+      const timer = fresh ? window.setTimeout(() => seq === this.#seq && this.#note(t("讀取中…")), 150) : 0;
+      try {
+        items = await pending;
+      } catch (e) {
+        if (seq === this.#seq) this.#note(t("讀不到：{error}", { error: e instanceof Error ? e.message : String(e) }));
+        return;
+      } finally {
+        clearTimeout(timer);
+      }
+    } else items = pending;
     if (seq !== this.#seq) return; // 已經有更新的查詢
     this.#render(items, false);
     shown = true;
     if (late) this.#render(late, true);
+  }
+
+  /** 清單換成一行說明（讀取中、讀不到）。 */
+  #note(text: string): void {
+    this.#list.replaceChildren(Object.assign(document.createElement("li"), { className: "palette-empty", textContent: text }));
   }
 
   /** 畫出清單；`keep` 時（補上慢的結果）選取的項目不變。 */

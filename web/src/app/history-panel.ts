@@ -82,15 +82,31 @@ export async function refreshHistory(): Promise<void> {
   // 先顯示讀取中（保留上一次的清單，換檔案時才清空），兩種歷史一起讀。
   if (el.dataset.path !== path) el.replaceChildren(note(t("讀取中…")));
   el.dataset.path = path;
+  // 讀不到不能當成「沒有歷史」：記下來，下面寫出來並給「重試」。
+  let failed = false;
+  const miss = <T>(): T[] => ((failed = true), []);
   const [versions, commits] = await Promise.all([
-    desktop.historyList(path).catch(() => [] as FileVersion[]),
-    repo ? desktop.gitFileHistory(path).catch(() => [] as FileCommit[]) : Promise.resolve([] as FileCommit[]),
+    desktop.historyList(path).catch(() => miss<FileVersion>()),
+    repo ? desktop.gitFileHistory(path).catch(() => miss<FileCommit>()) : Promise.resolve([] as FileCommit[]),
   ]);
   if (seq !== loading || app.cur.fileHandle?.path !== path) return;
   const items: Item[] = [
     ...(versions ?? []).map((version) => ({ at: version.id, kind: "save" as const, version })),
     ...(commits ?? []).map((commit) => ({ at: commit.time * 1000, kind: "commit" as const, commit })),
   ].sort((a, b) => b.at - a.at);
+  const retry = () => {
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-small load-retry" });
+    b.append(icon("refresh-cw"), t("重試"));
+    b.addEventListener("click", () => {
+      delete el.dataset.path;
+      void refreshHistory();
+    });
+    return b;
+  };
+  if (!items.length && failed) {
+    el.replaceChildren(note(t("讀不到這個檔案的歷史。")), retry());
+    return;
+  }
   if (!items.length) {
     el.replaceChildren(note(repo ? t("這個檔案還沒有存檔的版本或提交。存檔時會自動保存版本。") : t("這個檔案還沒有版本紀錄。存檔時會自動保存。")));
     return;
@@ -99,6 +115,7 @@ export async function refreshHistory(): Promise<void> {
   list.className = "history-list";
   for (const item of items) list.append(row(path, item));
   el.replaceChildren(Object.assign(document.createElement("p"), { className: "history-hint", textContent: t("點一下和現在的內容比較") }), list);
+  if (failed) el.prepend(note(t("有一部分歷史讀不到，下面可能不完整。")), retry());
 }
 
 function note(text: string): HTMLElement {

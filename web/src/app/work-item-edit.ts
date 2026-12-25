@@ -55,6 +55,8 @@ export interface WorkItemEditHooks {
 /** 已經讀到的清單（選單打開時直接用；還沒讀到時先顯示「讀取中…」）。 */
 interface Loaded<T> {
   value: T | null;
+  /** 上一次沒讀到（選單裡寫出來、可以重試，不要一直停在「讀取中…」）。 */
+  failed?: boolean;
   load(): Promise<T>;
 }
 
@@ -63,10 +65,12 @@ function lazy<T>(get: () => Promise<T>): Loaded<T> {
   const box: Loaded<T> = {
     value: null,
     load() {
+      if (!pending) box.failed = false;
       pending ??= get().then(
         (v) => (box.value = v),
         (e: unknown) => {
           pending = null;
+          box.failed = true;
           throw e;
         },
       );
@@ -92,10 +96,10 @@ function chipMenu(chip: HTMLElement, id: string, label: string, entries: () => M
   chip.replaceWith(button);
   // 重畫時舊的選單還在：先拿掉（連標籤名稱一起找，內文裡標題的 id 可能和它一樣）。
   document.querySelector(`div#${id}-popover`)?.remove();
-  const list: MenuEntry[] = [];
-  const menu = setupMenu(button, null, list);
-  // 點的時候（打開選單之前）產生項目。
-  button.addEventListener("click", () => list.splice(0, list.length, ...entries()));
+  // 選單打開的那一刻才產生項目：清單在按下去到打開之間讀到（或沒讀到）也是最新的。
+  const menu = setupMenu(button, null, entries);
+  // 上次沒讀到清單的話，再打開就重讀一次。
+  button.addEventListener("click", () => prefetch?.());
   if (prefetch) {
     button.addEventListener("pointerenter", prefetch, { once: true });
     button.addEventListener("focus", prefetch, { once: true });
@@ -103,7 +107,6 @@ function chipMenu(chip: HTMLElement, id: string, label: string, entries: () => M
   // 讀取中的清單讀到之後，選單開著就重新打開一次（換成完整的項目）。
   button.addEventListener("ado-refresh-menu", () => {
     if (!menu.matches(":popover-open")) return;
-    list.splice(0, list.length, ...entries());
     menu.hidePopover();
     menu.showPopover();
   });
@@ -114,14 +117,16 @@ function chipMenu(chip: HTMLElement, id: string, label: string, entries: () => M
 function refreshWhenLoaded<T>(data: Loaded<T>, button: () => HTMLElement | null): () => void {
   return () => {
     if (data.value) return;
-    void data
-      .load()
-      .then(() => button()?.dispatchEvent(new Event("ado-refresh-menu")))
-      .catch(() => {});
+    // 沒讀到也通知：開著的選單把「讀取中…」換成「讀不到」。
+    const tell = () => button()?.dispatchEvent(new Event("ado-refresh-menu"));
+    void data.load().then(tell, tell);
   };
 }
 
-const loading = (): MenuEntry => ({ label: t("讀取中…"), icon: "loader", run: () => {} });
+const loading = (data?: Loaded<unknown>): MenuEntry =>
+  data?.failed
+    ? { label: t("讀不到清單，按一下重試"), icon: "refresh-cw", run: () => void data.load().catch(() => {}) }
+    : { label: t("讀取中…"), icon: "loader", run: () => {} };
 
 /** 在工作項目的內容（已經整理成標題、小標籤、卡片）上加上修改的方式。重畫之後要再呼叫一次。 */
 export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: { states: Loaded<string[]>; iterations: Loaded<Iteration[]> }): void {
@@ -157,7 +162,7 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
               void h.apply({ state: s }, t("已把狀態改成「{state}」", { state: s }));
             },
           })),
-          ...(states.value ? [] : [loading()]),
+          ...(states.value ? [] : [loading(states)]),
           "-",
           { label: t("狀態變化…"), icon: "history", run: () => void showStateGraph() },
         ];
@@ -232,7 +237,7 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
       "Sprint",
       () => {
         const list = its.value;
-        if (!list) return [loading()];
+        if (!list) return [loading(its)];
         const current = d()?.iteration ?? "";
         const entry = (o: { path: string; label: string; current: boolean }): MenuEntry => {
           const name = o.label || t("（不放在任何 Sprint）");
