@@ -414,5 +414,6 @@ export async function saveWikiPage(text: string, force: boolean): Promise<{ name
   app.persistSession();
   app.renderTabs();
   renderWikiBar();
-  announce(t("已存回 Wiki 頁面「{name}」", { name: pageName(target.path) }));
+  // 存回伺服器是大家都看得到的動作：畫面上要看得出存好了（通知也會念給螢幕閱讀器聽）。
+  toast(t("已存回 Wiki 頁面「{name}」", { name: pageName(target.path) }), { tone: "success" });
 }

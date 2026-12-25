@@ -11,7 +11,7 @@ import { t } from "../i18n.ts";
 import { notTextReason } from "../kinds.ts";
 import { kindFromFileName } from "../../pkg/md_wasm.js";
 import { saveDraft } from "../session.ts";
-import { announce, toast } from "../ui/toast.ts";
+import { toast } from "../ui/toast.ts";
 import { openAttachment, showRepoFile } from "./ado-files.ts";
 import { replaceAttachment } from "./attachment-sheet.ts";
 import { markSaved } from "./autosave.ts";
@@ -75,7 +75,7 @@ export async function saveAttachmentDoc(text: string): Promise<void> {
   markSaved(doc, text);
   app.persistSession();
   app.renderTabs();
-  announce(t("已存回附件「{name}」", { name: a.name }));
+  toast(t("已存回附件「{name}」", { name: a.name }), { tone: "success" });
 }
 
 /** 結束修改：關掉編輯的分頁（還沒存的修改先問），在同一個位置換回閱讀這個附件。 */
