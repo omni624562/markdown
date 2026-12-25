@@ -9,7 +9,7 @@ import { t } from "../i18n.ts";
 import { type MenuEntry, setupMenu } from "../ui/menu.ts";
 import { icon } from "../ui/icons.ts";
 import { choose } from "../ui/choice.ts";
-import { announce } from "../ui/toast.ts";
+import { announce, toast } from "../ui/toast.ts";
 import { shortcutHue, shortcutInitial } from "../wiki-shortcuts.ts";
 import { fillAvatar } from "../ui/avatars.ts";
 import { htmlToMarkdown } from "../html-paste.ts";
@@ -544,7 +544,6 @@ function editableTags(hero: HTMLElement, h: WorkItemEditHooks): void {
     meta.className = "ado-hero-meta";
     hero.append(meta);
   }
-  const save = (tags: string[], done: string) => void h.apply({ tags }, done);
   for (const chip of meta.querySelectorAll<HTMLElement>(".ado-field-tag[data-tag]")) {
     const tag = chip.dataset.tag!;
     const remove = document.createElement("button");
@@ -555,7 +554,22 @@ function editableTags(hero: HTMLElement, h: WorkItemEditHooks): void {
     remove.append(icon("x"));
     remove.addEventListener("click", () => {
       const d = h.detail();
-      if (d) save(d.tags.filter((x) => x.toLowerCase() !== tag.toLowerCase()), t("已移除標籤「{tag}」", { tag }));
+      if (!d) return;
+      const done = t("已移除標籤「{tag}」", { tag });
+      // 一按就拿掉了：通知上可以復原（放回去）。
+      void h.apply({ tags: d.tags.filter((x) => x.toLowerCase() !== tag.toLowerCase()) }, done).then((ok) => {
+        if (!ok) return;
+        toast(done, {
+          tone: "success",
+          action: {
+            label: t("復原"),
+            run: () => {
+              const now = h.detail();
+              if (now && !now.tags.some((x) => x.toLowerCase() === tag.toLowerCase())) void h.apply({ tags: [...now.tags, tag] }, t("已放回標籤「{tag}」", { tag }));
+            },
+          },
+        });
+      });
     });
     chip.append(remove);
   }

@@ -1067,10 +1067,10 @@ export function initActivityBar(): void {
       },
       // 顯示中的工作項目、Wiki 頁面的動作（新增子頁面、放到左側圖示列、複製成 Markdown、刪除、保留離線）。
       "-",
-      ...issueView.actions.map((entry): MenuEntry => {
-        if (typeof entry === "string" || !("run" in entry)) return entry;
-        return { ...entry, when: () => shownMenuItem() && (entry.when?.() ?? true) };
-      }),
+      // 「在文件右邊並排顯示」上面已經有（對按右鍵的那個分頁），這裡不重複。
+      ...issueView.items
+        .filter((item) => item.id !== "item-side")
+        .map(({ id: _id, ...entry }): MenuEntry => ({ ...entry, when: () => shownMenuItem() && (entry.when?.() ?? true) })),
       "-",
       // 文件的分頁：在分頁上改名（存成檔案的和檔案面板一樣改磁碟上的檔名）。
       { label: t("重新命名…"), icon: "pencil", when: () => !app.menuItemTab(), run: () => void commands.run("rename-doc") },

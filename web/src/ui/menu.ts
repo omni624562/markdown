@@ -137,11 +137,28 @@ export function menuTitle(title: string, parent?: string): string {
   return title;
 }
 
-/** 上下鍵在同一層的項目間移動。 */
+/** 打字跳到開頭符合的項目（很長的清單，例如幾十個團隊成員）：連續打的字接在一起，停一下重新開始。 */
+let typed = "";
+let typedAt = 0;
+
+/** 上下鍵在同一層的項目間移動；打字跳到開頭符合的那一項。 */
 function navigate(menu: HTMLElement, e: KeyboardEvent): boolean {
-  if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Home" && e.key !== "End") return false;
   const items = [...menu.querySelectorAll<HTMLElement>(":scope > button")];
   const i = items.indexOf(document.activeElement as HTMLElement);
+  if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
+    const now = Date.now();
+    typed = now - typedAt > 700 ? e.key : typed + e.key;
+    typedAt = now;
+    const needle = typed.toLowerCase();
+    const starts = (el: HTMLElement) => (el.querySelector("span")?.textContent ?? "").trim().toLowerCase().startsWith(needle);
+    // 只打一個字時從下一項找起（同一個字連按可以輪流跳）；接著打時目前這一項還符合就留著。
+    const from = typed.length > 1 ? Math.max(i, 0) : i + 1;
+    const hit = [...items.slice(from), ...items.slice(0, from)].find(starts);
+    if (!hit) return false;
+    hit.focus();
+    return true;
+  }
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Home" && e.key !== "End") return false;
   const next =
     e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
   items[next]?.focus();

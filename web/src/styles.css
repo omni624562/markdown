@@ -4192,7 +4192,8 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .wi-chip { --tone: light-dark(#0b6bcb, #4ea1f3); display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 9px; background: color-mix(in srgb, var(--tone) 14%, transparent); color: var(--tone); font: 600 0.72em/1.6 var(--font-ui); vertical-align: 0.12em; white-space: nowrap; text-decoration: none; cursor: default; }
 .wi-chip[hidden] { display: none; }
 .wi-chip[data-tone="new"] { --tone: var(--muted); }
-.wi-chip[data-tone="resolved"] { --tone: light-dark(#7c3aed, #a78bfa); }
+/* 和標頭、進度條上「待驗證」的橘色同一個色系（之前是紫色，看起來像另一種狀態）。 */
+.wi-chip[data-tone="resolved"] { --tone: light-dark(#b45309, #fbbf24); }
 .wi-chip[data-tone="closed"] { --tone: var(--success); }
 .wi-chip[data-tone="removed"] { --tone: var(--subtle); text-decoration: line-through; }
 .issue-title { margin: 0; overflow: hidden; font-size: 16px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -4276,6 +4277,8 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-find-count { min-width: 56px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .issue-find-count.issue-find-none { color: var(--danger); }
 .issue-scroll { flex: 1; min-height: 0; overflow: auto; }
+/* 工作項目排在文件右邊（或視窗很窄）時：標題與欄位的小標籤排緊一點，說明才不會被擠到畫面外。 */
+.issue-pane[data-source="ado"] .issue-scroll { container: wi-pane / inline-size; }
 /* 工作項目、Wiki 等檢視的內容：欄寬與左右的留白在這裡明確指定，不只靠共用的 `.markdown-body`
    （有使用者的環境裡那一條沒有生效，內容貼著分頁左緣、佔滿整個寬度；原因還不清楚）。 */
 .issue-pane .issue-body { box-sizing: border-box; max-width: var(--item-width, var(--preview-width, 820px)); margin-inline: auto; padding: 24px 32px 80px; }
@@ -4332,14 +4335,17 @@ img.capture-size { width: min(var(--pixels) / var(--here-scale, 1), max(var(--ca
 /* 送出變更時：先不能再點，等重新讀取。 */
 .issue-body .ado-hero.busy { opacity: 0.6; pointer-events: none; }
 /* 標題：滑鼠移上去出現鉛筆；改的時候換成輸入框。 */
-.issue-body .ado-title-edit { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-left: 4px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--subtle); vertical-align: middle; cursor: pointer; opacity: 0; }
+/* 右邊的負邊界讓它不佔行寬：標題剛好排滿一行時，鉛筆不會自己掉到下一行（多出一行空白）。 */
+.issue-body .ado-title-edit { display: inline-grid; place-items: center; width: 26px; height: 26px; margin: 0 -30px 0 4px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--subtle); vertical-align: middle; cursor: pointer; opacity: 0; }
 .issue-body .ado-hero h1:hover .ado-title-edit, .issue-body .ado-title-edit:focus-visible { opacity: 1; }
 .issue-body .ado-title-edit:hover { background: var(--active-line); color: var(--fg); }
 .issue-body .ado-title-edit .icon { width: 15px; height: 15px; }
 .issue-body .ado-title-input { box-sizing: border-box; width: 100%; padding: 2px 8px; border: 1px solid var(--accent); border-radius: 6px; outline: 2px solid var(--accent-soft); background: var(--bg); color: var(--fg); font: inherit; }
 /* 標籤：滑鼠移上去出現 ×；最後面是「＋ 標籤」。 */
 .issue-body .ado-field-tag { display: inline-flex; align-items: center; }
-.issue-body .ado-tag-remove { display: none; place-items: center; width: 16px; height: 16px; margin: 0 -5px 0 2px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+/* × 疊在標籤的右端（不佔位置）：滑鼠移上去時旁邊的標籤不會被推開。 */
+.issue-body .ado-field-tag[data-tag] { position: relative; }
+.issue-body .ado-tag-remove { position: absolute; top: 2px; right: 2px; display: none; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 1px var(--border); color: var(--muted); cursor: pointer; }
 .issue-body .ado-field-tag:hover .ado-tag-remove, .issue-body .ado-tag-remove:focus-visible { display: inline-grid; }
 .issue-body .ado-tag-remove:hover { background: var(--border); color: var(--fg); }
 .issue-body .ado-tag-remove .icon { width: 11px; height: 11px; }
@@ -6476,3 +6482,12 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .file-type-bar .btn:not(.btn-primary) { background: var(--bg); }
 .settings-row.ft-page { display: block; min-height: 0; padding: 0; }
 .settings-row.ft-page + .settings-row { border-top: 0; }
+/* 工作項目排在文件右邊（或視窗很窄）時的緊湊排法（容器在 .issue-scroll）。 */
+@container wi-pane (max-width: 520px) {
+  .issue-pane[data-source="ado"] .issue-body .ado-hero { margin-bottom: 8px; }
+  .issue-pane[data-source="ado"] .issue-body .ado-hero h1 { margin-bottom: 6px; font-size: 1.15em; line-height: 1.35; }
+  .issue-body .ado-facts, .issue-body .ado-plan { gap: 4px; margin-bottom: 5px; }
+  .issue-body .ado-fact { gap: 4px; padding: 0 7px; font-size: 12px; }
+  .issue-body .ado-fact-edit { font-size: 12px; }
+  .issue-body .ado-hero-meta { gap: 2px 8px; font-size: 12px; }
+}

@@ -527,6 +527,8 @@ export function initWikiEdit(): void {
       if (!into.dataset.outlineScroll) {
         into.dataset.outlineScroll = "1";
         into.parentElement?.addEventListener("scroll", () => app.outlineView && updateActiveHeading(), { passive: true });
+        // 換了留言的排列順序（按鈕自己不讓點擊往外傳，所以在這裡先聽）：大綱跟著畫面的順序。
+        into.addEventListener("click", (e) => (e.target as HTMLElement).closest?.(".ado-sort") && app.outlineView && updateActiveHeading(), true);
       }
       return result.headings;
     },
@@ -546,6 +548,7 @@ export function initWikiEdit(): void {
     browse: (url) => openUrl(url),
     follow: (href) => openRepoFileLink(href),
     chatgpt: chatgptIssueHooks,
+    side: { on: () => issueSide, toggle: toggleIssueSide },
     copyAsDocument(name, markdown) {
       const doc = app.makeDoc({ name, kind: "markdown", baseline: app.hash("") });
       saveDraft(doc.id, markdown);
@@ -602,6 +605,7 @@ const ITEM_TITLES: Record<string, () => string> = {
   "item-add-child": () => t("Wiki：新增子頁面"),
   "item-shortcut": () => t("顯示中的工作項目或 Wiki 頁面：放到左側圖示列"),
   "item-copy-markdown": () => t("顯示中的工作項目或 Wiki 頁面：複製成 Markdown 文件"),
+  "item-side": () => t("顯示中的工作項目或 Wiki 頁面：在文件右邊並排顯示"),
   "item-download": () => t("Wiki：下載到電腦…"),
   "item-keep-offline": () => t("Wiki：保留離線"),
   "item-delete-page": () => t("Wiki：刪除這一頁…"),

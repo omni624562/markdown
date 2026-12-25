@@ -9,7 +9,7 @@ import { refreshDocName, windowName } from "./doc-names.ts";
 import { renderDocLanguage } from "./doc-language.ts";
 import { renderFileFormat } from "./file-format.ts";
 import { commands } from "./commands.ts";
-import { outlineHeadings, toggleOutline } from "./outline-list.ts";
+import { outlineHeadings, renderOutline, toggleOutline } from "./outline-list.ts";
 import { movedToast } from "./preview-drag.ts";
 import { labelStep } from "./undo-keys.ts";
 
@@ -53,6 +53,24 @@ function viewHeading(id: string): HTMLElement | null {
   return app.outlineView?.body?.querySelector<HTMLElement>(`#${CSS.escape(id)}`) ?? null;
 }
 
+/**
+ * 大綱照畫面上的順序排：工作項目的留言在 Markdown 裡是舊到新，畫面上可以排成最新的在上面，
+ * 大綱跟著畫面（不然大綱的第一則留言在頁面最下面）。順序和畫面一樣時什麼都不做。
+ */
+function orderViewOutline(): void {
+  const view = app.outlineView;
+  if (!view?.body || view.headings.length < 2) return;
+  const els = view.headings.map((h) => viewHeading(h.id));
+  // 找不到的標題跟著前一個標題走。
+  for (let i = 1; i < els.length; i++) els[i] ??= els[i - 1];
+  const before = (a: HTMLElement | null, b: HTMLElement | null) => !!a && !!b && a !== b && !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  if (!els.some((el, i) => i > 0 && before(el, els[i - 1]))) return;
+  const order = view.headings.map((_, i) => i).sort((a, b) => (before(els[a], els[b]) ? -1 : before(els[b], els[a]) ? 1 : a - b));
+  const headings = order.map((i) => view.headings[i]);
+  app.outlineView = { ...view, headings };
+  renderOutline(headings);
+}
+
 let activeFrame = 0;
 
 /**
@@ -64,16 +82,19 @@ export function updateActiveHeading(): void {
 }
 
 function markActiveHeading(): void {
-  const links = [...app.outlineList.querySelectorAll<HTMLAnchorElement>("a")];
+  let links = [...app.outlineList.querySelectorAll<HTMLAnchorElement>("a")];
   if (!links.length) return;
   // 大綱沒有顯示（預設是收著的）：不必量位置，也不必捲動大綱。打開大綱時會再標示一次。
   if (!app.outlineList.getClientRects().length) return;
   let active: HTMLAnchorElement | undefined;
   if (app.outlineView) {
+    orderViewOutline();
+    links = [...app.outlineList.querySelectorAll<HTMLAnchorElement>("a")];
     const top = (app.outlineView.body?.parentElement?.getBoundingClientRect().top ?? 0) + 48;
     for (const a of links) {
       const el = viewHeading(a.dataset.id!);
-      if (el && el.getBoundingClientRect().top <= top) active = a;
+      // 看不到的標題（收合的段落裡）量到的位置是 0，不算讀到了。
+      if (el?.getClientRects().length && el.getBoundingClientRect().top <= top) active = a;
     }
   } else if (app.view === "preview") {
     const top = app.previewScroller.getBoundingClientRect().top + 48;
