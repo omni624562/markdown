@@ -2063,7 +2063,7 @@ function addTab(doc: Doc, after?: string | null): void {
 async function closeTab(id: string): Promise<void> {
   const doc = docs.find((d) => d.id === id);
   if (!doc) return;
-  if (doc === active) stash();
+  if (doc === active) stash(); else if (doc.dirty) activate(doc); // 沒存的先切過去再問：問的就是畫面上這一份
   if (doc.dirty) {
     const choice = await choose(doc.wiki ? t("要存回 Wiki 嗎？") : t("要存檔嗎？"), doc.wiki ? t("「{name}」有尚未存回 Wiki 的變更。", { name: docName(doc) }) : t("「{name}」有尚未存檔的變更。", { name: docName(doc) }), [
       { id: "save", label: doc.wiki ? t("存回 Wiki") : t("存檔"), primary: true },

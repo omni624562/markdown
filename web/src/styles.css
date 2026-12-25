@@ -387,6 +387,9 @@ kbd {
 .sr-chip:hover:not(:disabled) { background: var(--menu-hover); }
 .sr-chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .sr-chip:disabled { color: var(--muted); opacity: 0.6; cursor: default; }
+.sr-chip-clear { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 0; border-radius: 999px; background: none; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
+.sr-chip-clear:hover { background: var(--menu-hover); }
+.sr-chip-clear .icon { width: 13px; height: 13px; }
 .sr-card { margin: 0 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .sr-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px 10px 8px; }
 /* 上層、Feature 那一行右邊：和各列的狀態、指派、最後更新（含中間的間距）一樣寬，「沒有說明」才會和各列對齊。 */
@@ -410,6 +413,9 @@ kbd {
 .sr-parent { flex: 1 1 0; min-width: 160px; font-weight: 600; }
 .sr-id { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .sr-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 標題後面灰色的「屬於 ○○」（平鋪的清單、依人分組、移動的清單）：擠的時候先縮它，標題晚一點才截斷。 */
+.sr-of { flex: 0 4 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.sr-move-item .sr-of { max-width: 40%; }
 .sr-note { flex: none; padding: 0 7px; border-radius: 999px; background: light-dark(#fff4d6, rgba(229, 192, 123, 0.16)); color: light-dark(#8a5a00, #e5c07b); font-size: 12px; line-height: 20px; white-space: nowrap; }
 .sr-note.hot { background: var(--danger-soft); color: var(--danger); }
 .sr-note.ok { background: light-dark(#e6f4ea, rgba(152, 195, 121, 0.14)); color: var(--success); }
@@ -428,8 +434,20 @@ kbd {
 .sr-note.desc { display: inline-flex; align-items: center; gap: 4px; background: light-dark(#f1ecfa, rgba(180, 150, 240, 0.16)); color: light-dark(#6a3fb0, #c8b4f2); }
 .sr-note.desc .icon { width: 12px; height: 12px; }
 .sr-chip[data-warning="nodesc"] b { color: light-dark(#6a3fb0, #c8b4f2); }
-.sr-grand { display: flex; align-items: center; gap: 8px; padding: 8px 12px 0; font-size: 12.5px; color: var(--muted); }
+/* Feature：卡片外面的小標題；左右和卡片裡的內容對齊（卡片的邊框 1px + 內距），右邊的欄位才會和各列同一欄。 */
+.sr-grand { display: flex; align-items: center; gap: 8px; margin: 16px 0 6px; padding: 0 13px 0 9px; font-size: 12.5px; color: var(--muted); }
+.sr-grand:first-child { margin-top: 4px; }
+.sr-grand .sr-open { flex: 0 1 auto; padding: 0; font-size: 13px; }
 .sr-grand .sr-title { font-weight: 600; color: var(--fg); }
+.sr-grand .sr-kind { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.sr-grand-count { flex: none; white-space: nowrap; }
+/* 分隔線畫到最右邊；文字與「沒有說明」蓋在線上（底色和頁面一樣）。 */
+.sr-grand { position: relative; }
+.sr-grand::after { position: absolute; top: 50%; right: 0; left: 9px; border-top: 1px solid var(--border); content: ""; }
+.sr-grand > :is(.sr-open, .sr-grand-count, span:first-child), .sr-grand .sr-slot:not(:empty) { position: relative; z-index: 1; background: var(--bg); }
+.sr-grand > :is(.sr-grand-count, span:first-child) { padding-right: 8px; }
+.sr-grand-rule { flex: 1; min-width: 12px; }
+.sr-grand.none { padding-left: 9px; }
 .sr-kind-head { padding: 10px 12px 2px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .sr-kind-head + .sr-rows { border-top: 0; }
 .sr-nodesc .sr-rows + .sr-kind-head { border-top: 1px solid var(--border); }
@@ -458,7 +476,7 @@ kbd {
 .sr-bulk-count { flex: 1; color: var(--muted); font-size: 13px; }
 /* 調整順序的把手：平常淡淡的，移到那一列上才清楚。 */
 .sr-grip, .sr-grip-space { flex: none; width: 16px; height: 24px; }
-.sr-grip { display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); opacity: 0.45; cursor: grab; touch-action: none; }
+.sr-grip { display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); opacity: 0.7; cursor: grab; touch-action: none; }
 .sr-grip .icon { width: 15px; height: 15px; }
 .sr-card-head:hover .sr-grip, .sr-row:hover .sr-grip, .sr-grip:focus-visible { opacity: 1; }
 .sr-grip:hover { background: var(--menu-hover); color: var(--fg); }
@@ -487,7 +505,6 @@ kbd {
 .sr-tree.ordered .sr-card-head > :is(.sr-grip, .sr-grip-space, .sr-fold, .sr-fold-space) { margin-right: -4px; }
 .sr-tree .sr-row { padding-left: var(--sr-indent); }
 .sr-tree.ordered .sr-row { padding-left: 26px; }
-.sr-tree .sr-grand { padding-left: var(--sr-indent); }
 .sr-note-line { color: var(--muted); }
 .sr-error { color: var(--danger); }
 /* 正在存：卡片先淡掉、不能再點，存好重畫之後恢復。 */
@@ -503,6 +520,26 @@ kbd {
 .sr-move-item .sr-kind { flex: none; }
 .sr-move-head { position: sticky; top: 0; z-index: 1; padding: 5px 10px; background: var(--bg); border-bottom: 1px solid var(--border); color: var(--muted); font-size: 12px; font-weight: 600; }
 .sr-move-item + .sr-move-head { border-top: 1px solid var(--border); }
+/*
+ * 卡片窄的時候（視窗窄，或右邊開著面板）一級一級讓出位置給標題，卡片的第一行不會折成兩行：
+ * 先拿掉和按鈕重複的「底下都完成了」，再拿掉更新時間和空著的標記欄，最後標記都不顯示。
+ */
+.sr-card { container: sr-card / inline-size; }
+/* 用鍵盤移到上面的項目時，不會被固定在最上面的表頭蓋住；從大綱點卡片也一樣。 */
+.sr-card, .sr-page :is(button, input, select) { scroll-margin-top: 110px; }
+@container sr-card (max-width: 900px) {
+  .sr-card-head > .sr-note.ok { display: none; }
+}
+@container sr-card (max-width: 760px) {
+  .sr-when { display: none; }
+  .sr-tail { width: calc(104px + 8px + 36px); }
+  .sr-slot:empty { display: none; }
+  .sr-slot { min-width: 0; }
+  .sr-solo-main > .sr-note { display: none; }
+}
+@container sr-card (max-width: 560px) {
+  .sr-slot, .sr-of { display: none; }
+}
 @media (max-width: 640px) {
   .sr-progress { width: 100%; margin-left: 0; }
   .sr-tail { width: 100%; }
@@ -1042,6 +1079,7 @@ kbd {
   outline: none;
 }
 .tree-empty { margin: 8px 6px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.tree-empty-sub { margin: 0; padding: 1px 6px 4px calc(26px + var(--level, 0) * 14px); font-size: 12.5px; }
 
 /* 資料夾搜尋 */
 .search-box { display: flex; gap: 2px; align-items: center; padding: 2px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); }
@@ -1221,7 +1259,10 @@ kbd {
 .start-checklist-mark svg { width: 16px; height: 16px; }
 .start-checklist-text { display: flex; flex: 1; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; min-width: 0; }
 .start-checklist-text small, .start-checklist-wait { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.start-checklist-item > .btn { flex: none; }
+.start-checklist-item > .btn { flex: none; border-color: var(--border); background: var(--bg); color: var(--accent); }
+.start-checklist-item > .btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+.start-checklist-item.todo { margin: 0 -8px; padding: 3px 8px; border-radius: 6px; cursor: pointer; }
+.start-checklist-item.todo:hover { background: var(--active-line); }
 .start-checklist-item.done .start-checklist-text > span { color: var(--muted); text-decoration: line-through; }
 .start-checklist-item.done .start-checklist-mark { color: var(--accent); }
 .start-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 40px; }
@@ -1856,6 +1897,8 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 .settings-row + .settings-row { border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent); }
 /* 搜尋設定時不符合的列（不用 hidden：hidden 是依狀態藏的，清掉搜尋後要維持原樣）。 */
 .settings-row.search-miss { display: none; }
+.settings-none { margin: 32px 24px; color: var(--muted); text-align: center; }
+.settings-none[hidden] { display: none; }
 .settings-row > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .settings-row label { color: var(--fg); font-size: 14px; font-weight: 500; }
 .settings-row small { max-width: 46ch; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
@@ -1958,6 +2001,8 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 .tabs.more-left.more-right { mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
 .tab-more { flex: none; align-self: center; width: 28px !important; min-height: 28px; margin-left: 2px; color: var(--chrome-icon); }
 .tab-more:hover { color: var(--fg); }
+.tab-more.with-count { gap: 2px; width: auto !important; padding: 0 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.tab-more-count:empty { display: none; }
 /* 分頁放不下時兩端的「‹」「›」：捲到底的那一邊變灰。 */
 .tab-scroll { flex: none; align-self: center; width: 26px !important; min-height: 28px; color: var(--chrome-icon); }
 .tab-scroll:hover:not(:disabled) { color: var(--fg); }
@@ -2979,7 +3024,7 @@ button.git-info:disabled { cursor: default; }
  */
 .workitems-statusrow { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 /* 「N 個…」佔剩下的寬度，至少留得下數字（「100…」）；再窄就換排列方式選單的文字截短。 */
-.workitems-statusrow .workitems-status { flex: 1 1 0; min-width: 3em; }
+.workitems-statusrow .workitems-status { flex: 1 1 0; min-width: 5.5em; }
 /* 一行，太長截短（滑鼠移上去看完整的）；連不上伺服器、有「重試」時才可以換行。剛讀過的副本「…更新中」也是一行，高度不變、清單不跳。 */
 .workitems-statusrow .workitems-status:not(:has(.load-retry)) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .workitems-tools { display: inline-flex; flex: 0 1 auto; gap: 2px; align-items: center; min-width: 0; }
@@ -2992,9 +3037,11 @@ button.git-info:disabled { cursor: default; }
 .workitems-order[aria-pressed="true"] { color: var(--accent); }
 .workitems-pick.active { background: var(--accent-soft); color: var(--accent); }
 /* 選了好幾個：清單上方的「已選 N 項・一起改…・取消選取」。 */
-.workitems-bulk { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 6px; padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 8px; background: var(--accent-soft); }
+.workitems-bulk { display: flex; gap: 6px; align-items: center; margin: 0 0 6px; padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 8px; background: var(--accent-soft); }
 .workitems-bulk[hidden] { display: none; }
-.workitems-bulk-count { flex: 1 1 auto; min-width: 0; color: var(--accent); font-size: 12.5px; font-weight: 600; }
+.workitems-bulk-count { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--accent); font-size: 12.5px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+/* 窄的側邊欄也排成一列（不要折成兩列，矮的視窗清單只剩一列）。 */
+.workitems-bulk .btn { flex: none; padding-inline: 8px; white-space: nowrap; }
 /* 寬度跟著選的那一個（不是最長的選項「依區域＋上層項目分組」），旁邊的「N 個…」才不會被擠掉。 */
 .workitems-arrange { flex: 0 1 auto; min-width: 0; max-width: 100%; padding: 0 2px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font: 12px var(--font-ui); text-overflow: ellipsis; cursor: pointer; field-sizing: content; }
 .workitems-arrange:hover { color: var(--fg); background: var(--active-line); }
@@ -4092,6 +4139,7 @@ input[type="checkbox"].cm-lp-checkbox:not(:checked):not(:hover) { border-color: 
   cursor: pointer;
 }
 .cm-editor .cm-panels .find-btn .icon { width: 16px; height: 16px; }
+.cm-editor .cm-panels .find-btn.find-text-btn { flex: none; width: auto; padding: 0 8px; border: 1px solid var(--border); font-size: 12.5px; white-space: nowrap; }
 .cm-editor .cm-panels .find-btn:hover { background: var(--active-line); color: var(--fg); }
 .cm-editor .cm-panels .find-box .find-btn { width: 22px; height: 22px; }
 .cm-editor .cm-panels .find-box .find-btn .icon { width: 15px; height: 15px; }
@@ -4712,6 +4760,10 @@ img.capture-size { width: min(var(--pixels) / var(--here-scale, 1), max(var(--ca
 .pin-manager { width: min(600px, calc(100vw - 32px)); }
 .pin-manager-hint { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
 .pin-manager-body { max-height: min(58vh, 540px); overflow: auto; }
+/* 很矮的視窗：只有清單捲動，標題、搜尋框與下面的按鈕留在原位（不會出現兩條捲軸，「關閉」也不會掉到畫面外）。 */
+:is(.shortcuts-dialog, .pin-manager)[open] { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); overflow: hidden; }
+:is(.shortcuts-dialog, .pin-manager) > * { flex: none; }
+:is(.shortcuts-dialog, .pin-manager) > :is(.shortcuts-body, .pin-manager-body) { flex: 0 1 auto; min-height: 72px; }
 .pin-manager-body h3 { margin: 14px 0 4px; color: var(--muted); font-size: 12.5px; }
 .pin-manager-body table { width: 100%; border-collapse: collapse; font-size: 13.5px; table-layout: fixed; }
 .pin-manager-body td { padding: 3px 0; border-bottom: 1px solid var(--border); }
@@ -5273,6 +5325,16 @@ img.capture-size { width: min(var(--pixels) / var(--here-scale, 1), max(var(--ca
 .wiki-new-page .wiki-new-hint { margin: -4px 0 12px; color: var(--subtle); font-size: 12.5px; }
 .wi-bulk .wi-bulk-note { display: block; margin-top: 4px; color: var(--subtle); font-size: 12px; }
 .wi-bulk .wi-bulk-note:empty { display: none; }
+/* 要改的項目：最多露出四列左右，其他的捲動；送出後每一列右邊標出結果。 */
+.wi-bulk-list { max-height: 116px; margin: 0 0 12px; padding: 4px 8px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; list-style: none; font-size: 12.5px; }
+.wi-bulk-list li { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; }
+.wi-bulk-id { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.wi-bulk-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wi-bulk-mark { flex: 0 1 auto; max-width: 60%; color: var(--muted); }
+.wi-bulk-mark:empty { display: none; }
+.wi-bulk-list li.failed .wi-bulk-mark { color: var(--danger); }
+.wi-bulk-list li.failed { flex-wrap: wrap; }
+.wi-bulk-list li.failed .wi-bulk-mark { flex: 1 0 100%; max-width: none; padding-left: 4px; }
 .wi-bulk .pdf-field select { height: 36px; }
 .wi-create-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 12px; }
 .wi-create textarea { box-sizing: border-box; width: 100%; min-height: 110px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--ctl-radius); background: var(--bg); color: var(--fg); font: 400 14px/1.6 var(--font-ui); resize: vertical; }

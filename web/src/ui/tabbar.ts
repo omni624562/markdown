@@ -82,6 +82,8 @@ export class TabBar {
   #scrollLeft: HTMLButtonElement;
   #scrollRight: HTMLButtonElement;
   #overflowFrame = 0;
+  /** 視窗很窄、只顯示目前的分頁時，「所有分頁」按鈕上的分頁數。 */
+  #count = document.createElement("span");
   /** 分頁列捲到的位置（捲動時記下：重畫時不用去讀，讀了會逼瀏覽器馬上把整個畫面重新排版）。 */
   #scrolled = 0;
   /** 重畫之後要在下一個畫面之前做的捲動（換了分頁就捲進畫面，不然回到原本的位置）。 */
@@ -115,7 +117,8 @@ export class TabBar {
     this.#more.setAttribute("aria-label", t("所有分頁"));
     this.#more.setAttribute("aria-haspopup", "menu");
     this.#more.hidden = true;
-    this.#more.append(icon("chevron-down"));
+    this.#count.className = "tab-more-count";
+    this.#more.append(this.#count, icon("chevron-down"));
     this.#moreMenu = document.createElement("div");
     this.#moreMenu.className = "menu tab-more-menu";
     this.#moreMenu.popover = "auto";
@@ -447,7 +450,12 @@ export class TabBar {
   #updateOverflow(): void {
     const list = this.#list;
     const overflow = list.scrollWidth > list.clientWidth + 1;
-    this.#more.hidden = !overflow;
+    // 視窗很窄時只顯示目前的分頁（見 styles.css）：其他分頁藏著，「所有分頁」按鈕寫出一共幾個，按了可以切換。
+    const tabs = [...list.querySelectorAll<HTMLElement>("[role=tab]:not(.tab-blank)")];
+    const collapsed = tabs.length > 1 && tabs.some((tab) => !tab.getClientRects().length);
+    this.#more.hidden = !overflow && !collapsed;
+    this.#more.classList.toggle("with-count", collapsed);
+    this.#count.textContent = collapsed ? String(tabs.length) : "";
     list.classList.toggle("more-left", overflow && list.scrollLeft > 1);
     list.classList.toggle("more-right", overflow && list.scrollLeft + list.clientWidth < list.scrollWidth - 1);
     const atStart = list.scrollLeft <= 1;

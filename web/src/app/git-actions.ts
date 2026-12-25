@@ -512,7 +512,7 @@ export function initGitActions(): void {
     },
     {
       id: "check-update",
-      title: t("檢查更新"),
+      title: t("說明：檢查更新"),
       group: t("說明"),
       icon: "refresh-cw",
       when: () => !!app.updater,

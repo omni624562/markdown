@@ -158,6 +158,10 @@ export function noteCopy(status: HTMLElement, value: unknown, retry: () => void)
 }
 
 /** 「10/20」這樣的短日期。 */
+/** 清單裡方向鍵會停的地方：每一列、每個分組的標題。 */
+const ROW_STOPS = ".workitem, .workitems-group > button";
+const stopKey = (el: HTMLElement): string => (el.dataset.id ? `#${el.dataset.id}` : (el.dataset.key ?? ""));
+
 export function shortDate(iso: string | null | undefined): string {
   if (!iso) return "";
   const d = new Date(iso);
@@ -186,6 +190,8 @@ export class IssuesPanel<T extends IssueSummary> {
   /** 收起來的分組。 */
   #collapsed = new Set<string>();
   /** 「全部收合／全部展開」（有分組時才出現）。 */
+  /** Tab 停在哪一列（列的編號或分組的識別）；重畫之後照這個找回來。 */
+  #stopKey: string | null = null;
   #foldAll: HTMLButtonElement | null = null;
   #orderButton: HTMLButtonElement | null = null;
   #progressButton: HTMLButtonElement | null = null;
@@ -302,7 +308,14 @@ export class IssuesPanel<T extends IssueSummary> {
         e.preventDefault();
         e.stopPropagation();
         this.clearSelection();
+        return;
       }
+      this.#arrowKey(e);
+    });
+    // 整份清單只佔一個 Tab 停駐點（停在上次的那一列），列與列之間用方向鍵，不用按幾十次 Tab 才離開。
+    this.#list.addEventListener("focusin", (e) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>(ROW_STOPS);
+      if (el) this.#tabStop(el);
     });
     el.append(...(handlers.placeSearch ? [] : [this.#input]), ...(handlers.filters ? [handlers.filters] : []), statusRow, ...(this.#bulkBar ? [this.#bulkBar] : []), this.#empty, this.#list);
   }
@@ -555,6 +568,39 @@ export class IssuesPanel<T extends IssueSummary> {
     for (const id of this.#selected) if (!this.#byId.has(id)) this.#selected.delete(id);
     this.#syncSelection();
     this.#updateFoldAll();
+    this.#tabStop();
+  }
+
+  /** 清單裡唯一的 Tab 停駐點：`el`，沒給就是原本那一個（重畫後照編號找回來）、開著的項目或第一列。 */
+  #tabStop(el?: HTMLElement): void {
+    const stops = [...this.#list.querySelectorAll<HTMLElement>(ROW_STOPS)];
+    const keep = el ?? stops.find((s) => this.#stopKey !== null && stopKey(s) === this.#stopKey) ?? stops.find((s) => s.getAttribute("aria-current") === "true") ?? stops[0];
+    for (const s of stops) s.tabIndex = s === keep ? 0 : -1;
+    // 收合的箭頭用 ←、→（或滑鼠），不另外佔一個停駐點。
+    for (const toggle of this.#list.querySelectorAll<HTMLElement>(".workitems-group-toggle")) toggle.tabIndex = -1;
+    if (el) this.#stopKey = stopKey(el);
+  }
+
+  /** ↑、↓、Home、End 在列與分組標題之間移動；←、→ 收合、展開有子項目的那一列。 */
+  #arrowKey(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const from = (e.target as HTMLElement).closest<HTMLElement>(ROW_STOPS);
+    if (!from) return;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      const toggle = from.parentElement?.querySelector<HTMLElement>(":scope > .workitems-group-toggle");
+      if (!toggle || (toggle.getAttribute("aria-expanded") === "true") === (e.key === "ArrowRight")) return;
+      e.preventDefault();
+      const id = from.dataset.id;
+      toggle.click();
+      this.#list.querySelector<HTMLElement>(`.workitem[data-id="${id}"]`)?.focus();
+      return;
+    }
+    const stops = [...this.#list.querySelectorAll<HTMLElement>(ROW_STOPS)];
+    const at = stops.indexOf(from);
+    const to = e.key === "ArrowDown" ? at + 1 : e.key === "ArrowUp" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? stops.length - 1 : -1;
+    if (to < 0 || to >= stops.length || to === at) return;
+    e.preventDefault();
+    stops[to].focus();
   }
 
   /** 分組標題收合用的識別（排列方式＋組的 `key` 或標題）。 */
@@ -583,7 +629,8 @@ export class IssuesPanel<T extends IssueSummary> {
     p.setAttribute("aria-pressed", String(hours));
     p.setAttribute("aria-label", t("進度依工時"));
     p.title = hours ? t("進度依工時（按一下改成依數量）") : t("進度依數量（按一下改成依工時）");
-    p.replaceChildren(icon(hours ? "clock" : "list-checks"));
+    // 依數量的圖示不用「選取」那個打勾清單，兩個按鈕才分得出來。
+    p.replaceChildren(icon(hours ? "clock" : "hash"));
   }
 
   /** 「全部收合／全部展開」：兩組以上才顯示；有任何一組開著就是「全部收合」。 */

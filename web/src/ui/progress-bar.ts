@@ -31,13 +31,13 @@ export function toneLabel(tone: ProgressTone): string {
   }
 }
 
-/** 數字的寫法：依數量是「4/8」，依工時是「21/30 h」（沒有工時時改用數量）。 */
+/** 數字的寫法：依數量是「完成 4/8」（旁邊的長條是各狀態的比例，寫明數的是完成的），依工時是「21/30 h」（沒有工時時改用數量）。 */
 export function progressNumbers(p: Progress, hours: boolean): string {
   if (hours && hoursRatio(p) !== null) {
     const done = p.completed ?? 0;
     return t("{done}/{all} h", { done: hoursText(done), all: hoursText(done + (p.remaining ?? 0)) });
   }
-  return `${p.counts.closed}/${p.total}`;
+  return t("完成 {done}/{total}", { done: p.counts.closed, total: p.total });
 }
 
 /** 滑鼠移上去看的說明：各類的數量（含狀態名稱）與工時。 */

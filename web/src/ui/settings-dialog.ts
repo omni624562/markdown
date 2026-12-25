@@ -21,6 +21,7 @@ import { confirmReset } from "./settings-reset.ts";
 import { COMMON_KINDS, isCustomKind, kindColor, kindKey } from "../work-item-colors.ts";
 import { ACCENTS, DEFAULT_PALETTE, PALETTES, type PaletteId, accentColors, parseAccent } from "../palette.ts";
 import { WORK_ITEMS_VAR } from "../daily-notes.ts";
+import { searchWords } from "../search-words.ts";
 
 type ThemePref = "system" | "light" | "dark";
 
@@ -675,12 +676,23 @@ export class SettingsDialog {
     });
     nav.append(...tabs);
     show(0);
+    // 搜尋不到任何設定時的說明（不然右邊一片空白）。
+    const none = Object.assign(document.createElement("p"), { className: "settings-none", hidden: true });
+    none.setAttribute("role", "status");
+    body.prepend(none);
     // 搜尋不到的列用 class 藏起來，不動 `hidden`：`hidden` 是依狀態藏的（例如還沒連線時的帳號列），清掉搜尋後要維持原樣。
     this.#filter = (query) => {
       const q = query.trim().toLowerCase();
+      // 「儲存」「主題」「dark」這些常打的說法也找得到「存檔」「配色」「深色」。
+      const words = searchWords(q);
       const rows = [...body.querySelectorAll<HTMLElement>(".settings-row")];
-      for (const r of rows) r.classList.toggle("search-miss", !!q && !(r.textContent ?? "").toLowerCase().includes(q));
+      for (const r of rows) {
+        const text = (r.textContent ?? "").toLowerCase();
+        r.classList.toggle("search-miss", !!q && !words.some((w) => text.includes(w)));
+      }
       this.#hideEmptyGroups();
+      none.hidden = !q || rows.some(shown);
+      if (!none.hidden) none.textContent = t("找不到符合「{query}」的設定。試試別的說法，或清掉搜尋從左邊的分類找。", { query: query.trim() });
       if (!q) {
         nav.classList.remove("searching");
         show(this.#page);
@@ -1746,8 +1758,8 @@ export class SettingsDialog {
     });
     render();
     const rows = [
-      this.#row("ado-default-project", t("預設專案"), t("建立工作項目、設定 COMET 時先選這個專案，還是可以改；不指定時用上次選的"), () => project),
-      this.#row("ado-default-team", t("預設團隊"), t("工作項目的 Sprint 依這個團隊，設定 COMET 時也先選它；不指定時 Sprint 依你所屬的團隊，設定 COMET 時先選專案的預設團隊"), () => team),
+      this.#row("ado-default-project", t("預設專案"), t("建立工作項目、在「新專案」建立 COMET 專案時先選這個專案，還是可以改；不指定時用上次選的"), () => project),
+      this.#row("ado-default-team", t("預設團隊"), t("工作項目的 Sprint 依這個團隊，在「新專案」建立 COMET 專案時也先選它；不指定時 Sprint 依你所屬的團隊，建立 COMET 專案時先選專案的預設團隊"), () => team),
     ];
     return {
       rows,

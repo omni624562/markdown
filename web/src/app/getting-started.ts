@@ -187,6 +187,11 @@ export function startChecklist(): HTMLElement | null {
       b.textContent = s.action;
       b.addEventListener("click", () => s.run());
       li.append(b);
+      // 整列都可以點（按鈕看起來就是按鈕，點旁邊的說明也一樣）。
+      li.classList.add("todo");
+      li.addEventListener("click", (e) => {
+        if (!(e.target as HTMLElement).closest("button")) s.run();
+      });
     }
     ol.append(li);
   }

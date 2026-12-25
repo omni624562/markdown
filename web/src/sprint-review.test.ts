@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { byPerson, currentSprint, inAreas, moveTo, nextSprint, previewRanks, summarize, workdaysLeft } from "./sprint-review.ts";
+import { byPerson, currentSprint, inAreas, moveTo, nextSprint, notStarted, previewRanks, summarize, workdaysLeft } from "./sprint-review.ts";
 
 const NOW = new Date("2026-12-17T10:00:00+08:00"); // 週四
 const item = (id: number, state: string, more: Record<string, unknown> = {}) => ({
@@ -239,6 +239,13 @@ test("還剩幾個工作天：今天到結束日，週末不算", () => {
   assert.equal(workdaysLeft("2026-12-17T00:00:00Z", NOW), 1);
   assert.equal(workdaysLeft("2026-12-16T00:00:00Z", NOW), 0);
   assert.equal(workdaysLeft(null, NOW), null);
+});
+
+test("還沒開始的 Sprint：開始日在今天之後；今天開始、已經開始、不知道開始日都不算", () => {
+  assert.equal(notStarted({ start: "2026-12-18T00:00:00Z" }, NOW), true);
+  assert.equal(notStarted({ start: "2026-12-17T00:00:00Z" }, NOW), false);
+  assert.equal(notStarted({ start: "2026-12-01T00:00:00Z" }, NOW), false);
+  assert.equal(notStarted({ start: null }, NOW), false);
 });
 
 const sprint = (n: number, start: string | null, finish: string | null, current = false) => ({

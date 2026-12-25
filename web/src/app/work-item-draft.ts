@@ -156,6 +156,8 @@ export function openWorkItemDraft(draft: { title?: string; description?: string 
   });
   discard.addEventListener("click", () => closeItemKey(key, true));
   form.addEventListener("keydown", (e) => {
+    // 正在填欄位時按 Esc 不要離開這個分頁（檢視的 Esc 是回到上一個分頁，打到一半會以為草稿不見了）。
+    if (e.key === "Escape" && !e.defaultPrevented && (e.target as HTMLElement).matches("input, textarea, select")) e.stopPropagation();
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       form.requestSubmit();

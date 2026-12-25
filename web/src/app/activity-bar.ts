@@ -129,11 +129,12 @@ export function showActivityLabels(firstLaunch: boolean): void {
  * 最下面提示按右鍵可以選要顯示的圖示。幾秒後、點任何地方或按任何鍵就收起來。圖示列沒有顯示時回傳 false。
  * 顯示時側邊欄才打開（例如啟動時資料夾比較晚開好）：名稱會蓋住面板，收起來，留到之後啟動。
  */
-function renderActivityLabels(duration = 9000): boolean {
+function renderActivityLabels(duration = 6000): boolean {
   const bar = app.$(".activity-bar");
   const shown = (el: HTMLElement) => el.getClientRects().length > 0;
   if (!shown(bar) || document.querySelector(".activity-labels")) return false;
-  const buttons = [...bar.querySelectorAll<HTMLElement>("#activity-project, .activity-tabs [role=tab]")].filter(shown);
+  // 面板的圖示之外，Sprint 進度的圖示（不是面板，沒有 role=tab）也要有名稱。
+  const buttons = [...bar.querySelectorAll<HTMLElement>("#activity-project, .activity-tabs button")].filter(shown);
   if (!buttons.length) return false;
   const box = document.createElement("div");
   box.className = "activity-labels";
@@ -167,6 +168,18 @@ function renderActivityLabels(duration = 9000): boolean {
   const timer = window.setTimeout(close, duration);
   for (const type of ["pointerdown", "keydown", "wheel"] as const) window.addEventListener(type, close, { capture: true, signal: stop.signal });
   window.addEventListener("resize", close, { signal: stop.signal });
+  // 名稱蓋在內文邊上（起始頁的按鈕、文件的標題）：滑鼠一往那邊移動就收起來，不用等、也不用先點一下。
+  let from: { x: number; y: number } | null = null;
+  window.addEventListener(
+    "pointermove",
+    (e) => {
+      from ??= { x: e.clientX, y: e.clientY };
+      if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > 40) close();
+    },
+    { capture: true, signal: stop.signal },
+  );
+  // 開了對話框或選單（例如啟動時自動跳出的）：名稱不要留在它旁邊。
+  document.addEventListener("toggle", close, { capture: true, signal: stop.signal });
   const watch = new MutationObserver(() => {
     if (!sidebarOpen()) return;
     storage.save(LABELS_PENDING, "1");
