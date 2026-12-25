@@ -255,3 +255,46 @@ test("設定改了就套用：右上角只有關閉（✕），沒有「完成�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("設定：「恢復預設值…」先問並列出會清掉的自訂內容；取消就什麼都不動，確認後才清掉並顯示訊息", async () => {
+  const mine = {
+    templates: [
+      { name: "站立會議", body: "# 站立會議\n" },
+      { name: "週報", body: "# 週報\n" },
+    ],
+    keybindings: { save: "Mod-Alt-s" },
+    lineNumbers: true,
+  };
+  const { page, context, errors } = await open({ desktop: { load_settings: JSON.stringify(mine) } });
+  await desktopCommand(page, "設定");
+  const dialog = page.locator("dialog.settings");
+  await dialog.waitFor();
+  const saved = () => page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "save_settings").map((c) => JSON.parse(c.args.json)));
+  const before = (await saved()).length;
+  // 這一列的按鈕以列的名稱（「所有設定」）當無障礙名稱，所以用按鈕上的字找。
+  const reset = dialog.locator("button", { hasText: "恢復預設值…" });
+  await reset.scrollIntoViewIfNeeded();
+  await reset.click();
+  const ask = page.locator("dialog[open].choice");
+  await ask.waitFor();
+  assert.equal(await ask.locator("h2").textContent(), "要把所有設定恢復成預設值嗎？");
+  assert.equal(
+    await ask.locator("p").textContent(),
+    "所有選項都會回到預設值，你自己加的這些也會清掉：自訂範本 2 個、自訂快速鍵 1 個。明暗、配色與版面配置不受影響。",
+  );
+  // 預設停在「取消」：順手按 Enter 或 Esc 不會清掉。
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), "取消");
+  await page.keyboard.press("Enter");
+  await ask.waitFor({ state: "detached" });
+  assert.equal((await saved()).length, before, "取消：設定沒有動");
+
+  await reset.click();
+  await ask.getByRole("button", { name: "恢復預設值" }).click();
+  await page.locator(".toast", { hasText: "已恢復預設值" }).waitFor();
+  const last = (await saved()).at(-1);
+  assert.deepEqual(last.templates, []);
+  assert.deepEqual(last.keybindings, {});
+  assert.equal(last.lineNumbers, false);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

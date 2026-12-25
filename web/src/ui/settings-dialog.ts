@@ -17,6 +17,7 @@ import { fontStack, installedFonts } from "../fonts.ts";
 import { type LangPref, langPref, langPrefs, setLangPref, t } from "../i18n.ts";
 import { icon } from "./icons.ts";
 import { toast } from "./toast.ts";
+import { confirmReset } from "./settings-reset.ts";
 import { COMMON_KINDS, isCustomKind, kindColor, kindKey } from "../work-item-colors.ts";
 import { ACCENTS, DEFAULT_PALETTE, PALETTES, type PaletteId, accentColors, parseAccent } from "../palette.ts";
 import { WORK_ITEMS_VAR } from "../daily-notes.ts";
@@ -466,10 +467,12 @@ export class SettingsDialog {
     const reset = document.createElement("button");
     reset.type = "button";
     reset.className = "btn";
-    reset.append(icon("rotate-ccw"), t("恢復預設值"));
-    reset.addEventListener("click", () => {
+    reset.append(icon("rotate-ccw"), t("恢復預設值…"));
+    reset.addEventListener("click", async () => {
+      if (!(await confirmReset(store.value))) return;
       store.reset();
       this.#sync();
+      toast(t("已恢復預設值"), { tone: "success" });
     });
     const general = this.#section(t("一般"), "settings", t("語言與存檔"));
     general.append(
