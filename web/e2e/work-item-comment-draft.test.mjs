@@ -70,13 +70,19 @@ test("寫到一半改狀態、切換分頁：留言還在；送出後清空", as
   await context.close();
 });
 
-test("按取消：之後重畫不會又出現", async () => {
+test("按取消：打了字的先問；選「繼續編輯」字都在，選「放棄留言」之後重畫不會又出現", async () => {
   const { page, context, errors } = await start();
   await openItem(page, 42, "修正登入");
   await box(page).click();
   await page.keyboard.type("不要了");
   await page.waitForTimeout(100);
+  const ask = page.locator("dialog[open].choice");
   await page.locator(".ado-compose button", { hasText: "取消" }).click();
+  assert.equal(await ask.locator("h2").textContent(), "要放棄這則還沒送出的留言嗎？");
+  await ask.getByRole("button", { name: "繼續編輯" }).click();
+  assert.match(await box(page).innerText(), /不要了/);
+  await page.locator(".ado-compose button", { hasText: "取消" }).click();
+  await ask.getByRole("button", { name: "放棄留言" }).click();
   await resolve(page);
   assert.doesNotMatch(await box(page).innerText(), /不要了/);
   assert.deepEqual(errors, []);

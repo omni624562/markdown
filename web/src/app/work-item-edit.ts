@@ -417,7 +417,13 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
         save.disabled = false;
       }
     };
-    cancel.addEventListener("click", close);
+    /** 按「取消」或 Esc：沒改過就直接收起來，改過的先問（關分頁、重新整理都會留草稿，這裡不能一按就丟）。 */
+    const cancelEdit = async () => {
+      const dirty = textarea.value.trim() !== markdown.trim();
+      if (dirty && !(await discardEdits(textarea, t("「{name}」改過的內容會不見。", { name })))) return;
+      close();
+    };
+    cancel.addEventListener("click", () => void cancelEdit());
     save.addEventListener("click", () => void submit());
     textarea.addEventListener("keydown", (e) => {
       if (e.isComposing) return;
@@ -428,7 +434,7 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
         // 只取消修改，不要關掉整個檢視。
         e.preventDefault();
         e.stopPropagation();
-        close();
+        void cancelEdit();
       }
     });
   };
@@ -459,6 +465,19 @@ function editableSection(sec: HTMLDetailsElement, f: LongField, h: WorkItemEditH
   };
   addAnswerSink(h.id, sink);
   acceptAnswerDrop(sec, sink);
+}
+
+/**
+ * 改過的內容還沒存就按「取消」或 Esc：先問，免得順手一按就把打的字丟掉（Esc 平常是關選單、關搜尋的鍵）。
+ * 回傳要不要放棄；選「繼續編輯」（或在對話框裡再按一次 Esc）就回到編輯框，內容都還在。
+ */
+async function discardEdits(field: { focus(): void }, message: string, title = t("要放棄還沒儲存的修改嗎？"), label = t("放棄修改")): Promise<boolean> {
+  const pick = await choose(title, message, [
+    { id: "discard", label, danger: true },
+    { id: "cancel", label: t("繼續編輯"), primary: true },
+  ]);
+  if (pick !== "discard") field.focus();
+  return pick === "discard";
 }
 
 /** 標題：滑鼠移上去出現鉛筆，點鉛筆（或雙擊標題）改成輸入框；Enter 或離開輸入框就存，Esc 取消。 */
@@ -657,7 +676,8 @@ function composeComment(body: HTMLElement, h: WorkItemEditHooks): void {
     addAnswerSink(h.id, sink);
     acceptAnswerDrop(commentsSec, sink);
   }
-  cancel.addEventListener("click", () => {
+  cancel.addEventListener("click", async () => {
+    if (textarea.value.trim() && !(await discardEdits(textarea, t("打好的內容會不見。"), t("要放棄這則還沒送出的留言嗎？"), t("放棄留言")))) return;
     commentDrafts.delete(key);
     textarea.value = "";
     open(false);
@@ -797,7 +817,8 @@ function editComment(cardBody: HTMLElement, html: string, save: (html: string) =
   const form = document.createElement("div");
   form.className = "ado-compose open ado-comment-edit";
   const draft = commentDrafts.get(key);
-  const textarea = mdField({ value: draft?.text ?? htmlToMarkdown(html, { keepImages: true }).trim() });
+  const initial = htmlToMarkdown(html, { keepImages: true }).trim();
+  const textarea = mdField({ value: draft?.text ?? initial });
   // 原本的 @ 存回去還是 @；也可以再 @ 別人。
   const people = mentionPicker(textarea, project, [...mentionsIn(html), ...(draft?.people ?? [])]);
   const hashes = hashPicker(textarea, project, [...workItemLinksIn(html), ...(draft?.links ?? [])]);
@@ -840,7 +861,11 @@ function editComment(cardBody: HTMLElement, html: string, save: (html: string) =
     if (sent) commentDrafts.set(key, sent);
     ok.disabled = false;
   };
-  cancel.addEventListener("click", close);
+  const cancelEdit = async () => {
+    if (textarea.value.trim() !== initial && !(await discardEdits(textarea, t("這則留言改過的內容會不見。")))) return;
+    close();
+  };
+  cancel.addEventListener("click", () => void cancelEdit());
   ok.addEventListener("click", () => void submit());
   textarea.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -849,7 +874,7 @@ function editComment(cardBody: HTMLElement, html: string, save: (html: string) =
     } else if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
-      close();
+      void cancelEdit();
     }
   });
 }
