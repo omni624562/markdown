@@ -498,7 +498,7 @@ export class IssueView {
       this.#externalBtn,
       sep,
       iconButton(t("在內容中尋找"), "search", () => this.openFind(), "Mod-f"),
-      iconButton(t("重新整理"), "refresh-cw", () => void this.refresh()),
+      iconButton(t("重新整理"), "refresh-cw", () => void this.#manualRefresh()),
       widthBtn,
       more,
     );
@@ -849,6 +849,19 @@ export class IssueView {
     this.#focusBtn.title = on
       ? t("正在專注在這個工作項目；按一下結束，寫進今天的每日筆記")
       : t("專注在這個工作項目：狀態列計時，通知先收起來，結束時寫進今天的每日筆記");
+  }
+
+  /**
+   * 「重新整理」按鈕：已經有內容時畫面留著、捲動位置不變，上方寫「更新中…」，讀到之後只換掉有變的；
+   * 還沒有內容（或上次沒讀到）才整頁換成「讀取中…」。
+   */
+  #manualRefresh(): Promise<void> {
+    if (!this.#markdown || this.#failed) return this.refresh();
+    this.#stale.classList.remove("issue-error");
+    this.#stale.classList.add("updating");
+    this.#stale.textContent = t("更新中…");
+    this.#stale.hidden = false;
+    return this.reload();
   }
 
   async refresh(quiet = false, reuse = false): Promise<void> {

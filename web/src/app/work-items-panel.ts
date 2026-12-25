@@ -437,6 +437,8 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
     loaded = true;
     loadScope();
     loadSprints();
+    // 選項還沒到：選單裡寫「讀取中…」；沒讀到寫出來並給「重試」（不然只有一個「全部」）。
+    for (const pick of [kind, project]) pick.setPending(t("讀取中…"));
     void desktop
       .adoWorkItemFilters()
       .then(({ projects, kinds, stateSets: sets }) => {
@@ -445,7 +447,10 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
         refreshStates();
         project.setOptions(pairs(projects));
       })
-      .catch(() => (loaded = false));
+      .catch(() => {
+        loaded = false;
+        for (const pick of [kind, project]) pick.setPending(t("讀不到選項"), () => app.loadWorkItemFilterOptions?.());
+      });
   };
   /** 清掉全部條件，回到預設（指派給我、進行中）。 */
   const resetAll = () => {

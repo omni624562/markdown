@@ -439,8 +439,15 @@ export class IssuesPanel<T extends IssueSummary> {
     const search = this.#input.value.trim();
     if (!quiet) {
       // 已經有清單時不換掉上面那一行字（換成「讀取中…」再換回來看起來像整個重刷）：只淡一點表示正在更新。
-      if (this.#items.length) this.#status.classList.add("updating");
-      else {
+      if (this.#items.length) {
+        this.#status.classList.add("updating");
+        // 伺服器慢的時候（超過 0.7 秒）還是要講「讀取中…」，不然淡掉的舊清單和舊的件數看起來像沒反應。
+        window.setTimeout(() => {
+          if (seq !== this.#seq || !this.#status.classList.contains("updating")) return;
+          this.#status.textContent = t("讀取中…");
+          this.#status.title = "";
+        }, 700);
+      } else {
         this.#status.textContent = t("讀取中…");
         this.#status.title = "";
       }

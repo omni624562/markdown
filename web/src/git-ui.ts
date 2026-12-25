@@ -127,6 +127,8 @@ export class GitPanel {
   #github: GitHub;
   #status: GitStatus | null = null;
   #busy = false;
+  /** 正在拉取或推送：那顆按鈕寫「拉取中…」「推送中…」（不然只看得到按鈕變灰，不知道有沒有在跑）。 */
+  #syncing: "pull" | "push" | null = null;
   #refreshTimer = 0;
   #syncTimer = 0;
   /** 自動同步出錯後，這次開啟期間先暫停。 */
@@ -345,6 +347,14 @@ export class GitPanel {
       const incoming = b.behind ? t("遠端有 {n} 個新提交", { n: b.behind }) : t("沒有新的遠端提交");
       pull.title = `${incoming}\n${checked}`;
       push.title = b.ahead ? t("{n} 個提交還沒推送", { n: b.ahead }) : t("沒有要推送的提交");
+    }
+    for (const [el, on, label] of [
+      [pull, "pull", t("拉取中…")],
+      [push, "push", t("推送中…")],
+    ] as const) {
+      if (this.#syncing !== on) continue;
+      el.querySelector("span")!.textContent = label;
+      el.setAttribute("aria-busy", "true");
     }
     sync.append(pull, push);
     branch.append(info, sync);
@@ -677,6 +687,7 @@ export class GitPanel {
   async pull(): Promise<void> {
     if (this.#busy) return;
     this.#busy = true;
+    this.#syncing = "pull";
     this.#render();
     try {
       toast(await this.#d.gitPull(), { tone: "success" });
@@ -694,6 +705,7 @@ export class GitPanel {
       }
     } finally {
       this.#busy = false;
+      this.#syncing = null;
       await this.refresh();
     }
   }
@@ -749,7 +761,8 @@ export class GitPanel {
   }
 
   push(): Promise<void> {
-    return this.#run("Git", () => this.#d.gitPush()).then(() => {});
+    if (!this.#busy) this.#syncing = "push";
+    return this.#run("Git", () => this.#d.gitPush().finally(() => (this.#syncing = null))).then(() => {});
   }
 
   async commit(push: boolean): Promise<void> {

@@ -276,11 +276,27 @@ export function soon<T>(p: Promise<T>, ms = 150): Promise<T | null> {
 }
 
 /** 依編號開啟工作項目（讀不到時提示）。 */
+/** 正在開啟的編號：伺服器慢的時候多按幾次 Enter 不重複讀。 */
+const opening = new Set<number>();
+
 export async function openWorkItemById(id: number): Promise<void> {
+  if (opening.has(id)) return;
+  opening.add(id);
+  // 伺服器慢的時候先講正在開啟，不然好幾秒什麼都沒有，會以為沒按到。
+  let wait: { dismiss(): void } | null = null;
+  const timer = window.setTimeout(() => (wait = toast(t("正在開啟工作項目 #{id}…", { id }), { duration: 60000 })), 400);
   try {
     showWorkItem(await peekWorkItem(id));
   } catch (e) {
-    toast(e instanceof Error ? e.message : String(e));
+    toast(t("打不開工作項目 #{id}：{error}", { id, error: e instanceof Error ? e.message : String(e) }), {
+      tone: "error",
+      duration: 12000,
+      action: { label: t("重試"), run: () => void openWorkItemById(id) },
+    });
+  } finally {
+    clearTimeout(timer);
+    (wait as { dismiss(): void } | null)?.dismiss();
+    opening.delete(id);
   }
 }
 

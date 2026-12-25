@@ -179,8 +179,22 @@ export class MultiSelect {
   /** 換選項（值、顯示的文字）；已經選的值留著，還沒讀到的選項也照樣顯示。 */
   setOptions(options: [string, string][]): void {
     this.#options = options;
+    this.#pending = null;
     this.#render();
+    // 選單開著等選項：讀到了就換上，不用關掉再開一次。
+    if (this.#pop.matches(":popover-open")) this.#open();
   }
+
+  /**
+   * 選項還在讀（或沒讀到）：選單最下面寫一行（「讀取中…」「讀不到選項」，可以附「重試」），
+   * 不然只看到一個「全部」，會以為沒有別的選項。`setOptions` 之後自動清掉。
+   */
+  setPending(text: string | null, retry?: () => void): void {
+    this.#pending = text ? { text, retry } : null;
+    if (this.#pop.matches(":popover-open")) this.#open();
+  }
+
+  #pending: { text: string; retry?: () => void } | null = null;
 
   #labelOf = (v: string): string => this.#options.find(([o]) => o === v)?.[1] ?? v;
 
@@ -272,6 +286,16 @@ export class MultiSelect {
         return row;
       }),
     );
+    if (this.#pending) {
+      const { text, retry } = this.#pending;
+      const line = Object.assign(document.createElement("div"), { className: "multi-select-status", textContent: text });
+      if (retry) {
+        const b = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-small", textContent: t("重試") });
+        b.addEventListener("click", retry);
+        line.append(b);
+      }
+      this.#list.append(line);
+    }
     if (this.#o.rich) this.#decorate();
     const top = this.#o.top?.() ?? null;
     this.#top.replaceChildren(...(top ? [top] : []));
@@ -279,7 +303,7 @@ export class MultiSelect {
     this.#search.value = "";
     this.#search.hidden = all.length < SEARCH_FROM;
     this.#filter();
-    this.#pop.showPopover();
+    if (!this.#pop.matches(":popover-open")) this.#pop.showPopover();
     this.#pop.style.minWidth = `${Math.max(this.el.offsetWidth, 220)}px`;
     this.#pop.style.maxHeight = "";
     const { width, height } = this.#pop.getBoundingClientRect();
