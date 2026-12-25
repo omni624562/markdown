@@ -340,13 +340,18 @@ test("Sprint 進度：照 Backlog 的順序排，完成的上層留在原位、�
   await context.close();
 });
 
-test("收合：箭頭收起一張卡片並標出要注意的件數；全部收合、全部展開；重新打開後還記得；編號對齊上層的標籤", async () => {
+test("收合：箭頭收起一張卡片並標出要注意的件數；全部收合、全部展開；重新打開後還記得；各列只往內縮一層、標題沒有提示", async () => {
   const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [RANKED] });
   await notice.locator(".notif-open").click();
   const card = view.locator('.sr-card[data-id="500"]');
   await card.locator(".sr-row").first().waitFor();
   const left = (sel) => view.locator(sel).first().evaluate((e) => Math.round(e.getBoundingClientRect().left));
-  assert.equal(await left('.sr-row[data-id="503"] .sr-id'), await left('.sr-card[data-id="500"] .sr-kind'));
+  // 左邊不留大片空白：底下各列的編號從上層「順序」那一欄開始，比上層的標籤靠左；上層的把手離卡片邊緣 8px。
+  assert.equal(await left('.sr-row[data-id="503"] .sr-id'), await left('.sr-card[data-id="500"] .sr-order'));
+  assert.ok((await left('.sr-row[data-id="503"] .sr-id')) < (await left('.sr-card[data-id="500"] .sr-kind')));
+  assert.equal((await left('.sr-card[data-id="500"] .sr-card-head > :first-child')) - (await left('.sr-card[data-id="500"]')), 9);
+  // 標題點了就打開，不用再跳一個「在 oMarker 裡打開」的提示。
+  assert.equal(await view.locator(".sr-open[title], .sr-open[aria-label]").count(), 0);
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-open.png` });
   assert.equal(await card.locator(".sr-card-head .sr-note").count(), 0);
   await card.locator(".sr-fold").focus();

@@ -272,7 +272,6 @@ function itemRow(w: AdoWorkItem, ctx: Ctx, opts: { check?: boolean; grip?: (row:
     row.append(box);
   }
   const open = button("sr-open", "", () => void openWorkItemById(w.id));
-  open.title = t("在 oMarker 裡打開");
   open.append(el("span", "sr-id", `#${w.id}`), el("span", "sr-title", w.title));
   row.append(open, ...itemSlots(w, ctx), ...itemTail(w, ctx));
   return row;
@@ -489,7 +488,6 @@ function storyList(ctx: Ctx): HTMLElement[] {
       const f = g.grand;
       const line = el("div", "sr-grand");
       const open = button("sr-open", "", () => void openWorkItemById(f.id));
-      open.title = t("在 oMarker 裡打開");
       open.append(el("span", "sr-kind", f.kind), el("span", "sr-id", `#${f.id}`), el("span", "sr-title", f.title));
       line.append(open, ...descColumn(f, ctx), el("span", "sr-tail"));
       card.append(line);
@@ -498,7 +496,6 @@ function storyList(ctx: Ctx): HTMLElement[] {
       const p = g.parent;
       card.dataset.id = String(p.id);
       const open = button("sr-open sr-parent", "", () => void openWorkItemById(p.id));
-      open.title = t("在 oMarker 裡打開");
       open.append(el("span", "sr-kind", p.kind), el("span", "sr-id", `#${p.id}`), el("span", "sr-title", p.title));
       const tail = el("span", "sr-tail");
       if (g.solo) {
