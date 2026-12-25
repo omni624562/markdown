@@ -10,6 +10,7 @@ import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin } from "@codemirror/view";
 import { t } from "../i18n.ts";
 import { icon } from "./icons.ts";
+import { choose } from "./choice.ts";
 
 export interface ReviewOptions {
   /** 顯示在提示列上的來源說明，例如「磁碟上的版本」。 */
@@ -33,6 +34,11 @@ export interface ReviewOptions {
   layout?: "stacked" | "side";
   /** 左右並排時兩欄上方的標題（基準、新內容）。 */
   sideLabels?: [string, string];
+  /**
+   * 新內容是「另一個版本」（伺服器上的、磁碟上的、舊的那一版），不是使用者自己要的修改。
+   * 還有沒決定的差異就存檔時先問用哪一邊（見 `settle`）：不能默默把另一個版本存上去。
+   */
+  other?: boolean;
   /** 檢視結束時呼叫；`changed` 表示最後的內容是否和開始前不同。 */
   onFinish?: (result: { changed: boolean }) => void;
 }
@@ -135,6 +141,32 @@ export class Review {
     else this.#view.dispatch({ effects: this.#compartment.reconfigure([]) });
     this.#bar.hidden = true;
     this.start(this.#view.state.doc.toString(), { ...active, layout });
+  }
+
+  /**
+   * 存檔前收尾。一般的檢視直接結束（新內容就是要存的）。和另一個版本比較（`other`）時，沒決定的地方
+   * 在編輯器裡是「另一個版本」的內容：先問用哪一邊，免得只是看一下差異、按了存檔，就把舊版或別人的版本
+   * 存上去（或把自己剛寫的丟掉）。回傳 false 表示使用者取消，這次不要存。
+   */
+  async settle(): Promise<boolean> {
+    const active = this.#active;
+    if (!active) return true;
+    const left = active.other && !this.#side ? (getChunks(this.#view.state)?.chunks.length ?? 0) : 0;
+    if (!left) {
+      this.finish();
+      return true;
+    }
+    const pick = await choose(t("還有 {n} 處差異沒有決定", { n: left }), t("沒有決定的地方，要用哪一邊的內容存檔？"), [
+      { id: "keep", label: t("全部{label}", { label: active.rejectLabel ?? t("還原") }), primary: true },
+      { id: "take", label: t("全部{label}", { label: active.acceptLabel ?? t("保留新內容") }) },
+      { id: "cancel", label: t("取消") },
+    ]);
+    // 問的時候比較可能已經結束（例如切到別的分頁）。
+    if (this.#active !== active) return pick === "keep" || pick === "take";
+    if (pick === "keep") this.rejectAll();
+    else if (pick === "take") this.acceptAll();
+    else return false;
+    return true;
   }
 
   /** 保留目前所有的新內容並結束。 */

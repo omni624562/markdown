@@ -256,6 +256,7 @@ function compareWithDisk(diskText: string): void {
     hint: t("逐段選擇要採用哪個版本，處理完記得存檔。"),
     acceptLabel: isRemote(app.cur.fileHandle?.path) ? t("採用伺服器版本") : t("採用磁碟版本"),
     rejectLabel: t("保留我的版本"),
+    other: true,
   });
   if (!started) toast(t("目前內容和{store}上的版本相同。", { store: storeName() }));
 }

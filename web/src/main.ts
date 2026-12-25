@@ -2277,7 +2277,7 @@ function backToDoc(doc: Doc): boolean {
  * 開始時就記下是哪一份文件：存檔期間切換分頁，結果也要記在這一份上（不然另一份會變成這個檔案，下次存檔就蓋掉它）。
  */
 async function saveNow(saveAs: boolean, force: boolean): Promise<{ name: string; diskText: string } | Extract<SaveOutcome, { status: "unencodable" }> | void> {
-  if (review.active) review.finish();
+  if (!(await review.settle())) return;
   refreshToc();
   // 手動存檔後恢復自動存檔。
   resumeAutoSave();

@@ -164,6 +164,7 @@ async function compareWikiLatest(doc: Doc): Promise<void> {
     hint: t("逐段選擇要採用哪個版本，全部處理完會自動存檔。"),
     acceptLabel: t("採用伺服器版本"),
     rejectLabel: t("保留我的版本"),
+    other: true,
     onFinish: () => void app.save(false, true).catch(reportError),
   });
   if (!started) toast(t("你的內容和 Wiki 上的最新版相同。"));
