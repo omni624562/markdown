@@ -43,7 +43,10 @@ export function askNewWikiPage(wiki: AdoWiki, parent: string | null, pages: stri
   const h = document.createElement("h2");
   h.textContent = parent ? t("新增子頁面") : t("新增頁面");
   const where = document.createElement("p");
-  where.textContent = parent ? t("新頁面會放在「{name}」底下。", { name: pageName(parent) }) : t("新頁面會放在 Wiki 的最上層。");
+  // 寫出是哪一個 Wiki：同時勾了好幾個 Wiki 時才不會建錯地方。
+  where.textContent = parent
+    ? t("新頁面會放在「{wiki}」的「{name}」底下。", { wiki: wiki.name, name: pageName(parent) })
+    : t("新頁面會放在「{wiki}」的最上層。", { wiki: wiki.name });
   const field = (label: string, control: HTMLElement) => {
     const l = document.createElement("label");
     l.className = "pdf-field";

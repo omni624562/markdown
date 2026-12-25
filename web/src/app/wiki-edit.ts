@@ -1,7 +1,7 @@
 /**
  * Wiki 共同編輯：編輯中定期檢查有沒有人改過；載入最新版時保留自己的修改。也負責在主要區域顯示 Wiki 頁面與工作項目。
  */
-import { desktop, type AdoWiki } from "../desktop.ts";
+import { desktop, type AdoWiki, type AdoWikiPage } from "../desktop.ts";
 import { timeAgo } from "../history-label.ts";
 import { t } from "../i18n.ts";
 import { issueFileName } from "../issue-doc.ts";
@@ -22,12 +22,12 @@ import { isWikiShortcut } from "../wiki-shortcuts.ts";
 import { pageName, wikiMarkdown, wikiPageLink } from "../wiki-text.ts";
 import { openDiagram, copyDiagram, openUrl } from "./activity-bar.ts";
 import { createWikiPage, deleteWikiPage, editWikiPage, finishWikiEdit, openRepoFileLink, repoImagesPlugin, showIssue, wikiServerEtag } from "./ado-files.ts";
-import { openRemoteLink } from "./ado-links.ts";
+import { openRemoteLink, wikiPageTree } from "./ado-links.ts";
 import { linkWorkItemRefs } from "./work-item-refs.ts";
 import { markPageHero } from "../ui/page-hero.ts";
 import { followWikiLink } from "./wiki-page-links.ts";
 import { reportError } from "./git-actions.ts";
-import { insertAtCursor } from "./image-paste.ts";
+import { insertLinkIntoDoc } from "./insert-link.ts";
 import { hideItem, itemOpened } from "./item-tabs.ts";
 import { offlineRefs, issueOffline } from "./offline-copies.ts";
 import { openWikiHistory } from "./wiki-history.ts";
@@ -434,13 +434,15 @@ export function showWikiPage(wiki: AdoWiki, path: string): void {
     // 切換回來時只問版本（ETag，不讀內容）：沒被改過就不用再讀整頁、重畫。
     unchanged: async () => !!etag && (await desktop!.adoWikiPageEtag(wiki, path)) === etag,
     insertLink: () => {
-      insertAtCursor(wikiPageLink(title, webUrl));
-      announce(t("已插入「{name}」的連結", { name: title }));
+      insertLinkIntoDoc(wikiPageLink(title, webUrl), title);
     },
     // 頁名當成內容最上面的大標題（往下捲時標頭帶出頁名）；內文裡的「#編號」換成工作項目連結。
     decorate: (body) => {
+      // 沒有內容的頁面（常常只是用來放子頁面的上層）：列出底下的子頁面，不要整頁空白。
+      const empty = !body.textContent?.trim() && !body.querySelector("img, table, pre, hr");
       markPageHero(body, title);
       linkWorkItemRefs(body, { titles: true });
+      if (empty) void listChildPages(body, wiki, path);
     },
     // 內文裡的相對連結（子頁面、其他頁面、儲存庫裡的檔案）都在 oMarker 裡開。
     link: (href) => followWikiLink(wiki, path, href),
@@ -627,4 +629,39 @@ function registerItemCommands(): void {
       run: () => item.run(),
     });
   }
+}
+
+/** 沒有內容的頁面：在標題下面說明，並列出底下的子頁面（點了在 oMarker 裡打開）。 */
+async function listChildPages(body: HTMLElement, wiki: AdoWiki, path: string): Promise<void> {
+  const tree = await wikiPageTree(wiki).catch(() => []);
+  const find = (list: AdoWikiPage[]): AdoWikiPage | null => {
+    for (const p of list) {
+      if (p.path === path) return p;
+      const hit = path.startsWith(`${p.path}/`) ? find(p.children) : null;
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const children = find(tree)?.children ?? [];
+  // 等的時候換了頁面、或已經列過：不加。
+  if (!body.isConnected || app.wikiPage?.path !== path || body.querySelector(".wiki-children")) return;
+  const box = document.createElement("section");
+  box.className = "wiki-children";
+  box.append(Object.assign(document.createElement("p"), { textContent: children.length ? t("這一頁沒有內容。底下有 {n} 個子頁面：", { n: children.length }) : t("這一頁沒有內容。") }));
+  if (children.length) {
+    const ul = document.createElement("ul");
+    for (const child of children) {
+      const b = Object.assign(document.createElement("a"), { href: "#", textContent: pageName(child.path) });
+      b.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        void showWikiPage(wiki, child.path);
+      });
+      const li = document.createElement("li");
+      li.append(b);
+      ul.append(li);
+    }
+    box.append(ul);
+  }
+  body.append(box);
 }

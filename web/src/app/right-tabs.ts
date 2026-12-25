@@ -186,6 +186,7 @@ function placeBacklinks(outline: HTMLElement, right: HTMLElement, onRight: boole
     if (backlinksBox.parentElement !== right) right.append(backlinksBox);
     if (list.parentElement !== backlinksBox) backlinksBox.append(list);
     backlinksBox.querySelector<HTMLElement>(":scope > .side-empty")!.hidden = !list.hidden;
+    noteBacklinks();
   } else if (backlinksBox?.isConnected) {
     outline.querySelector(":scope > .side-body")?.append(list);
     backlinksBox.remove();
@@ -200,6 +201,24 @@ function placeBacklinks(outline: HTMLElement, right: HTMLElement, onRight: boole
 export function labelHistoryTab(): void {
   const label = buttons.get("history")?.querySelector(".right-tab-label");
   if (label) label.textContent = LABELS.history();
+  noteBacklinks();
+}
+
+/**
+ * 「反向連結」那一頁沒有清單時的說明：正在看 Wiki 頁面時，連到它的頁面要向伺服器查，
+ * 這裡直接給按鈕（和「更多 → 哪些頁面連到這一頁…」一樣），不要只說沒有。
+ */
+function noteBacklinks(): void {
+  const note = backlinksBox?.querySelector<HTMLElement>(":scope > .side-empty");
+  if (!note) return;
+  const page = app.issueKey && document.querySelector<HTMLElement>(".issue-pane:not(.history-pane)")?.dataset.source === "wiki" ? app.wikiPage : null;
+  if (!page) {
+    note.textContent = t("只有專案裡的 Markdown 文件有反向連結。");
+    return;
+  }
+  const find = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-small wiki-backlinks-find", textContent: t("哪些頁面連到這一頁…") });
+  find.addEventListener("click", () => void import("./wiki-backlinks.ts").then((m) => m.openWikiBacklinks(page.wiki, page.path)));
+  note.replaceChildren(Object.assign(document.createElement("p"), { textContent: t("Wiki 頁面的反向連結要向伺服器查：") }), find);
 }
 
 export function syncRightTabs(): void {

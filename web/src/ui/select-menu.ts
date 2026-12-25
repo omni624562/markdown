@@ -63,7 +63,8 @@ export function openSelect(select: HTMLSelectElement): void {
     item.role = "option";
     item.disabled = opt.disabled;
     item.setAttribute("aria-selected", String(opt.selected));
-    item.append(Object.assign(document.createElement("span"), { textContent: opt.label || opt.text }));
+    // `data-menu-label`：選單裡顯示的文字和收起來時不一樣（例如樹狀的清單在選單裡只寫名稱、往內縮，收起來時寫完整的位置）。
+    item.append(Object.assign(document.createElement("span"), { textContent: opt.dataset.menuLabel ?? (opt.label || opt.text) }));
     if (opt.selected) item.append(icon("check"));
     item.addEventListener("click", () => choose(select, opt));
     // 焦點跟著滑鼠（和其他選單一樣，畫面上只會有一項反白）。
@@ -106,7 +107,9 @@ export function openSelect(select: HTMLSelectElement): void {
       typedAt = e.timeStamp;
       const from = typed.length === 1 ? i + 1 : i;
       const order = [...list.slice(from), ...list.slice(0, from)];
-      next = order.find((b) => b.textContent?.trim().toLowerCase().startsWith(typed));
+      const text = (b: HTMLButtonElement) => b.textContent?.trim().toLowerCase() ?? "";
+      // 開頭相符的優先；沒有的話找名稱裡有這幾個字的（清單很長時打幾個字就找得到）。
+      next = order.find((b) => text(b).startsWith(typed)) ?? order.find((b) => text(b).includes(typed));
     } else return;
     e.preventDefault();
     e.stopPropagation();

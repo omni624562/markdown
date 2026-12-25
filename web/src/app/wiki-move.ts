@@ -87,7 +87,14 @@ function askMove(path: string, prep: Prepared, to: WikiMoveTarget | undefined): 
   const parent = document.createElement("select");
   parent.append(new Option(t("（最上層）"), ""));
   // 自己和底下的子頁面不能當新的上層。
-  for (const p of prep.pages) if (!inside(p)) parent.append(new Option(trail(p), p));
+  // 選單裡照樹狀往內縮、只寫頁面名稱（不然每一項都是整串路徑，選單和視窗一樣寬）；收起來時寫完整的位置。
+  // 打字可以跳到名稱相符的頁面。
+  for (const p of prep.pages) {
+    if (inside(p)) continue;
+    const option = new Option(trail(p), p);
+    option.dataset.menuLabel = `${"\u00a0\u00a0\u00a0".repeat(p.split("/").length - 2)}${pageName(p)}`;
+    parent.append(option);
+  }
   parent.value = (to ? to.parent : parentPath(path)) ?? "";
   const children = prep.pages.filter((p) => p.startsWith(`${path}/`)).length;
   const note = document.createElement("p");

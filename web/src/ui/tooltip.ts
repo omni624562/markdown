@@ -13,12 +13,12 @@
  *   下面每一行「欄位：值」左右兩欄對齊（標題列的篩選捷徑）。
  * - 提示大半是畫面上已經看得到的字時不顯示（工作項目的卡片、通知與歷史的清單、「專案：產品」這種下拉選單），
  *   被截掉的標題也一樣；內建的提示也不會跳出來。圖示按鈕、多行的說明照常顯示。
- * - 例外是 `CLIPPED` 列的幾種名稱（分頁、大綱、Wiki 的頁面樹、清單上方的件數）：真的被截掉時才顯示完整的，
+ * - 例外是 `CLIPPED` 列的幾種名稱（分頁、大綱、Wiki 的頁面樹、清單上方的件數、勾選選單的選項）：真的被截掉時才顯示完整的，
  *   沒有 `title` 的就用它自己的文字；沒被截掉就不顯示。
  */
 
 /** 名稱被截掉時，滑鼠移上去看得到完整內容的元素。 */
-const CLIPPED = "#outline-list a, .tab, .workitems-statusrow .workitems-status, .wiki-page";
+const CLIPPED = "#outline-list a, .tab, .workitems-statusrow .workitems-status, .wiki-page, .multi-select-item";
 
 /** 這個元素（或裡面的文字）是不是真的被截掉了。 */
 function clipped(el: HTMLElement): boolean {
