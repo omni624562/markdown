@@ -132,8 +132,10 @@ kbd {
   white-space: nowrap;
   cursor: pointer;
 }
-.btn:hover { background: var(--surface); border-color: var(--border); }
-.btn:active { background: var(--accent-soft); }
+.btn:hover:where(:not(:disabled)) { background: var(--surface); border-color: var(--border); }
+.btn:active:where(:not(:disabled)) { background: var(--accent-soft); }
+/* 不能按的按鈕一律變淡、滑鼠移上去不變色：寫在這裡，各區域不用（也不會忘記）自己寫。 */
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .btn.icon-only { width: var(--control-h); padding: 0; }
 .btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
 .btn[aria-expanded="true"] { background: var(--surface); border-color: var(--border); }
@@ -1672,7 +1674,7 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 
 /* ---- 主要按鈕 ---- */
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-.btn-primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); border-color: transparent; }
+.btn-primary:hover:where(:not(:disabled)) { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); border-color: transparent; }
 .btn-danger { color: var(--danger); }
 
 /* ---- 差異檢視 ---- */
