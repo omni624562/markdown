@@ -55,7 +55,7 @@ const input = (dialog, label) => dialog.locator("label.pdf-field", { hasText: la
 test("Task：指派給、優先順序、Sprint（預設目前的）、區域、標籤、活動與原始估計一起送出", async () => {
   const { page, context, errors } = await open({ desktop: desktop() });
   const dialog = await openDialog(page);
-  assert.equal(await select(dialog, "反覆項目").inputValue(), "產品\\Sprint 105", "預設目前的 Sprint");
+  assert.equal(await select(dialog, "Sprint").inputValue(), "產品\\Sprint 105", "預設目前的 Sprint");
   assert.equal(await select(dialog, "區域").inputValue(), "產品", "預設專案本身");
   assert.equal(await select(dialog, "優先順序").inputValue(), "2");
   const assignee = select(dialog, "指派給");
@@ -68,7 +68,7 @@ test("Task：指派給、優先順序、Sprint（預設目前的）、區域、�
   await dialog.locator(".wi-draft-title").fill("首頁圖片改用延遲載入");
   await assignee.selectOption({ label: "李大同" });
   await select(dialog, "優先順序").selectOption("1");
-  await select(dialog, "反覆項目").selectOption("產品\\Sprint 106");
+  await select(dialog, "Sprint").selectOption("產品\\Sprint 106");
   await select(dialog, "區域").selectOption("產品\\前端");
   await input(dialog, "標籤").fill("效能，前端");
   await select(dialog, "活動").selectOption("Development");
@@ -87,7 +87,7 @@ test("Task：指派給、優先順序、Sprint（預設目前的）、區域、�
 
   // 再開一次：記得這個專案上次選的 Sprint 與區域；指派過的人列在「常用」。
   const again = await openDialog(page);
-  assert.equal(await select(again, "反覆項目").inputValue(), "產品\\Sprint 106");
+  assert.equal(await select(again, "Sprint").inputValue(), "產品\\Sprint 106");
   assert.equal(await select(again, "區域").inputValue(), "產品\\前端");
   assert.deepEqual(await select(again, "指派給").locator("optgroup").evaluateAll((gs) => gs.map((g) => g.label)), ["常用", "團隊成員"]);
   assert.deepEqual(await select(again, "指派給").locator("optgroup[label='常用'] option").allTextContents(), ["李大同"]);
@@ -120,13 +120,13 @@ test("選了「專案預設」的反覆項目，下次打開還是專案預設",
   const { page, context, errors } = await open({ desktop: desktop() });
   const dialog = await openDialog(page);
   await dialog.locator(".wi-draft-title").fill("整理部署說明");
-  await select(dialog, "反覆項目").selectOption("");
+  await select(dialog, "Sprint").selectOption("");
   await page.locator(".wi-draft-create").click();
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_create"));
   const [made] = await creates(page);
   assert.equal(made.iteration, null);
   const again = await openDialog(page);
-  assert.equal(await select(again, "反覆項目").inputValue(), "", "沿用上次的專案預設，不跳回目前的 Sprint");
+  assert.equal(await select(again, "Sprint").inputValue(), "", "沿用上次的專案預設，不跳回目前的 Sprint");
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -204,8 +204,8 @@ test("正在看工作項目時建立：專案、反覆項目、區域照那個�
     const d = document.querySelector(".wi-draft");
     return d?.querySelector("select")?.value === "Contoso" && d.querySelector(".wi-create-status")?.textContent === "";
   });
-  assert.equal(await dialog.locator(".wi-create-from").textContent(), "專案、反覆項目、區域照 User Story 4218 填好了。");
-  assert.equal(await select(dialog, "反覆項目").inputValue(), "Contoso\\Sprint 7", "不是團隊選用的 Sprint 也照樣列出來");
+  assert.equal(await dialog.locator(".wi-create-from").textContent(), "專案、Sprint、區域照 User Story 4218 填好了。");
+  assert.equal(await select(dialog, "Sprint").inputValue(), "Contoso\\Sprint 7", "不是團隊選用的 Sprint 也照樣列出來");
   assert.equal(await select(dialog, "區域").inputValue(), "Contoso\\後端");
   await dialog.locator(".wi-draft-title").fill("結帳按鈕的文字");
   await page.locator(".wi-draft-create").click();
@@ -322,7 +322,7 @@ test("專案清單讀得慢：上次選的專案、類型先放上去，反覆�
   await page.waitForFunction(() => document.querySelector(".wi-draft select")?.options.length === 2);
   assert.equal(await project.inputValue(), "產品");
   assert.equal(await page.locator("select.wi-draft-kind").inputValue(), "Task");
-  assert.equal(await select(dialog, "反覆項目").inputValue(), "產品\\Sprint 105");
+  assert.equal(await select(dialog, "Sprint").inputValue(), "產品\\Sprint 105");
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -351,7 +351,7 @@ test("專案清單讀得慢、沒建立過：用設定的預設專案與 Task �
   await page.waitForFunction(() => document.querySelector(".wi-draft select")?.options.length === 2);
   assert.equal(await project.inputValue(), "產品");
   assert.equal(await page.locator("select.wi-draft-kind").inputValue(), "Task");
-  assert.equal(await select(dialog, "反覆項目").inputValue(), "產品\\Sprint 105");
+  assert.equal(await select(dialog, "Sprint").inputValue(), "產品\\Sprint 105");
   assert.deepEqual(errors, []);
   await context.close();
 });

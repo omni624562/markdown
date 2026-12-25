@@ -226,7 +226,7 @@ export function initWorkItemUpdates(): void {
   initOfflineBanner();
   commands.register({
     id: "workitems-mark-all-seen",
-    title: t("工作項目：全部標示為看過"),
+    title: t("工作項目：全部標示為已讀"),
     group: "Azure DevOps",
     icon: "check",
     when: () => app.pollItems.some((w) => markOf(workItemSeen, w)),

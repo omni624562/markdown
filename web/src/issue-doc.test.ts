@@ -81,7 +81,7 @@ test("工作項目：標題跳脫、欄位表、說明與重現步驟轉成 Mark
   assert.match(md, /\| 狀態 \| Active \|/);
   assert.match(md, /\| 指派給 \| 王小明 \|/);
   assert.match(md, /\| 標籤 \| 登入、急件 \|/);
-  assert.doesNotMatch(md, /反覆項目/, "空的欄位不列出");
+  assert.doesNotMatch(md, /Sprint/, "空的欄位不列出");
   assert.match(md, /\[在瀏覽器開啟\]\(<https:\/\/tfs\/DC\/產品\/_workitems\/edit\/42>\)/);
   assert.match(md, /## 工作項目說明\n\n按下\*\*登入\*\*沒有反應/);
   assert.doesNotMatch(md, /script|alert/);

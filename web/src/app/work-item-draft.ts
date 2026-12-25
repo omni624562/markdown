@@ -115,7 +115,7 @@ export function openWorkItemDraft(draft: { title?: string; description?: string 
   const fromNote = document.createElement("p");
   fromNote.className = "wi-create-from";
   fromNote.hidden = !f.from;
-  if (f.from) fromNote.textContent = t("專案、反覆項目、區域照 {name} 填好了。", { name: `${f.from.kind} ${f.from.id}` });
+  if (f.from) fromNote.textContent = t("專案、Sprint、區域照 {name} 填好了。", { name: `${f.from.kind} ${f.from.id}` });
   hero.append(kindRow, f.title, fields, fromNote, f.error);
 
   // 內容：平常是排版好的樣子（分頁的內容區），按「編輯內容」換成 Markdown。

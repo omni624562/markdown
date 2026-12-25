@@ -378,7 +378,7 @@ export class IssueView {
       },
       {
         id: "item-add-child",
-        label: t("新增子頁面"),
+        label: t("新增子頁面…"),
         icon: "file-plus",
         when: () => !!this.#source?.addChild,
         run: () => this.#source?.addChild?.(),

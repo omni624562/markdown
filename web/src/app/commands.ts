@@ -527,7 +527,7 @@ export function initCommands(): void {
     },
     {
       id: "open-work-item",
-      title: t("開啟工作項目…"),
+      title: t("工作項目：開啟…"),
       group: "Azure DevOps",
       icon: "square-kanban",
       when: () => !!app.ado?.account,

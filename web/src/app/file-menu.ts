@@ -65,7 +65,7 @@ export function fileMenuEntries(path: string, place: FileMenuPlace): MenuEntry[]
   const change: MenuEntry[] = [
     ...(place === "tree" && !deleted ? [{ label: t("重新命名"), icon: "pencil", run: act("rename") }] : []),
     ...(place === "tree" ? shortcutEntries(() => path) : []),
-    ...(modified ? [{ label: t("捨棄修改…"), icon: "undo-2", run: () => void discardChanges(path).catch(reportError) }] : []),
+    ...(modified ? [{ label: t("捨棄修改"), icon: "undo-2", run: () => void discardChanges(path).catch(reportError) }] : []),
     ...(deleted
       ? [
           {

@@ -7,6 +7,7 @@ import { icon } from "../ui/icons.ts";
 import type { IssueFact } from "../ui/issue-view.ts";
 import { app } from "./context.ts";
 import { hideItem } from "./item-tabs.ts";
+import { labelHistoryTab } from "./right-tabs.ts";
 
 /** 正在看的工作項目等內容的摘要（狀態、留言數…），顯示在狀態列右邊。 */
 let issueFacts: IssueFact[] = [];
@@ -24,6 +25,7 @@ function renderStatusView(): void {
   // Git 歷史在編輯區下方、文件照常顯示：狀態列照常顯示文件的資訊（不用「回到文件」）。
   const historyOpen = false;
   const viewing = issueOpen;
+  labelHistoryTab();
   app.$(".statusbar").classList.toggle("viewing", viewing);
   statusView.hidden = !viewing;
   if (!viewing) return;
@@ -40,8 +42,8 @@ function renderStatusView(): void {
   // 可以修改並存回的 Excel、Word、PowerPoint 不標「唯讀」。
   const editable = source !== "git" && issuePane.dataset.editable === "true";
   const name = names[source] ?? issuePane.dataset.sourceName ?? "";
-  // 「今天」總覽、Sprint 進度只是整理好的清單，沒有可以改的內容，不標「唯讀」。
-  if (source === "today" || source === "sprint") label.append(icon(source === "today" ? "sun" : "gauge"), name);
+  // 「今天」總覽、Sprint 進度只是整理好的清單，沒有可以改的內容，不標「唯讀」；工作項目的欄位、說明、留言都能直接改，也不標。
+  if (source === "today" || source === "sprint" || source === "ado") label.append(icon(source === "today" ? "sun" : source === "sprint" ? "gauge" : "square-kanban"), name);
   else label.append(icon(source === "git" ? "git-branch" : editable ? "pencil" : "lock"), source === "git" ? names.git : editable ? t("{name}・可以修改", { name }) : t("{name}・唯讀", { name }));
   const back = document.createElement("button");
   back.type = "button";

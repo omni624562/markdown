@@ -34,7 +34,8 @@ let backlinksCount = 0;
 const LABELS: Record<RightTab, () => string> = {
   outline: () => t("大綱"),
   backlinks: () => t("反向連結"),
-  history: () => t("歷史"),
+  // 工作項目、Wiki 頁面：這一頁列的是伺服器上誰改了什麼，叫「修改紀錄」；本機文件的存檔版本才叫「歷史」。
+  history: () => (app.issueKey ? t("修改紀錄") : t("歷史")),
   wiki: () => "Wiki", // i18n-ignore
   assistant: () => t("助理"),
 };
@@ -195,6 +196,12 @@ function placeBacklinks(outline: HTMLElement, right: HTMLElement, onRight: boole
  * 依面板目前放的位置整理右側欄（大綱、Wiki 移動後由 `placeOutline()` 呼叫，重複呼叫沒有影響）：
  * 分頁列放到該放的地方、只顯示選的那一頁、助理的面板放進右側欄。
  */
+/** 「歷史」那一頁的名稱跟著正在看的內容換（工作項目、Wiki 頁面是「修改紀錄」）：換內容時呼叫。 */
+export function labelHistoryTab(): void {
+  const label = buttons.get("history")?.querySelector(".right-tab-label");
+  if (label) label.textContent = LABELS.history();
+}
+
 export function syncRightTabs(): void {
   const right = app.$("aside#outline-right");
   const outline = app.$("section#panel-outline");
@@ -214,6 +221,7 @@ export function syncRightTabs(): void {
   head ??= buildHead();
   if (right.firstElementChild !== head) right.prepend(head);
   head.hidden = !available.length;
+  labelHistoryTab();
   for (const [id, b] of buttons) {
     b.hidden = !available.includes(id);
     b.setAttribute("aria-selected", String(id === current));

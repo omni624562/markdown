@@ -245,8 +245,8 @@ function decorateFields(body: HTMLElement): void {
   }
   const priority = text(t("優先順序"));
   if (priority) fact(t("優先順序"), `P${priority}`).dataset.field = "priority";
-  const iteration = text(t("反覆項目"));
-  if (iteration) fact(t("反覆項目") + "\n" + iteration, icon("calendar"), lastSegment(iteration)).dataset.field = "iteration";
+  const iteration = text("Sprint");
+  if (iteration) fact("Sprint\n" + iteration, icon("calendar"), lastSegment(iteration)).dataset.field = "iteration";
   // 開始、完成、目標日期：有填的才顯示（點一下可以改，見 app/work-item-dates.ts）。
   for (const [label, field] of [
     [t("開始日期"), "startDate"],

@@ -2065,8 +2065,8 @@ async function closeTab(id: string): Promise<void> {
   if (!doc) return;
   if (doc === active) stash();
   if (doc.dirty) {
-    const choice = await choose(t("要存檔嗎？"), t("「{name}」有尚未存檔的變更。", { name: docName(doc) }), [
-      { id: "save", label: t("存檔"), primary: true },
+    const choice = await choose(doc.wiki ? t("要存回 Wiki 嗎？") : t("要存檔嗎？"), doc.wiki ? t("「{name}」有尚未存回 Wiki 的變更。", { name: docName(doc) }) : t("「{name}」有尚未存檔的變更。", { name: docName(doc) }), [
+      { id: "save", label: doc.wiki ? t("存回 Wiki") : t("存檔"), primary: true },
       { id: "discard", label: t("不存檔"), danger: true },
       { id: "cancel", label: t("取消") },
     ]);

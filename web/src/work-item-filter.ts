@@ -135,7 +135,7 @@ export function sprintOptions(
   const options = sorted
     .map((s, i): [string, string] => {
       const dates = s.start && s.finish ? `${day(s.start)}–${day(s.finish)}` : "";
-      const when = at < 0 ? null : i === at ? t("本週") : i === at + 1 ? t("下一個") : i < at ? t("已結束") : null;
+      const when = at < 0 ? null : i === at ? t("目前") : i === at + 1 ? t("下一個") : i < at ? t("已結束") : null;
       items.set(s.path, {
         name: s.name,
         ...(i === at || i === at + 1 ? { note: when! } : {}),

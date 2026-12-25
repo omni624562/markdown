@@ -1069,7 +1069,7 @@ export function renderUnseenLine(): void {
   unseenLine.replaceChildren(
     text,
     link(t("只看這些"), () => showOnlyUnseen(true)),
-    link(t("全部標示為看過"), () => commands.run("workitems-mark-all-seen")),
+    link(t("全部標示為已讀"), () => commands.run("workitems-mark-all-seen")),
   );
 }
 

@@ -293,7 +293,7 @@ test("變更清單：「⋯」選單的「捨棄修改」換回上次提交的�
   // 「捨棄修改」在每一列的「⋯」選單裡（會改掉內容，不放在一點就中的位置）。
   await row.hover();
   await row.locator(".git-file-more").click();
-  await page.getByRole("menuitem", { name: "捨棄修改…" }).click();
+  await page.getByRole("menuitem", { name: "捨棄修改" }).click();
   const content = () => page.evaluate(() => document.querySelector("#editor .cm-content")?.textContent ?? "");
   await page.waitForFunction(() => document.querySelector("#editor .cm-content")?.textContent?.includes("下週一"));
   const saves = () => page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "save_file").map((c) => c.args.text ?? c.args.req?.text ?? JSON.stringify(c.args)));
@@ -387,7 +387,7 @@ test("變更清單每一列的「⋯」（右鍵同一份）：依檔案狀態�
     return items.map((x) => x.trim());
   };
   // 和檔案面板共用同一份選單（看 → 找 → 改 → 刪）。
-  const modified = ["開啟", "看改了哪些地方", "歷史（存檔版本、提交）…", "在檔案面板中顯示", "在檔案總管中顯示", "複製路徑", "插入連結到目前的文件", "捨棄修改…", "移到資源回收筒…"];
+  const modified = ["開啟", "看改了哪些地方", "歷史（存檔版本、提交）…", "在檔案面板中顯示", "在檔案總管中顯示", "複製路徑", "插入連結到目前的文件", "捨棄修改", "移到資源回收筒…"];
   assert.deepEqual(await menu("a.md"), modified);
   assert.deepEqual(await menu("a.md", "right"), modified, "右鍵和「⋯」同一份");
   assert.deepEqual(await menu("new.md"), ["開啟", "歷史（存檔版本、提交）…", "在檔案面板中顯示", "在檔案總管中顯示", "複製路徑", "插入連結到目前的文件", "移到資源回收筒…"]);
@@ -443,7 +443,7 @@ test("檔案面板的選單和原始碼控制共用：修改過的檔案也有�
   const items = (await pop.locator("[role=menuitem]").allTextContents()).map((x) => x.trim());
   assert.deepEqual(items.slice(0, 5), ["看改了哪些地方", "歷史（存檔版本、提交）…", "在檔案總管中顯示", "複製路徑", "插入連結到目前的文件"]);
   assert.equal(items[5], "重新命名");
-  assert.deepEqual(items.slice(-2), ["捨棄修改…", "移到資源回收筒…"]);
+  assert.deepEqual(items.slice(-2), ["捨棄修改", "移到資源回收筒…"]);
   // 選單有圖示、刪除是紅色。
   assert.ok(await pop.locator("[role=menuitem] .icon").count() >= items.length - 1);
   assert.match(await pop.locator("[role=menuitem]", { hasText: "移到資源回收筒" }).getAttribute("class"), /danger/);
