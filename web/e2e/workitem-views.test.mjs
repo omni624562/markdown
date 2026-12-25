@@ -118,14 +118,14 @@ test("存了 2 個：在標題列釘選的指令後面、搜尋框左邊，左�
   assert.deepEqual(await shortcuts(page).evaluateAll((list) => list.map((b) => [b.querySelector(".wiki-badge").textContent, b.querySelector(".title-view-name").getClientRects().length])), [["平", 0], ["產", 0]]);
   assert.ok(g.row[3].box.width <= 34 && g.row[4].box.width <= 34, JSON.stringify(g.row));
   // 滑鼠提示：名稱與這組設定的摘要。
-  assert.equal(await shortcuts(page).nth(1).getAttribute("title"), ["產品本週", "專案：產品", "Sprint：本週的 Sprint（每週自動換）", "人：所有人", "類型：Bug", "狀態：全部狀態"].join("\n"));
+  assert.equal(await shortcuts(page).nth(1).getAttribute("title"), ["產品本週", "專案：產品", "Sprint：目前的 Sprint（自動換到新的）", "人：所有人", "類型：Bug", "狀態：全部狀態"].join("\n"));
   assert.equal(await shortcuts(page).nth(0).getAttribute("aria-label"), "工作項目的篩選：平台申請單");
   // 指著時是卡片：標題列是捷徑的顏色與圖示，下面欄位與值兩欄。
   await shortcuts(page).nth(1).hover();
   const tip = page.locator(".app-tip.app-tip-card:popover-open");
   await tip.waitFor();
   assert.deepEqual(await tip.evaluate((el) => [el.querySelector(".app-tip-head .wiki-badge").textContent, el.querySelector(".app-tip-head > span:last-child").textContent, el.style.getPropertyValue("--hue") !== ""]), ["產", "產品本週", true]);
-  assert.deepEqual(await tip.locator(".app-tip-fields > span").allTextContents(), ["專案", "產品", "Sprint", "本週的 Sprint（每週自動換）", "人", "所有人", "類型", "Bug", "狀態", "全部狀態"]);
+  assert.deepEqual(await tip.locator(".app-tip-fields > span").allTextContents(), ["專案", "產品", "Sprint", "目前的 Sprint（自動換到新的）", "人", "所有人", "類型", "Bug", "狀態", "全部狀態"]);
   // 卡片比方塊寬很多：左邊和方塊對齊（不是置中蓋到左邊的面板）。
   const [chipLeft, tipLeft] = [(await shortcuts(page).nth(1).boundingBox()).x, (await tip.boundingBox()).x];
   assert.ok(Math.abs(chipLeft - tipLeft) < 1, `${chipLeft} ${tipLeft}`);

@@ -94,7 +94,7 @@ export function workItemFields(
   row1.append(field(t("指派給"), assignee), priorityField);
   const row2 = document.createElement("div");
   row2.className = "wi-create-row";
-  row2.append(field(t("反覆項目"), iteration), field(t("區域"), area));
+  row2.append(field("Sprint", iteration), field(t("區域"), area));
   const task = document.createElement("div");
   task.className = "wi-create-task";
   const taskRow = document.createElement("div");

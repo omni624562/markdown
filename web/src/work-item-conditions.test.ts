@@ -28,7 +28,7 @@ test("一組篩選的每一項條件：專案、人、狀態一定列，Sprint �
     filterConditions({ filter: one, sprint: "current" }).map((c) => [c.text, c.set]),
     [
       ["專案：產品", true],
-      ["Sprint：本週的 Sprint（每週自動換）", true],
+      ["Sprint：目前的 Sprint（自動換到新的）", true],
       ["人：所有人", false],
       ["狀態：全部狀態", false],
     ],

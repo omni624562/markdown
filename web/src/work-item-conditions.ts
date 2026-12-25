@@ -31,7 +31,7 @@ export function filterConditions(v: Pick<ViewSettings, "filter" | "sprint">): Fi
     const only = f.projects[0];
     const sprint =
       v.sprint === "current"
-        ? t("本週的 Sprint（每週自動換）")
+        ? t("目前的 Sprint（自動換到新的）")
         : v.sprint.length
           ? v.sprint.map((p) => (p === only ? t("沒有排進 Sprint（Backlog）") : leaf(p))).join(sep)
           : t("所有 Sprint");

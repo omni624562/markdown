@@ -218,7 +218,7 @@ export function enhanceWorkItem(body: HTMLElement, h: WorkItemEditHooks, cache: 
     sprintChip = document.createElement("span");
     sprintChip.className = "ado-fact ado-fact-muted";
     sprintChip.dataset.field = "iteration";
-    sprintChip.title = t("反覆項目");
+    sprintChip.title = "Sprint";
     sprintChip.append(icon("calendar"), t("沒有 Sprint"));
     const changed = facts.querySelector(".ado-fact.ado-fact-muted:last-child");
     if (changed) changed.before(sprintChip);

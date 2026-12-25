@@ -181,7 +181,7 @@ export interface StartWork {
   /** 讀不到時的原因。 */
   error?: string;
   open(id: number): void;
-  /** 「全部工作項目…」：打開工作項目面板。 */
+  /** 「全部工作項目」：打開工作項目面板。 */
   all(): void;
   /** 「今天」總覽：到期、有更新、提到我、Wiki 最近的修改一起看。 */
   today?(): void;
@@ -189,7 +189,7 @@ export interface StartWork {
   sprint?(): void;
 }
 
-/** 起始頁最多列幾個工作項目（其餘按「全部工作項目…」看）。 */
+/** 起始頁最多列幾個工作項目（其餘按「全部工作項目」看）。 */
 export const START_WORK_LIMIT = 6;
 
 /** 補上（或更新）右欄最上面的「指派給我的工作項目」；連上 Azure DevOps 時才呼叫。 */
@@ -227,7 +227,7 @@ export function fillStartWork(page: HTMLElement, w: StartWork): void {
       b.addEventListener("click", () => w.open(it.id));
       rows.push(b);
     }
-  const all = button("start-action start-work-all", icon("list"), t("全部工作項目…"));
+  const all = button("start-action start-work-all", icon("list"), t("全部工作項目"));
   all.addEventListener("click", () => w.all());
   rows.push(all);
   box.replaceChildren(...rows);

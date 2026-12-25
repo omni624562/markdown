@@ -191,7 +191,7 @@ export class WikiPanel<W extends WikiInfo> {
       { label: t("顯示整個 Wiki"), icon: "list-tree", when: () => !!this.#menuSection?.rootPath(), run: () => this.#menuSection?.setRoot(null) },
       "-",
       {
-        label: t("新增子頁面"),
+        label: t("新增子頁面…"),
         icon: "file-plus",
         when: () => !!at()?.s.canCreate(),
         run: () => {

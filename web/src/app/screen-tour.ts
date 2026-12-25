@@ -1,6 +1,6 @@
 /**
  * 「認識畫面」：用導覽（ui/tour.ts）一步一步標出主要的地方：圖示列、搜尋框、左右側欄的開關、通知、☰。
- * 從「開始使用」清單、「☰ → 說明 → 認識畫面」或指令面板開始；不會一啟動就擋在畫面前面。
+ * 從「開始使用」清單、「☰ → 說明 → 開始使用」或指令面板開始；不會一啟動就擋在畫面前面。
  */
 import { t } from "../i18n.ts";
 import { type TourStep, startTour } from "../ui/tour.ts";
@@ -11,7 +11,7 @@ function steps(): TourStep[] {
     {
       target: ".activity-bar",
       title: t("圖示列"),
-      text: t("檔案、搜尋、原始碼控制，連上 Azure DevOps 之後還有工作項目、工作板、Wiki，都從這裡切換。"),
+      text: t("檔案、搜尋、原始碼控制，連上 Azure DevOps 之後還有工作項目、Sprint 進度、Wiki，都從這裡切換。"),
     },
     {
       target: "#title-search",
@@ -31,7 +31,7 @@ function steps(): TourStep[] {
     {
       target: "#main-menu",
       title: t("所有功能"),
-      text: t("檔案、檢視、設定與說明都在這裡；想再看一次這個導覽，從「說明 → 認識畫面」打開。"),
+      text: t("專案、Git、外觀、設定與說明都在這裡；想再看一次這個導覽，從「說明 → 開始使用」打開。"),
     },
   ];
 }

@@ -153,7 +153,7 @@ export function workItemMarkdown(d: AdoWorkItemDetail): string {
     [t("建立者"), inlineText(d.createdBy ?? "")],
     [t("專案"), inlineText(d.project)],
     [t("區域"), inlineText(d.area ?? "")],
-    [t("反覆項目"), inlineText(d.iteration ?? "")],
+    ["Sprint", inlineText(d.iteration ?? "")],
     [t("開始日期"), dateOnly(d.startDate)],
     [t("完成日期"), dateOnly(d.finishDate)],
     [t("目標日期"), dateOnly(d.targetDate)],

@@ -76,7 +76,7 @@ test("只選一個專案時出現 Sprint：先顯示讀取中，預設本週；�
   await sprintButton(page).waitFor();
   // 讀到之前：按鈕先寫讀取中（不是空白）。
   await page.waitForFunction(() => /Sprint 讀取中/.test(document.querySelector('#workitems-host .multi-select[aria-label^="Sprint："]')?.textContent ?? ""));
-  await page.waitForFunction(() => /Sprint 47（本週/.test(document.querySelector('#workitems-host .multi-select[aria-label^="Sprint："]')?.textContent ?? ""));
+  await page.waitForFunction(() => /Sprint 47（目前/.test(document.querySelector('#workitems-host .multi-select[aria-label^="Sprint："]')?.textContent ?? ""));
   // 位置：在專案下面、人的上面，佔一整列。
   const box = await page.evaluate(() => {
     const r = (sel) => document.querySelector(sel).getBoundingClientRect();
@@ -110,7 +110,7 @@ test("只選一個專案時出現 Sprint：先顯示讀取中，預設本週；�
   assert.deepEqual(await visibleRows(), [
     "[目前與之後]",
     "Sprint 48下一個 | 11/24 – 12/7",
-    "Sprint 47本週 | 11/10 – 11/23",
+    "Sprint 47目前 | 11/10 – 11/23",
     "[已結束6]",
     "Sprint 46 | 11/3 – 11/9",
     "Sprint 45 | 10/27 – 11/2",
@@ -118,7 +118,7 @@ test("只選一個專案時出現 Sprint：先顯示讀取中，預設本週；�
     "[顯示更早的 3 個]",
     "沒有排進 Sprint（Backlog）只選這個 | ",
   ]);
-  assert.equal(await pop.locator(".multi-select-item.current .multi-select-name").textContent(), "Sprint 47本週");
+  assert.equal(await pop.locator(".multi-select-item.current .multi-select-name").textContent(), "Sprint 47目前");
   assert.equal(await pop.locator(".multi-select-item.rich[title]").count(), 0, "沒有重複的滑鼠提示");
   const rights = await pop.locator(".multi-select-aside").evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().right)));
   assert.equal(new Set(rights).size, 1, `日期靠右對齊：${rights}`);
@@ -148,7 +148,7 @@ test("只選一個專案時出現 Sprint：先顯示讀取中，預設本週；�
   // 重開：專案還記得，Sprint 回到本週。
   await page.reload();
   await openList(page);
-  await page.waitForFunction(() => /Sprint 47（本週/.test(document.querySelector('#workitems-host .multi-select[aria-label^="Sprint："]')?.textContent ?? ""));
+  await page.waitForFunction(() => /Sprint 47（目前/.test(document.querySelector('#workitems-host .multi-select[aria-label^="Sprint："]')?.textContent ?? ""));
   await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_work_items").some((c) => c.args.filter.iterations?.length));
   assert.deepEqual((await lists(page)).at(-1).iterations, ["產品\\Sprint 47"]);
 
