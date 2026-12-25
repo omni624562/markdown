@@ -759,8 +759,8 @@ test("把沒完成的移到下一個 Sprint：上層另外一組，寫出類型�
   await dialog.waitFor();
   assert.deepEqual(await rows(), [
     "還沒完成的 3 件",
-    "Task｜#502｜串接付款服務｜王小明｜Active",
-    "Task｜#503｜補結帳流程的測試｜沒有指派｜New",
+    "Task｜#502｜串接付款服務｜屬於 結帳流程改版｜王小明｜Active",
+    "Task｜#503｜補結帳流程的測試｜屬於 結帳流程改版｜沒有指派｜New",
     "Bug｜#520｜登入頁在窄螢幕跑版｜李大同｜Active",
     "它們的上層 1 件：自己也還沒完成",
     "User Story｜#500｜結帳流程改版｜李大同｜Active",
@@ -774,7 +774,7 @@ test("把沒完成的移到下一個 Sprint：上層另外一組，寫出類型�
   await dialog.waitFor();
   assert.deepEqual(await rows(), [
     "還沒完成的 1 件",
-    "Task｜#502｜串接付款服務｜王小明｜Active",
+    "Task｜#502｜串接付款服務｜屬於 結帳流程改版｜王小明｜Active",
     "它們的上層 1 件：自己也還沒完成（別人負責的先不勾）",
     "User Story｜#500｜結帳流程改版｜李大同｜Active（沒勾）",
   ]);
@@ -784,4 +784,135 @@ test("把沒完成的移到下一個 Sprint：上層另外一組，寫出類型�
   assert.deepEqual(await updates(page), [[502, { iteration: "產品\\Sprint 49", rev: null }]]);
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+/** 從指令面板打開（沒有進行中的 Sprint 時鈴鐺沒有提醒）。 */
+async function openByPalette(more, options = {}) {
+  const opened = await open({ desktop: desktop(more), timezoneId: TZ, now: NOW, ...options });
+  const { page } = opened;
+  await page.keyboard.press("Control+Shift+P");
+  await page.locator("dialog.palette[open] input").fill("Sprint 進度");
+  await page.keyboard.press("Enter");
+  const view = page.locator(".sr-page");
+  await view.waitFor();
+  return { ...opened, view };
+}
+const keep = (page) => page.evaluate(() => document.activeElement?.dataset.keep ?? null);
+
+test("依人、篩選的清單寫出上層；「全部指派給我」可以復原", async () => {
+  const { page, context, errors, view } = await openByPalette();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  await view.locator(".sr-head .sr-seg button", { hasText: "依人" }).click();
+  assert.equal(await view.locator('.sr-row[data-id="502"] .sr-of').textContent(), "屬於 結帳流程改版");
+  assert.equal(await view.locator('.sr-row[data-id="520"] .sr-of').count(), 0, "沒有上層的不寫");
+  await view.locator(".sr-take").click();
+  const note = page.locator(".toast", { hasText: "已把 1 件指派給我" });
+  await note.waitFor();
+  await note.getByRole("button", { name: "復原" }).click();
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_work_item_update").length === 2);
+  assert.deepEqual(await updates(page), [
+    [503, { assignToMe: true, rev: null }],
+    [503, { assignedTo: "", rev: null }],
+  ]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("篩選要注意的：分組的按鈕都不亮、有「顯示全部」；重畫之後焦點留在剛才按的地方", async () => {
+  const { page, context, errors, view } = await openByPalette();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  const seg = () => view.locator(".sr-head .sr-seg button").evaluateAll((els) => els.map((b) => b.getAttribute("aria-checked")));
+  assert.deepEqual(await seg(), ["true", "false"]);
+  await view.locator('.sr-summary .sr-chip[data-warning="open"]').click();
+  await view.locator(".sr-bulk").waitFor();
+  assert.deepEqual(await seg(), ["false", "false"], "平鋪的清單：兩個都不亮");
+  assert.equal(await keep(page), "chip:open", "焦點還在剛才按的那一個");
+  assert.equal(await view.locator('.sr-row[data-id="503"] .sr-of').textContent(), "屬於 結帳流程改版");
+  // 勾選一件：焦點留在那個勾選框上，可以接著用鍵盤往下勾。
+  await view.locator('.sr-row[data-id="502"] .sr-check').click();
+  await view.locator(".sr-bulk-count", { hasText: "已選 1 件" }).waitFor();
+  assert.equal(await keep(page), "check:502");
+  await view.locator(".sr-summary .sr-chip-clear", { hasText: "顯示全部" }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card.sr-tree").length > 0);
+  assert.deepEqual(await seg(), ["true", "false"]);
+  assert.equal(await view.locator(".sr-chip-clear").count(), 0);
+  // 用 ‹ 換 Sprint（整頁重讀）：焦點還在 ‹ 上，可以一直按。
+  await view.locator("#sr-next").click();
+  await view.locator("h1", { hasText: "Sprint 49 進度" }).waitFor();
+  await view.locator("#sr-prev").click();
+  await view.locator("h1", { hasText: "Sprint 48 進度" }).waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === "sr-prev");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("還沒開始的 Sprint：寫「還沒開始」和總共幾個工作天，不寫「時間過了 0%」", async () => {
+  const { page, context, errors, view } = await openByPalette();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  assert.match(await view.locator(".sr-head .sr-time").textContent(), /時間過了 \d+%/);
+  await view.locator("#sr-next").click();
+  await view.locator("h1", { hasText: "Sprint 49 進度" }).waitFor();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  assert.equal(await view.locator(".sr-head .sr-left").textContent(), "還沒開始・共 10 個工作天");
+  assert.doesNotMatch(await view.locator(".sr-head .sr-time").textContent(), /時間過了|完成 \d+%/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("沒有進行中的 Sprint：選單停在「選一個 Sprint…」，選了就讀；團隊沒有 Sprint 時說明要先設定", async () => {
+  const past = [sprint(46, "2026-10-26T00:00:00Z", "2026-11-06T00:00:00Z"), sprint(47, "2026-11-09T00:00:00Z", "2026-11-20T00:00:00Z")];
+  const { page, context, errors, view } = await openByPalette({ ado_team_iterations: [past] });
+  await view.locator(".sr-note-line", { hasText: "現在沒有進行中的 Sprint：在上面選一個" }).waitFor();
+  const pick = view.locator("select.sr-sprint");
+  assert.equal(await pick.evaluate((s) => s.selectedOptions[0].textContent), "選一個 Sprint…");
+  await pick.selectOption({ label: "Sprint 46" });
+  await view.locator("h1", { hasText: "Sprint 46 進度" }).waitFor();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+
+  const none = await openByPalette({ ado_team_iterations: [[]] });
+  await none.view.locator(".sr-note-line", { hasText: "「產品團隊」還沒有 Sprint：先在 Azure DevOps 幫這個團隊設定 Sprint" }).waitFor();
+  assert.equal(await none.view.locator("select.sr-sprint").count(), 0);
+  await none.context.close();
+});
+
+test("Sprint 進度的「更多」沒有按了沒反應的「複製成 Markdown 文件」；大綱列出每一張卡片", async () => {
+  const { page, context, errors } = await openByPalette();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  assert.deepEqual(
+    await page.locator("#outline-list a").evaluateAll((els) => els.map((a) => a.textContent.trim())),
+    ["結帳流程改版", "會員中心的大頭貼", "沒有上層的項目"],
+  );
+  const more = page.locator("button#issue-more");
+  if (await more.isVisible()) {
+    await more.click();
+    const menu = page.locator("#issue-more-popover:popover-open");
+    await menu.waitFor({ timeout: 5000 });
+    assert.equal(await menu.getByText("複製成 Markdown 文件").count(), 0);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("窄的時候卡片的第一行不折成兩行（可以關閉的上層、收合的卡片）", async () => {
+  for (const width of [860, 700]) {
+    const { page, context, view } = await openByPalette({}, { viewport: { width, height: 700 } });
+    await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+    // 都收合：每張卡片只剩第一行，上面有「沒有指派 1」「沒更新 1」這些標記。
+    const fold = view.locator(".sr-head .sr-fold-all");
+    if (await fold.count()) await fold.click();
+    const heads = await view.locator(".sr-card-head").evaluateAll((els) =>
+      els.map((h) => {
+        const tops = [...h.children].filter((c) => c.getClientRects().length).map((c) => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2));
+        const title = h.querySelector(".sr-title");
+        return { spread: Math.max(...tops) - Math.min(...tops), cut: title ? title.scrollWidth - title.clientWidth : 0 };
+      }),
+    );
+    for (const h of heads) {
+      assert.ok(h.spread <= 6, `${width}px：第一行的東西都在同一行（差 ${h.spread}px）`);
+      assert.ok(h.cut <= 1, `${width}px：這麼短的標題不會被截掉（少了 ${h.cut}px）`);
+    }
+    await context.close();
+  }
 });
