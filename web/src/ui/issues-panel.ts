@@ -142,6 +142,8 @@ export function noteCopy(status: HTMLElement, value: unknown, retry: () => void)
   if (f.state === "updating") {
     note.textContent = t("（{time} 的資料，更新中…）", { time: copyTime(f.savedAt) });
     status.append(" ", note);
+    // 一行放不下被截掉時，滑鼠移上去看得到完整的（含這段註記）。
+    if (status.title) status.title = `${status.title} ${note.textContent}`;
     return true;
   }
   note.textContent = t("連不上伺服器，顯示 {time} 存下的資料。", { time: copyTime(f.savedAt) });

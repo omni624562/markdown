@@ -1143,14 +1143,15 @@ export function initWorkItemsPanel(): void {
             ? n
               ? t("{n} 個指派給你、新的或有更新的工作項目", { n })
               : t("指派給你的工作項目都看過了")
-            : n
+            : n >= WORK_ITEM_LIMIT
+              ? // 到上限了：不管是預設、篩選還是搜尋都講，緊接在數字後面（這一行很窄，後半段會被截掉）。
+                t("{n} 個最近更新的，還有更多沒列出來", { n })
+              : n
             ? search
               ? t("找到 {n} 個工作項目", { n })
               : app.isDefaultFilter()
                 ? t("{n} 個指派給你、還沒結束的工作項目", { n })
-                : n >= WORK_ITEM_LIMIT
-                  ? t("{n} 個符合篩選條件的工作項目（只列最近更新的）", { n })
-                  : t("{n} 個符合篩選條件的工作項目", { n })
+                : t("{n} 個符合篩選條件的工作項目", { n })
             : search
               ? t("找不到符合的工作項目")
               : app.isDefaultFilter()

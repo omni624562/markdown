@@ -54,6 +54,23 @@ export interface TabBarHandlers {
  * 分頁列（也是視窗最上方的標題列）。中鍵點分頁可以關閉；雙擊分頁可以改名；右鍵開啟分頁選單；
  * 左右方向鍵在分頁間移動（WAI-ARIA tabs 模式）。
  */
+/**
+ * 分頁的名稱分成前後兩段：放不下時截掉的是前段的尾巴，後段（最後幾個字和副檔名）留著。
+ * 同一個開頭的檔名（「會議紀錄-2026-11…」「會議紀錄-2026-12…」）才分得出來。短的名稱不分。
+ */
+export function splitName(text: string | null | undefined): HTMLElement[] {
+  // 名稱偶爾還沒有（分頁正在換內容時）：當成空的，不要整個分頁列畫不出來。
+  const name = text ?? "";
+  const span = (cls: string, text: string) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
+  const chars = [...name];
+  const dot = name.lastIndexOf(".");
+  const ext = dot > 0 && name.length - dot <= 6 ? [...name.slice(dot)].length : 0;
+  // 分頁最窄時名稱只有 70px 左右：留 4 個字（有副檔名時 3 個字加副檔名），前段至少看得到「…」。
+  const tail = ext ? ext + 3 : 4;
+  if (chars.length < tail + 6) return [span("tab-name-head", name)];
+  return [span("tab-name-head", chars.slice(0, -tail).join("")), span("tab-name-tail", chars.slice(-tail).join(""))];
+}
+
 export class TabBar {
   #el: HTMLElement;
   #list: HTMLElement;
@@ -284,7 +301,7 @@ export class TabBar {
         if (info.item?.kind) tab.dataset.wiKind = info.item.kind;
         const name = document.createElement("span");
         name.className = "tab-name";
-        name.textContent = info.name;
+        name.append(...splitName(info.name));
         if (info.item) {
           const mark = icon(info.item.icon);
           mark.classList.add("tab-icon");

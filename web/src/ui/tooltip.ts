@@ -13,7 +13,22 @@
  *   下面每一行「欄位：值」左右兩欄對齊（標題列的篩選捷徑）。
  * - 提示大半是畫面上已經看得到的字時不顯示（工作項目的卡片、通知與歷史的清單、「專案：產品」這種下拉選單），
  *   被截掉的標題也一樣；內建的提示也不會跳出來。圖示按鈕、多行的說明照常顯示。
+ * - 例外是 `CLIPPED` 列的幾種名稱（分頁、大綱、Wiki 的頁面樹、清單上方的件數）：真的被截掉時才顯示完整的，
+ *   沒有 `title` 的就用它自己的文字；沒被截掉就不顯示。
  */
+
+/** 名稱被截掉時，滑鼠移上去看得到完整內容的元素。 */
+const CLIPPED = "#outline-list a, .tab, .workitems-statusrow .workitems-status, .wiki-page";
+
+/** 這個元素（或裡面的文字）是不是真的被截掉了。 */
+function clipped(el: HTMLElement): boolean {
+  for (const e of [el, ...el.querySelectorAll<HTMLElement>("*")]) {
+    if (e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1) continue;
+    const s = getComputedStyle(e);
+    if (e.scrollWidth > e.clientWidth + 1 ? s.overflowX !== "visible" : s.overflowY === "hidden") return true;
+  }
+  return false;
+}
 
 /** 停多久才出現（毫秒）。 */
 const DELAY = 300;
@@ -28,6 +43,8 @@ let target: HTMLElement | null = null;
 let timer = 0;
 let lastHidden = 0;
 let observer: MutationObserver | null = null;
+/** 提示的內容是元素自己的文字（它本來沒有 `title`）：離開時不用放回去。 */
+let fromText = false;
 
 function box(): HTMLElement {
   if (tip) return tip;
@@ -141,7 +158,9 @@ function show(): void {
   const text = target.dataset.tip ?? "";
   if (!text.trim()) return;
   if (target.hasAttribute("aria-haspopup") && target.getAttribute("aria-expanded") === "true") return hide();
-  if (!target.dataset.tipBadge && repeatsVisible(text, visibleText(target))) return hide();
+  const cut = target.matches(CLIPPED) && clipped(target);
+  if (fromText && !cut) return hide();
+  if (!cut && !target.dataset.tipBadge && repeatsVisible(text, visibleText(target))) return hide();
   render(text, target);
   const el = box();
   if (!el.matches(":popover-open")) el.showPopover();
@@ -163,17 +182,20 @@ function leave(): void {
   clearTimeout(timer);
   observer?.disconnect();
   if (target && target.dataset.tip !== undefined) {
-    target.setAttribute("title", target.dataset.tip);
+    if (!fromText) target.setAttribute("title", target.dataset.tip);
     delete target.dataset.tip;
   }
   target = null;
+  fromText = false;
   hide();
 }
 
 function enter(el: HTMLElement): void {
-  const text = el.getAttribute("title") ?? "";
+  const own = el.getAttribute("title");
+  const text = own?.trim() ? own : el.matches(CLIPPED) ? (el.textContent ?? "").trim() : "";
   if (!text.trim()) return;
   target = el;
+  fromText = !own?.trim();
   el.dataset.tip = text;
   el.removeAttribute("title");
   // 指著的時候程式改了 title（例如「讀取中…」變成結果）：換成新的內容。
@@ -194,7 +216,7 @@ export function initTooltips(): void {
     "pointerover",
     (e) => {
       if (e.pointerType !== "mouse") return;
-      const el = e.target instanceof Element ? e.target.closest<HTMLElement>("[title]") : null;
+      const el = e.target instanceof Element ? e.target.closest<HTMLElement>(`[title], ${CLIPPED}`) : null;
       if (el === target || (el === null && target?.contains(e.target as Node))) return;
       leave();
       if (el) enter(el);
