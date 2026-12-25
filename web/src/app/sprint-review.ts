@@ -658,6 +658,8 @@ function noDescriptionList(ctx: Ctx): HTMLElement[] {
  * 平常是一般的按鈕，最後幾個工作天或已經結束才變成綠色的主要按鈕（還早的時候不要看起來像該按的）。
  */
 function moveButton(ctx: Ctx, items: () => AdoWorkItem[], top = false): HTMLButtonElement {
+  /** 標題區那一個也列出上層（另外一組）；勾選來的只移勾選的。 */
+  const parents = (moving: AdoWorkItem[]) => (top ? parentsToMove(ctx, moving) : []);
   const next = ctx.next;
   const left = workdaysLeft(ctx.loaded.sprint.finish, ctx.now);
   const urgent = !top || (left !== null && left <= REMIND_WORKDAYS);
@@ -669,7 +671,9 @@ function moveButton(ctx: Ctx, items: () => AdoWorkItem[], top = false): HTMLButt
       ? t("移到 {sprint}…", { sprint: next.name })
       : t("移到下一個 Sprint…");
   const b = button(urgent ? "btn btn-primary sr-move" : "btn sr-move", label, () => {
-    if (next) moveDialog(ctx, next, items());
+    if (!next) return;
+    const moving = items();
+    moveDialog(ctx, next, moving, parents(moving));
   });
   if (!next) {
     b.disabled = true;
@@ -678,23 +682,48 @@ function moveButton(ctx: Ctx, items: () => AdoWorkItem[], top = false): HTMLButt
   return b;
 }
 
-/** 移到下一個 Sprint：先列出會移哪些（可以取消勾選），按了才一個一個改。 */
-function moveDialog(ctx: Ctx, next: AdoTeamIteration, items: AdoWorkItem[]): void {
+/**
+ * 要移的項目的上層裡，可以跟著移到下一個 Sprint 的：在這個 Sprint、自己還沒完成、底下真的有要移的項目。
+ * 底下都做完、只差關閉的不算（那是該關閉，不是該移走）；自己一張卡片的 Story 已經在要移的項目裡。
+ */
+function parentsToMove(ctx: Ctx, moving: AdoWorkItem[]): AdoWorkItem[] {
+  const ids = new Set(moving.map((w) => w.id));
+  const inSprint = new Set(ctx.loaded.data.items.map((w) => w.id));
+  return ctx.summary.groups
+    .filter((g) => !g.solo && g.parent && !isDone(g.parent) && inSprint.has(g.parent.id) && !ids.has(g.parent.id) && g.items.some((w) => ids.has(w.id)))
+    .map((g) => g.parent!);
+}
+
+/**
+ * 移到下一個 Sprint：先列出會移哪些（可以取消勾選），按了才一個一個改。每一列寫出類型和負責人。
+ * `parents` 是它們的上層，另外列一組；「只看我」時別人負責的上層先不勾（那是別人的，要不要移由他決定）。
+ */
+function moveDialog(ctx: Ctx, next: AdoTeamIteration, items: AdoWorkItem[], parents: AdoWorkItem[] = []): void {
   const dialog = el("dialog", "choice sr-move-dialog");
   const form = el("form", "");
   form.method = "dialog";
   const h = el("h2", "", t("移到 {sprint}", { sprint: next.name }));
   const intro = el("p", "", t("勾選的工作項目會改成 {sprint}（{start} 起）。", { sprint: next.name, start: dayText(next.start) || t("沒有日期") }));
   const list = el("div", "sr-move-list");
-  const boxes = items.map((w) => {
+  const row = (w: AdoWorkItem, checked: boolean) => {
     const label = el("label", "sr-move-item");
     const box = el("input", "");
     box.type = "checkbox";
-    box.checked = true;
-    label.append(box, el("span", "sr-id", `#${w.id}`), el("span", "sr-title", w.title), el("span", "sr-move-state", w.state));
+    box.checked = checked;
+    const title = el("span", "sr-title", w.title);
+    title.title = w.title;
+    label.append(box, el("span", "sr-kind", w.kind), el("span", "sr-id", `#${w.id}`), title, el("span", "sr-move-who", w.assignedTo ?? t("沒有指派")), el("span", "sr-move-state", w.state));
     list.append(label);
     return { w, box };
-  });
+  };
+  const mine = (w: AdoWorkItem) => view.who !== "me" || w.assignedTo === ctx.me;
+  if (parents.length) list.append(el("div", "sr-move-head", t("還沒完成的 {n} 件", { n: items.length })));
+  const boxes = items.map((w) => row(w, true));
+  if (parents.length) {
+    const others = parents.some((w) => !mine(w));
+    list.append(el("div", "sr-move-head", t("它們的上層 {n} 件：自己也還沒完成", { n: parents.length }) + (others ? t("（別人負責的先不勾）") : "")));
+    boxes.push(...parents.map((w) => row(w, mine(w))));
+  }
   const actions = el("div", "choice-actions");
   const cancel = button("btn", t("取消"), () => dialog.close());
   const ok = el("button", "btn btn-primary", "");
@@ -890,7 +919,7 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
   row2.append(tools);
   // 篩選「要注意的」時用下面那一列的按鈕（移勾選的），上面不再放一個一樣的。
   if (ctx?.next && !view.filter)
-    row2.append(moveButton(ctx, () => [...ctx.summary.warnings.open, ...ctx.summary.groups.filter((g) => !g.solo).map((g) => g.parent).filter((p): p is AdoWorkItem => !!p && !isDone(p) && ctx.loaded.data.items.some((w) => w.id === p.id))], true));
+    row2.append(moveButton(ctx, () => ctx.summary.warnings.open, true));
   head.append(row2);
   return head;
 }
