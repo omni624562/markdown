@@ -357,10 +357,13 @@ export class FileTree {
       }
       items.push(item);
     }
-    if (!entries.length && container === this.#el) {
+    if (!entries.length) {
       const empty = document.createElement("p");
-      empty.className = "tree-empty";
-      empty.textContent = t("這個資料夾裡沒有 Markdown、純文字或 JSON 檔案。");
+      const root = container === this.#el;
+      // 展開的子資料夾是空的：寫一行「（空的）」，不然展開了什麼都沒有，看不出是空的還是沒讀到。
+      empty.className = root ? "tree-empty" : "tree-empty tree-empty-sub";
+      if (!root) empty.style.setProperty("--level", String(level));
+      empty.textContent = root ? t("這個資料夾裡沒有 Markdown、純文字或 JSON 檔案。") : t("（空的）");
       items.push(empty);
     }
     container.replaceChildren(...items);

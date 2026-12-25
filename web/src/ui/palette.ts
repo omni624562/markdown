@@ -3,6 +3,7 @@ import { type Command, type Commands, formatKeys, fuzzyScore } from "../commands
 import * as storage from "../storage.ts";
 import { icon } from "./icons.ts";
 import { Picker } from "./picker.ts";
+import { searchWords } from "../search-words.ts";
 
 /** 指令分類的顯示順序（指令面板、快速鍵一覽共用）；沒列到的分類排在最後。 */
 export function commandGroups(): string[] {
@@ -39,8 +40,11 @@ const RECENT_LIMIT = 5;
 export function paletteItems(all: Command[], query: string, recent: string[]): { c: Command; section?: string }[] {
   const list = all.filter((c) => c.id !== "palette");
   if (query.trim()) {
+    const score = (q: string, c: Command) => Math.max(fuzzyScore(q, c.title), fuzzyScore(q, `${c.group} ${c.title}`) - 1, c.keywords ? fuzzyScore(q, c.keywords) - 2 : 0);
+    // 同義詞（「儲存」找得到「存檔」）排在照字面找到的後面。
+    const others = searchWords(query).slice(1);
     return list
-      .map((c) => ({ c, score: Math.max(fuzzyScore(query, c.title), fuzzyScore(query, `${c.group} ${c.title}`) - 1, c.keywords ? fuzzyScore(query, c.keywords) - 2 : 0) }))
+      .map((c) => ({ c, score: Math.max(score(query, c), ...others.map((q) => score(q, c) - 3)) }))
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
       .map((x) => ({ c: x.c }));

@@ -64,8 +64,35 @@ function actionButton(a: StartAction): HTMLButtonElement {
   return b;
 }
 
+/**
+ * 起始頁開著時，在（空白的）編輯區按 Tab：焦點移到起始頁的第一個按鈕，不是在文件裡打一個 Tab 字元
+ * （那樣起始頁會消失，還多出一份「未命名」的修改）。只用鍵盤的人才走得到起始頁的按鈕。
+ */
+let tabHooked = false;
+function hookTab(): void {
+  if (tabHooked) return;
+  tabHooked = true;
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Tab" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+      const editor = e.target instanceof Element ? e.target.closest(".cm-editor") : null;
+      if (!editor) return;
+      // 剛打了字、起始頁還沒收起來的那一瞬間：文件已經有內容，Tab 照常縮排。
+      if (!editor.querySelector(".cm-placeholder") && editor.querySelector(".cm-content")?.textContent) return;
+      const first = document.querySelector<HTMLElement>(".empty-state:not([hidden]) .start-page button:not([disabled])");
+      if (!first?.getClientRects().length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      first.focus();
+    },
+    true,
+  );
+}
+
 /** 建立起始頁（最近開啟的清單之後用 `fillStartRecent` 補上，桌面版要先讀）。 */
 export function buildStartPage(o: StartPageOptions): HTMLElement {
+  hookTab();
   const page = document.createElement("div");
   page.className = "start-page";
 

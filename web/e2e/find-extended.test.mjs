@@ -28,8 +28,8 @@ test("延伸模式：\\n 是換行、\\t 是 Tab；沒開時照字面找", async
   await replace.fill("甲\\t乙 ");
   await panel(page).locator("button[name=replaceAll]").click();
   assert.equal(await text(page), "甲\t乙 第二行\n寫成 \\n 的字");
-  // 結果數是取代之後才更新的：等它變過來（直接讀偶爾還是舊的「1 個結果」）。
-  await page.waitForFunction(() => /沒有結果/.test(document.querySelector(".find-panel .find-count")?.textContent ?? ""));
+  // 結果數是取代之後才更新的：等它變過來（直接讀偶爾還是舊的「1 個結果」）。全部取代完寫的是取代了幾處。
+  await page.waitForFunction(() => /已取代 1 處/.test(document.querySelector(".find-panel .find-count")?.textContent ?? ""));
   assert.deepEqual(errors, []);
   await context.close();
 });

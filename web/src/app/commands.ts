@@ -170,7 +170,7 @@ export function initCommands(): void {
       id: "save-as-template",
       title: t("把目前文件存成範本…"),
       group: t("檔案"),
-      icon: "layout-template",
+      icon: "bookmark-plus", // 和「從範本新增…」分開：釘在標題列時兩個圖示不會一樣
       when: () => app.cur.kind === "markdown",
       run: () => saveAsTemplate(),
     },

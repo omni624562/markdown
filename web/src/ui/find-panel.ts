@@ -123,6 +123,13 @@ function iconButton(name: string, iconName: string, label: string, keys: string 
   return b;
 }
 
+/** 圖示按鈕改成寫字的（提示只留快速鍵，系統會藏掉和文字重複的提示）。 */
+function textButton(b: HTMLButtonElement): HTMLButtonElement {
+  b.classList.add("find-text-btn");
+  b.replaceChildren(b.getAttribute("aria-label") ?? "");
+  return b;
+}
+
 class FindPanel implements Panel {
   dom: HTMLElement;
   #view: EditorView;
@@ -131,6 +138,9 @@ class FindPanel implements Panel {
   #replace: HTMLInputElement;
   #toggles = new Map<Option, HTMLButtonElement>();
   #count: HTMLElement;
+  /** 剛全部取代完的說明（「已取代 3 處」）與當時找的字。 */
+  #done = "";
+  #doneFor = "";
   #frame = 0;
 
   constructor(view: EditorView) {
@@ -178,8 +188,9 @@ class FindPanel implements Panel {
       replaceRow.className = "find-row";
       replaceRow.append(
         replaceBox,
-        iconButton("replace", "replace", t("取代"), "Enter", () => replaceNext(view)),
-        iconButton("replaceAll", "replace-all", t("全部取代"), "Mod-Alt-Enter", () => replaceAll(view)),
+        // 兩個圖示長得很像：直接寫字。
+        textButton(iconButton("replace", "replace", t("取代"), "Enter", () => replaceNext(view))),
+        textButton(iconButton("replaceAll", "replace-all", t("全部取代"), "Mod-Alt-Enter", () => this.#replaceAll())),
       );
       if (replaceInTabs) {
         const run = replaceInTabs;
@@ -250,7 +261,7 @@ class FindPanel implements Panel {
       else (e.shiftKey ? findPrevious : findNext)(this.#view);
     } else if (e.target === this.#replace) {
       e.preventDefault();
-      if ((e.ctrlKey || e.metaKey) && e.altKey) replaceAll(this.#view);
+      if ((e.ctrlKey || e.metaKey) && e.altKey) this.#replaceAll();
       else replaceNext(this.#view);
     }
   }
@@ -268,11 +279,24 @@ class FindPanel implements Panel {
     this.#recount();
   }
 
+  /** 全部取代，並記下取代了幾處（顯示在結果數的位置）。 */
+  #replaceAll(): void {
+    const q = this.#query;
+    const found = q.search && q.valid ? countMatches(this.#view.state, q) : null;
+    if (!found?.total || !replaceAll(this.#view)) return;
+    this.#done = t("已取代 {n} 處", { n: found.more ? `${found.total}+` : String(found.total) });
+    this.#doneFor = q.search;
+    this.#recount();
+  }
+
   #recount(): void {
     cancelAnimationFrame(this.#frame);
     this.#frame = requestAnimationFrame(() => {
       const q = this.#query;
-      const label = q.search ? countLabel(countMatches(this.#view.state, q), q.valid) : "";
+      const found = q.search ? countMatches(this.#view.state, q) : null;
+      // 剛全部取代完：寫取代了幾處，不是紅色的「沒有結果」。找的字改了、又找得到時就照平常顯示。
+      if (found?.total || this.#doneFor !== q.search) this.#done = "";
+      const label = this.#done || (found ? countLabel(found, q.valid) : "");
       this.#count.textContent = label;
       this.#count.classList.toggle("find-none", label === t("沒有結果") || label === t("格式錯誤"));
       this.#search.classList.toggle("find-invalid", !!q.search && !q.valid);
