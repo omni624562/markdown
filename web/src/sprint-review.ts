@@ -216,6 +216,12 @@ const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
 /** Sprint 的日期（伺服器給的是 UTC 午夜）取日期的部分。 */
 export const sprintDay = (iso: string | null): string | null => (iso ? iso.slice(0, 10) : null);
 
+/** 還沒開始的 Sprint（開始日在今天之後）；不知道開始日時當成已經開始。 */
+export function notStarted(sprint: { start: string | null }, now: Date): boolean {
+  const start = sprintDay(sprint.start);
+  return !!start && start > localDay(now);
+}
+
 /**
  * 還剩幾個工作天：今天（是工作天的話）到結束那天（含）的週一到週五。結束日已經過了是 0；不知道結束日是 null。
  */

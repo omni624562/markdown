@@ -387,6 +387,9 @@ kbd {
 .sr-chip:hover:not(:disabled) { background: var(--menu-hover); }
 .sr-chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .sr-chip:disabled { color: var(--muted); opacity: 0.6; cursor: default; }
+.sr-chip-clear { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 0; border-radius: 999px; background: none; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
+.sr-chip-clear:hover { background: var(--menu-hover); }
+.sr-chip-clear .icon { width: 13px; height: 13px; }
 .sr-card { margin: 0 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .sr-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px 10px 8px; }
 /* 上層、Feature 那一行右邊：和各列的狀態、指派、最後更新（含中間的間距）一樣寬，「沒有說明」才會和各列對齊。 */
@@ -410,6 +413,9 @@ kbd {
 .sr-parent { flex: 1 1 0; min-width: 160px; font-weight: 600; }
 .sr-id { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .sr-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 標題後面灰色的「屬於 ○○」（平鋪的清單、依人分組、移動的清單）：擠的時候先縮它，標題晚一點才截斷。 */
+.sr-of { flex: 0 4 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.sr-move-item .sr-of { max-width: 40%; }
 .sr-note { flex: none; padding: 0 7px; border-radius: 999px; background: light-dark(#fff4d6, rgba(229, 192, 123, 0.16)); color: light-dark(#8a5a00, #e5c07b); font-size: 12px; line-height: 20px; white-space: nowrap; }
 .sr-note.hot { background: var(--danger-soft); color: var(--danger); }
 .sr-note.ok { background: light-dark(#e6f4ea, rgba(152, 195, 121, 0.14)); color: var(--success); }
@@ -470,7 +476,7 @@ kbd {
 .sr-bulk-count { flex: 1; color: var(--muted); font-size: 13px; }
 /* 調整順序的把手：平常淡淡的，移到那一列上才清楚。 */
 .sr-grip, .sr-grip-space { flex: none; width: 16px; height: 24px; }
-.sr-grip { display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); opacity: 0.45; cursor: grab; touch-action: none; }
+.sr-grip { display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); opacity: 0.7; cursor: grab; touch-action: none; }
 .sr-grip .icon { width: 15px; height: 15px; }
 .sr-card-head:hover .sr-grip, .sr-row:hover .sr-grip, .sr-grip:focus-visible { opacity: 1; }
 .sr-grip:hover { background: var(--menu-hover); color: var(--fg); }
@@ -514,6 +520,26 @@ kbd {
 .sr-move-item .sr-kind { flex: none; }
 .sr-move-head { position: sticky; top: 0; z-index: 1; padding: 5px 10px; background: var(--bg); border-bottom: 1px solid var(--border); color: var(--muted); font-size: 12px; font-weight: 600; }
 .sr-move-item + .sr-move-head { border-top: 1px solid var(--border); }
+/*
+ * 卡片窄的時候（視窗窄，或右邊開著面板）一級一級讓出位置給標題，卡片的第一行不會折成兩行：
+ * 先拿掉和按鈕重複的「底下都完成了」，再拿掉更新時間和空著的標記欄，最後標記都不顯示。
+ */
+.sr-card { container: sr-card / inline-size; }
+/* 用鍵盤移到上面的項目時，不會被固定在最上面的表頭蓋住；從大綱點卡片也一樣。 */
+.sr-card, .sr-page :is(button, input, select) { scroll-margin-top: 110px; }
+@container sr-card (max-width: 900px) {
+  .sr-card-head > .sr-note.ok { display: none; }
+}
+@container sr-card (max-width: 760px) {
+  .sr-when { display: none; }
+  .sr-tail { width: calc(104px + 8px + 36px); }
+  .sr-slot:empty { display: none; }
+  .sr-slot { min-width: 0; }
+  .sr-solo-main > .sr-note { display: none; }
+}
+@container sr-card (max-width: 560px) {
+  .sr-slot, .sr-of { display: none; }
+}
 @media (max-width: 640px) {
   .sr-progress { width: 100%; margin-left: 0; }
   .sr-tail { width: 100%; }

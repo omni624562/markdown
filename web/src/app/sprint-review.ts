@@ -28,6 +28,7 @@ import {
   isDone,
   moveTo,
   nextSprint,
+  notStarted,
   previewRanks,
   sprintDay,
   staleDays,
@@ -49,6 +50,7 @@ import { stateTone } from "../work-item-state.ts";
 import { commands } from "./commands.ts";
 import { app } from "./context.ts";
 import { openItem } from "./item-tabs.ts";
+import { renderOutline } from "./outline-list.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { afterDrag, dragHandle } from "./sprint-drag.ts";
 import { type Foldable, foldAll, foldArrow, isFolded } from "./sprint-fold.ts";
@@ -254,7 +256,25 @@ function avatar(name: string | null, size = ""): HTMLElement {
 }
 
 /** 一個工作項目的一列：編號、標題（點了打開）、要注意的標記、狀態與指派（點了改）、更新時間。 */
-function itemRow(w: AdoWorkItem, ctx: Ctx, opts: { check?: boolean; grip?: (row: HTMLElement) => HTMLElement } = {}): HTMLElement {
+/** 每個工作項目的上層（這個 Sprint 裡看得到的）：平鋪的清單、依人分組、移動的清單用來分辨同名的「開發」「測試」。 */
+const parentMaps = new WeakMap<SprintSummary, Map<number, AdoWorkItem>>();
+function parentOf(ctx: Ctx, w: AdoWorkItem): AdoWorkItem | null {
+  let map = parentMaps.get(ctx.summary);
+  if (!map) {
+    map = new Map();
+    for (const g of ctx.summary.groups) if (g.parent && !g.solo) for (const it of g.items) map.set(it.id, g.parent);
+    parentMaps.set(ctx.summary, map);
+  }
+  return map.get(w.id) ?? null;
+}
+
+/** 標題後面灰色的「屬於 ○○」。 */
+function parentNote(ctx: Ctx, w: AdoWorkItem): HTMLElement[] {
+  const p = parentOf(ctx, w);
+  return p ? [el("span", "sr-of", t("屬於 {parent}", { parent: p.title }))] : [];
+}
+
+function itemRow(w: AdoWorkItem, ctx: Ctx, opts: { check?: boolean; parent?: boolean; grip?: (row: HTMLElement) => HTMLElement } = {}): HTMLElement {
   const row = el("div", "sr-row");
   row.dataset.id = String(w.id);
   row.classList.toggle("done", isDone(w));
@@ -264,6 +284,7 @@ function itemRow(w: AdoWorkItem, ctx: Ctx, opts: { check?: boolean; grip?: (row:
     box.type = "checkbox";
     box.checked = view.selected.has(w.id);
     box.setAttribute("aria-label", t("選取 {id}", { id: w.id }));
+    box.dataset.keep = `check:${w.id}`;
     box.addEventListener("change", () => {
       if (box.checked) view.selected.add(w.id);
       else view.selected.delete(w.id);
@@ -272,7 +293,7 @@ function itemRow(w: AdoWorkItem, ctx: Ctx, opts: { check?: boolean; grip?: (row:
     row.append(box);
   }
   const open = button("sr-open", "", () => void openWorkItemById(w.id));
-  open.append(el("span", "sr-id", `#${w.id}`), el("span", "sr-title", w.title));
+  open.append(el("span", "sr-id", `#${w.id}`), el("span", "sr-title", w.title), ...(opts.parent ? parentNote(ctx, w) : []));
   row.append(open, ...itemSlots(w, ctx), ...itemTail(w, ctx));
   return row;
 }
@@ -301,6 +322,7 @@ function itemTail(w: AdoWorkItem, ctx: Ctx): HTMLElement[] {
   state.type = "button";
   state.append(el("span", `ado-state-dot ${stateTone(w.state)}`), w.state);
   state.title = t("改狀態");
+  state.dataset.keep = `state:${w.id}`;
   const states: string[] = [];
   void statesOf(w.project, w.kind)
     .then((list) => states.push(...list))
@@ -314,6 +336,7 @@ function itemTail(w: AdoWorkItem, ctx: Ctx): HTMLElement[] {
   const who = el("button", "sr-who");
   who.type = "button";
   who.append(avatar(w.assignedTo));
+  who.dataset.keep = `who:${w.id}`;
   who.title = w.assignedTo ? t("指派給 {name}", { name: w.assignedTo }) : t("沒有指派");
   setupMenu(who, null, (): MenuEntry[] => [
     { heading: w.assignedTo ? t("指派給 {name}", { name: w.assignedTo }) : t("沒有指派") },
@@ -504,6 +527,7 @@ function storyList(ctx: Ctx): HTMLElement[] {
       head.append(arrow, el("span", "sr-order", String(placed.length)));
     } else if (reorder) head.append(el("span", "sr-grip-space"), arrow, el("span", "sr-order-space"));
     else head.append(arrow);
+    card.dataset.outline = g.parent ? g.parent.title : t("沒有上層的項目");
     if (g.parent) {
       const p = g.parent;
       card.dataset.id = String(p.id);
@@ -558,6 +582,7 @@ function storyList(ctx: Ctx): HTMLElement[] {
 function personList(ctx: Ctx): HTMLElement[] {
   return byPerson(ctx.summary.counted).map((p) => {
     const card = el("section", "sr-card sr-tree");
+    card.dataset.outline = p.name ?? t("沒有指派");
     const head = el("div", "sr-card-head");
     const open = p.items.filter((w) => !isDone(w));
     const fold = personFold(p);
@@ -566,7 +591,17 @@ function personList(ctx: Ctx): HTMLElement[] {
     head.append(open.length ? foldArrow(fold, p.name ?? t("沒有指派"), ctx.rerender) : el("span", "sr-fold-space"));
     head.append(avatar(p.name), el("span", "sr-person", p.name ?? t("沒有指派")));
     if (!p.name && open.length) {
-      head.append(button("btn sr-take", t("全部指派給我"), () => void ctx.update(open, { assignToMe: true })));
+      // 一次改好幾件：改完可以復原（改回沒有指派）。
+      const take = button("btn sr-take", t("全部指派給我"), () => {
+        void ctx.update(open, { assignToMe: true }).then(() =>
+          toast(t("已把 {n} 件指派給我", { n: open.length }), {
+            duration: 10000,
+            action: { label: t("復原"), run: () => void ctx.update(open, { assignedTo: "" }) },
+          }),
+        );
+      });
+      take.dataset.keep = "take";
+      head.append(take);
     }
     // 右邊和各列的狀態、指派、時間一樣寬，收起來時的件數才會和各列的標記對齊。
     const tail = el("span", "sr-tail");
@@ -576,7 +611,7 @@ function personList(ctx: Ctx): HTMLElement[] {
     if (open.length && folded) return card;
     if (open.length) {
       const rows = el("div", "sr-rows");
-      rows.append(...open.map((w) => itemRow(w, ctx)));
+      rows.append(...open.map((w) => itemRow(w, ctx, { parent: true })));
       card.append(rows);
     } else card.classList.add("all-done");
     return card;
@@ -588,7 +623,7 @@ const WARNINGS: [Warning, () => string, boolean][] = [
   ["unassigned", () => t("沒有指派"), true],
   ["nodesc", () => t("沒有說明"), false],
   ["closable", () => t("可以關閉的上層"), false],
-  ["stale", () => t("{n} 天沒更新", { n: STALE_DAYS }), true],
+  ["stale", () => t("{n} 天以上沒更新", { n: STALE_DAYS }), true],
 ];
 
 /** 要注意的清單：平鋪成一張，可以勾選好幾件一起改或移到下一個 Sprint。 */
@@ -603,6 +638,7 @@ function warningList(ctx: Ctx, filter: Warning): HTMLElement[] {
   all.checked = !!list.length && picked.length === list.length;
   all.indeterminate = !!picked.length && picked.length < list.length;
   all.setAttribute("aria-label", t("全選"));
+  all.dataset.keep = "check-all";
   all.addEventListener("change", () => {
     view.selected.clear();
     if (all.checked) for (const w of list) view.selected.add(w.id);
@@ -621,7 +657,7 @@ function warningList(ctx: Ctx, filter: Warning): HTMLElement[] {
   bar.append(edit, move);
   const card = el("section", "sr-card");
   const rows = el("div", "sr-rows");
-  rows.append(...list.map((w) => itemRow(w, ctx, { check: filter !== "closable" })));
+  rows.append(...list.map((w) => itemRow(w, ctx, { check: filter !== "closable", parent: true })));
   card.append(rows);
   if (filter === "closable") {
     // 可以關閉的上層：每一列旁邊直接有「關閉」。
@@ -721,7 +757,7 @@ function moveDialog(ctx: Ctx, next: AdoTeamIteration, items: AdoWorkItem[], pare
     box.checked = checked;
     const title = el("span", "sr-title", w.title);
     title.title = w.title;
-    label.append(box, el("span", "sr-kind", w.kind), el("span", "sr-id", `#${w.id}`), title, el("span", "sr-move-who", w.assignedTo ?? t("沒有指派")), el("span", "sr-move-state", w.state));
+    label.append(box, el("span", "sr-kind", w.kind), el("span", "sr-id", `#${w.id}`), title, ...parentNote(ctx, w), el("span", "sr-move-who", w.assignedTo ?? t("沒有指派")), el("span", "sr-move-state", w.state));
     list.append(label);
     return { w, box };
   };
@@ -789,7 +825,9 @@ function groupSeg(ctx: Ctx | null): HTMLElement {
       ctx?.rerender();
     });
     b.setAttribute("role", "radio");
-    b.setAttribute("aria-checked", String(groupMode() === mode));
+    // 篩選「要注意的」時清單是平鋪的，兩個都不亮（按任一個回到分組）。
+    b.setAttribute("aria-checked", String(!view.filter && groupMode() === mode));
+    b.dataset.keep = `seg:${mode}`;
     seg.append(b);
   }
   return seg;
@@ -799,6 +837,7 @@ function groupSeg(ctx: Ctx | null): HTMLElement {
 function whoPick(ctx: Ctx | null): HTMLElement {
   const who = el("select", "sr-who-pick");
   who.setAttribute("aria-label", t("看誰的"));
+  who.dataset.keep = "who-pick";
   who.append(new Option(t("所有人"), "all", false, view.who === "all"), new Option(t("只看我"), "me", false, view.who === "me"));
   who.addEventListener("change", () => {
     view.who = who.value === "me" ? "me" : "all";
@@ -816,6 +855,19 @@ function timePassed(sprint: AdoTeamIteration, now: Date): number | null {
   return Math.round((Math.min(total, Math.max(0, total - left)) / total) * 100);
 }
 
+/** 「還剩 N 個工作天」「已經結束」；還沒開始的 Sprint 寫「還沒開始」和總共幾個工作天（不是從今天算起）。 */
+function leftPill(sprint: AdoTeamIteration, now: Date): HTMLElement | null {
+  if (notStarted(sprint, now)) {
+    const total = workdaysLeft(sprint.finish, new Date(`${sprintDay(sprint.start)}T12:00:00`));
+    return el("span", "sr-left", total ? t("還沒開始・共 {n} 個工作天", { n: total }) : t("還沒開始"));
+  }
+  const left = workdaysLeft(sprint.finish, now);
+  if (left === null) return null;
+  const pill = el("span", "sr-left", left > 0 ? t("還剩 {n} 個工作天", { n: left }) : t("已經結束"));
+  pill.classList.toggle("soon", left > 0 && left <= REMIND_WORKDAYS);
+  return pill;
+}
+
 /**
  * 時間條：開始日、一條「時間過了多少」的長條（今天的位置畫一條線）、結束日，
  * 旁邊並排時間過了幾 %、完成幾 %：完成比時間落後太多時變成提醒的顏色。
@@ -830,8 +882,9 @@ function timeBar(sprint: AdoTeamIteration, ctx: Ctx | null): HTMLElement | null 
   bar.setAttribute("aria-label", t("時間過了 {pct}%", { pct }));
   bar.append(el("i", ""), el("u", ""));
   box.append(el("span", "sr-time-day", dayText(sprint.start)), bar, el("span", "sr-time-day", dayText(sprint.finish)));
-  box.append(el("span", "sr-time-pct", t("時間過了 {pct}%", { pct })));
-  if (ctx?.summary.counted.length) {
+  const future = notStarted(sprint, ctx?.now ?? new Date());
+  if (!future) box.append(el("span", "sr-time-pct", t("時間過了 {pct}%", { pct })));
+  if (ctx?.summary.counted.length && !future) {
     const done = percent(ctx.summary);
     const doneText = el("span", "sr-time-done", t("完成 {pct}%", { pct: done }));
     // 完成比時間落後超過 15 個百分點：可能趕不上。
@@ -874,12 +927,8 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
     view.selected.clear();
     redraw();
   };
-  const left = sprint ? workdaysLeft(sprint.finish, ctx?.now ?? new Date()) : null;
-  if (left !== null) {
-    const pill = el("span", "sr-left", left > 0 ? t("還剩 {n} 個工作天", { n: left }) : t("已經結束"));
-    pill.classList.toggle("soon", left > 0 && left <= REMIND_WORKDAYS);
-    (time ?? sub).append(pill);
-  }
+  const pill = sprint ? leftPill(sprint, ctx?.now ?? new Date()) : null;
+  if (pill) (time ?? sub).append(pill);
   // 看的不是目前的 Sprint：狀態旁邊一鍵回到目前的。
   const now = scope?.sprints.find((s) => s.current);
   if (now && sprint && now.path !== sprint.path) {
@@ -894,6 +943,9 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
   if (scope?.sprints.length) {
     const pick = el("select", "sr-sprint");
     pick.setAttribute("aria-label", t("Sprint"));
+    pick.dataset.keep = "sprint";
+    // 沒有進行中的 Sprint：第一項是「選一個 Sprint…」，不然清單停在最舊的那個、選它也沒有反應。
+    if (!sprint) pick.append(Object.assign(new Option(t("選一個 Sprint…"), "", true, true), { disabled: true }));
     for (const s of scope.sprints) pick.append(new Option(s.current ? t("{name}（目前）", { name: s.name }) : s.name, s.path, false, s.path === sprint?.path));
     pick.addEventListener("change", () => go(pick.value));
     // 前一個、下一個 Sprint：一個一個往前看，不用在很長的清單裡找。
@@ -904,6 +956,7 @@ function header(ctx: Ctx | null, scope: Scope | Loaded | null, redraw: () => voi
       const b = el("button", "sr-step");
       b.type = "button";
       b.id = dir < 0 ? "sr-prev" : "sr-next";
+      b.dataset.keep = b.id;
       b.title = target ? t("{label}：{name}", { label, name: target.name }) : label;
       b.setAttribute("aria-label", b.title);
       b.append(icon(dir < 0 ? "chevron-left" : "chevron-right"));
@@ -949,11 +1002,23 @@ function chipRow(ctx: Ctx): HTMLElement {
       ctx.rerender();
     });
     chip.dataset.warning = key;
+    chip.dataset.keep = `chip:${key}`;
     chip.append(el("span", "", label()), el("b", hot && n ? "hot" : "", String(n)));
     chip.classList.toggle("on", view.filter === key);
     chip.setAttribute("aria-pressed", String(view.filter === key));
     chip.disabled = !n && view.filter !== key;
     chips.append(chip);
+  }
+  // 正在只看其中一種：旁邊有「顯示全部」，不用找回剛才按的那一個。
+  if (view.filter) {
+    const all = button("sr-chip-clear", t("顯示全部"), () => {
+      view.filter = null;
+      view.selected.clear();
+      ctx.rerender();
+    });
+    all.prepend(icon("x"));
+    all.dataset.keep = "chip-clear";
+    chips.append(all);
   }
   return chips;
 }
@@ -969,7 +1034,10 @@ function summaryCard(ctx: Ctx): HTMLElement {
   const big = el("div", "sr-big");
   big.append(el("b", "", String(s.done)), el("span", "", t("／ {n} 件完成（算件數，不看工時）", { n: s.counted.length })), el("em", "", `${percent(s)}%`));
   const legend = el("div", "sr-legend");
-  for (const [name, n] of s.states) {
+  // 順序和下面的長條一樣（完成、待驗證、進行中、還沒開始）。
+  const order = ["closed", "resolved", "active", "new", "removed"];
+  const tone = (name: string) => order.indexOf(stateTone(name));
+  for (const [name, n] of [...s.states].sort((a, b) => tone(a[0]) - tone(b[0]))) {
     const item = el("span", "");
     item.append(el("span", `ado-state-dot ${stateTone(name)}`), `${name} ${n}`);
     legend.append(item);
@@ -996,12 +1064,8 @@ function stickyBar(ctx: Ctx): { wrap: HTMLElement; bar: HTMLElement; areaSlot: H
   const done = el("span", "sr-sticky-done");
   done.append(el("b", "", t("{done}／{total}", { done: s.done, total: s.counted.length })), t("完成・{pct}%", { pct: percent(s) }));
   row1.append(done, progressBar(progressOf(s.counted), false));
-  const left = workdaysLeft(ctx.loaded.sprint.finish, ctx.now);
-  if (left !== null) {
-    const pill = el("span", "sr-left", left > 0 ? t("還剩 {n} 個工作天", { n: left }) : t("已經結束"));
-    pill.classList.toggle("soon", left > 0 && left <= REMIND_WORKDAYS);
-    row1.append(pill);
-  }
+  const pill = leftPill(ctx.loaded.sprint, ctx.now);
+  if (pill) row1.append(pill);
   const areaSlot = el("span", "sr-area-slot");
   row1.append(el("span", "sr-grow"), areaSlot, groupSeg(ctx), whoPick(ctx));
   const folds = foldables(ctx);
@@ -1025,6 +1089,8 @@ function watchSticky(scroller: HTMLElement | null, summary: HTMLElement, sticky:
     sticky.bar.setAttribute("aria-hidden", String(!on));
     const area = areaPick?.el;
     if (area && (on ? sticky.areaSlot : headSlot)) (on ? sticky.areaSlot : headSlot)!.append(area);
+    if (on && keepFocus?.sticky && sticky.bar.parentElement?.parentElement) refocus(sticky.bar.parentElement.parentElement);
+    else if (!on && keepFocus?.sticky) keepFocus = null;
   };
   stickyWatch = new IntersectionObserver(
     ([e]) => {
@@ -1038,8 +1104,37 @@ function watchSticky(scroller: HTMLElement | null, summary: HTMLElement, sticky:
 }
 
 /** 畫出 Sprint 進度，開始讀取。 */
+/** 重畫之前焦點在哪個按鈕上（`data-keep`），是不是在固定表頭裡。整頁重畫（換 Sprint）要等讀到才放得回去，所以記在外面。 */
+let keepFocus: { key: string; sticky: boolean } | null = null;
+function rememberFocus(page: Element | null): void {
+  const at = document.activeElement as HTMLElement | null;
+  if (at?.dataset.keep && page?.contains(at)) keepFocus = { key: at.dataset.keep, sticky: !!at.closest(".sr-sticky") };
+}
+/** 把焦點放回同一個按鈕：固定表頭裡的要等表頭出現（見 watchSticky）。那個按鈕還沒畫出來（讀取中）就先留著。 */
+function refocus(page: HTMLElement): void {
+  if (!keepFocus) return;
+  const all = [...page.querySelectorAll<HTMLElement>(`[data-keep="${CSS.escape(keepFocus.key)}"]`)];
+  const target = all.find((e) => !!e.closest(".sr-sticky") === keepFocus!.sticky) ?? all[0];
+  if (!target) return;
+  if (target.closest("[inert]")) return;
+  keepFocus = null;
+  target.focus({ preventScroll: true });
+}
+
+/** 右邊的大綱列出每一張卡片（上層或人），點了捲到那一張；篩選「要注意的」時是平鋪的清單，沒有卡片可列。 */
+function syncOutline(body: HTMLElement, page: HTMLElement): void {
+  if (!app.outlineView) return;
+  const headings = [...page.querySelectorAll<HTMLElement>(".sr-card[data-outline]")].map((card, i) => {
+    card.id = `sr-card-${i + 1}`;
+    return { level: 1, line: 0, id: card.id, text: card.dataset.outline! };
+  });
+  app.outlineView = { ...app.outlineView, headings, body };
+  renderOutline(headings);
+}
+
 function draw(body: HTMLElement): void {
   if (!desktop) return;
+  rememberFocus(body.querySelector(".sr-page"));
   const page = el("div", "sr-page");
   page.dataset.pageHero = "";
   body.replaceChildren(page);
@@ -1108,11 +1203,12 @@ function draw(body: HTMLElement): void {
     else if (view.filter) out.push(...warningList(ctx, view.filter));
     else out.push(...(groupMode() === "person" ? personList(ctx) : storyList(ctx)));
     const top = body.closest<HTMLElement>(".issue-scroll")?.scrollTop ?? 0;
-    const focused = page.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.keep : undefined;
+    // 用鍵盤操作（移動、收合、勾選、改狀態、切換）時：重畫之後焦點還在同一個按鈕上，可以接著按。
+    rememberFocus(page);
     page.replaceChildren(...out);
     alignSlots(page);
-    // 用鍵盤移動、收合時：重畫之後焦點還在同一個按鈕上，可以接著按。
-    if (focused) page.querySelector<HTMLElement>(`[data-keep="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    refocus(page);
+    syncOutline(body, page);
     const scroller = body.closest<HTMLElement>(".issue-scroll");
     if (scroller) scroller.scrollTop = top;
     watchSticky(scroller, summary, sticky, head.querySelector(".sr-area-slot"));
@@ -1210,7 +1306,11 @@ function draw(body: HTMLElement): void {
       if (!page.isConnected) return;
       if (!s.sprint) {
         loaded = null;
-        page.replaceChildren(header(null, s, redraw), el("p", "sr-note-line", t("「{team}」現在沒有進行中的 Sprint：在上面選一個", { team: s.team })));
+        const none = s.sprints.length
+          ? t("「{team}」現在沒有進行中的 Sprint：在上面選一個", { team: s.team })
+          : t("「{team}」還沒有 Sprint：先在 Azure DevOps 幫這個團隊設定 Sprint", { team: s.team });
+        page.replaceChildren(header(null, s, redraw), el("p", "sr-note-line", none));
+        refocus(page);
         return;
       }
       // 沒有暫存：先顯示知道的（團隊、Sprint、日期），工作項目讀到再補上。
