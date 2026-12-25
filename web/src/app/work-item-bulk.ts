@@ -102,8 +102,10 @@ export function bulkEditWorkItems(items: AdoWorkItem[], done: () => void): void 
   let failedItems: AdoWorkItem[] = [];
   let changedAny = false;
   /** 清單、開著的工作項目跟著更新（有改成的才需要）。 */
+  let finished = false;
   const finish = () => {
-    if (!changedAny) return;
+    if (!changedAny || finished) return;
+    finished = true;
     done();
     forgetListCopies("wi-");
     void workItemsPanel?.refresh(true);
@@ -199,6 +201,8 @@ export function bulkEditWorkItems(items: AdoWorkItem[], done: () => void): void 
       if (!failed.length) {
         // 都沒改成才不用更新清單；全部成功（包括本來就是那個值的）照舊清掉選取。
         changedAny = true;
+        // 先取消選取、更新清單再關：close 事件晚一點才到，中間不要有「對話框關了、選取還在」的空檔。
+        finish();
         dialog.close();
         announce(t("已修改 {n} 個工作項目", { n: changed }));
         return;
