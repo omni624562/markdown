@@ -395,6 +395,8 @@ export class IssueView {
         id: "item-copy-markdown",
         label: t("複製成 Markdown 文件"),
         icon: "copy",
+        // 沒有 Markdown 內容的頁面（Sprint 進度、Office／PDF 等自己畫的檢視）不放，按了也沒有東西可以複製。
+        when: () => !!this.#markdown,
         run: () => {
           if (this.#source && this.#markdown) this.#h.copyAsDocument(this.#source.fileName, this.#markdown);
         },
