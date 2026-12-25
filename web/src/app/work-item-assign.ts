@@ -16,6 +16,9 @@ type Person = Pick<AdoTeamMember, "name" | "unique">;
 /** 找人時最多列幾個結果。 */
 const MAX_FOUND = 6;
 
+/** 團隊成員超過這麼多時，「找其他人…」「取消指派」放在成員前面（不用捲到最下面才找得到）。 */
+const LONG_TEAM = 12;
+
 export interface AssignHooks {
   /** 目前指派給誰（顯示名稱；沒指派是空字串）。 */
   current(): string;
@@ -96,6 +99,13 @@ export function assigneeEntries(h: AssignHooks): MenuEntry[] {
     );
   }
   const members = loaded.get(h.project);
+  const tail: MenuEntry[] = [{ label: t("找其他人…"), icon: "search", run: () => void findPerson(assignTo, favorites) }];
+  if (current) tail.push({ label: t("取消指派"), icon: "user-x", run: () => void h.assign({ assignedTo: "" }, t("已取消指派")) });
+  const long = (members?.length ?? 0) > LONG_TEAM;
+  if (long) {
+    if (out.length) out.push("-");
+    out.push(...tail);
+  }
   if (members) {
     const people: MenuEntry[] = members.map((m) => ({ label: m.name, checked: () => m.name === current, run: () => assignTo(m) }));
     // 目前指派的人不在團隊裡、也不在常用裡時也列出來（打勾），一看就知道是誰。
@@ -106,8 +116,7 @@ export function assigneeEntries(h: AssignHooks): MenuEntry[] {
       out.push({ heading: t("團隊成員") }, ...people);
     }
   } else out.push({ label: t("讀取中…"), icon: "loader", run: () => {} });
-  out.push("-", { label: t("找其他人…"), icon: "search", run: () => void findPerson(assignTo, favorites) });
-  if (current) out.push({ label: t("取消指派"), icon: "user-x", run: () => void h.assign({ assignedTo: "" }, t("已取消指派")) });
+  if (!long) out.push("-", ...tail);
   return out;
 }
 
@@ -124,11 +133,17 @@ async function findPerson(assignTo: (m: Person) => void, favorites: Person[]): P
   );
   if (!query || !desktop) return;
   let found: AdoTeamMember[];
+  // 伺服器慢的時候先講正在找，不然對話框關掉之後什麼都沒有。
+  let wait: { dismiss(): void } | null = null;
+  const timer = window.setTimeout(() => (wait = toast(t("正在找「{query}」…", { query }), { duration: 60000 })), 400);
   try {
     found = await desktop.adoSearchPeople(query);
   } catch (e) {
     toast(e instanceof Error ? e.message : String(e));
     return;
+  } finally {
+    clearTimeout(timer);
+    (wait as { dismiss(): void } | null)?.dismiss();
   }
   if (!found.length) {
     toast(t("找不到「{query}」", { query }));

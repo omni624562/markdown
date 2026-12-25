@@ -122,6 +122,8 @@ export interface IssueViewHooks {
   /** 「在瀏覽器開啟」：一定用瀏覽器開（`open` 會把這個項目自己的網址又開在 oMarker 裡）。 */
   browse(url: string): void;
   copyAsDocument(name: string, markdown: string): void;
+  /** 和文件並排顯示（文件在左、這個檢視在右）或佔滿整個區域。 */
+  side?: { on(): boolean; toggle(): void };
   /** 「傳給 ChatGPT」（設定打開時才有，見 app/chatgpt.ts）。 */
   chatgpt?: { enabled(): boolean; send(markdown: string): void };
   /** 開啟（或上一頁／下一頁切換到）一個項目，內容讀取之前（例如更新側邊欄清單上的標示）。 */
@@ -401,6 +403,15 @@ export class IssueView {
           if (this.#source && this.#markdown) this.#h.copyAsDocument(this.#source.fileName, this.#markdown);
         },
       },
+      // 分頁的右鍵選單也有；這裡是看得到的入口。
+      {
+        id: "item-side",
+        label: t("在文件右邊並排顯示"),
+        icon: "columns-2",
+        when: () => !!this.#h.side,
+        checked: () => !!this.#h.side?.on(),
+        run: () => this.#h.side?.toggle(),
+      },
       {
         label: t("傳給 ChatGPT"),
         icon: "message-square",
@@ -667,10 +678,6 @@ export class IssueView {
   /** 顯示中的工作項目、Wiki 頁面可以做的動作（登記到指令面板用；`when` 不含「有沒有顯示」）。 */
   get items(): readonly ItemAction[] {
     return this.#items;
-  }
-
-  get actions(): readonly MenuEntry[] {
-    return this.#actions;
   }
 
   /** 焦點在這個檢視裡（並排顯示時，用來分辨 Ctrl+F 要在哪邊找）。 */
