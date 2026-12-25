@@ -5,7 +5,7 @@
  * 做法是讓主編輯器暫時進入 unifiedMergeView：文件換成提議內容、原內容當作比較基準。
  * 接受一段＝保留新內容；拒絕一段＝還原成原內容。整個過程都在編輯器的復原紀錄裡。
  */
-import { getChunks, getOriginalDoc, MergeView, unifiedMergeView } from "@codemirror/merge";
+import { getChunks, getOriginalDoc, goToNextChunk, goToPreviousChunk, MergeView, unifiedMergeView } from "@codemirror/merge";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin } from "@codemirror/view";
 import { t } from "../i18n.ts";
@@ -294,6 +294,23 @@ export class Review {
       b.addEventListener("click", run);
       actions.append(b);
     };
+    // 上一處／下一處差異：長文件不用自己捲著找。
+    const jump = (label: string, name: string, go: typeof goToNextChunk) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn icon-only review-jump";
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      b.append(icon(name));
+      b.addEventListener("click", () => {
+        const view = this.#side ? this.#side.merge.b : this.#view;
+        go(view);
+        view.focus();
+      });
+      actions.append(b);
+    };
+    jump(t("上一處差異"), "chevron-up", goToPreviousChunk);
+    jump(t("下一處差異"), "chevron-down", goToNextChunk);
     mk(t("全部{label}", { label: active.rejectLabel ?? t("還原") }), () => this.rejectAll());
     mk(this.#side ? t("看完了") : t("全部{label}", { label: active.acceptLabel ?? t("保留新內容") }), () => this.acceptAll(), true);
     this.#bar.replaceChildren(msg, actions);

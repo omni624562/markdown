@@ -7,7 +7,7 @@ import { compareReady, openCompare } from "./assistant-compare.ts";
 import { ASSISTANT_ACTIONS } from "../assistant-text.ts";
 import { assistantEnabled, assistantOpen, localFits, openAssistantMore, runAssistantAction, toggleAssistant } from "./assistant.ts";
 import type { Command } from "../commands.ts";
-import { desktop, isRemote } from "../desktop.ts";
+import { desktop, isRemote, native } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { basename } from "../paths.ts";
 import { askText } from "../ui/choice.ts";
@@ -275,9 +275,14 @@ export function initGitActions(): void {
       group: t("AI 與終端機"),
       icon: "sparkles",
       keys: "Mod-Shift-l",
-      when: assistantEnabled,
+      // 還沒開啟助理時也列出來（Ctrl+Shift+L 也有反應）：打開設定的那一頁，不會按了沒反應、也找不到在哪裡開。
+      when: () => !!native,
       checked: assistantOpen,
-      run: () => toggleAssistant(),
+      run: () => {
+        if (assistantEnabled()) return toggleAssistant();
+        toast(t("助理還沒開啟：在設定的「Claude API 助理」開啟後就可以用。"));
+        settingsDialog.open(t("Claude API 助理"));
+      },
     },
     ...ASSISTANT_ACTIONS.map(
       (a): Command => ({
