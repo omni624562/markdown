@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { open } from "./helpers.mjs";
+import { calls, open } from "./helpers.mjs";
 
 const ROOT = "C:\\Users\\me\\Documents\\旅遊";
 const desktop = {
@@ -110,6 +110,33 @@ test("動作列：選單裡按 📌 就排到輸入框上方（照釘的順序�
   await page.locator("#assistant-plus-popover").getByRole("menuitem", { name: "寫作動作" }).click();
   const sub = page.locator(".menu", { hasText: "轉成流程圖" }).last();
   assert.equal(await sub.locator("button", { hasText: "轉成流程圖" }).locator(".menu-action").getAttribute("aria-pressed"), "true");
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("回答進行中，送出鈕變成「停止」而且一直可以按：按了就取消這次回答", async () => {
+  const { page, context, errors } = await open({ desktop });
+  await page.locator(".cm-content").focus();
+  await page.keyboard.insertText("# 行程\n");
+  await page.keyboard.press("Control+Shift+L");
+  const panel = page.locator("#assistant-panel");
+  const input = panel.locator("textarea");
+  await input.waitFor();
+  await input.fill("這份文件在講什麼？");
+  await input.press("Enter");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "assistant_send"));
+  const send = panel.locator(".assistant-send");
+  assert.equal(await send.getAttribute("aria-label"), "停止");
+  // 選取一變（送出後清空輸入框就會），0.2 秒後重畫提示；以前這一步把「停止」停用了（看起來還是可以按）。
+  await page.evaluate(() => document.dispatchEvent(new Event("selectionchange")));
+  await page.waitForTimeout(500);
+  assert.equal(await send.isDisabled(), false, "回答進行中「停止」可以按");
+  await send.click();
+  const id = (await calls(page)).find((c) => c.cmd === "assistant_send").args.id;
+  assert.deepEqual((await calls(page)).filter((c) => c.cmd === "assistant_cancel").map((c) => c.args), [{ id }]);
+  await panel.locator(".assistant-msg, .assistant-bubble", { hasText: "已停止" }).first().waitFor();
+  // 停下來之後變回送出。
+  assert.equal(await send.getAttribute("aria-label"), "送出（Enter）");
   assert.deepEqual(errors, []);
   await context.close();
 });

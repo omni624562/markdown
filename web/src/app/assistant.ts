@@ -536,9 +536,11 @@ async function refreshStatus(): Promise<void> {
 function renderNotice(): void {
   const b = blocked();
   notice.hidden = !b;
-  sendBtn.disabled = !!b || !!pending;
   input.disabled = !!b;
   for (const q of panel!.querySelectorAll<HTMLButtonElement>(".assistant-quick button, .assistant-row button, .assistant-followups button")) q.disabled = !!b || !!pending;
+  // 回答進行中這顆是「停止」：一直可以按。它也在 .assistant-quick 裡，上面那一圈會把它一起停用
+  //（選取一變、額度更新時這裡都會重畫），所以放在後面設定。
+  sendBtn.disabled = !pending && !!b;
   if (!b) return notice.replaceChildren();
   const p = document.createElement("p");
   p.textContent = b.message;
@@ -1062,7 +1064,6 @@ function setRunning(on: boolean): void {
   sendBtn.title = on ? t("停止") : t("送出（Enter）");
   sendBtn.setAttribute("aria-label", sendBtn.title);
   renderNotice();
-  sendBtn.disabled = on ? false : sendBtn.disabled;
 }
 
 function fail(message: string): void {
