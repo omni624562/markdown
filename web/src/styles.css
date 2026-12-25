@@ -1529,7 +1529,9 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 .palette-text .palette-group { max-width: none; }
 /* 指令面板：快速鍵固定寬度靠右，分類文字因此上下切齊 */
 .palette-columns .palette-keys { flex: none; width: 9.5rem; display: flex; justify-content: flex-end; }
-.palette-columns .palette-group { flex: none; max-width: none; text-align: right; }
+.palette-columns .palette-group { flex: 0 1 auto; max-width: none; text-align: right; }
+/* 不能用的原因很長時截掉原因，指令名稱至少留一半寬（不會被擠成一字一行）。 */
+.palette-columns .palette-title { flex: 1 0 auto; max-width: 60%; }
 /* 快速開啟：說明（所在資料夾）是固定寬度、靠左的一欄，每一行從同一個位置開始，不會因為長短不同而對不齊。 */
 .palette-detail-col .palette-group { flex: 0 0 42%; max-width: none; text-align: left; }
 /*
@@ -1758,7 +1760,8 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 .review-bar p { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 0; }
 .review-bar .icon { color: var(--accent); }
 .review-hint { color: var(--muted); font-size: 12px; }
-.review-actions { display: flex; gap: 6px; }
+.review-actions { display: flex; gap: 6px; align-items: center; }
+.review-jump { width: 30px; padding: 0; }
 .cm-editor .cm-changedLine, .cm-editor .cm-insertedLine { background: var(--diff-add-line) !important; }
 .cm-editor .cm-changedText { background: var(--diff-add-text) !important; text-decoration: none !important; }
 .cm-editor .cm-deletedChunk { background: var(--diff-del-line) !important; padding: 2px 0; }
@@ -5576,6 +5579,9 @@ img.capture-size { width: min(var(--pixels) / var(--here-scale, 1), max(var(--ca
 .assistant-tool { display: inline-grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
 .assistant-tool .icon { width: 14px; height: 14px; }
 .assistant-tool:hover { background: var(--hover, var(--active-line)); color: var(--fg); }
+/* 剛插入：短暫標成完成，不能連按。 */
+.assistant-tool.done { color: var(--accent); cursor: default; }
+.assistant-retry .assistant-tool { color: inherit; }
 /* 回答下面的按鈕：圖示加文字，不用猜是什麼。 */
 .assistant-tool.with-text { display: inline-flex; gap: 4px; width: auto; padding: 0 7px; font: inherit; font-size: 12px; white-space: nowrap; }
 /* 開著工作項目時代替「插入」：強調色的字，看得出這是要放進左邊那一張；右邊的 ▾ 小一點。可以拖。 */

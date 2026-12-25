@@ -7,6 +7,7 @@
  * 每個專案第一次送出前先確認要送什麼、大約多少錢；修改文件一律變成建議卡片，由使用者按「套用」。
  * API 金鑰只存在原生端，這裡只知道有沒有設定。
  */
+import { undo } from "@codemirror/commands";
 import { renderMathIn } from "../plugins/math.ts";
 import { claudeOn, currentProvider, localModelIcon, localModelLabel, localOn, providerChanged, providerIcon, providerIconChanged } from "./assistant-provider.ts";
 import { loadChat, saveChat } from "../assistant-chat-store.ts";
@@ -521,7 +522,9 @@ function renderUsage(): void {
     return;
   }
   usageEl.hidden = false;
-  usageEl.textContent = t("本月 {used} / {limit}", { used: formatUsd(usage.usd), limit: `US$${Math.round(usage.limit)}` });
+  // 已經到上限：直接寫出來（再問會被擋下），不用等送出之後才知道。
+  const spent = { used: formatUsd(usage.usd), limit: `US$${Math.round(usage.limit)}` };
+  usageEl.textContent = usage.usd >= usage.limit ? t("本月 {used} / {limit}（已到上限）", spent) : t("本月 {used} / {limit}", spent);
   usageEl.classList.toggle("near", usage.usd >= usage.limit * 0.8);
   usageEl.title = t("這個月估計的費用與上限（在設定調整）；按一下看每天的用量");
 }
@@ -632,9 +635,9 @@ function writable(view: EditorView): boolean {
  * 把回答（或其中一塊）寫進目前的文件：`at` 是插入的位置（游標或文件最後）。
  * 插在一行的中間或緊接著文字時前後空一行，插入的內容自成段落；插完游標移到內容後面並捲到看得到。
  */
-function insertIntoDoc(text: string, where: "cursor" | "end"): void {
+function insertIntoDoc(text: string, where: "cursor" | "end"): boolean {
   const view = app.editor.view;
-  if (!writable(view)) return;
+  if (!writable(view)) return false;
   const doc = view.state.doc;
   const at = where === "end" ? doc.length : view.state.selection.main.head;
   const { prefix, suffix } = insertPadding(at > 0 ? doc.sliceString(at - 1, at) : "", doc.sliceString(at, at + 1));
@@ -646,6 +649,26 @@ function insertIntoDoc(text: string, where: "cursor" | "end"): void {
     userEvent: "input.ai",
   });
   announce(where === "end" ? t("已加到文件最後（可以按 Ctrl+Z 復原）") : t("已插入（可以按 Ctrl+Z 復原）"));
+  // 看得到的確認（焦點還在助理裡，文件那邊的游標不明顯）：通知附「復原」。
+  toast(where === "end" ? t("已加到文件最後") : t("已插入到文件的游標處"), { action: { label: t("復原"), run: () => void undo(view) } });
+  return true;
+}
+
+/** 插入的按鈕：插好之後短暫換成「已插入」並停用，不會連按兩下插兩次。 */
+function insertButton(label: string, iconName: string, text: string, where: "cursor" | "end", short: string): HTMLButtonElement {
+  const b = toolButton(label, iconName, () => {
+    if (b.classList.contains("done") || !insertIntoDoc(text, where)) return;
+    const span = b.querySelector("span")!;
+    b.classList.add("done");
+    b.setAttribute("aria-disabled", "true");
+    span.textContent = t("已插入");
+    setTimeout(() => {
+      b.classList.remove("done");
+      b.removeAttribute("aria-disabled");
+      span.textContent = short;
+    }, 1500);
+  }, short);
+  return b;
 }
 
 /** 回答下面的按鈕（圖示加文字）：複製、插入到游標處、加到文件最後。 */
@@ -674,7 +697,7 @@ function followUp(f: FollowUp): void {
 
 /** 最新的回答下面加「重新產生」與接續追問，問題旁邊加「編輯」（只有最新的那一組有）。 */
 function offerRedo(p: Pending): void {
-  for (const old of log.querySelectorAll(".assistant-redo, .assistant-edit, .assistant-followups")) old.remove();
+  for (const old of log.querySelectorAll(".assistant-redo, .assistant-edit, .assistant-followups, .assistant-retry")) old.remove();
   last = p;
   const redo = toolButton(t("重新產生這個回答（會再送出一次、再計費一次）"), "refresh-cw", () => {
     const q = dropLast();
@@ -717,8 +740,8 @@ function offerRedo(p: Pending): void {
 function answerActions(el: HTMLElement, text: string, field?: string): void {
   const bar = document.createElement("div");
   bar.className = "assistant-tools";
-  const insert = toolButton(t("插入到游標處"), "clipboard-paste", () => insertIntoDoc(text, "cursor"), t("插入"));
-  const end = toolButton(t("加到文件最後"), "arrow-down-to-line", () => insertIntoDoc(text, "end"), t("加到最後"));
+  const insert = insertButton(t("插入到游標處"), "clipboard-paste", text, "cursor", t("插入"));
+  const end = insertButton(t("加到文件最後"), "arrow-down-to-line", text, "end", t("加到最後"));
   // 中間開著工作項目時：「插入」「加到最後」換成「放進工作項目 ▾」（app/assistant-put.ts）。
   bar.append(toolButton(t("複製"), "copy", () => void copy(text), t("複製")), insert, end, putButton(() => text, [insert, end], false, field));
   el.append(bar);
@@ -752,7 +775,7 @@ function blockActions(el: HTMLElement, text: string): void {
     tools.className = "assistant-block-tools";
     // Markdown 的區塊（```markdown）插入的是裡面的內容：要的是那份筆記，不是一個程式碼區塊。
     const piece = isCode && MD_FENCE.test(source) ? content : source;
-    const insert = toolButton(t("把這一塊插入到游標處"), "clipboard-paste", () => insertIntoDoc(piece, "cursor"), t("插入"));
+    const insert = insertButton(t("把這一塊插入到游標處"), "clipboard-paste", piece, "cursor", t("插入"));
     tools.append(toolButton(isCode ? t("複製程式碼") : t("複製表格"), "copy", () => void copy(content), t("複製")), insert, putButton(() => piece, [insert], true));
     wrap.append(tools, block);
   }
@@ -1067,12 +1090,43 @@ function setRunning(on: boolean): void {
 }
 
 function fail(message: string): void {
-  if (!pending) return;
-  pending.answer.classList.remove("loading");
-  pending.answer.classList.add("error");
-  pending.answer.textContent = message;
+  const p = pending;
+  if (!p) return;
+  p.answer.classList.remove("loading");
+  p.answer.classList.add("error");
+  p.answer.textContent = message;
   pending = null;
   setRunning(false);
+  offerRetry(p);
+}
+
+/**
+ * 沒有回答（錯誤、被拒絕）：下面放「重試」，一般的問題再放「編輯問題」把問題拿回輸入框，不用重打。
+ * 這一題沒有進對話紀錄，拿掉泡泡就好。只有最新的那一題有。
+ */
+function offerRetry(p: Pending): void {
+  for (const old of log.querySelectorAll(".assistant-retry")) old.remove();
+  const bar = document.createElement("div");
+  bar.className = "assistant-tools assistant-retry";
+  const take = (): boolean => {
+    if (pending) return false;
+    p.answer.remove();
+    p.userBubble.remove();
+    attached = p.images;
+    renderChips();
+    return true;
+  };
+  bar.append(toolButton(t("再送出一次"), "refresh-cw", () => take() && void send(p.question, p.action, false, p.compare), t("重試")));
+  if (!p.action && !p.compare)
+    bar.append(
+      toolButton(t("編輯這個問題再送出"), "pencil", () => {
+        if (!take()) return;
+        input.value = p.question;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.focus();
+      }, t("編輯問題")),
+    );
+  p.answer.append(bar);
 }
 
 function onRun(e: AssistantRunEvent): void {
@@ -1112,6 +1166,7 @@ function onRun(e: AssistantRunEvent): void {
   if (e.stop === "refusal" && !p.text.trim()) {
     p.answer.classList.add("error");
     p.answer.textContent = t("Claude 沒有回答這個要求。");
+    offerRetry(p);
   } else {
     showAnswer(p.answer, p.text || t("（沒有回答）"), p.cites);
     if (e.stop === "max_tokens" || e.stop === "pause_turn") {
@@ -1304,6 +1359,8 @@ function syncChat(): void {
 
 function newChat(): void {
   if (pending) stop();
+  // 原本的對話先留著：按錯了可以從通知的「復原」拿回來（還沒開始問新的之前）。
+  const old = { history, transcript, last, pdfs, newPdfs, nodes: [...log.childNodes] };
   history = [];
   transcript = [];
   persistChat();
@@ -1314,6 +1371,22 @@ function newChat(): void {
   saveBtn.disabled = true;
   log.replaceChildren();
   input.focus();
+  if (!old.transcript.length) return;
+  toast(t("已開始新對話"), {
+    duration: 8000,
+    action: {
+      label: t("復原"),
+      run: () => {
+        if (pending || transcript.length || log.childElementCount) return void toast(t("已經開始新的對話，原本的對話拿不回來了。"));
+        ({ history, transcript, last, pdfs, newPdfs } = old);
+        log.replaceChildren(...old.nodes);
+        persistChat();
+        renderChips();
+        saveBtn.disabled = false;
+        log.scrollTop = log.scrollHeight;
+      },
+    },
+  });
 }
 
 /** 模型的短名稱（標題列放不下完整的說明）。 */

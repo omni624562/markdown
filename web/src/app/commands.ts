@@ -995,7 +995,7 @@ export function initCommands(): void {
     },
     {
       id: "toggle-outline-right",
-      title: t("顯示／隱藏右側欄（大綱、反向連結、歷史、Wiki、助理）"),
+      title: t("顯示／隱藏右側欄（大綱、反向連結等）"),
       group: t("檢視"),
       icon: "panel-right",
       keys: "Mod-Alt-b",
