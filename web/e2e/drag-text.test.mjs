@@ -85,19 +85,32 @@ const selectIn = (page, root, text, select = true) =>
 const pointIn = (page, root, text) => selectIn(page, root, text, false);
 
 /**
- * 在編輯區選取 `text`，等 CodeMirror 自己的選取範圍也跟上再回傳座標。用程式設定畫面上的選取之後，
- * CodeMirror 是收到 selectionchange 事件才更新（不是馬上）；它還沒更新時按下滑鼠，會被當成一般的點擊
- * （選取被清掉、拖不起來）。電腦忙的時候滑鼠事件可能排在前面，所以要等。
+ * 在編輯區選取 `text`，回傳那段文字中間的座標。拖得起來要兩邊都有選取：CodeMirror 自己的選取範圍
+ * （沒有的話按下滑鼠會被當成一般的點擊），和畫面上的選取（瀏覽器拖的是它）。
+ *
+ * 透過 CodeMirror 設定（先讓編輯區取得焦點，再 dispatch），畫面上的選取由它自己寫出來。不要反過來
+ * 先設定畫面上的選取（`selectIn`）再等 CodeMirror 跟上：它是收到 selectionchange 事件才採用，在那之前
+ * 只要它有一次更新（焦點在助理的輸入框時，它不知道畫面上的選取在哪裡，更新時會重新讀取），就把畫面上的
+ * 選取改回自己原本的（空的），之後沒有東西會再觸發，只能等到逾時。
+ *
+ * 每 50 毫秒檢查一次焦點、畫面上的選取、CodeMirror 的選取；有一個不對就再設定一次，下一次檢查
+ * 三個都還對才回傳。剛設定完就被別的更新或焦點的變化打斷，也會在下一次補回來，不會等到逾時。
  */
 async function selectInEditor(page, text) {
-  const at = await selectIn(page, ".cm-content", text);
-  await page.waitForFunction(() => {
+  await page.waitForFunction((text) => {
     const content = document.querySelector(".cm-content");
     const tile = content?.cmView ?? content?.cmTile;
     const view = tile?.view ?? tile?.root?.view;
-    return !!view && !view.state.selection.main.empty;
-  });
-  return at;
+    if (!view) return false;
+    const { main } = view.state.selection;
+    if (document.activeElement === content && getSelection().toString() === text && view.state.sliceDoc(main.from, main.to) === text) return true;
+    const from = view.state.doc.toString().indexOf(text);
+    if (from < 0) throw new Error(`編輯區裡沒有「${text}」`);
+    view.focus();
+    view.dispatch({ selection: { anchor: from, head: from + text.length } });
+    return false;
+  }, text, { polling: 50 });
+  return pointIn(page, ".cm-content", text);
 }
 
 async function drag(page, from, to) {
