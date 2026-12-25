@@ -488,7 +488,12 @@ kbd {
 .sr-move-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 14px; cursor: pointer; }
 .sr-move-item + .sr-move-item { border-top: 1px solid var(--border); }
 .sr-move-item .sr-title { flex: 1; min-width: 0; }
-.sr-move-state { flex: none; color: var(--muted); font-size: 12px; }
+.sr-move-state { flex: none; color: var(--muted); font-size: 12px; min-width: 3.5em; text-align: right; }
+.sr-move-who { flex: none; max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.sr-move-item .sr-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-move-item .sr-kind { flex: none; }
+.sr-move-head { position: sticky; top: 0; z-index: 1; padding: 5px 10px; background: var(--bg); border-bottom: 1px solid var(--border); color: var(--muted); font-size: 12px; font-weight: 600; }
+.sr-move-item + .sr-move-head { border-top: 1px solid var(--border); }
 @media (max-width: 640px) {
   .sr-progress { width: 100%; margin-left: 0; }
   .sr-tail { width: 100%; }

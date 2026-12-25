@@ -737,3 +737,46 @@ test("標題區：不寫團隊名稱，更新時間在標題旁邊、還剩幾�
   assert.deepEqual(early.errors, []);
   await early.context.close();
 });
+
+test("把沒完成的移到下一個 Sprint：上層另外一組，寫出類型和負責人；只差關閉的上層不列；「只看我」時別人的上層先不勾", async () => {
+  // 510 也在這個 Sprint，底下都做完了（只差關閉）；500 底下還有沒完成的。
+  const data = { ...DATA, items: [...ITEMS, DONE_STORY], parents: [] };
+  const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: [data] });
+  await notice.locator(".notif-open").click();
+  await page.waitForFunction(() => document.querySelectorAll(".sr-card").length > 0);
+  const dialog = page.locator("dialog.sr-move-dialog[open]");
+  const rows = () =>
+    dialog.locator(".sr-move-list > *").evaluateAll((els) =>
+      els.map((e) => (e.matches(".sr-move-head") ? e.textContent : [...e.querySelectorAll("span")].map((s) => s.textContent).join("｜") + (e.querySelector("input").checked ? "" : "（沒勾）"))),
+    );
+
+  await view.locator(".sr-head .sr-move").click();
+  await dialog.waitFor();
+  assert.deepEqual(await rows(), [
+    "還沒完成的 3 件",
+    "Task｜#502｜串接付款服務｜王小明｜Active",
+    "Task｜#503｜補結帳流程的測試｜沒有指派｜New",
+    "Bug｜#520｜登入頁在窄螢幕跑版｜李大同｜Active",
+    "它們的上層 1 件：自己也還沒完成",
+    "User Story｜#500｜結帳流程改版｜李大同｜Active",
+  ]);
+  assert.equal(await dialog.locator("button[type=submit]").textContent(), "移過去（4 件）");
+  await dialog.locator("button", { hasText: "取消" }).click();
+
+  // 只看我：只有我的那一件；它的上層是別人負責的，列出來但先不勾。
+  await view.locator(".sr-head .sr-who-pick").selectOption("me");
+  await view.locator(".sr-head .sr-move").click();
+  await dialog.waitFor();
+  assert.deepEqual(await rows(), [
+    "還沒完成的 1 件",
+    "Task｜#502｜串接付款服務｜王小明｜Active",
+    "它們的上層 1 件：自己也還沒完成（別人負責的先不勾）",
+    "User Story｜#500｜結帳流程改版｜李大同｜Active（沒勾）",
+  ]);
+  assert.equal(await dialog.locator("button[type=submit]").textContent(), "移過去（1 件）");
+  await dialog.locator("button[type=submit]").click();
+  await dialog.waitFor({ state: "detached" });
+  assert.deepEqual(await updates(page), [[502, { iteration: "產品\\Sprint 49", rev: null }]]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
