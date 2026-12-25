@@ -4383,8 +4383,7 @@ img.capture-size { width: min(var(--pixels) / var(--here-scale, 1), max(var(--ca
 /* 送出變更時：先不能再點，等重新讀取。 */
 .issue-body .ado-hero.busy { opacity: 0.6; pointer-events: none; }
 /* 標題：滑鼠移上去出現鉛筆；改的時候換成輸入框。 */
-/* 右邊的負邊界讓它不佔行寬：標題剛好排滿一行時，鉛筆不會自己掉到下一行（多出一行空白）。 */
-.issue-body .ado-title-edit { display: inline-grid; place-items: center; width: 26px; height: 26px; margin: 0 -30px 0 4px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--subtle); vertical-align: middle; cursor: pointer; opacity: 0; }
+.issue-body .ado-title-edit { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-left: 4px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--subtle); vertical-align: middle; cursor: pointer; opacity: 0; }
 .issue-body .ado-hero h1:hover .ado-title-edit, .issue-body .ado-title-edit:focus-visible { opacity: 1; }
 .issue-body .ado-title-edit:hover { background: var(--active-line); color: var(--fg); }
 .issue-body .ado-title-edit .icon { width: 15px; height: 15px; }
