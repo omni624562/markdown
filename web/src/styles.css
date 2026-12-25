@@ -1079,6 +1079,7 @@ kbd {
   outline: none;
 }
 .tree-empty { margin: 8px 6px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.tree-empty-sub { margin: 0; padding: 1px 6px 4px calc(26px + var(--level, 0) * 14px); font-size: 12.5px; }
 
 /* 資料夾搜尋 */
 .search-box { display: flex; gap: 2px; align-items: center; padding: 2px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); }
@@ -1258,7 +1259,10 @@ kbd {
 .start-checklist-mark svg { width: 16px; height: 16px; }
 .start-checklist-text { display: flex; flex: 1; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; min-width: 0; }
 .start-checklist-text small, .start-checklist-wait { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.start-checklist-item > .btn { flex: none; }
+.start-checklist-item > .btn { flex: none; border-color: var(--border); background: var(--bg); color: var(--accent); }
+.start-checklist-item > .btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+.start-checklist-item.todo { margin: 0 -8px; padding: 3px 8px; border-radius: 6px; cursor: pointer; }
+.start-checklist-item.todo:hover { background: var(--active-line); }
 .start-checklist-item.done .start-checklist-text > span { color: var(--muted); text-decoration: line-through; }
 .start-checklist-item.done .start-checklist-mark { color: var(--accent); }
 .start-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 40px; }
@@ -1893,6 +1897,8 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 .settings-row + .settings-row { border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent); }
 /* 搜尋設定時不符合的列（不用 hidden：hidden 是依狀態藏的，清掉搜尋後要維持原樣）。 */
 .settings-row.search-miss { display: none; }
+.settings-none { margin: 32px 24px; color: var(--muted); text-align: center; }
+.settings-none[hidden] { display: none; }
 .settings-row > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .settings-row label { color: var(--fg); font-size: 14px; font-weight: 500; }
 .settings-row small { max-width: 46ch; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
@@ -1995,6 +2001,8 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 .tabs.more-left.more-right { mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
 .tab-more { flex: none; align-self: center; width: 28px !important; min-height: 28px; margin-left: 2px; color: var(--chrome-icon); }
 .tab-more:hover { color: var(--fg); }
+.tab-more.with-count { gap: 2px; width: auto !important; padding: 0 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.tab-more-count:empty { display: none; }
 /* 分頁放不下時兩端的「‹」「›」：捲到底的那一邊變灰。 */
 .tab-scroll { flex: none; align-self: center; width: 26px !important; min-height: 28px; color: var(--chrome-icon); }
 .tab-scroll:hover:not(:disabled) { color: var(--fg); }
@@ -4129,6 +4137,7 @@ input[type="checkbox"].cm-lp-checkbox:not(:checked):not(:hover) { border-color: 
   cursor: pointer;
 }
 .cm-editor .cm-panels .find-btn .icon { width: 16px; height: 16px; }
+.cm-editor .cm-panels .find-btn.find-text-btn { flex: none; width: auto; padding: 0 8px; border: 1px solid var(--border); font-size: 12.5px; white-space: nowrap; }
 .cm-editor .cm-panels .find-btn:hover { background: var(--active-line); color: var(--fg); }
 .cm-editor .cm-panels .find-box .find-btn { width: 22px; height: 22px; }
 .cm-editor .cm-panels .find-box .find-btn .icon { width: 15px; height: 15px; }
@@ -4743,6 +4752,10 @@ img.capture-size { width: min(var(--pixels) / var(--here-scale, 1), max(var(--ca
 .pin-manager { width: min(600px, calc(100vw - 32px)); }
 .pin-manager-hint { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
 .pin-manager-body { max-height: min(58vh, 540px); overflow: auto; }
+/* 很矮的視窗：只有清單捲動，標題、搜尋框與下面的按鈕留在原位（不會出現兩條捲軸，「關閉」也不會掉到畫面外）。 */
+:is(.shortcuts-dialog, .pin-manager)[open] { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); overflow: hidden; }
+:is(.shortcuts-dialog, .pin-manager) > * { flex: none; }
+:is(.shortcuts-dialog, .pin-manager) > :is(.shortcuts-body, .pin-manager-body) { flex: 0 1 auto; min-height: 72px; }
 .pin-manager-body h3 { margin: 14px 0 4px; color: var(--muted); font-size: 12.5px; }
 .pin-manager-body table { width: 100%; border-collapse: collapse; font-size: 13.5px; table-layout: fixed; }
 .pin-manager-body td { padding: 3px 0; border-bottom: 1px solid var(--border); }

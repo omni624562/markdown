@@ -319,6 +319,7 @@ export const ui: Record<string, Translation> = {
   "沒有結果": "No results",
   "{current}／{total}": "{current} of {total}",
   "{n} 個結果": ["{n} result", "{n} results"],
+  "已取代 {n} 處": "Replaced {n}",
   "全字拼寫須相符": "Match Whole Word",
   "使用正規表示式": "Use Regular Expression",
   "{label}（{keys}）": "{label} ({keys})",
@@ -440,6 +441,7 @@ export const ui: Record<string, Translation> = {
   "檔案名稱": "File name",
   "無法讀取資料夾：{error}": "Couldn't read the folder: {error}",
   "這個資料夾裡沒有 Markdown、純文字或 JSON 檔案。": "This folder has no Markdown, plain text or JSON files.",
+  "（空的）": "(empty)",
   // webdav-dialog.ts
   "重新連線到 WebDAV": "Reconnect to WebDAV",
   "直接開啟 NAS（Synology、QNAP、Nextcloud 等）上的資料夾。Synology 預設的 HTTPS 連接埠是 5006。": "Open a folder on a NAS (Synology, QNAP, Nextcloud, etc.) directly. Synology's default HTTPS port is 5006.",
@@ -535,6 +537,7 @@ export const ui: Record<string, Translation> = {
   "用金鑰登入失敗，請輸入密碼（或金鑰的密語）。": "Couldn't sign in with a key. Enter the password (or the key's passphrase).",
   "搜尋設定…": "Search settings…",
   "搜尋設定": "Search settings",
+  "找不到符合「{query}」的設定。試試別的說法，或清掉搜尋從左邊的分類找。": "No settings match “{query}”. Try another word, or clear the search and browse the categories on the left.",
   "關於": "About",
   "字型": "Fonts",
   "一般": "General",
