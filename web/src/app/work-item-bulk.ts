@@ -66,23 +66,58 @@ export function bulkEditWorkItems(items: AdoWorkItem[], done: () => void): void 
   const row = document.createElement("div");
   row.className = "wi-create-row";
   row.append(field(t("狀態"), state, stateNote), field(t("指派給"), assign), field(t("優先順序"), priority), field(t("Sprint"), sprint, sprintNote));
+  // 要改的是哪幾個：列出來（多的時候自己捲動），送出後每一個標出改好了還是沒改成、為什麼。
+  const list = document.createElement("ul");
+  list.className = "wi-bulk-list";
+  list.setAttribute("aria-label", t("要修改的工作項目"));
+  const rows = new Map<number, { li: HTMLLIElement; mark: HTMLElement }>();
+  for (const w of items) {
+    const li = document.createElement("li");
+    const mark = Object.assign(document.createElement("span"), { className: "wi-bulk-mark" });
+    li.append(
+      Object.assign(document.createElement("span"), { className: "wi-bulk-id", textContent: `#${w.id}` }),
+      Object.assign(document.createElement("span"), { className: "wi-bulk-title", textContent: w.title }),
+      mark,
+    );
+    rows.set(w.id, { li, mark });
+    list.append(li);
+  }
   const error = document.createElement("p");
   error.className = "wi-create-error";
   error.hidden = true;
+  // 改了任何一欄，上一次的「沒有選要改什麼」就不再適用。
+  form.addEventListener("input", () => {
+    if (!running && !failedItems.length) error.hidden = true;
+  });
   const actions = document.createElement("div");
   actions.className = "choice-actions";
   const cancel = Object.assign(document.createElement("button"), { type: "button", className: "btn", textContent: t("取消") });
   cancel.addEventListener("click", () => dialog.close());
   const ok = Object.assign(document.createElement("button"), { type: "submit", className: "btn btn-primary", textContent: t("套用") });
   actions.append(cancel, ok);
-  form.append(h, intro, row, field(t("留言"), comment), error, actions);
+  form.append(h, intro, list, row, field(t("留言"), comment), error, actions);
   dialog.append(form);
   let running = false;
+  /** 上一次送出沒改成的（對話框留著，可以只再試這幾個）。 */
+  let failedItems: AdoWorkItem[] = [];
+  let changedAny = false;
+  /** 清單、開著的工作項目跟著更新（有改成的才需要）。 */
+  const finish = () => {
+    if (!changedAny) return;
+    done();
+    forgetListCopies("wi-");
+    void workItemsPanel?.refresh(true);
+    void issueView.reload();
+    dueChanged();
+  };
   dialog.addEventListener("cancel", (e) => {
     // 送出中不能關（關了也停不下來）。
     if (running) e.preventDefault();
   });
-  dialog.addEventListener("close", () => dialog.remove());
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    finish();
+  });
   document.body.append(dialog);
   dialog.showModal();
   state.focus();
@@ -138,32 +173,44 @@ export function bulkEditWorkItems(items: AdoWorkItem[], done: () => void): void 
     running = true;
     ok.disabled = cancel.disabled = true;
     void (async () => {
-      const failed: string[] = [];
+      // 上次有沒改成的：只再試那幾個。
+      const todo = failedItems.length ? failedItems : items;
+      const failed: AdoWorkItem[] = [];
       let changed = 0;
-      for (const [i, w] of items.entries()) {
-        ok.textContent = t("修改中… {done}／{total}", { done: i + 1, total: items.length });
+      for (const [i, w] of todo.entries()) {
+        ok.textContent = t("修改中… {done}／{total}", { done: i + 1, total: todo.length });
+        const { li, mark } = rows.get(w.id)!;
         const one = changeFor(w, change);
         if (!one) continue;
         try {
           await desktop!.adoWorkItemUpdate(w.id, one);
           changed++;
+          li.className = "ok";
+          mark.textContent = t("改好了");
         } catch (err) {
-          failed.push(t("{id}：{reason}", { id: w.id, reason: err instanceof Error ? err.message : String(err) }));
+          failed.push(w);
+          li.className = "failed";
+          mark.textContent = t("沒改成：{reason}", { reason: err instanceof Error ? err.message : String(err) });
         }
       }
       running = false;
-      dialog.close();
-      done();
-      forgetListCopies("wi-");
-      void workItemsPanel?.refresh(true);
-      void issueView.reload();
-      dueChanged();
-      if (!failed.length) announce(t("已修改 {n} 個工作項目", { n: changed }));
-      else
-        toast(t("改好 {ok} 個，{fail} 個沒改成：{details}", { ok: changed, fail: failed.length, details: failed.join(t("；")) }), {
-          tone: "error",
-          duration: 15000,
-        });
+      changedAny ||= changed > 0;
+      failedItems = failed;
+      if (!failed.length) {
+        // 都沒改成才不用更新清單；全部成功（包括本來就是那個值的）照舊清掉選取。
+        changedAny = true;
+        dialog.close();
+        announce(t("已修改 {n} 個工作項目", { n: changed }));
+        return;
+      }
+      // 有沒改成的：對話框留著，清單上標出是哪幾個、為什麼（通知一下就不見了，看不出是哪一個）。
+      error.hidden = false;
+      error.textContent = t("改好 {ok} 個，{fail} 個沒改成（上面標出來的）。", { ok: changed, fail: failed.length });
+      ok.textContent = t("再試沒改成的");
+      cancel.textContent = t("關閉");
+      ok.disabled = cancel.disabled = false;
+      list.querySelector(".failed")?.scrollIntoView({ block: "nearest" });
+      ok.focus();
     })();
   });
 }

@@ -2979,7 +2979,7 @@ button.git-info:disabled { cursor: default; }
  */
 .workitems-statusrow { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 /* 「N 個…」佔剩下的寬度，至少留得下數字（「100…」）；再窄就換排列方式選單的文字截短。 */
-.workitems-statusrow .workitems-status { flex: 1 1 0; min-width: 3em; }
+.workitems-statusrow .workitems-status { flex: 1 1 0; min-width: 5.5em; }
 /* 一行，太長截短（滑鼠移上去看完整的）；連不上伺服器、有「重試」時才可以換行。剛讀過的副本「…更新中」也是一行，高度不變、清單不跳。 */
 .workitems-statusrow .workitems-status:not(:has(.load-retry)) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .workitems-tools { display: inline-flex; flex: 0 1 auto; gap: 2px; align-items: center; min-width: 0; }
@@ -2992,9 +2992,11 @@ button.git-info:disabled { cursor: default; }
 .workitems-order[aria-pressed="true"] { color: var(--accent); }
 .workitems-pick.active { background: var(--accent-soft); color: var(--accent); }
 /* 選了好幾個：清單上方的「已選 N 項・一起改…・取消選取」。 */
-.workitems-bulk { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 6px; padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 8px; background: var(--accent-soft); }
+.workitems-bulk { display: flex; gap: 6px; align-items: center; margin: 0 0 6px; padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 8px; background: var(--accent-soft); }
 .workitems-bulk[hidden] { display: none; }
-.workitems-bulk-count { flex: 1 1 auto; min-width: 0; color: var(--accent); font-size: 12.5px; font-weight: 600; }
+.workitems-bulk-count { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--accent); font-size: 12.5px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+/* 窄的側邊欄也排成一列（不要折成兩列，矮的視窗清單只剩一列）。 */
+.workitems-bulk .btn { flex: none; padding-inline: 8px; white-space: nowrap; }
 /* 寬度跟著選的那一個（不是最長的選項「依區域＋上層項目分組」），旁邊的「N 個…」才不會被擠掉。 */
 .workitems-arrange { flex: 0 1 auto; min-width: 0; max-width: 100%; padding: 0 2px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font: 12px var(--font-ui); text-overflow: ellipsis; cursor: pointer; field-sizing: content; }
 .workitems-arrange:hover { color: var(--fg); background: var(--active-line); }
@@ -5267,6 +5269,16 @@ img.capture-size { width: min(var(--pixels) / var(--here-scale, 1), max(var(--ca
 .wiki-new-page .wiki-new-hint { margin: -4px 0 12px; color: var(--subtle); font-size: 12.5px; }
 .wi-bulk .wi-bulk-note { display: block; margin-top: 4px; color: var(--subtle); font-size: 12px; }
 .wi-bulk .wi-bulk-note:empty { display: none; }
+/* 要改的項目：最多露出四列左右，其他的捲動；送出後每一列右邊標出結果。 */
+.wi-bulk-list { max-height: 116px; margin: 0 0 12px; padding: 4px 8px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; list-style: none; font-size: 12.5px; }
+.wi-bulk-list li { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; }
+.wi-bulk-id { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.wi-bulk-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wi-bulk-mark { flex: 0 1 auto; max-width: 60%; color: var(--muted); }
+.wi-bulk-mark:empty { display: none; }
+.wi-bulk-list li.failed .wi-bulk-mark { color: var(--danger); }
+.wi-bulk-list li.failed { flex-wrap: wrap; }
+.wi-bulk-list li.failed .wi-bulk-mark { flex: 1 0 100%; max-width: none; padding-left: 4px; }
 .wi-bulk .pdf-field select { height: 36px; }
 .wi-create-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 12px; }
 .wi-create textarea { box-sizing: border-box; width: 100%; min-height: 110px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--ctl-radius); background: var(--bg); color: var(--fg); font: 400 14px/1.6 var(--font-ui); resize: vertical; }

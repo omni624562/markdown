@@ -530,9 +530,11 @@ export function initCommands(): void {
       title: t("工作項目：開啟…"),
       group: "Azure DevOps",
       icon: "square-kanban",
-      when: () => !!app.ado?.account,
+      // 還沒連線也列出來（不然在指令面板打「工作項目」什麼都找不到）：右邊寫「還沒連線」，按了打開連線設定。
+      when: () => !!app.ado,
+      note: () => (app.ado?.loaded && !app.ado.account ? t("還沒連線") : undefined),
       // 快速開啟裡輸入 #編號 直接開啟，#文字 搜尋標題。
-      run: () => quickOpen.open("#"),
+      run: () => (app.ado?.account ? quickOpen.open("#") : settingsDialog.open("Azure DevOps")),
     },
     {
       id: "search-in-folder",

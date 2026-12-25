@@ -58,9 +58,9 @@ test("依上層項目分組：Feature、Story 有進度條，可以切換依工�
   const card = (title) => page.locator("#workitems-host .workitems-group-card", { hasText: title });
   await card("會員中心").locator(".workitem-progress").waitFor();
   // Feature 算的是底下所有的 Task（5 個，完成的是 Closed 與 Done），不是 Story 的數量。
-  assert.equal(await card("會員中心").locator(".workitem-progress-num").first().textContent(), "2/5");
+  assert.equal(await card("會員中心").locator(".workitem-progress-num").first().textContent(), "完成 2/5");
   const story = card("登入與註冊").locator(".workitem-progress");
-  assert.equal(await story.locator(".workitem-progress-num").textContent(), "1/4");
+  assert.equal(await story.locator(".workitem-progress-num").textContent(), "完成 1/4");
   const segments = await story.locator(".wi-bar > i").evaluateAll((els) => els.map((el) => [el.className, el.style.width]));
   assert.deepEqual(segments, [["wi-bar-closed", "25%"], ["wi-bar-resolved", "25%"], ["wi-bar-active", "25%"], ["wi-bar-new", "25%"]]);
   const tip = await story.getAttribute("title");

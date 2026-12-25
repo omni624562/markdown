@@ -932,6 +932,8 @@ export const main: Record<string, Translation> = {
   "清掉搜尋文字": "Clear Search Text",
   "清除全部篩選條件": "Clear All Filters",
   "標題列上已經有這組篩選（「{name}」）。": "This set of filters is already on the title bar (“{name}”).",
+  "已把這組篩選放到標題列，名稱是「{name}」。": "Saved this filter to the title bar as “{name}”.",
+  "{value}・{name}": "{value} · {name}",
   "整理「{name}」": "Manage “{name}”",
   "整理捷徑": "Manage shortcuts",
   "存好的篩選": "Saved filters",

@@ -760,7 +760,8 @@ function workItemRow(w: AdoWorkItem): AdoWorkItem & IssueSummary {
   return {
     ...w,
     ...(due ? { due: { label: dueLabel(due), tone: due.when === "overdue" ? ("overdue" as const) : ("today" as const), title: t("目標日期 {date}", { date: [shortDate(w.targetDate), due.time].filter(Boolean).join(" ") }) } } : {}),
-    meta: [`${w.kind} ${w.id}`, app.showAssignee() ? w.assignedTo : "", shortDate(w.changed)].filter(Boolean).join("・"),
+    // 旁邊標了「過期 N 天」「今天到期」時，日期寫明是更新的日期，才不會被當成到期日。
+    meta: [`${w.kind} ${w.id}`, app.showAssignee() ? w.assignedTo : "", due && w.changed ? t("{date} 更新", { date: shortDate(w.changed) }) : shortDate(w.changed)].filter(Boolean).join("・"),
   };
 }
 

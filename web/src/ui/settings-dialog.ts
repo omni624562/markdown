@@ -1746,8 +1746,8 @@ export class SettingsDialog {
     });
     render();
     const rows = [
-      this.#row("ado-default-project", t("預設專案"), t("建立工作項目、設定 COMET 時先選這個專案，還是可以改；不指定時用上次選的"), () => project),
-      this.#row("ado-default-team", t("預設團隊"), t("工作項目的 Sprint 依這個團隊，設定 COMET 時也先選它；不指定時 Sprint 依你所屬的團隊，設定 COMET 時先選專案的預設團隊"), () => team),
+      this.#row("ado-default-project", t("預設專案"), t("建立工作項目、在「新專案」建立 COMET 專案時先選這個專案，還是可以改；不指定時用上次選的"), () => project),
+      this.#row("ado-default-team", t("預設團隊"), t("工作項目的 Sprint 依這個團隊，在「新專案」建立 COMET 專案時也先選它；不指定時 Sprint 依你所屬的團隊，建立 COMET 專案時先選專案的預設團隊"), () => team),
     ];
     return {
       rows,

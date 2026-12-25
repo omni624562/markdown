@@ -35,6 +35,29 @@ function defaultName(v: ViewSettings): string {
   return (v.filter.projects.join(t("、")) || t("工作項目")).slice(0, VIEW_NAME_LIMIT);
 }
 
+/**
+ * 新捷徑的名稱：預設的名稱已經有別的捷徑在用時（同一個專案存了好幾組），前面加上和它們不一樣的那個條件
+ * （「進行中・產品」「李大同・產品」），圖示上的第一個字、選單裡的名稱才分得出來；找不到就加編號。
+ */
+function freshName(v: ViewSettings): string {
+  const base = defaultName(v);
+  const taken = savedViews();
+  if (!taken.some((s) => s.name === base)) return base;
+  const others = taken.filter((s) => s.name === base).map((s) => new Map(filterConditions(s).map((c) => [c.key, c.text])));
+  const names = new Set(taken.map((s) => s.name));
+  for (const c of filterConditions(v)) {
+    if (c.key === "projects" || others.every((o) => o.get(c.key) === c.text)) continue;
+    // 條件的文字是「狀態：進行中」：只取冒號後面的值。
+    const value = c.text.replace(/^[^：:]*[：:]\s*/, ""); // i18n-ignore（切掉標籤，中英文的冒號都認）
+    const name = t("{value}・{name}", { value, name: base }).slice(0, VIEW_NAME_LIMIT);
+    if (value && !names.has(name)) return name;
+  }
+  for (let n = 2; ; n++) {
+    const name = `${base.slice(0, VIEW_NAME_LIMIT - 3)} ${n}`;
+    if (!names.has(name)) return name;
+  }
+}
+
 /** 這組設定的摘要（滑鼠提示，一行一項；區域、類型沒選的不列）。文字和清單是空的時候列的條件共用。 */
 export function viewSummary(v: ViewSettings): string[] {
   return filterConditions(v).map((c) => c.text);
@@ -54,7 +77,7 @@ export function existingView(v: ViewSettings): ViewShortcut | undefined {
 function newView(): ViewShortcut | null {
   const now = currentSettings();
   if (!now) return null;
-  return { view: `v${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`, name: defaultName(now), ...now };
+  return { view: `v${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`, name: freshName(now), ...now };
 }
 
 /** 把一組篩選放到標題列（排在最後面）；已經有一樣的就說一聲，不多放一個。 */
@@ -65,6 +88,8 @@ export function pinView(item: ViewShortcut): void {
     return;
   }
   addBarShortcut(item);
+  // 放上去的只是標題列上一個小方塊：說一聲放到哪裡、叫什麼名字（改名在它的右鍵選單、圖釘的「整理」裡）。
+  toast(t("已把這組篩選放到標題列，名稱是「{name}」。", { name: item.name }));
 }
 
 /** 把目前的篩選放到標題列。 */
