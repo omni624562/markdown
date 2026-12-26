@@ -49,7 +49,8 @@ test("尋找時捲軸上標出符合處：位置照比例，目前的那一個�
   await page.locator(".cm-editor .find-marks i").nth(4).click();
   await page.waitForFunction(() => [...document.querySelectorAll(".cm-editor .find-marks i")].findIndex((i) => i.classList.contains("current")) === 4);
   assert.match(await page.locator(".find-panel").textContent(), /5／6/);
-  assert.equal(await page.locator(".cm-line", { hasText: "第 40 段" }).isVisible(), true);
+  // 捲過去之後那一行才會畫出來：等它出現，不要馬上看（電腦忙的時候會慢一拍）。
+  await page.locator(".cm-line", { hasText: "第 40 段" }).waitFor();
   assert.equal(await input.evaluate((el) => el === document.activeElement), true, "焦點還在尋找框");
   // 沒有符合處：不標。
   await input.fill("沒有這個字");
