@@ -1310,7 +1310,7 @@ const remoteAllowed = new Set<string>();
 function blockRemote(): boolean {
   return settings.value.blockRemoteImages && !remoteAllowed.has(active.id);
 }
-setMermaidBlockRemote(blockRemote);
+setMermaidBlockRemote(blockRemote, () => settings.value);
 
 /** 載入這份文件的遠端圖片（不改設定，其他文件仍然封鎖）。 */
 function allowRemoteImages(): void {

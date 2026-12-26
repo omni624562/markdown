@@ -7,8 +7,8 @@ import { isDark } from "../palette.ts";
 type Mermaid = typeof import("mermaid").default;
 
 let mermaidPromise: Promise<Mermaid> | null = null;
-let initializedTheme = "";
-let initializedBlock = false;
+/** 目前 Mermaid 照哪一組設定初始化的（主題、封鎖遠端圖片、連線與心智圖的預設）；也是快取的索引。 */
+let initialized = "";
 
 /**
  * 設定裡會原封不動放進 CSS 的項目：可以寫 `url(…)` 去下載遠端圖片。封鎖遠端圖片時不讓圖裡的設定改。
@@ -20,14 +20,17 @@ const CSS_CONFIG_KEYS = ["themeCSS", "fontFamily", "altFontFamily"];
 async function loadMermaid(block: boolean): Promise<Mermaid> {
   mermaidPromise ??= import("mermaid").then((m) => m.default);
   const mermaid = await mermaidPromise;
-  const theme = mermaidTheme();
-  if (initializedTheme !== theme || initializedBlock !== block) {
+  const { diagramCurve, mindmapLayout } = look();
+  const want = `${mermaidTheme()}|${block ? 1 : 0}`;
+  if (initialized !== want) {
     // 封鎖遠端圖片時，圖裡的 `%%{init}%%` 與開頭的 `config:` 不能改 `themeCSS`、`fontFamily`
     // （Mermaid 的 secure 清單：解析完設定才拿掉，跳脫字元等寫法也擋得住），標籤裡的 `<img>` 也不畫。
     const remote = block ? { secure: CSS_CONFIG_KEYS } : { imageLabels: true };
-    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme, ...remote });
-    initializedTheme = theme;
-    initializedBlock = block;
+    // 預設的樣子不用給：沒指定時每一種圖用自己的預設（狀態圖的連線就和流程圖不同）。
+    const curve = diagramCurve === "basis" ? { curve: diagramCurve } : {};
+    const mindmap = mindmapLayout === "layered" ? { mindmap: { layout: mindmapLayout } } : {};
+    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: darkNow() ? "classic-dark" : "classic", ...curve, ...mindmap, ...remote });
+    initialized = want;
   }
   return mermaid;
 }
@@ -55,10 +58,18 @@ function darkNow(): boolean {
   return dark;
 }
 
-/** 目前流程圖的配色（跟著深淺色主題）；主題改變時要重畫。 */
-export function mermaidTheme(): "classic-dark" | "classic" {
-  return darkNow() ? "classic-dark" : "classic";
+/** 目前流程圖的樣子（深淺色主題，加上設定裡連線與心智圖的預設）；改變時要重畫。 */
+export function mermaidTheme(): string {
+  const { diagramCurve, mindmapLayout } = look();
+  return `${darkNow() ? "dark" : "light"}|${diagramCurve}|${mindmapLayout}`;
 }
+
+/** 設定裡的預設樣子：連線（直角或曲線）、心智圖往哪裡長。圖裡自己寫的設定優先。 */
+export interface DiagramLook {
+  diagramCurve: "rounded" | "basis";
+  mindmapLayout: "tree" | "layered";
+}
+let look: () => DiagramLook = () => ({ diagramCurve: "rounded", mindmapLayout: "tree" });
 
 /** 目前是否封鎖遠端圖片（設定「封鎖遠端圖片」，由主程式提供）。 */
 let blockRemote: () => boolean = () => false;
@@ -67,8 +78,9 @@ let blockRemote: () => boolean = () => false;
  * 封鎖遠端圖片時，流程圖裡的遠端圖片與 CSS 網址也要拿掉：繪圖前改掉原始碼、鎖住 `themeCSS` 等設定，
  * 畫好的 SVG 放進畫面前再過濾一次（見 remote-images.ts）。
  */
-export function setMermaidBlockRemote(fn: () => boolean): void {
+export function setMermaidBlockRemote(fn: () => boolean, options?: () => DiagramLook): void {
   blockRemote = fn;
+  if (options) look = options;
 }
 
 /**
@@ -80,7 +92,7 @@ export async function renderMermaid(code: string, host?: Element, block = blockR
   const mermaid = await loadMermaid(block);
   // Mermaid 13 不把圖放進頁面量字，改用畫布量：要給實際的字型名稱（"inherit" 量不出來，方塊會太窄）。
   const fontFamily = getComputedStyle(host?.isConnected ? host : document.body).fontFamily;
-  const key = `${initializedTheme}\u0000${block ? 1 : 0}\u0000${fontFamily}\u0000${code}`;
+  const key = `${initialized}\u0000${fontFamily}\u0000${code}`;
   let svg = cache.get(key);
   if (svg === undefined) {
     ({ svg } = await mermaid.render(`mermaid-${++seq}`, block ? blockRemoteInMermaid(code) : code, { config: { fontFamily } }));
