@@ -38,10 +38,12 @@ test("預覽用和介面不同的字型（等寬）：流程圖方塊的寬度�
   await setText(page, doc);
   await page.click('button[data-view="split"]');
   await page.waitForSelector("#preview figure.mermaid-diagram > svg", { timeout: 30000 });
+  // Mermaid 13 的標籤是 SVG 的 <text>：文字的寬度不能超過它所在的方塊。
   const labels = await page.evaluate(() =>
-    [...document.querySelectorAll("#preview svg .node foreignObject")].map((fo) => {
-      const div = fo.firstElementChild;
-      return { text: div.textContent, box: Number(fo.getAttribute("width")), text_width: div.scrollWidth };
+    [...document.querySelectorAll("#preview svg .node")].map((node) => {
+      const text = node.querySelector("text");
+      const shape = node.querySelector("rect, polygon, path");
+      return { text: text.textContent, box: shape.getBBox().width, text_width: text.getBBox().width };
     }),
   );
   assert.equal(labels.length, 3);

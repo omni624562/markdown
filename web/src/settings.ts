@@ -164,6 +164,10 @@ export interface Settings {
   math: boolean;
   /** 顯示 ```mermaid 流程圖。 */
   mermaid: boolean;
+  /** 流程圖連線的預設樣子：直角轉彎或曲線（圖裡自己寫了 `curve` 的照圖裡的）。 */
+  diagramCurve: "rounded" | "basis";
+  /** 心智圖預設往哪裡長：左右展開或往下（圖裡自己寫了 `layout` 的照圖裡的）。 */
+  mindmapLayout: "tree" | "layered";
   /**
    * 整合功能（桌面版）：Git 與 GitHub、Azure DevOps／TFS、遠端資料夾（WebDAV、SSH）。
    * 關掉時介面不顯示，原生端也拒絕它們的指令（見 desktop/src/features.rs）。
@@ -318,6 +322,8 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   imageScale: "highest",
   math: true,
   mermaid: true,
+  diagramCurve: "rounded",
+  mindmapLayout: "tree",
   gitEnabled: true,
   adoEnabled: true,
   remoteEnabled: true,
@@ -504,6 +510,8 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   bool("imageCompress");
   bool("math");
   bool("mermaid");
+  if (input.diagramCurve === "rounded" || input.diagramCurve === "basis") out.diagramCurve = input.diagramCurve;
+  if (input.mindmapLayout === "tree" || input.mindmapLayout === "layered") out.mindmapLayout = input.mindmapLayout;
   bool("gitEnabled");
   bool("adoEnabled");
   bool("remoteEnabled");

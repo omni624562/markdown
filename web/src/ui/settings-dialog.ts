@@ -126,6 +126,14 @@ const SELECT_OPTIONS: Partial<Record<keyof Settings, [string, string][]>> = {
     ["desktop", t("ChatGPT 桌面版")],
     ["web", t("網頁版（chatgpt.com）")],
   ],
+  diagramCurve: [
+    ["rounded", t("直角轉彎（預設）")],
+    ["basis", t("曲線")],
+  ],
+  mindmapLayout: [
+    ["tree", t("左右展開（預設）")],
+    ["layered", t("往下展開")],
+  ],
   gitCompareLayout: [
     ["side", t("左右並排（預設）")],
     ["stacked", t("上下對照")],
@@ -247,6 +255,8 @@ const LOOK_GROUPS: Group[] = [
     fields: [
       { key: "math", label: t("顯示數學公式"), hint: t("$…$ 與 $$…$$，使用 KaTeX") },
       { key: "mermaid", label: t("顯示流程圖"), hint: t("```mermaid 程式碼區塊") },
+      { key: "diagramCurve", label: t("流程圖的連線"), hint: t("流程圖、狀態圖這類圖的連線；圖裡自己指定的照圖裡的") },
+      { key: "mindmapLayout", label: t("心智圖的方向"), hint: t("圖裡自己指定的照圖裡的") },
       { key: "blockRemoteImages", label: t("封鎖遠端圖片"), hint: t("不載入網路上的圖片，避免別人得知你何時開啟文件") },
       {
         key: "officePreview",

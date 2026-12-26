@@ -7,33 +7,30 @@ import { isDark } from "../palette.ts";
 type Mermaid = typeof import("mermaid").default;
 
 let mermaidPromise: Promise<Mermaid> | null = null;
-let initializedTheme = "";
-let initializedBlock = false;
+/** 目前 Mermaid 照哪一組設定初始化的（主題、封鎖遠端圖片、連線與心智圖的預設）；也是快取的索引。 */
+let initialized = "";
 
-/** 設定裡會原封不動放進 CSS 的項目（`themeCSS`、各種 `fontFamily`）：可以寫 `url(…)` 去下載遠端圖片。 */
-function cssConfigKeys(config: object, keys = new Set(["themeCSS", "fontFamily", "altFontFamily"])): Set<string> {
-  for (const [key, value] of Object.entries(config)) {
-    if (/themecss|fontfamily/i.test(key)) keys.add(key);
-    if (value && typeof value === "object" && !Array.isArray(value)) cssConfigKeys(value, keys);
-  }
-  return keys;
-}
+/**
+ * 設定裡會原封不動放進 CSS 的項目：可以寫 `url(…)` 去下載遠端圖片。封鎖遠端圖片時不讓圖裡的設定改。
+ * （主題變數不用鎖：Mermaid 只收不含 `:`、`/` 的值，寫不出網址。）
+ */
+const CSS_CONFIG_KEYS = ["themeCSS", "fontFamily", "altFontFamily"];
 
 /** 第一次遇到流程圖時才下載 Mermaid（檔案很大）。 */
 async function loadMermaid(block: boolean): Promise<Mermaid> {
   mermaidPromise ??= import("mermaid").then((m) => m.default);
   const mermaid = await mermaidPromise;
-  const theme = mermaidTheme();
-  if (initializedTheme !== theme || initializedBlock !== block) {
+  const { diagramCurve, mindmapLayout } = look();
+  const want = `${mermaidTheme()}|${block ? 1 : 0}`;
+  if (initialized !== want) {
     // 封鎖遠端圖片時，圖裡的 `%%{init}%%` 與開頭的 `config:` 不能改 `themeCSS`、`fontFamily`
-    // （Mermaid 的 secure 清單：解析完設定才拿掉，跳脫字元等寫法也擋得住）。
-    const defaults = mermaid.mermaidAPI.defaultConfig;
-    const secure = block ? { secure: [...(defaults.secure ?? []), ...cssConfigKeys(defaults)] } : {};
-    // Mermaid 12 預設用 ELK 排版（要另外下載約 1.4 MB）；改用輕量的 dagre，
-    // 圖裡寫了 `layout: elk` 時才會載入 ELK。
-    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme, fontFamily: "inherit", layout: "dagre", ...secure });
-    initializedTheme = theme;
-    initializedBlock = block;
+    // （Mermaid 的 secure 清單：解析完設定才拿掉，跳脫字元等寫法也擋得住），標籤裡的 `<img>` 也不畫。
+    const remote = block ? { secure: CSS_CONFIG_KEYS } : { imageLabels: true };
+    // 預設的樣子不用給：沒指定時每一種圖用自己的預設（狀態圖的連線就和流程圖不同）。
+    const curve = diagramCurve === "basis" ? { curve: diagramCurve } : {};
+    const mindmap = mindmapLayout === "layered" ? { mindmap: { layout: mindmapLayout } } : {};
+    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: darkNow() ? "classic-dark" : "classic", ...curve, ...mindmap, ...remote });
+    initialized = want;
   }
   return mermaid;
 }
@@ -61,10 +58,18 @@ function darkNow(): boolean {
   return dark;
 }
 
-/** 目前流程圖的配色（跟著深淺色主題）；主題改變時要重畫。 */
-export function mermaidTheme(): "dark" | "default" {
-  return darkNow() ? "dark" : "default";
+/** 目前流程圖的樣子（深淺色主題，加上設定裡連線與心智圖的預設）；改變時要重畫。 */
+export function mermaidTheme(): string {
+  const { diagramCurve, mindmapLayout } = look();
+  return `${darkNow() ? "dark" : "light"}|${diagramCurve}|${mindmapLayout}`;
 }
+
+/** 設定裡的預設樣子：連線（直角或曲線）、心智圖往哪裡長。圖裡自己寫的設定優先。 */
+export interface DiagramLook {
+  diagramCurve: "rounded" | "basis";
+  mindmapLayout: "tree" | "layered";
+}
+let look: () => DiagramLook = () => ({ diagramCurve: "rounded", mindmapLayout: "tree" });
 
 /** 目前是否封鎖遠端圖片（設定「封鎖遠端圖片」，由主程式提供）。 */
 let blockRemote: () => boolean = () => false;
@@ -73,30 +78,25 @@ let blockRemote: () => boolean = () => false;
  * 封鎖遠端圖片時，流程圖裡的遠端圖片與 CSS 網址也要拿掉：繪圖前改掉原始碼、鎖住 `themeCSS` 等設定，
  * 畫好的 SVG 放進畫面前再過濾一次（見 remote-images.ts）。
  */
-export function setMermaidBlockRemote(fn: () => boolean): void {
+export function setMermaidBlockRemote(fn: () => boolean, options?: () => DiagramLook): void {
   blockRemote = fn;
+  if (options) look = options;
 }
 
 /**
  * 把 Mermaid 原始碼畫成 SVG（同樣的原始碼、主題與字型只畫一次）。語法錯誤時丟出例外。
- * `host` 是圖要放的地方：在它裡面量文字，方塊才會和顯示時的字型一樣寬。圖的字型跟著外面（`fontFamily: "inherit"`），
- * 在 body 裡量的話用的是介面的字型，預覽換了文件字型（例如等寬、楷體）時長的標籤會被切掉。
+ * `host` 是圖要放的地方：照它的字型量文字，方塊才會和顯示時一樣寬（預覽換了文件字型，例如等寬、楷體時，
+ * 照介面的字型量的話長的標籤會超出方塊）。
  */
 export async function renderMermaid(code: string, host?: Element, block = blockRemote()): Promise<string> {
   const mermaid = await loadMermaid(block);
-  const style = host?.isConnected ? getComputedStyle(host) : null;
-  const font = style ? `${style.fontFamily}|${style.fontSize}|${style.fontWeight}` : "";
-  const key = `${initializedTheme}\u0000${block ? 1 : 0}\u0000${font}\u0000${code}`;
+  // Mermaid 13 不把圖放進頁面量字，改用畫布量：要給實際的字型名稱（"inherit" 量不出來，方塊會太窄）。
+  const fontFamily = getComputedStyle(host?.isConnected ? host : document.body).fontFamily;
+  const key = `${initialized}\u0000${fontFamily}\u0000${code}`;
   let svg = cache.get(key);
   if (svg === undefined) {
-    const id = `mermaid-${++seq}`;
-    try {
-      ({ svg } = await mermaid.render(id, block ? blockRemoteInMermaid(code) : code, style ? host : undefined));
-      if (block) svg = blockRemoteInSvg(svg);
-    } finally {
-      // 語法錯誤時 Mermaid 會把繪圖用的暫存元素留在 body 裡（連標籤名稱一起找，不會刪到同名 id 的標題）。
-      document.querySelector(`div#d${id}`)?.remove();
-    }
+    ({ svg } = await mermaid.render(`mermaid-${++seq}`, block ? blockRemoteInMermaid(code) : code, { config: { fontFamily } }));
+    if (block) svg = blockRemoteInSvg(svg);
     if (cache.size >= 100) cache.clear();
     cache.set(key, svg);
   }

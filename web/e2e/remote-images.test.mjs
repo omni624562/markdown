@@ -23,6 +23,11 @@ const DOC = [
   ...fence('%%{init: {"themeCSS": ".nodeLabel{background-image:url(https:evil.example/theme.png)}"}}%%', "graph TD", "  C-->D"),
   ...fence('%%{init: {"themeCSS": ".nodeLabel{background-image:image-set(\\"https://evil.example/set.png\\" 1x)}"}}%%', "graph TD", "  E-->F"),
   ...fence('%%{init: {"themeCSS": ".nodeLabel{background-image:url(\\\\68ttps://evil.example/escape.png)}"}}%%', "graph TD", "  G-->H"),
+  // 字型設定也會原封不動放進 CSS：最上層的、各類圖表自己的、主題變數裡的、寫在開頭 config: 裡的。
+  ...fence('%%{init: {"fontFamily": "x; } .nodeLabel{background-image:url(https://evil.example/font.png)} .y{"}}%%', "graph TD", "  I-->J"),
+  ...fence('%%{init: {"themeVariables": {"fontFamily": "url(https://evil.example/var.png)"}}}%%', "graph TD", "  K-->L"),
+  ...fence('%%{init: {"sequence": {"actorFontFamily": "x; background-image:url(https://evil.example/actor.png)"}}}%%', "sequenceDiagram", "  甲->>乙: 嗨"),
+  ...fence("---", "config:", '  fontFamily: "x; } .nodeLabel{background-image:url(https://evil.example/front.png)} .y{"', "---", "graph TD", "  M-->N"),
   "結尾",
 ].join("\n");
 
@@ -32,7 +37,7 @@ test("封鎖遠端圖片：特殊寫法的網址、流程圖裡的圖片與樣�
   const { page, context, errors, external } = await open();
   await setText(page, DOC);
   await page.click('button[data-view="split"]');
-  await page.waitForFunction(() => document.querySelectorAll("#preview figure.mermaid-diagram > svg").length === 5, null, { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelectorAll("#preview figure.mermaid-diagram > svg").length === 9, null, { timeout: 30000 });
   assert.equal(await page.locator("#preview img.remote-blocked").count(), 2);
   // 即時預覽的表格與流程圖也一樣。
   await page.click('button[data-view="live"]');

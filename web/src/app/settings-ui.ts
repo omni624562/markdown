@@ -122,7 +122,7 @@ export function applySettings(s: Readonly<Settings>, changed?: (keyof Settings)[
     buildFormatBar();
     for (const ed of editors) ed.view.requestMeasure();
   }
-  if (changed.includes("math") || changed.includes("mermaid") || changed.includes("blockRemoteImages")) {
+  if (["math", "mermaid", "diagramCurve", "mindmapLayout", "blockRemoteImages"].some((k) => changed.includes(k as keyof Settings))) {
     app.preview.clear();
     app.renderNow();
     for (const ed of editors) refreshLivePreview(ed.view);
