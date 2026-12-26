@@ -16,6 +16,16 @@ let initialized = "";
  */
 const CSS_CONFIG_KEYS = ["themeCSS", "fontFamily", "altFontFamily"];
 
+/** 深色主題的圓餅圖：每一塊的顏色（中等亮度，白字看得清楚）、白色的字、和背景分得開的框線。 */
+const DARK_PIE: Record<string, string> = {
+  ...Object.fromEntries(
+    ["#4f7fd1", "#2f9e8f", "#c98a2b", "#b5598c", "#7b68c8", "#5a9e4b", "#c75f4e", "#3f93b5", "#a08a2e", "#8f6fb0", "#4a9a78", "#b07050"].map((c, i) => [`pie${i + 1}`, c]),
+  ),
+  pieSectionTextColor: "#ffffff",
+  pieStrokeColor: "#1c2420",
+  pieOuterStrokeColor: "#8a9590",
+};
+
 /** 第一次遇到流程圖時才下載 Mermaid（檔案很大）。 */
 async function loadMermaid(block: boolean): Promise<Mermaid> {
   mermaidPromise ??= import("mermaid").then((m) => m.default);
@@ -29,7 +39,19 @@ async function loadMermaid(block: boolean): Promise<Mermaid> {
     // 預設的樣子不用給：沒指定時每一種圖用自己的預設（狀態圖的連線就和流程圖不同）。
     const curve = diagramCurve === "basis" ? { curve: diagramCurve } : {};
     const mindmap = mindmapLayout === "layered" ? { mindmap: { layout: mindmapLayout } } : {};
-    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: darkNow() ? "classic-dark" : "classic", ...curve, ...mindmap, ...remote });
+    const dark = darkNow();
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: dark ? "classic-dark" : "classic",
+      // 深色主題內建的圓餅圖顏色幾乎是黑的，分不出哪一塊是哪一塊：換成在深色背景上分得清楚的顏色。
+      ...(dark ? { themeVariables: DARK_PIE } : {}),
+      // 甘特圖內建的字只有 11px，比文件的內文小很多：放大，長條跟著加高。
+      gantt: { fontSize: 14, sectionFontSize: 14, barHeight: 26, barGap: 6 },
+      ...curve,
+      ...mindmap,
+      ...remote,
+    });
     initialized = want;
   }
   return mermaid;
@@ -91,11 +113,15 @@ export function setMermaidBlockRemote(fn: () => boolean, options?: () => Diagram
 export async function renderMermaid(code: string, host?: Element, block = blockRemote()): Promise<string> {
   const mermaid = await loadMermaid(block);
   // Mermaid 13 不把圖放進頁面量字，改用畫布量：要給實際的字型名稱（"inherit" 量不出來，方塊會太窄）。
-  const fontFamily = getComputedStyle(host?.isConnected ? host : document.body).fontFamily;
-  const key = `${initialized}\u0000${fontFamily}\u0000${code}`;
+  const target = host?.isConnected ? host : document.body;
+  const fontFamily = getComputedStyle(target).fontFamily;
+  const key = `${initialized}\u0000${fontFamily}\u0000${/^\s*(---[\s\S]*?---\s*)?(%%.*\n\s*)*gantt\b/.test(code) ? Math.round(target.getBoundingClientRect().width) : 0}\u0000${code}`;
   let svg = cache.get(key);
   if (svg === undefined) {
-    ({ svg } = await mermaid.render(`mermaid-${++seq}`, block ? blockRemoteInMermaid(code) : code, { config: { fontFamily } }));
+    // 甘特圖照固定的寬度畫再縮放到版面：照實際的寬度畫，字才不會被縮小。
+    const width = Math.round(target.getBoundingClientRect().width);
+    const gantt = width > 200 ? { gantt: { useWidth: Math.min(width, 1600) } } : {};
+    ({ svg } = await mermaid.render(`mermaid-${++seq}`, block ? blockRemoteInMermaid(code) : code, { config: { fontFamily, ...gantt } }));
     if (block) svg = blockRemoteInSvg(svg);
     if (cache.size >= 100) cache.clear();
     cache.set(key, svg);

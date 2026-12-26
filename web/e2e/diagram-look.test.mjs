@@ -1,6 +1,7 @@
 /**
  * 設定「流程圖的連線」「心智圖的方向」（plugins/mermaid.ts）：預設是直角轉彎、左右展開；在設定裡改成曲線、
- * 往下展開之後馬上重畫，改回來也一樣；圖裡自己寫的設定優先。先執行 `npm run build`，再 `npm run test:e2e`。
+ * 往下展開之後馬上重畫，改回來也一樣；圖裡自己寫的設定優先。深色模式的圓餅圖每一塊顏色分得清楚；
+ * 甘特圖的字不會被縮得比內文小很多。先執行 `npm run build`，再 `npm run test:e2e`。
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -62,6 +63,41 @@ test("在設定裡改成曲線、往下展開：馬上重畫；改回預設也�
   [flow, mind] = await look(page);
   assert.equal(flow.curved, 0);
   assert.equal(mind.down, false);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("深色模式的圓餅圖：每一塊都不是接近黑色，彼此顏色不同；甘特圖的字至少 13px", async () => {
+  const { page, context, errors } = await open();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await setText(
+    page,
+    [
+      ...fence("pie title 工作項目", '  "完成" : 12', '  "進行中" : 5', '  "還沒開始" : 3'),
+      ...fence("gantt", "  title 產品時程", "  dateFormat YYYY-MM-DD", "  section 設計", "  示意圖 :a1, 2026-01-05, 5d", "  section 開發", "  前端 :after a1, 10d"),
+    ].join("\n"),
+  );
+  await page.click('button[data-view="split"]');
+  await page.waitForFunction(() => document.querySelectorAll("#preview figure.mermaid-diagram > svg").length === 2, null, { timeout: 30000 });
+  const { slices, sizes } = await page.evaluate(() => {
+    const [pie, gantt] = document.querySelectorAll("#preview figure.mermaid-diagram > svg");
+    // 圓餅圖的每一塊：有填色、面積夠大的 path（圖例的小方塊是 rect）。
+    const slices = [...pie.querySelectorAll("path")]
+      .filter((p) => p.getBBox().width > 40 && getComputedStyle(p).fill !== "none")
+      .map((p) => getComputedStyle(p).fill);
+    // 文字實際顯示的大小：字級乘上 SVG 縮放的比例。
+    const scale = gantt.getBoundingClientRect().width / gantt.viewBox.baseVal.width;
+    const sizes = [...gantt.querySelectorAll("text")].filter((x) => /示意圖|前端|設計|開發/.test(x.textContent)).map((x) => parseFloat(getComputedStyle(x).fontSize) * scale);
+    return { slices, sizes };
+  });
+  assert.equal(slices.length, 3);
+  assert.equal(new Set(slices).size, 3, `顏色要不同：${slices.join("、")}`);
+  for (const fill of slices) {
+    const [r, g, b] = fill.match(/[\d.]+/g).map(Number);
+    assert.ok(Math.max(r, g, b) >= 120, `太暗：${fill}`);
+  }
+  assert.equal(sizes.length, 4);
+  for (const size of sizes) assert.ok(size >= 13, `甘特圖的字只有 ${size}px`);
   assert.deepEqual(errors, []);
   await context.close();
 });
