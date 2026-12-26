@@ -2,6 +2,12 @@
 
 每一版的改動。版本號規則見 [VERSIONING.md](VERSIONING.md)。
 
+## 1.249.7 — 2026-12-26
+
+### 調整
+
+- 更新內部使用的套件到修正版與小改版：編輯器（`@codemirror/view` 6.44.3）、程式碼上色（highlight.js 11.13.0）、圖示（lucide 1.93.0）、匯出 Word（docx 9.17.0），以及桌面版的 `trash`、`chrono`、`tokio`、`russh`、`rmcp`。使用上沒有變化。
+
 ## 1.249.6 — 2026-12-25
 
 ### 調整
