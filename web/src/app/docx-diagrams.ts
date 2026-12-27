@@ -5,7 +5,7 @@
 
 import type { DocxImage } from "../docx-image.ts";
 import { t } from "../i18n.ts";
-import { mermaidBlocks, replaceBlocks } from "../mermaid-blocks.ts";
+import { diagramTitle, mermaidBlocks, replaceBlocks } from "../mermaid-blocks.ts";
 import { standaloneSvg, svgToPng } from "../svg-image.ts";
 import { app } from "./context.ts";
 
@@ -42,6 +42,7 @@ export async function diagramsAsImages(markdown: string): Promise<DiagramImages>
     }
     urls.push(url);
   }
-  const alt = t("流程圖");
-  return { markdown: replaceBlocks(markdown, blocks, (i) => (urls[i] ? `![${alt}](${urls[i]})` : null)), images };
+  // 圖片的說明文字（報讀軟體會唸）：圖自己有標題就用標題。
+  const alt = (i: number) => diagramTitle(blocks[i].code) ?? t("流程圖");
+  return { markdown: replaceBlocks(markdown, blocks, (i) => (urls[i] ? `![${alt(i)}](${urls[i]})` : null)), images };
 }

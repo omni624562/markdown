@@ -77,6 +77,18 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
+test("圖片的說明文字用圖自己的標題，沒有標題的寫「流程圖」", async () => {
+  const { page, context, errors } = await open({ desktop: { export_docx: [], export_binary: null } });
+  await setText(page, ["```mermaid", "pie title 流量來源", '  "搜尋" : 60', '  "廣告" : 40', "```", "", "```mermaid", "graph TD", "  A --> B", "```"].join("\n"));
+  await runCommand(page, "匯出成 Word");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "export_docx"));
+  const { args } = (await calls(page)).find((c) => c.cmd === "export_docx");
+  assert.match(args.markdown, /!\[流量來源\]\(omarker-diagram-1\.png\)/);
+  assert.match(args.markdown, /!\[流程圖\]\(omarker-diagram-2\.png\)/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("網頁版：.docx 裡有圖片，沒有流程圖的原始碼", async () => {
   const { page, context, errors } = await open();
   await setText(page, DOC);

@@ -55,3 +55,19 @@ export function replaceBlocks(markdown: string, blocks: MermaidBlock[], replacem
   }
   return lines.join("\n");
 }
+
+/**
+ * 圖自己的標題：開頭設定裡的 `title:`、圓餅圖的 `pie title 來源`、甘特圖等的 `title 上線計畫`。沒有時回傳 null。
+ * 用在圖片的說明文字，所以拿掉 Markdown 裡有意義的符號（`[]`、`|` 是指定圖片大小用的）。
+ */
+export function diagramTitle(code: string): string | null {
+  const front = /^\s*---\s*\n([\s\S]*?)\n\s*---/.exec(code)?.[1];
+  const found = (front && /^\s*title:\s*(.+)$/m.exec(front)?.[1]) || /^\s*(?:pie\s+(?:showData\s+)?)?title\s+(.+)$/m.exec(code)?.[1];
+  const title = found
+    ?.trim()
+    .replace(/^(["'])(.*)\1$/, "$2")
+    .replace(/[[\]|\\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return title || null;
+}
