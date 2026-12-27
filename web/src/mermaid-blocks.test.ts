@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mermaidBlocks, replaceBlocks } from "./mermaid-blocks.ts";
+import { diagramTitle, mermaidBlocks, replaceBlocks } from "./mermaid-blocks.ts";
 
 test("找出 mermaid 區塊，其他程式碼區塊不算", () => {
   const md = ["# 標題", "```mermaid", "graph TD", "  A --> B", "```", "", "```js", "let a = 1;", "```", "~~~mermaid", "pie", "~~~"].join("\n");
@@ -31,4 +31,14 @@ test("Windows 換行", () => {
   const blocks = mermaidBlocks("```mermaid\r\ngraph TD\r\n```\r\n");
   assert.equal(blocks.length, 1);
   assert.equal(blocks[0].code, "graph TD");
+});
+
+test("圖的標題", () => {
+  assert.equal(diagramTitle("pie title 流量來源\n  \"搜尋\" : 40"), "流量來源");
+  assert.equal(diagramTitle("pie showData title 流量來源\n"), "流量來源");
+  assert.equal(diagramTitle("gantt\n  title 上線計畫\n  dateFormat YYYY-MM-DD"), "上線計畫");
+  assert.equal(diagramTitle("---\ntitle: \"註冊流程\"\n---\ngraph TD\n  A --> B"), "註冊流程");
+  assert.equal(diagramTitle("gantt\n  title 第一季 [草稿] | 產品"), "第一季 草稿 產品");
+  assert.equal(diagramTitle("graph TD\n  A[title 不是標題] --> B"), null);
+  assert.equal(diagramTitle("graph TD\n  A --> B"), null);
 });
