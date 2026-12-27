@@ -101,3 +101,60 @@ test("深色模式的圓餅圖：每一塊都不是接近黑色，彼此顏色�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("圖表的顏色跟著配色：方塊是淡淡的強調色，換強調色就重畫；設定可以改回 Mermaid 原本的顏色", async () => {
+  const { page, context, errors } = await open();
+  await setText(page, fence("flowchart LR", "  A[資料來源] --> B[處理]").join("\n"));
+  await page.click('button[data-view="split"]');
+  const node = "#preview figure.mermaid-diagram > svg .node rect";
+  await page.waitForSelector(node, { timeout: 30000 });
+  // 方塊的底色、框線，和介面的強調色、背景。
+  const colors = () =>
+    page.evaluate((sel) => {
+      const rgb = (v) => {
+        const c = document.createElement("canvas").getContext("2d");
+        const probe = document.createElement("i");
+        probe.style.color = v;
+        document.body.append(probe);
+        c.fillStyle = getComputedStyle(probe).color;
+        probe.remove();
+        return c.fillStyle;
+      };
+      const rect = document.querySelector(sel);
+      const style = getComputedStyle(rect);
+      return { fill: rgb(style.fill), stroke: rgb(style.stroke), accent: rgb("var(--accent)"), bg: rgb("var(--bg)") };
+    }, node);
+  const hue = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    return r >= g && r >= b ? "r" : g >= b ? "g" : "b";
+  };
+  const CLASSIC = "#ececff";
+  const first = await colors();
+  assert.notEqual(first.fill, CLASSIC, "不是 Mermaid 的淡紫色");
+  assert.equal(hue(first.stroke), hue(first.accent), `框線跟著強調色：${JSON.stringify(first)}`);
+
+  // 換強調色（預設是綠的，換成藍）：圖馬上重畫。
+  await runCommand(page, "設定");
+  await page.locator("dialog[open] input.settings-search").fill("強調色");
+  const before = await page.locator(node).first().evaluate((r) => getComputedStyle(r).stroke);
+  await page.locator('dialog[open] .accent-swatch[data-value="blue"]').click();
+  await page.waitForFunction(
+    ([sel, old]) => {
+      const rect = document.querySelector(sel);
+      return rect && getComputedStyle(rect).stroke !== old;
+    },
+    [node, before],
+    { timeout: 15000 },
+  );
+  const blue = await colors();
+  assert.equal(hue(blue.accent), "b");
+  assert.equal(hue(blue.stroke), "b", JSON.stringify(blue));
+
+  // 改回 Mermaid 原本的顏色。
+  await choose(page, "圖表的顏色", "diagramColors", "classic");
+  await page.waitForFunction((sel) => getComputedStyle(document.querySelector(sel)).fill === "rgb(236, 236, 255)", node, { timeout: 15000 });
+  await choose(page, "圖表的顏色", "diagramColors", "palette");
+  await page.waitForFunction((sel) => getComputedStyle(document.querySelector(sel)).fill !== "rgb(236, 236, 255)", node, { timeout: 15000 });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
