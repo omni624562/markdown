@@ -30,7 +30,7 @@ export interface LivePreviewOptions {
   renderMath?(tex: string, display: boolean): Promise<string>;
   mathEnabled?(): boolean;
   /** Mermaid 流程圖畫成 SVG；沒有提供或關閉流程圖時顯示原始碼。 */
-  renderMermaid?(code: string): Promise<string>;
+  renderMermaid?(code: string, host?: Element, block?: boolean, width?: number): Promise<string>;
   mermaidEnabled?(): boolean;
   /** 流程圖目前的配色；改變時（切換深淺色主題）重畫。 */
   mermaidTheme?(): string;
@@ -629,7 +629,8 @@ class MermaidWidget extends WidgetType {
           },
         });
       };
-      this.opts.renderMermaid!(this.code).then(
+      // 甘特圖照編輯區的寬度畫（不給的話照整個視窗的寬度畫，縮進編輯區之後字很小）。
+      this.opts.renderMermaid!(this.code, undefined, undefined, view.contentDOM.clientWidth).then(
         (svg) => done(svg),
         (e) => done(null, e),
       );
