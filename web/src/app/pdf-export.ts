@@ -84,7 +84,11 @@ export async function exportPdf(printer = false): Promise<void> {
  * Shadow DOM 隔開介面的樣式，畫面上看不到，只在列印時顯示。回傳清除列印區的函式。
  */
 async function preparePrint(opts: PdfOptions, title: string): Promise<() => void> {
-  const html = await app.preview.exportDocument(app.editor.text, app.cur.kind, title);
+  // 一頁放得下多大的圖（px，1 英吋 96px）：很寬的流程圖照這個大小決定要不要改方向。
+  const layout = pageLayout(opts);
+  const px = (mm: number) => Math.floor((mm * 96) / 25.4);
+  const sheet = { width: px(layout.widthMm - 2 * layout.marginSideMm), height: px((layout.heightMm - layout.marginTopMm - layout.marginBottomMm) * 0.85) };
+  const html = await app.preview.exportDocument(app.editor.text, app.cur.kind, title, { page: sheet });
   const doc = new DOMParser().parseFromString(html, "text/html");
   await resolvePrintImages(doc);
   if (app.blockRemote()) blockRemoteImages(doc);

@@ -47,6 +47,11 @@ export class Scope {
  * 預覽外掛：在 Rust 產生 HTML 之後，對 DOM 做額外處理。
  * 程式碼語法上色、數學公式（KaTeX）、圖表（Mermaid）等 JS 生態系的套件都從這裡接進來。
  */
+/** 匯出的選項。`page`：要印在紙上（PDF）時，一頁放得下多大的內容（px）。 */
+export interface ExportOptions {
+  page?: { width: number; height: number };
+}
+
 export interface PreviewPlugin {
   name: string;
   /** `root` 是整個預覽；`scope` 是這次新加入的段落（只需要處理這些）。 */
@@ -54,7 +59,7 @@ export interface PreviewPlugin {
   /** 放進畫面之前處理（這時圖片還沒開始載入），例如換掉圖片網址。 */
   prepare?(content: DocumentFragment): void;
   /** 匯出 HTML 時對文件內容做的處理（例如把公式換成 MathML、流程圖換成 SVG）。 */
-  exportTransform?(root: HTMLElement): void | Promise<void>;
+  exportTransform?(root: HTMLElement, options?: ExportOptions): void | Promise<void>;
 }
 
 /** 頂層節點的比對鍵：內容（不含行號）相同就視為同一段。和 `partKey` 用不同的寫法（不能混用）。 */
@@ -298,7 +303,7 @@ export class Preview {
   }
 
   /** 產生可單獨開啟的完整 HTML，並讓外掛把公式、流程圖等轉成不需外部資源的形式。 */
-  async exportDocument(text: string, kind: DocKind, title: string): Promise<string> {
+  async exportDocument(text: string, kind: DocKind, title: string, options?: ExportOptions): Promise<string> {
     const html = renderDocument(text, { kind, title });
     if (!this.#plugins.some((p) => p.exportTransform)) return html;
     const doc = new DOMParser().parseFromString(html, "text/html");
@@ -306,7 +311,7 @@ export class Preview {
     if (!body) return html;
     for (const plugin of this.#plugins) {
       try {
-        await plugin.exportTransform?.(body);
+        await plugin.exportTransform?.(body, options);
       } catch (e) {
         previewError(plugin.name, e);
       }
