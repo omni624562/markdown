@@ -17,6 +17,7 @@ import {
   InternalHyperlink,
   LevelFormat,
   Packer,
+  ImportedXmlComponent,
   Paragraph,
   type ParagraphChild,
   ShadingType,
@@ -32,6 +33,8 @@ export interface DocxOptions {
   title: string;
   /** 圖片網址（相對路徑要先解析）；拿不到時回傳 null，匯出時改成文字說明。 */
   image(src: string): Promise<DocxImage | null>;
+  /** 公式換好的 Word 方程式（`<m:oMath>…</m:oMath>`）；沒有時回傳 null，保留 TeX 原文。 */
+  math?(tex: string, display: boolean): string | null;
 }
 
 const FONT = { ascii: "Calibri", hAnsi: "Calibri", cs: "Calibri", eastAsia: "Microsoft JhengHei" };
@@ -122,6 +125,14 @@ export async function htmlToDocx(html: string, opts: DocxOptions): Promise<Blob>
       shading: s.code ? { type: ShadingType.CLEAR, color: "auto", fill: "F2F2F2" } : undefined,
     });
 
+  /** 公式的 Word 方程式（直接放進文件的 XML）；獨立一行的包成方程式段落。 */
+  const equation = (el: Element, display: boolean): ParagraphChild | null => {
+    const omml = opts.math?.(el.textContent ?? "", display);
+    if (!omml) return null;
+    // 解析出來的元件寫進文件時就是這段 XML 本身（外面不會多包一層）。
+    return ImportedXmlComponent.fromXmlString(display ? `<m:oMathPara>${omml}</m:oMathPara>` : omml) as unknown as ParagraphChild;
+  };
+
   const inline = (node: Node, s: Style): ParagraphChild[] => {
     if (node.nodeType === Node.TEXT_NODE) {
       const text = softBreaks(node.textContent ?? "");
@@ -178,8 +189,8 @@ export async function htmlToDocx(html: string, opts: DocxOptions): Promise<Blob>
         return [new ImageRun({ type: img.type, data: img.data, transformation: fitImage(width, height) })];
       }
       default:
-        // 數學公式：保留 TeX 原文（Word 的方程式格式不同）。
-        if (node.hasAttribute("data-math-style")) return [run(node.textContent ?? "", { ...s, italics: true })];
+        // 數學公式：換成 Word 的方程式；換不了的保留 TeX 原文。
+        if (node.hasAttribute("data-math-style")) return [equation(node, node.getAttribute("data-math-style") === "display") ?? run(node.textContent ?? "", { ...s, italics: true })];
         return kids(s);
     }
   };
@@ -324,7 +335,7 @@ export async function htmlToDocx(html: string, opts: DocxOptions): Promise<Blob>
       default:
         if (el.hasAttribute("data-math-style")) {
           out.push(
-            new Paragraph({ children: [run(el.textContent ?? "", { italics: true })], alignment: AlignmentType.CENTER }),
+            new Paragraph({ children: [equation(el, true) ?? run(el.textContent ?? "", { italics: true })], alignment: AlignmentType.CENTER }),
           );
           return;
         }

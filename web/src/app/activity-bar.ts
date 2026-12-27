@@ -627,6 +627,10 @@ export async function exportDocx(): Promise<void> {
   const { diagramsAsImages } = await import("./docx-diagrams.ts");
   const diagrams = await diagramsAsImages(app.editor.text);
   const markdown = diagrams.markdown;
+  // 公式換成 Word 的方程式（換不了的保留 TeX 原文）。
+  const { mathForDocx } = await import("./docx-math.ts");
+  const rendered = renderMarkdown(markdown, { kind: "markdown" }).html;
+  const math = await mathForDocx(rendered);
   let bytes: Uint8Array;
   if (desktop) {
     const images = await Promise.all(
@@ -635,10 +639,10 @@ export async function exportDocx(): Promise<void> {
         return img && { url, kind: img.type, width: img.width, height: img.height, data: bytesToBase64(img.data) };
       }),
     );
-    bytes = new Uint8Array(await desktop.exportDocx(markdown, title, images.filter((i) => i !== null)));
+    bytes = new Uint8Array(await desktop.exportDocx(markdown, title, images.filter((i) => i !== null), math.list));
   } else {
     const { htmlToDocx } = await import("../docx-export.ts");
-    const blob = await htmlToDocx(renderMarkdown(markdown, { kind: "markdown" }).html, { title, image });
+    const blob = await htmlToDocx(rendered, { title, image, math: math.find });
     bytes = new Uint8Array(await blob.arrayBuffer());
   }
   const name = exportName(".docx");
