@@ -23,7 +23,7 @@ import { saveDraft } from "../session.ts";
 import { type Settings, ACTIVITY_LIMIT } from "../settings.ts";
 import * as storage from "../storage.ts";
 import { type SlashItem, slashCompletion } from "../slash-complete.ts";
-import { type SvgImageOptions, standaloneSvg, svgDataUrl, svgToPng } from "../svg-image.ts";
+import { type SvgImageOptions, standaloneSvg, svgDataUrl, svgToPng, viewBoxSize } from "../svg-image.ts";
 import { type Template, BUILTIN_TEMPLATES, fillTemplate, templateFileName, TEMPLATE_LIMITS } from "../templates.ts";
 import { TOC_START, updateToc, tocBlock } from "../toc.ts";
 import { choose, askText } from "../ui/choice.ts";
@@ -754,6 +754,14 @@ function diagramImageOptions(): SvgImageOptions {
   return { font: style.fontFamily, background: bg && bg !== "rgba(0, 0, 0, 0)" ? bg : "#ffffff" };
 }
 
+/** 重畫成放在白紙上的樣子；寬度和畫面上的一樣（甘特圖照寬度畫）。沒有原始碼、畫不出來時丟出例外。 */
+async function paperDiagram(svg: string, source?: string): Promise<string> {
+  if (source === undefined) throw new Error("no source");
+  const { renderMermaid } = await import("../plugins/mermaid.ts");
+  const width = viewBoxSize(/viewBox="([^"]*)"/.exec(svg)?.[1] ?? null)?.width;
+  return renderMermaid(source, app.editor.view.contentDOM, undefined, width, true);
+}
+
 /** 放大檢視流程圖（即時預覽中的圖可以從這裡回到原始碼）。 */
 export function openDiagram(svg: string, editSource?: () => void): void {
   const image = standaloneSvg(svg, diagramImageOptions());
@@ -771,10 +779,17 @@ export async function copyCode(text: string): Promise<boolean> {
   }
 }
 
-/** 流程圖複製成 PNG，可以直接貼到 Word、簡報、聊天軟體。 */
-export async function copyDiagram(svg: string): Promise<void> {
+/**
+ * 流程圖複製成 PNG，可以直接貼到 Word、簡報、聊天軟體。有原始碼（`source`）時重畫成白底、淺色的：
+ * 介面是深色時畫面上的圖是深色背景，貼到文件裡會是一塊黑的。
+ */
+export async function copyDiagram(svg: string, source?: string): Promise<void> {
   try {
-    const png = svgToPng(svg, diagramImageOptions());
+    // 寫入剪貼簿要在按下去的當下開始：圖片用 Promise 交給剪貼簿，畫好了再給。
+    const png = paperDiagram(svg, source).then(
+      (paper) => svgToPng(paper, { ...diagramImageOptions(), background: "#ffffff" }),
+      () => svgToPng(svg, diagramImageOptions()),
+    );
     await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
   } catch {
     toast(t("無法把流程圖複製成圖片。"), { tone: "error" });
