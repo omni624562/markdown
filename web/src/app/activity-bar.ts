@@ -604,7 +604,7 @@ function imported(message: string, notes: boolean): void {
 }
 
 /**
- * 匯出 Word：圖片從本機、遠端資料夾或網址讀取，讀不到的改成文字說明。
+ * 匯出 Word：圖片從本機、遠端資料夾或網址讀取，讀不到的改成文字說明；流程圖畫成圖片。
  * 封鎖遠端圖片時不下載網路上的圖片（和預覽一樣）。
  * 桌面版在後端產生 .docx（Rust）；網頁版用 docx 套件。
  */
@@ -613,6 +613,8 @@ export async function exportDocx(): Promise<void> {
   const docDir = app.cur.fileHandle?.path ? dirname(app.cur.fileHandle.path) : null;
   const { loadImage } = await import("../docx-image.ts");
   const image = async (src: string) => {
+    const diagram = diagrams.images.get(src);
+    if (diagram) return diagram;
     let url: string | null = null;
     const path = desktop && docDir ? localImagePath(src, docDir) : null;
     if (/^data:image\//i.test(src)) url = src;
@@ -621,18 +623,22 @@ export async function exportDocx(): Promise<void> {
     return url ? loadImage(url) : null;
   };
   const title = stem(app.cur.fileName);
+  // 流程圖換成圖片（畫不出來的照原樣留著原始碼）。
+  const { diagramsAsImages } = await import("./docx-diagrams.ts");
+  const diagrams = await diagramsAsImages(app.editor.text);
+  const markdown = diagrams.markdown;
   let bytes: Uint8Array;
   if (desktop) {
     const images = await Promise.all(
-      imageUrls(app.editor.text).map(async (url) => {
+      imageUrls(markdown).map(async (url) => {
         const img = await image(url).catch(() => null);
         return img && { url, kind: img.type, width: img.width, height: img.height, data: bytesToBase64(img.data) };
       }),
     );
-    bytes = new Uint8Array(await desktop.exportDocx(app.editor.text, title, images.filter((i) => i !== null)));
+    bytes = new Uint8Array(await desktop.exportDocx(markdown, title, images.filter((i) => i !== null)));
   } else {
     const { htmlToDocx } = await import("../docx-export.ts");
-    const blob = await htmlToDocx(renderMarkdown(app.editor.text, { kind: "markdown" }).html, { title, image });
+    const blob = await htmlToDocx(renderMarkdown(markdown, { kind: "markdown" }).html, { title, image });
     bytes = new Uint8Array(await blob.arrayBuffer());
   }
   const name = exportName(".docx");

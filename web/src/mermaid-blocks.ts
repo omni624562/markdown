@@ -1,0 +1,57 @@
+/**
+ * 找出 Markdown 裡的 ```mermaid 區塊（匯出 Word 時換成圖片）。
+ * 只認獨立成段的圍欄：開頭可以有縮排或引言的「>」；寫在其他程式碼區塊裡面的不算。
+ */
+
+export interface MermaidBlock {
+  /** 開頭、結尾那一行的行號（從 0 開始，都包含）。 */
+  start: number;
+  end: number;
+  /** 圍欄前面的縮排或「>」，換成圖片時保留，圖才會留在原本的清單或引言裡。 */
+  prefix: string;
+  code: string;
+}
+
+const FENCE = /^((?:[ \t]*>)*[ \t]*)(`{3,}|~{3,})[ \t]*([^\s`]*)[^`]*$/;
+
+export function mermaidBlocks(markdown: string): MermaidBlock[] {
+  const lines = markdown.split("\n");
+  const blocks: MermaidBlock[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const open = FENCE.exec(lines[i].replace(/\r$/, ""));
+    if (!open) continue;
+    const [, prefix, fence, info] = open;
+    const close = new RegExp(`^(?:[ \\t]*>)*[ \\t]*${fence[0]}{${fence.length},}[ \\t]*$`);
+    let end = i + 1;
+    while (end < lines.length && !close.test(lines[end].replace(/\r$/, ""))) end++;
+    // 沒有結尾的圍欄一路到文件最後：不是完整的圖，照原樣留著。
+    if (end < lines.length && info.toLowerCase() === "mermaid") {
+      const code = lines.slice(i + 1, end).map((line) => unprefix(line.replace(/\r$/, ""), prefix));
+      blocks.push({ start: i, end, prefix, code: code.join("\n") });
+    }
+    i = end;
+  }
+  return blocks;
+}
+
+/** 拿掉每一行前面和圍欄一樣的縮排或「>」。 */
+function unprefix(line: string, prefix: string): string {
+  if (line.startsWith(prefix)) return line.slice(prefix.length);
+  const quotes = (prefix.match(/>/g) ?? []).length;
+  let rest = line;
+  for (let n = 0; n < quotes; n++) rest = rest.replace(/^[ \t]*>[ \t]?/, "");
+  return quotes ? rest : rest.trimStart();
+}
+
+/** 把指定的區塊換成別的內容（一個區塊一行）；`replacement` 回傳 null 的照原樣留著。 */
+export function replaceBlocks(markdown: string, blocks: MermaidBlock[], replacement: (index: number) => string | null): string {
+  const lines = markdown.split("\n");
+  for (let n = blocks.length - 1; n >= 0; n--) {
+    const text = replacement(n);
+    if (text === null) continue;
+    const { start, end, prefix } = blocks[n];
+    // 前後空一行：圖自己一段，不會接在上一段文字後面。
+    lines.splice(start, end - start + 1, prefix.trimEnd(), prefix + text, prefix.trimEnd());
+  }
+  return lines.join("\n");
+}

@@ -44,9 +44,15 @@ const PIE_DARK = ["#c98a2b", "#4f7fd1", "#b5598c", "#7b68c8", "#2f9e8f", "#c75f4
 
 type Rgb = [number, number, number];
 /** 把 CSS 的顏色（變數、`light-dark()`、`color-mix()` 都可以）換成 RGB：請瀏覽器算出實際的顏色再讀回來。 */
-function cssColor(value: string, fallback: Rgb): Rgb {
+function cssColor(value: string, fallback: Rgb, light = false): Rgb {
   const probe = document.createElement("span");
   probe.style.color = value;
+  if (light) {
+    probe.style.colorScheme = "light";
+    // 打包後 `light-dark()` 換成這兩個開關變數（lightningcss）：一樣切到淺色。
+    probe.style.setProperty("--lightningcss-light", "initial");
+    probe.style.setProperty("--lightningcss-dark", " ");
+  }
   probe.style.display = "none";
   document.body.append(probe);
   const computed = getComputedStyle(probe).color;
@@ -59,6 +65,31 @@ function cssColor(value: string, fallback: Rgb): Rgb {
   if (!hex || hex === "010203") return fallback;
   return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
 }
+/**
+ * 配色變數在樣式表裡原本的寫法（`light-dark(淺色, 深色)`）。介面是深色、但要淺色的顏色時（印在白紙上的圖）用：
+ * 根元素上的變數已經算成深色的那一個，要回樣式表找原本的寫法，再指定淺色算一次。
+ */
+function declared(name: string): string {
+  const root = document.documentElement;
+  let found = "";
+  const scan = (rules: CSSRuleList) => {
+    for (const rule of rules) {
+      if (rule instanceof CSSStyleRule) {
+        const value = rule.style.getPropertyValue(name);
+        if (value && root.matches(rule.selectorText)) found = value;
+      }
+      if ("cssRules" in rule) scan((rule as CSSGroupingRule).cssRules);
+    }
+  };
+  for (const sheet of document.styleSheets) {
+    try {
+      scan(sheet.cssRules);
+    } catch {
+      // 讀不到的樣式表（別的來源）：跳過。
+    }
+  }
+  return root.style.getPropertyValue(name) || found || `var(${name})`;
+}
 const hex = (c: Rgb) => `#${c.map((n) => Math.round(n).toString(16).padStart(2, "0")).join("")}`;
 /** `a` 佔 `ratio`，其餘是 `b`。 */
 const mix = (a: Rgb, b: Rgb, ratio: number) => hex(a.map((n, i) => n * ratio + b[i] * (1 - ratio)) as Rgb);
@@ -68,11 +99,17 @@ const mix = (a: Rgb, b: Rgb, ratio: number) => hex(a.map((n, i) => n * ratio + b
  * 換配色、強調色、明暗時 `paletteKey` 會變，圖就重畫。算成固定的色碼交給 Mermaid（不是用 CSS 變數）：
  * 複製成圖片、放大、匯出的 HTML 離開了頁面，顏色也要一樣。
  */
-function paletteVariables(dark: boolean): Record<string, string> {
-  const bg = cssColor("var(--bg)", dark ? [28, 36, 32] : [255, 255, 255]);
-  const fg = cssColor("var(--fg)", dark ? [230, 235, 232] : [30, 32, 36]);
-  const accent = cssColor("var(--accent)", dark ? [92, 192, 138] : [46, 125, 79]);
-  const border = cssColor("var(--border)", dark ? [70, 80, 75] : [215, 220, 217]);
+function paletteVariables(dark: boolean, paper = false): Record<string, string> {
+  const light = (c: Rgb) => c[0] + c[1] + c[2] > 384;
+  // 印在白紙上（`paper`）：背景是白的，其他用配色的淺色版；配色只有深色的（文字是淺的）就用預設的深色字。
+  const pick = (name: string, fallback: Rgb, wantLight: boolean) => {
+    const color = cssColor(paper ? declared(name) : `var(${name})`, fallback, paper);
+    return paper && light(color) !== wantLight ? fallback : color;
+  };
+  const bg: Rgb = paper ? [255, 255, 255] : cssColor("var(--bg)", dark ? [28, 36, 32] : [255, 255, 255]);
+  const fg = pick("--fg", dark ? [230, 235, 232] : [30, 32, 36], dark);
+  const accent = cssColor(paper ? declared("--accent") : "var(--accent)", dark ? [92, 192, 138] : [46, 125, 79], paper);
+  const border = pick("--border", dark ? [70, 80, 75] : [215, 220, 217], !dark);
   const text = hex(fg);
   const note = dark ? "#4d4521" : "#fff3b0";
   // 圓餅圖的字是白的：強調色太亮（深色主題的強調色通常很亮）就壓暗一點。
@@ -116,11 +153,12 @@ function paletteVariables(dark: boolean): Record<string, string> {
 }
 
 /** 第一次遇到流程圖時才下載 Mermaid（檔案很大）。 */
-async function loadMermaid(block: boolean): Promise<Mermaid> {
+async function loadMermaid(block: boolean, paper = false): Promise<Mermaid> {
   mermaidPromise ??= import("mermaid").then((m) => m.default);
   const mermaid = await mermaidPromise;
   const { diagramCurve, mindmapLayout, diagramColors } = look();
-  const want = `${mermaidTheme()}|${block ? 1 : 0}`;
+  // 印在白紙上的圖（匯出 Word）：介面是深色時也畫成淺色的，背景是白的。
+  const want = `${mermaidTheme()}|${block ? 1 : 0}${paper ? "|paper" : ""}`;
   if (initialized !== want) {
     // 封鎖遠端圖片時，圖裡的 `%%{init}%%` 與開頭的 `config:` 不能改 `themeCSS`、`fontFamily`
     // （Mermaid 的 secure 清單：解析完設定才拿掉，跳脫字元等寫法也擋得住），標籤裡的 `<img>` 也不畫。
@@ -128,13 +166,13 @@ async function loadMermaid(block: boolean): Promise<Mermaid> {
     // 預設的樣子不用給：沒指定時每一種圖用自己的預設（狀態圖的連線就和流程圖不同）。
     const curve = diagramCurve === "basis" ? { curve: diagramCurve } : {};
     const mindmap = mindmapLayout === "layered" ? { mindmap: { layout: mindmapLayout } } : {};
-    const dark = darkNow();
+    const dark = !paper && darkNow();
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: "strict",
       theme: dark ? "classic-dark" : "classic",
       // 深色主題內建的圓餅圖顏色幾乎是黑的，分不出哪一塊是哪一塊：換成在深色背景上分得清楚的顏色。
-      ...(diagramColors === "palette" ? { themeVariables: paletteVariables(dark) } : dark ? { themeVariables: { ...DARK_PIE, ...DARK_SCALE } } : {}),
+      ...(diagramColors === "palette" ? { themeVariables: paletteVariables(dark, paper) } : dark ? { themeVariables: { ...DARK_PIE, ...DARK_SCALE } } : {}),
       // 甘特圖內建的字只有 11px，比文件的內文小很多：放大，長條跟著加高。
       gantt: { fontSize: 14, sectionFontSize: 14, barHeight: 26, barGap: 6 },
       ...curve,
@@ -220,9 +258,10 @@ export function setMermaidBlockRemote(fn: () => boolean, options?: () => Diagram
  * 把 Mermaid 原始碼畫成 SVG（同樣的原始碼、主題與字型只畫一次）。語法錯誤時丟出例外。
  * `host` 是圖要放的地方：照它的字型量文字，方塊才會和顯示時一樣寬（預覽換了文件字型，例如等寬、楷體時，
  * 照介面的字型量的話長的標籤會超出方塊）。
+ * `paper`：圖要放在白紙上（匯出 Word），介面是深色時也畫成淺色的。
  */
-export async function renderMermaid(code: string, host?: Element, block = blockRemote(), hostWidth?: number): Promise<string> {
-  const mermaid = await loadMermaid(block);
+export async function renderMermaid(code: string, host?: Element, block = blockRemote(), hostWidth?: number, paper = false): Promise<string> {
+  const mermaid = await loadMermaid(block, paper);
   // Mermaid 13 不把圖放進頁面量字，改用畫布量：要給實際的字型名稱（"inherit" 量不出來，方塊會太窄）。
   const target = host?.isConnected ? host : document.body;
   const fontFamily = getComputedStyle(target).fontFamily;
