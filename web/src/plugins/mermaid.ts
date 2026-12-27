@@ -289,10 +289,11 @@ export async function renderMermaid(code: string, host?: Element, block = blockR
 /** 預覽中的流程圖：點一下或按「放大」放大檢視，「複製成圖片」可以貼到其他軟體。 */
 export interface DiagramActions {
   open(svg: string): void;
-  copy(svg: string): void;
+  /** `source`：圖的原始碼，複製時重畫成白底的（貼到文件、簡報裡不會是一塊深色）。 */
+  copy(svg: string, source?: string): void;
 }
 
-function diagramTools(svg: string, actions: DiagramActions): HTMLElement {
+function diagramTools(svg: string, source: string, actions: DiagramActions): HTMLElement {
   const tools = document.createElement("div");
   tools.className = "diagram-tools";
   const button = (name: string, label: string, run: () => void) => {
@@ -309,7 +310,7 @@ function diagramTools(svg: string, actions: DiagramActions): HTMLElement {
   };
   tools.append(
     button("maximize-2", t("放大"), () => actions.open(svg)),
-    button("copy", t("複製成圖片"), () => actions.copy(svg)),
+    button("copy", t("複製成圖片"), () => actions.copy(svg, source)),
   );
   return tools;
 }
@@ -328,7 +329,7 @@ export function mermaidPlugin(enabled: () => boolean, actions?: DiagramActions, 
       const svg = await renderMermaid(source, figure.isConnected ? figure : (document.getElementById("preview") ?? undefined), block?.());
       current = svg;
       figure.innerHTML = svg;
-      if (withTools && actions) figure.append(diagramTools(svg, actions));
+      if (withTools && actions) figure.append(diagramTools(svg, source, actions));
     };
     try {
       await draw();

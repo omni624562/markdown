@@ -818,7 +818,7 @@ const preview = new Preview(previewEl, [
   highlightPlugin(),
   workItemChipsPlugin,
   mathPlugin(() => settings.value.math),
-  mermaidPlugin(() => settings.value.mermaid, { open: (svg) => openDiagram(svg), copy: (svg) => void copyDiagram(svg) }),
+  mermaidPlugin(() => settings.value.mermaid, { open: (svg) => openDiagram(svg), copy: (svg, source) => void copyDiagram(svg, source) }),
   tablesPlugin(),
   codeToolsPlugin({
     copy: copyCode,
@@ -948,7 +948,7 @@ function editorOptions(): EditorOptions {
       mermaidEnabled: () => settings.value.mermaid,
       mermaidTheme,
       openDiagram: (svg, editSource) => openDiagram(svg, editSource),
-      copyDiagram: (svg) => void copyDiagram(svg),
+      copyDiagram: (svg, source) => void copyDiagram(svg, source),
       openLink: (href) => void followLink(href).catch(reportError),
       enabled: () => !review.active,
       openWiki: (target) => void openWiki(target).catch(reportError),

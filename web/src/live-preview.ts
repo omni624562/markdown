@@ -37,7 +37,7 @@ export interface LivePreviewOptions {
   /** 放大檢視流程圖；`editSource` 把游標移進原始碼。 */
   openDiagram?(svg: string, editSource: () => void): void;
   /** 流程圖複製成圖片。 */
-  copyDiagram?(svg: string): void;
+  copyDiagram?(svg: string, source?: string): void;
   /** Ctrl（⌘）＋點連結。 */
   openLink(href: string): void;
   /** 暫停顯示（例如正在逐段比較差異時，一律顯示原始碼）。 */
@@ -564,7 +564,7 @@ class MermaidWidget extends WidgetType {
         if (st.svg && st.widget.opts.openDiagram) st.widget.opts.openDiagram(st.svg, () => editDiagram(view, el));
       }),
       button("copy", t("複製成圖片"), (st) => {
-        if (st.svg) st.widget.opts.copyDiagram?.(st.svg);
+        if (st.svg) st.widget.opts.copyDiagram?.(st.svg, st.widget.code);
       }),
     );
     const diagram = document.createElement("div");

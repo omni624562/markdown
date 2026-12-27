@@ -502,7 +502,7 @@ export function initWikiEdit(): void {
         // 遠端圖片只看設定：在某份文件按過「載入遠端圖片」，不代表工作項目、Wiki 裡別人放的圖也可以連出去。
         mermaidPlugin(
           () => app.settings.value.mermaid,
-          { open: (svg) => openDiagram(svg), copy: (svg) => void copyDiagram(svg) },
+          { open: (svg) => openDiagram(svg), copy: (svg, source) => void copyDiagram(svg, source) },
           () => app.settings.value.blockRemoteImages,
         ),
         tablesPlugin(),
