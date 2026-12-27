@@ -34,7 +34,7 @@ const TYPES = {
 let browser;
 before(async () => {
   assert.ok(existsSync(join(DIST, "index.html")), "請先執行 npm run build");
-  browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  browser = await chromium.launch();
 });
 after(() => browser?.close());
 
