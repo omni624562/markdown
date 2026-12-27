@@ -134,6 +134,10 @@ const SELECT_OPTIONS: Partial<Record<keyof Settings, [string, string][]>> = {
     ["tree", t("左右展開（預設）")],
     ["layered", t("往下展開")],
   ],
+  diagramColors: [
+    ["palette", t("跟著配色（預設）")],
+    ["classic", t("Mermaid 原本的顏色")],
+  ],
   gitCompareLayout: [
     ["side", t("左右並排（預設）")],
     ["stacked", t("上下對照")],
@@ -256,6 +260,7 @@ const LOOK_GROUPS: Group[] = [
       { key: "math", label: t("顯示數學公式"), hint: t("$…$ 與 $$…$$，使用 KaTeX") },
       { key: "mermaid", label: t("顯示流程圖"), hint: t("```mermaid 程式碼區塊") },
       { key: "diagramCurve", label: t("流程圖的連線"), hint: t("流程圖、狀態圖這類圖的連線；圖裡自己指定的照圖裡的") },
+      { key: "diagramColors", label: t("圖表的顏色"), hint: t("方塊與框線用配色的強調色；圖裡自己指定的照圖裡的") },
       { key: "mindmapLayout", label: t("心智圖的方向"), hint: t("圖裡自己指定的照圖裡的") },
       { key: "blockRemoteImages", label: t("封鎖遠端圖片"), hint: t("不載入網路上的圖片，避免別人得知你何時開啟文件") },
       {

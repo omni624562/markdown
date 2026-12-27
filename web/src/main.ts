@@ -7,7 +7,7 @@ import init, { type Heading, type RenderResult, formatTable, kindFromFileName, r
 import { AiController } from "./ai.ts";
 import { GitHub } from "./github-ui.ts";
 import { Ado } from "./ado-ui.ts";
-import { type PaletteId, applyPalette, isDark, loadAccent, loadPalette, savePalette } from "./palette.ts";
+import { type PaletteId, applyPalette, loadAccent, loadPalette, savePalette } from "./palette.ts";
 import { formatKeys } from "./commands.ts";
 import { Editor, type EditorHandlers, type EditorOptions, cursorInfo } from "./editor.ts";
 import { type FileItem, type Folder, desktop, displayPath, isRemote } from "./desktop.ts";
@@ -2516,16 +2516,16 @@ function setAccent(value: string): void {
   colorsChanged();
 }
 
-/** 上一次畫流程圖時是不是深色（配色改了但明暗沒變時，不必重畫）。 */
-let drawnDark: boolean | null = null;
+/** 上一次畫流程圖時的樣子（明暗，加上跟著配色時的顏色）：沒變就不必重畫。 */
+let drawnLook: string | null = null;
 
-/** 明暗或配色改了：終端機跟著換色；流程圖的配色跟著明暗，變了才重畫。 */
+/** 明暗或配色改了：終端機跟著換色；流程圖的顏色跟著明暗與配色，變了才重畫。 */
 function colorsChanged(): void {
   terminal?.applyTheme();
-  const dark = isDark();
-  if (drawnDark === dark) return;
-  const first = drawnDark === null;
-  drawnDark = dark;
+  const now = mermaidTheme();
+  if (drawnLook === now) return;
+  const first = drawnLook === null;
+  drawnLook = now;
   if (first || !settings.value.mermaid) return;
   preview.invalidate();
   scheduleRender();

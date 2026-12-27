@@ -168,6 +168,8 @@ export interface Settings {
   diagramCurve: "rounded" | "basis";
   /** 心智圖預設往哪裡長：左右展開或往下（圖裡自己寫了 `layout` 的照圖裡的）。 */
   mindmapLayout: "tree" | "layered";
+  /** 圖表的顏色：跟著配色（強調色、背景、文字），或 Mermaid 原本的紫色與黃色。 */
+  diagramColors: "palette" | "classic";
   /**
    * 整合功能（桌面版）：Git 與 GitHub、Azure DevOps／TFS、遠端資料夾（WebDAV、SSH）。
    * 關掉時介面不顯示，原生端也拒絕它們的指令（見 desktop/src/features.rs）。
@@ -324,6 +326,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   mermaid: true,
   diagramCurve: "rounded",
   mindmapLayout: "tree",
+  diagramColors: "palette",
   gitEnabled: true,
   adoEnabled: true,
   remoteEnabled: true,
@@ -512,6 +515,7 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   bool("mermaid");
   if (input.diagramCurve === "rounded" || input.diagramCurve === "basis") out.diagramCurve = input.diagramCurve;
   if (input.mindmapLayout === "tree" || input.mindmapLayout === "layered") out.mindmapLayout = input.mindmapLayout;
+  if (input.diagramColors === "palette" || input.diagramColors === "classic") out.diagramColors = input.diagramColors;
   bool("gitEnabled");
   bool("adoEnabled");
   bool("remoteEnabled");

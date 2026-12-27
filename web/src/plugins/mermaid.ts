@@ -38,11 +38,88 @@ const DARK_SCALE: Record<string, string> = Object.fromEntries(
   ]),
 );
 
+/** 圓餅圖第二塊以後的顏色（第一塊用強調色）。淺色、深色各一組。 */
+const PIE_LIGHT = ["#d9902f", "#4f86d6", "#b65f9a", "#7a6fd0", "#3fa3a0", "#c75f4e", "#8a9a3c", "#8f6fb0", "#4a9a78", "#b07050", "#5d7fa8"];
+const PIE_DARK = ["#c98a2b", "#4f7fd1", "#b5598c", "#7b68c8", "#2f9e8f", "#c75f4e", "#a08a2e", "#8f6fb0", "#4a9a78", "#b07050", "#3f93b5"];
+
+type Rgb = [number, number, number];
+/** 把 CSS 的顏色（變數、`light-dark()`、`color-mix()` 都可以）換成 RGB：請瀏覽器算出實際的顏色再讀回來。 */
+function cssColor(value: string, fallback: Rgb): Rgb {
+  const probe = document.createElement("span");
+  probe.style.color = value;
+  probe.style.display = "none";
+  document.body.append(probe);
+  const computed = getComputedStyle(probe).color;
+  probe.remove();
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return fallback;
+  ctx.fillStyle = "#010203";
+  ctx.fillStyle = computed;
+  const hex = /^#([0-9a-f]{6})$/i.exec(String(ctx.fillStyle))?.[1];
+  if (!hex || hex === "010203") return fallback;
+  return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
+}
+const hex = (c: Rgb) => `#${c.map((n) => Math.round(n).toString(16).padStart(2, "0")).join("")}`;
+/** `a` 佔 `ratio`，其餘是 `b`。 */
+const mix = (a: Rgb, b: Rgb, ratio: number) => hex(a.map((n, i) => n * ratio + b[i] * (1 - ratio)) as Rgb);
+
+/**
+ * 跟著 oMarker 配色的圖表顏色：方塊用淡淡的強調色、框線用強調色，文字、連線、背景用介面的顏色。
+ * 換配色、強調色、明暗時 `paletteKey` 會變，圖就重畫。算成固定的色碼交給 Mermaid（不是用 CSS 變數）：
+ * 複製成圖片、放大、匯出的 HTML 離開了頁面，顏色也要一樣。
+ */
+function paletteVariables(dark: boolean): Record<string, string> {
+  const bg = cssColor("var(--bg)", dark ? [28, 36, 32] : [255, 255, 255]);
+  const fg = cssColor("var(--fg)", dark ? [230, 235, 232] : [30, 32, 36]);
+  const accent = cssColor("var(--accent)", dark ? [92, 192, 138] : [46, 125, 79]);
+  const border = cssColor("var(--border)", dark ? [70, 80, 75] : [215, 220, 217]);
+  const text = hex(fg);
+  const note = dark ? "#4d4521" : "#fff3b0";
+  // 圓餅圖的字是白的：強調色太亮（深色主題的強調色通常很亮）就壓暗一點。
+  const pie1 = dark ? mix(accent, bg, 0.72) : hex(accent);
+  return {
+    background: hex(bg),
+    mainBkg: mix(accent, bg, dark ? 0.2 : 0.13),
+    nodeBorder: mix(accent, bg, 0.65),
+    primaryBorderColor: mix(accent, bg, 0.45),
+    lineColor: mix(fg, bg, 0.65),
+    textColor: text,
+    titleColor: text,
+    primaryTextColor: text,
+    actorTextColor: text,
+    clusterBkg: mix(fg, bg, 0.05),
+    clusterBorder: hex(border),
+    noteBkgColor: note,
+    noteBorderColor: dark ? "#7d7235" : "#d9c45a",
+    noteTextColor: text,
+    sectionBkgColor: mix(accent, bg, 0.08),
+    altSectionBkgColor: hex(bg),
+    gridColor: hex(border),
+    erMarkerFill: hex(bg),
+    ...Object.fromEntries([pie1, ...(dark ? PIE_DARK : PIE_LIGHT)].map((c, i) => [`pie${i + 1}`, c])),
+    // 心智圖的中心（也是 Git 圖的主線）用強調色。
+    git0: pie1,
+    // 心智圖、時間軸的分支用同一組顏色（上面是白字）。
+    ...Object.fromEntries(
+      [pie1, ...(dark ? PIE_DARK : PIE_LIGHT)].flatMap((c, i) => [
+        [`cScale${i}`, c],
+        [`cScaleLabel${i}`, "#ffffff"],
+        [`cScaleInv${i}`, text],
+      ]),
+    ),
+    pieStrokeColor: hex(bg),
+    pieOuterStrokeColor: hex(border),
+    pieTitleTextColor: text,
+    pieLegendTextColor: text,
+    pieSectionTextColor: "#ffffff",
+  };
+}
+
 /** 第一次遇到流程圖時才下載 Mermaid（檔案很大）。 */
 async function loadMermaid(block: boolean): Promise<Mermaid> {
   mermaidPromise ??= import("mermaid").then((m) => m.default);
   const mermaid = await mermaidPromise;
-  const { diagramCurve, mindmapLayout } = look();
+  const { diagramCurve, mindmapLayout, diagramColors } = look();
   const want = `${mermaidTheme()}|${block ? 1 : 0}`;
   if (initialized !== want) {
     // 封鎖遠端圖片時，圖裡的 `%%{init}%%` 與開頭的 `config:` 不能改 `themeCSS`、`fontFamily`
@@ -57,7 +134,7 @@ async function loadMermaid(block: boolean): Promise<Mermaid> {
       securityLevel: "strict",
       theme: dark ? "classic-dark" : "classic",
       // 深色主題內建的圓餅圖顏色幾乎是黑的，分不出哪一塊是哪一塊：換成在深色背景上分得清楚的顏色。
-      ...(dark ? { themeVariables: { ...DARK_PIE, ...DARK_SCALE } } : {}),
+      ...(diagramColors === "palette" ? { themeVariables: paletteVariables(dark) } : dark ? { themeVariables: { ...DARK_PIE, ...DARK_SCALE } } : {}),
       // 甘特圖內建的字只有 11px，比文件的內文小很多：放大，長條跟著加高。
       gantt: { fontSize: 14, sectionFontSize: 14, barHeight: 26, barGap: 6 },
       ...curve,
@@ -77,33 +154,46 @@ const cache = new Map<string, string>();
  * 每次都要重算整頁的樣式（流程圖多的文件每次重畫多花好幾十毫秒）。
  */
 let dark: boolean | null = null;
+let colors: string | null = null;
 let watcher: MutationObserver | null = null;
-function darkNow(): boolean {
+function watchTheme(): void {
   // 剛改了明暗或配色、馬上重畫時，觀察者的通知還沒送到：先看有沒有還沒處理的改動。
-  if (watcher?.takeRecords().length) dark = null;
-  if (dark === null) {
-    dark = isDark();
-    if (!watcher && typeof document !== "undefined") {
-      watcher = new MutationObserver(() => (dark = null));
-      watcher.observe(document.documentElement, { attributes: true });
-      matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => (dark = null));
-    }
+  if (watcher?.takeRecords().length) dark = colors = null;
+  if (!watcher && typeof document !== "undefined") {
+    watcher = new MutationObserver(() => (dark = colors = null));
+    watcher.observe(document.documentElement, { attributes: true });
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => (dark = colors = null));
   }
+}
+function darkNow(): boolean {
+  watchTheme();
+  dark ??= isDark();
   return dark;
+}
+/** 目前配色的顏色（強調色、背景、文字、框線）：變了，跟著配色的圖要重畫。 */
+function paletteKey(): string {
+  watchTheme();
+  if (colors === null) {
+    const style = getComputedStyle(document.documentElement);
+    colors = ["--accent", "--bg", "--fg", "--border", "color-scheme"].map((name) => style.getPropertyValue(name).trim()).join(",");
+  }
+  return colors;
 }
 
 /** 目前流程圖的樣子（深淺色主題，加上設定裡連線與心智圖的預設）；改變時要重畫。 */
 export function mermaidTheme(): string {
-  const { diagramCurve, mindmapLayout } = look();
-  return `${darkNow() ? "dark" : "light"}|${diagramCurve}|${mindmapLayout}`;
+  const { diagramCurve, mindmapLayout, diagramColors } = look();
+  return `${darkNow() ? "dark" : "light"}|${diagramCurve}|${mindmapLayout}|${diagramColors === "palette" ? paletteKey() : "classic"}`;
 }
 
 /** 設定裡的預設樣子：連線（直角或曲線）、心智圖往哪裡長。圖裡自己寫的設定優先。 */
 export interface DiagramLook {
   diagramCurve: "rounded" | "basis";
   mindmapLayout: "tree" | "layered";
+  /** 顏色跟著 oMarker 的配色，或用 Mermaid 原本的顏色。 */
+  diagramColors: "palette" | "classic";
 }
-let look: () => DiagramLook = () => ({ diagramCurve: "rounded", mindmapLayout: "tree" });
+let look: () => DiagramLook = () => ({ diagramCurve: "rounded", mindmapLayout: "tree", diagramColors: "palette" });
 
 /** 目前是否封鎖遠端圖片（設定「封鎖遠端圖片」，由主程式提供）。 */
 let blockRemote: () => boolean = () => false;
