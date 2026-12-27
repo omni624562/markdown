@@ -5,12 +5,16 @@
 
 import type { DocxImage } from "../docx-image.ts";
 import { t } from "../i18n.ts";
-import { diagramTitle, mermaidBlocks, replaceBlocks } from "../mermaid-blocks.ts";
+import { diagramTitle, mermaidBlocks, pageScale, replaceBlocks, topDown } from "../mermaid-blocks.ts";
 import { standaloneSvg, svgToPng } from "../svg-image.ts";
 import { app } from "./context.ts";
 
 /** Word 裡圖片最寬 600px：甘特圖照這個寬度畫，字才不會被縮小。 */
 const PAPER_WIDTH = 600;
+/** 一頁放得下的高度（px）：再高的圖縮到這麼高，不然會超出頁面。 */
+const PAPER_HEIGHT = 850;
+/** 縮到比這個倍數還小，圖裡的字（原本 12 點）就小於 8 點：橫向的流程圖改成由上往下試試。 */
+const READABLE_SCALE = 0.65;
 
 export interface DiagramImages {
   /** 流程圖換成圖片之後的 Markdown。 */
@@ -30,12 +34,24 @@ export async function diagramsAsImages(markdown: string): Promise<DiagramImages>
   for (const [index, block] of blocks.entries()) {
     let url: string | null = null;
     try {
-      const svg = await renderMermaid(block.code, undefined, app.blockRemote(), PAPER_WIDTH, true);
-      const size = standaloneSvg(svg, options);
-      const png = await svgToPng(svg, options);
-      if (size) {
+      const draw = async (code: string) => {
+        const svg = await renderMermaid(code, undefined, app.blockRemote(), PAPER_WIDTH, true);
+        const size = standaloneSvg(svg, options);
+        return size && { svg, width: size.width, height: size.height, scale: pageScale(size.width, size.height, PAPER_WIDTH, PAPER_HEIGHT) };
+      };
+      let drawn = await draw(block.code);
+      // 很寬的橫向流程圖縮到頁面寬度後字太小：改成由上往下畫，字比較大才換（只有匯出 Word 這樣，預覽照原本的方向）。
+      const upright = drawn && drawn.scale < READABLE_SCALE ? topDown(block.code) : null;
+      if (drawn && upright) {
+        const other = await draw(upright).catch(() => null);
+        if (other && other.scale > drawn.scale) drawn = other;
+      }
+      if (drawn) {
+        const png = await svgToPng(drawn.svg, options);
+        // 很高的圖回報小一點的大小：Word 只會把太寬的縮小，太高的會超出頁面。
+        const fit = Math.min(1, PAPER_HEIGHT / drawn.height);
         url = `omarker-diagram-${index + 1}.png`;
-        images.set(url, { data: new Uint8Array(await png.arrayBuffer()), type: "png", width: size.width, height: size.height });
+        images.set(url, { data: new Uint8Array(await png.arrayBuffer()), type: "png", width: Math.round(drawn.width * fit), height: Math.round(drawn.height * fit) });
       }
     } catch {
       // 畫不出來：留著原始碼。

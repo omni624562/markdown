@@ -71,3 +71,15 @@ export function diagramTitle(code: string): string | null {
     .trim();
   return title || null;
 }
+
+const SIDEWAYS = /^(\s*(?:---[\s\S]*?---\s*)?(?:%%.*\n\s*)*(?:graph|flowchart)[ \t]+)(?:LR|RL)\b/;
+
+/** 橫向（LR、RL）的流程圖改成由上往下；不是橫向的流程圖回傳 null。 */
+export function topDown(code: string): string | null {
+  return SIDEWAYS.test(code) ? code.replace(SIDEWAYS, "$1TB") : null;
+}
+
+/** 放進頁面（最寬 `maxWidth`、最高 `maxHeight`）要縮到多少倍；不用縮是 1。 */
+export function pageScale(width: number, height: number, maxWidth: number, maxHeight: number): number {
+  return Math.min(1, maxWidth / width, maxHeight / height);
+}

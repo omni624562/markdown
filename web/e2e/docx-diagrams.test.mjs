@@ -89,6 +89,25 @@ test("圖片的說明文字用圖自己的標題，沒有標題的寫「流程�
   await context.close();
 });
 
+test("很寬的橫向流程圖改成由上往下（字才不會縮得太小）；不寬的照原本的方向；很高的圖限制在一頁內", async () => {
+  const { page, context, errors } = await open({ desktop: { export_docx: [], export_binary: null } });
+  const chain = (direction, count) =>
+    ["```mermaid", `graph ${direction}`, ...Array.from({ length: count - 1 }, (_, i) => `  N${i}[步驟 ${i + 1}] --> N${i + 1}[步驟 ${i + 2}]`), "```"].join("\n");
+  await setText(page, [chain("LR", 10), chain("LR", 2), chain("TD", 30)].join("\n\n"));
+  await runCommand(page, "匯出成 Word");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "export_docx"));
+  const { args } = (await calls(page)).find((c) => c.cmd === "export_docx");
+  const [wide, narrow, tall] = args.images;
+  assert.ok(wide.height > wide.width, `十個步驟改成直的：${wide.width}x${wide.height}`);
+  assert.ok(narrow.width > narrow.height, `兩個步驟還是橫的：${narrow.width}x${narrow.height}`);
+  assert.ok(tall.height <= 850, `很高的圖不超過一頁：${tall.height}`);
+  // 畫面上的圖還是照原本的方向（橫的）。
+  const shown = await page.locator('.cm-content svg[id^="mermaid"]').first().evaluate((svg) => ({ width: svg.viewBox.baseVal.width, height: svg.viewBox.baseVal.height }));
+  assert.ok(shown.width > shown.height);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("網頁版：.docx 裡有圖片，沒有流程圖的原始碼", async () => {
   const { page, context, errors } = await open();
   await setText(page, DOC);
