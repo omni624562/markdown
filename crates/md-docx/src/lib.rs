@@ -574,7 +574,24 @@ impl<'o> Writer<'o> {
                 };
                 self.para(&props, "");
             }
-            NodeValue::FrontMatter(_) | NodeValue::HtmlBlock(_) => {}
+            // 可收合的區塊（<details><summary>標題</summary>）：Word 沒有這種區塊，標題當成一行粗體字，內容照常輸出。
+            NodeValue::HtmlBlock(html) => {
+                if let Some((titles, body)) = md_core::details_text(&html.literal) {
+                    for title in titles {
+                        let mut runs = String::new();
+                        let style = Style {
+                            bold: true,
+                            ..Style::default()
+                        };
+                        self.run(&title, style, &mut runs);
+                        self.para(&Self::quote_para(ctx), &runs);
+                    }
+                    if !body.is_empty() {
+                        md_core::with_document(&body, |root| self.blocks(root, ctx));
+                    }
+                }
+            }
+            NodeValue::FrontMatter(_) => {}
             NodeValue::FootnoteDefinition(_) => self.list_items(&[node], ctx, Some(1)),
             _ => self.blocks(node, ctx),
         }

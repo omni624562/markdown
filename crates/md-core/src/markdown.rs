@@ -279,6 +279,31 @@ pub(crate) struct DetailsParts<'s> {
     pub tail: String,
 }
 
+/// 可收合區塊（`<details><summary>標題</summary>`）的標題和同一塊裡接在後面的 Markdown 內容；
+/// 不是可收合區塊的 HTML 回傳 None。匯出 Word 用：Word 沒有可收合的區塊，標題當成一行粗體字。
+pub fn details_text(literal: &str) -> Option<(Vec<String>, String)> {
+    let parts = details_parts(literal)?;
+    let mut titles = Vec::new();
+    let mut rest = parts.head.as_str();
+    while let Some(start) = rest.find("<summary>") {
+        let after = &rest[start + "<summary>".len()..];
+        let Some(end) = after.find("</summary>") else {
+            break;
+        };
+        // 標題已經整理成跳脫過的純文字：換回原本的字。
+        titles.push(
+            after[..end]
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&amp;", "&"),
+        );
+        rest = &after[end..];
+    }
+    Some((titles, parts.body.trim().to_string()))
+}
+
 /// HTML 區塊以可收合區塊的標籤開頭時拆開；否則回傳 None（照舊不輸出）。
 /// 認得的標籤：`<details>`（屬性只保留 `open`）、`<summary>…</summary>`（只留純文字）、`</details>`，
 /// 可以寫在同一行或分行；標籤後面、結尾 `</details>` 前面的內容照 Markdown 渲染。
