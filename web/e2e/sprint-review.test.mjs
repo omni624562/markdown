@@ -235,8 +235,13 @@ test("Sprint 進度：往下捲時表頭固定在最上面（區域、分組、�
   const sticky = view.locator(".sr-sticky");
   assert.equal(await sticky.evaluate((b) => b.classList.contains("on")), false);
   assert.equal(await view.locator(".sr-head .sr-area").count(), 1);
-  await page.locator(".issue-pane:not([hidden]) .issue-scroll").evaluate((s) => (s.scrollTop = s.scrollHeight));
-  await page.waitForFunction(() => document.querySelector(".sr-sticky")?.classList.contains("on"));
+  // 捲到底，等固定表頭出現。資料讀完重畫時捲動位置會回到最上面，所以每次檢查都再捲一次
+  // （電腦忙的時候重畫可能發生在捲動之後）。
+  await page.waitForFunction(() => {
+    const scroller = document.querySelector(".issue-pane:not([hidden]) .issue-scroll");
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    return document.querySelector(".sr-sticky")?.classList.contains("on");
+  });
   // 區域的按鈕移到固定表頭裡（同一個按鈕）。
   assert.equal(await view.locator(".sr-sticky .sr-area").count(), 1);
   assert.equal(await view.locator(".sr-head .sr-area").count(), 0);

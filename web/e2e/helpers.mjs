@@ -195,6 +195,9 @@ export async function setText(page, text) {
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Delete");
   await page.keyboard.insertText(text);
+  // 空白文件打了字之後分頁列才出現，會把編輯區往下推：等它出現，之後量到的位置才不會再變
+  // （電腦忙的時候它出現得比較晚，量完才被推開的話位置就對不上）。
+  if (text.trim()) await page.waitForFunction(() => !document.querySelector("#tab-bar")?.classList.contains("blank"));
 }
 
 /** 用指令面板執行一個指令（輸入 `query`，選第一個結果）。 */
