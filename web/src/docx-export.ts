@@ -57,6 +57,8 @@ interface Style {
   subScript?: boolean;
   code?: boolean;
   link?: boolean;
+  /** 文字的顏色（提示區塊的標題）。 */
+  color?: string;
 }
 
 interface Context {
@@ -64,7 +66,12 @@ interface Context {
   quote: number;
   /** 清單的層數（0 表示不在清單裡）。 */
   list: number;
+  /** 引言左邊框線的顏色（提示區塊用各自的顏色）；沒有時是灰色。 */
+  quoteColor?: string;
 }
+
+/** 提示區塊的顏色：和預覽淺色主題的一樣（document.css 的 `--md-note` 等）。桌面版在 md-docx 裡有同一份。 */
+const ALERT_COLORS: Record<string, string> = { note: "0969DA", tip: "1A7F37", important: "8250DF", warning: "9A6700", caution: "CF222E" };
 
 const CJK = "\\u2e80-\\u9fff\\u3000-\\u303f\\uff00-\\uffef";
 /** HTML 裡的換行：中文字之間直接相連，其他情況換成空白（和瀏覽器顯示一致）。 */
@@ -110,7 +117,7 @@ export async function htmlToDocx(html: string, opts: DocxOptions): Promise<Blob>
       highlight: s.highlight ? "yellow" : undefined,
       superScript: s.superScript,
       subScript: s.subScript,
-      color: s.link ? "2F6FD6" : undefined,
+      color: s.link ? "2F6FD6" : s.color,
       font: s.code ? MONO : undefined,
       shading: s.code ? { type: ShadingType.CLEAR, color: "auto", fill: "F2F2F2" } : undefined,
     });
@@ -181,7 +188,7 @@ export async function htmlToDocx(html: string, opts: DocxOptions): Promise<Blob>
     ctx.quote
       ? {
           indent: { left: 360 * ctx.quote },
-          border: { left: { style: BorderStyle.SINGLE, size: 12, color: "D0D0D0", space: 8 } },
+          border: { left: { style: BorderStyle.SINGLE, size: 12, color: ctx.quoteColor ?? "D0D0D0", space: 8 } },
         }
       : {};
 
@@ -319,7 +326,14 @@ export async function htmlToDocx(html: string, opts: DocxOptions): Promise<Blob>
         }
         // 提示區塊（> [!NOTE]）、註腳等容器：裡面的區塊照樣處理，當成引言縮排。
         if (el.classList.contains("markdown-alert")) {
-          for (const c of el.children) block(c, { ...ctx, quote: ctx.quote + 1 });
+          const kind = [...el.classList].find((c) => c.startsWith("markdown-alert-") && c !== "markdown-alert-title")?.slice("markdown-alert-".length);
+          const quoteColor = ALERT_COLORS[kind ?? ""] ?? ALERT_COLORS.note;
+          const inner = { ...ctx, quote: ctx.quote + 1, quoteColor };
+          for (const c of el.children) {
+            // 標題：粗體、提示的顏色（和預覽一樣）。
+            if (c.classList.contains("markdown-alert-title")) out.push(new Paragraph({ children: inline(c, { bold: true, color: quoteColor }), ...quoteProps(inner) }));
+            else block(c, inner);
+          }
           return;
         }
         if ([...el.childNodes].some(isBlock)) {

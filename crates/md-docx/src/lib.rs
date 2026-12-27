@@ -148,6 +148,8 @@ struct Style {
     sub: bool,
     code: bool,
     link: bool,
+    /// 文字的顏色（提示區塊的標題）。
+    color: Option<&'static str>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -158,6 +160,8 @@ struct Context {
     quote: u32,
     /// 清單的層數（0 表示不在清單裡）。
     list: u32,
+    /// 引言左邊框線的顏色（提示區塊用各自的顏色）；沒有時是灰色。
+    quote_color: Option<&'static str>,
 }
 
 #[derive(Default)]
@@ -166,6 +170,7 @@ struct Para<'a> {
     /// （編號定義, 層級）
     num: Option<(u32, u32)>,
     quote: u32,
+    quote_color: Option<&'a str>,
     border_bottom: bool,
     shading: Option<&'a str>,
     /// （段前, 段後, 行高）；行高 0 表示不設定。
@@ -189,7 +194,11 @@ impl Para<'_> {
         if self.quote > 0 || self.border_bottom {
             p.push_str("<w:pBdr>");
             if self.quote > 0 {
-                p.push_str(r#"<w:left w:val="single" w:sz="12" w:space="8" w:color="D0D0D0"/>"#);
+                let color = self.quote_color.unwrap_or("D0D0D0");
+                let _ = write!(
+                    p,
+                    r#"<w:left w:val="single" w:sz="12" w:space="8" w:color="{color}"/>"#
+                );
             }
             if self.border_bottom {
                 p.push_str(r#"<w:bottom w:val="single" w:sz="6" w:space="1" w:color="BFBFBF"/>"#);
@@ -273,6 +282,8 @@ impl<'o> Writer<'o> {
         }
         if s.link {
             p.push_str(r#"<w:color w:val="2F6FD6"/>"#);
+        } else if let Some(color) = s.color {
+            let _ = write!(p, r#"<w:color w:val="{color}"/>"#);
         }
         if s.highlight {
             p.push_str(r#"<w:highlight w:val="yellow"/>"#);
@@ -432,6 +443,7 @@ impl<'o> Writer<'o> {
     fn quote_para(ctx: Context) -> Para<'static> {
         Para {
             quote: ctx.quote,
+            quote_color: ctx.quote_color,
             ..Para::default()
         }
     }
@@ -511,10 +523,12 @@ impl<'o> Writer<'o> {
                     ..ctx
                 },
             ),
-            // 提示區塊（> [!NOTE]）：標題和內容當成引言縮排。
+            // 提示區塊（> [!NOTE]）：標題和內容當成引言縮排；左邊的框線和標題用這一種提示的顏色（和預覽一樣）。
             NodeValue::Alert(alert) => {
+                let color = alert_color(alert.alert_type);
                 let inner = Context {
                     quote: ctx.quote + 1,
+                    quote_color: Some(color),
                     ..ctx
                 };
                 let title = alert
@@ -522,7 +536,12 @@ impl<'o> Writer<'o> {
                     .clone()
                     .unwrap_or_else(|| alert_title(alert.alert_type).to_owned());
                 let mut runs = String::new();
-                self.run(&title, Style::default(), &mut runs);
+                let style = Style {
+                    bold: true,
+                    color: Some(color),
+                    ..Style::default()
+                };
+                self.run(&title, style, &mut runs);
                 self.para(&Self::quote_para(inner), &runs);
                 self.blocks(node, inner);
             }
@@ -541,6 +560,7 @@ impl<'o> Writer<'o> {
                         shading: Some("F6F8FA"),
                         spacing: Some((0, if i + 1 == lines.len() { 160 } else { 0 }, 260)),
                         quote: ctx.quote,
+                        quote_color: ctx.quote_color,
                         ..Para::default()
                     };
                     self.para(&props, &runs);
@@ -713,6 +733,18 @@ fn plain_text(node: Node) -> String {
 
 fn alert_title(kind: AlertType) -> &'static str {
     kind.default_title()
+}
+
+/// 提示區塊的顏色：和預覽淺色主題的一樣（document.css 的 `--md-note` 等）。
+fn alert_color(kind: AlertType) -> &'static str {
+    match kind {
+        AlertType::Tip => "1A7F37",
+        AlertType::Important => "8250DF",
+        AlertType::Warning => "9A6700",
+        AlertType::Caution => "CF222E",
+        // 「說明」和以後新增的種類。
+        _ => "0969DA",
+    }
 }
 
 /// 開頭是不是 `prefix`（不分大小寫）。中文網址不能直接切前幾個位元組：切在字的中間會出錯。
