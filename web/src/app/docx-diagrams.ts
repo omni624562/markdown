@@ -1,0 +1,47 @@
+/**
+ * 匯出 Word：把文件裡的 ```mermaid 區塊畫成 PNG，原始碼換成圖片（Word 看不懂 Mermaid）。
+ * 畫不出來的（語法錯誤）照原樣留著原始碼；設定關掉流程圖時不換。
+ */
+
+import type { DocxImage } from "../docx-image.ts";
+import { t } from "../i18n.ts";
+import { mermaidBlocks, replaceBlocks } from "../mermaid-blocks.ts";
+import { standaloneSvg, svgToPng } from "../svg-image.ts";
+import { app } from "./context.ts";
+
+/** Word 裡圖片最寬 600px：甘特圖照這個寬度畫，字才不會被縮小。 */
+const PAPER_WIDTH = 600;
+
+export interface DiagramImages {
+  /** 流程圖換成圖片之後的 Markdown。 */
+  markdown: string;
+  /** 圖片，以 Markdown 裡寫的網址為鍵。 */
+  images: Map<string, DocxImage>;
+}
+
+export async function diagramsAsImages(markdown: string): Promise<DiagramImages> {
+  const images = new Map<string, DocxImage>();
+  const blocks = app.settings.value.mermaid ? mermaidBlocks(markdown) : [];
+  if (blocks.length === 0) return { markdown, images };
+  const { renderMermaid } = await import("../plugins/mermaid.ts");
+  const options = { font: getComputedStyle(app.editor.view.contentDOM).fontFamily, background: "#ffffff" };
+  const urls: (string | null)[] = [];
+  // 一張一張畫：Mermaid 的設定是共用的，同時畫會互相影響。
+  for (const [index, block] of blocks.entries()) {
+    let url: string | null = null;
+    try {
+      const svg = await renderMermaid(block.code, undefined, app.blockRemote(), PAPER_WIDTH, true);
+      const size = standaloneSvg(svg, options);
+      const png = await svgToPng(svg, options);
+      if (size) {
+        url = `omarker-diagram-${index + 1}.png`;
+        images.set(url, { data: new Uint8Array(await png.arrayBuffer()), type: "png", width: size.width, height: size.height });
+      }
+    } catch {
+      // 畫不出來：留著原始碼。
+    }
+    urls.push(url);
+  }
+  const alt = t("流程圖");
+  return { markdown: replaceBlocks(markdown, blocks, (i) => (urls[i] ? `![${alt}](${urls[i]})` : null)), images };
+}
