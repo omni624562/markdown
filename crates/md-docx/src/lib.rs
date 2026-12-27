@@ -46,6 +46,13 @@ pub struct Options<'a> {
     pub images: &'a HashMap<String, Image>,
     /// 圖片讀不到時顯示的文字，收到圖片說明（沒有說明時是網址）。
     pub missing_image: &'a dyn Fn(&str) -> String,
+    /// 公式換好的 Word 方程式（`<m:oMath>…</m:oMath>`），鍵用 [`math_key`]。沒有的公式照舊輸出 TeX 原文。
+    pub math: &'a HashMap<String, String>,
+}
+
+/// 公式在 [`Options::math`] 裡的鍵：獨立一行的（`$$…$$`）和行內的（`$…$`）分開，前後的空白不算。
+pub fn math_key(tex: &str, display: bool) -> String {
+    format!("{}{}", if display { "$$" } else { "$" }, tex.trim())
 }
 
 const FONT: &str = r#"<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Microsoft JhengHei"/>"#;
@@ -57,7 +64,7 @@ const EMU_PER_PX: u64 = 9525;
 /// 版面寬度（A4 扣掉左右邊界，單位是 1/20 點）。
 const TEXT_WIDTH: u32 = 11906 - 2 * 1134;
 
-const NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture""#;
+const NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math""#;
 
 /// 圖片等比縮小到最大寬度內。
 pub fn fit_image(width: u32, height: u32) -> (u32, u32) {
@@ -365,7 +372,17 @@ impl<'o> Writer<'o> {
             NodeValue::Superscript => self.children_inline(node, Style { sup: true, ..s }, out),
             NodeValue::Subscript => self.children_inline(node, Style { sub: true, ..s }, out),
             // 數學公式：保留 TeX 原文（Word 的方程式格式不同）。
-            NodeValue::Math(m) => self.run(&m.literal, Style { italics: true, ..s }, out),
+            // 公式：前端換好了 Word 的方程式就用它（獨立一行的置中）；沒有（語法錯誤、關掉公式）時保留 TeX 原文。
+            NodeValue::Math(m) => match self.opts.math.get(&math_key(&m.literal, m.display_math)) {
+                Some(omml) if omml.starts_with("<m:oMath>") && omml.ends_with("</m:oMath>") => {
+                    if m.display_math {
+                        let _ = write!(out, "<m:oMathPara>{omml}</m:oMathPara>");
+                    } else {
+                        out.push_str(omml);
+                    }
+                }
+                _ => self.run(&m.literal, Style { italics: true, ..s }, out),
+            },
             NodeValue::FootnoteReference(f) => {
                 self.run(&f.ix.to_string(), Style { sup: true, ..s }, out)
             }

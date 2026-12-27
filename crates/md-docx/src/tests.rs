@@ -17,6 +17,14 @@ fn entry(zip: &[u8], name: &str) -> String {
 }
 
 fn export(markdown: &str, images: &HashMap<String, Image>) -> Vec<u8> {
+    export_with_math(markdown, images, &HashMap::new())
+}
+
+fn export_with_math(
+    markdown: &str,
+    images: &HashMap<String, Image>,
+    math: &HashMap<String, String>,
+) -> Vec<u8> {
     let missing = |alt: &str| format!("［圖片：{alt}］");
     markdown_to_docx(
         markdown,
@@ -24,6 +32,7 @@ fn export(markdown: &str, images: &HashMap<String, Image>) -> Vec<u8> {
             title: "測試 & <文件>",
             images,
             missing_image: &missing,
+            math,
         },
     )
 }
@@ -246,4 +255,30 @@ fn alerts_use_their_own_color() {
     assert!(doc.contains(r#"<w:left w:val="single" w:sz="12" w:space="8" w:color="9A6700"/>"#));
     // 一般的引言還是灰色的框線。
     assert!(doc.contains(r#"<w:left w:val="single" w:sz="12" w:space="8" w:color="D0D0D0"/>"#));
+}
+
+#[test]
+fn formulas_become_word_equations() {
+    let inline = "<m:oMath><m:r><m:t>E</m:t></m:r></m:oMath>";
+    let block = "<m:oMath><m:f><m:num/><m:den/></m:f></m:oMath>";
+    let math = HashMap::from([
+        (math_key("E = mc^2", false), inline.to_string()),
+        (math_key("\\frac{a}{b}", true), block.to_string()),
+        (math_key("壞的", false), "<w:p>不是方程式</w:p>".to_string()),
+    ]);
+    let doc = entry(
+        &export_with_math(
+            "質能 $E = mc^2$ 與\n\n$$\n\\frac{a}{b}\n$$\n\n沒換的 $x_1$、$壞的$",
+            &HashMap::new(),
+            &math,
+        ),
+        "word/document.xml",
+    );
+    assert!(doc.contains(r#"xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math""#));
+    // 行內的直接放在段落裡，獨立一行的包成置中的方程式段落。
+    assert!(doc.contains(&format!("</w:r>{inline}<w:r>")));
+    assert!(doc.contains(&format!("<m:oMathPara>{block}</m:oMathPara>")));
+    assert!(!doc.contains("E = mc^2") && !doc.contains("frac"));
+    // 沒有換好的、內容不是方程式的：保留 TeX 原文。
+    assert!(doc.contains(">x_1<") && doc.contains(">壞的<") && !doc.contains("不是方程式"));
 }

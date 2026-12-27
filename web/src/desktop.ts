@@ -121,6 +121,14 @@ export interface DocxImageData {
   data: string;
 }
 
+/** 匯出 Word 用的公式：TeX 原文和換好的 Word 方程式。 */
+export interface DocxMathData {
+  tex: string;
+  /** 獨立一行的公式（`$$…$$`）。 */
+  display: boolean;
+  omml: string;
+}
+
 export interface DocxImport {
   name: string;
   mdPath: string;
@@ -1071,8 +1079,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
       layout: { widthMm: number; heightMm: number; marginTopMm: number; marginBottomMm: number; marginSideMm: number },
     ) => core.invoke<void>("print_to_pdf", { path, layout }),
     /** 匯出 Word：在後端把 Markdown 轉成 .docx，回傳檔案內容。 */
-    exportDocx: (markdown: string, title: string, images: DocxImageData[]) =>
-      core.invoke<ArrayBuffer>("export_docx", { markdown, title, images }),
+    exportDocx: (markdown: string, title: string, images: DocxImageData[], math: DocxMathData[] = []) =>
+      core.invoke<ArrayBuffer>("export_docx", { markdown, title, images, math }),
     /** 選擇 Word 檔並讀取；取消時回傳 null。 */
     importDocx: async (): Promise<DocxImport | null> => {
       const picked = await core.invoke<Omit<DocxImport, "data"> | null>("import_docx");

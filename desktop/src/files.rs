@@ -805,11 +805,21 @@ pub struct DocxImageData {
 
 /// 匯出 Word：把 Markdown 轉成 .docx，回傳檔案內容（原始位元組）。
 /// 圖片由前端先讀好（以 Markdown 裡寫的網址為鍵），因為 WebP、SVG 這類格式要靠瀏覽器轉成 PNG。
+/// 匯出 Word 用的公式：前端用 KaTeX 換成 Word 的方程式（`omml`）。
+#[derive(Deserialize)]
+pub struct DocxMathData {
+    tex: String,
+    /// 獨立一行的公式（`$$…$$`）。
+    display: bool,
+    omml: String,
+}
+
 #[tauri::command]
 pub async fn export_docx(
     markdown: String,
     title: String,
     images: Vec<DocxImageData>,
+    math: Option<Vec<DocxMathData>>,
 ) -> Result<tauri::ipc::Response, String> {
     use base64::Engine;
     use md_docx::{Image, ImageKind};
@@ -837,10 +847,16 @@ pub async fn export_docx(
             })
             .collect();
         let missing = |alt: &str| tr!("［圖片：{alt}］", alt = alt);
+        let math = math
+            .unwrap_or_default()
+            .into_iter()
+            .map(|m| (md_docx::math_key(&m.tex, m.display), m.omml))
+            .collect();
         let opts = md_docx::Options {
             title: &title,
             images: &images,
             missing_image: &missing,
+            math: &math,
         };
         Ok(md_docx::markdown_to_docx(&markdown, &opts))
     })
