@@ -326,7 +326,8 @@ export function mermaidPlugin(enabled: () => boolean, actions?: DiagramActions, 
     let current = "";
     const draw = async () => {
       // 預覽裡的圖框在畫面上：在圖框裡量字（和預覽同一個字型）；匯出時還沒放進畫面，照預覽的字型量。
-      const svg = await renderMermaid(source, figure.isConnected ? figure : (document.getElementById("preview") ?? undefined), block?.());
+      // 匯出的 HTML、PDF（沒有工具列的）畫成白紙上的樣子：PDF 的紙是白的，HTML 不知道讀的人用深色還是淺色。
+      const svg = await renderMermaid(source, figure.isConnected ? figure : (document.getElementById("preview") ?? undefined), block?.(), undefined, !withTools);
       current = svg;
       figure.innerHTML = svg;
       if (withTools && actions) figure.append(diagramTools(svg, source, actions));
@@ -389,6 +390,10 @@ export function mermaidPlugin(enabled: () => boolean, actions?: DiagramActions, 
       for (const code of [...root.querySelectorAll<HTMLElement>("pre > code.language-mermaid")]) {
         const pre = code.parentElement!;
         const figure = frameOf(pre, false);
+        // 圖是照白底畫的：讀的人用深色主題時，圖自己墊一塊白底，深色的字才看得到。
+        figure.style.background = "#ffffff";
+        figure.style.borderRadius = "8px";
+        figure.style.padding = "8px";
         await fill(figure, code.textContent ?? "", false);
         pre.replaceWith(figure);
       }
