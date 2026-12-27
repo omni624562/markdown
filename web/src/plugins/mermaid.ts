@@ -26,6 +26,18 @@ const DARK_PIE: Record<string, string> = {
   pieOuterStrokeColor: "#8a9590",
 };
 
+/**
+ * 深色主題的心智圖：內建的分支顏色接近黑色、深紫，在深色背景上幾乎看不到。換成和圓餅圖同一組顏色
+ *（中等亮度，上面的白字看得清楚）。時間軸等用同一組色階（cScale）的圖也一起改。
+ */
+const DARK_SCALE: Record<string, string> = Object.fromEntries(
+  ["#4f7fd1", "#2f9e8f", "#c98a2b", "#b5598c", "#7b68c8", "#5a9e4b", "#c75f4e", "#3f93b5", "#a08a2e", "#8f6fb0", "#4a9a78", "#b07050"].flatMap((c, i) => [
+    [`cScale${i}`, c],
+    [`cScaleLabel${i}`, "#ffffff"],
+    [`cScaleInv${i}`, "#e6ebe8"],
+  ]),
+);
+
 /** 第一次遇到流程圖時才下載 Mermaid（檔案很大）。 */
 async function loadMermaid(block: boolean): Promise<Mermaid> {
   mermaidPromise ??= import("mermaid").then((m) => m.default);
@@ -45,7 +57,7 @@ async function loadMermaid(block: boolean): Promise<Mermaid> {
       securityLevel: "strict",
       theme: dark ? "classic-dark" : "classic",
       // 深色主題內建的圓餅圖顏色幾乎是黑的，分不出哪一塊是哪一塊：換成在深色背景上分得清楚的顏色。
-      ...(dark ? { themeVariables: DARK_PIE } : {}),
+      ...(dark ? { themeVariables: { ...DARK_PIE, ...DARK_SCALE } } : {}),
       // 甘特圖內建的字只有 11px，比文件的內文小很多：放大，長條跟著加高。
       gantt: { fontSize: 14, sectionFontSize: 14, barHeight: 26, barGap: 6 },
       ...curve,

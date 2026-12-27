@@ -142,3 +142,31 @@ test("甘特圖的日期：預覽窄的時候只寫月日、不重疊；預覽�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("深色模式的心智圖：分支的顏色不是接近黑色，各分支顏色不同", async () => {
+  const { page, context, errors } = await open();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await setText(page, fence("mindmap", "  root((oMarker))", "    編輯", "      即時預覽", "    整合", "      Git", "    匯出", "      Word").join("\n"));
+  await page.click('button[data-view="split"]');
+  await page.waitForFunction(() => document.querySelector("#preview figure.mermaid-diagram > svg text"), null, { timeout: 30000 });
+  // 每個分支節點的底色：文字所在的那一塊（找包住文字、有填色的最小圖形）。
+  const fills = await page.evaluate(() => {
+    const svg = document.querySelector("#preview figure.mermaid-diagram > svg");
+    const shapes = [...svg.querySelectorAll("rect, path, polygon")].filter((s) => !/^(none|rgba\(0, 0, 0, 0\))$/.test(getComputedStyle(s).fill));
+    return ["編輯", "整合", "匯出"].map((label) => {
+      const text = [...svg.querySelectorAll("text")].find((x) => x.textContent.trim() === label).getBoundingClientRect();
+      const around = shapes
+        .map((s) => ({ s, r: s.getBoundingClientRect() }))
+        .filter(({ r }) => r.left <= text.left + 1 && r.right >= text.right - 1 && r.top <= text.top + 1 && r.bottom >= text.bottom - 1)
+        .sort((a, b) => a.r.width * a.r.height - b.r.width * b.r.height)[0];
+      return around ? getComputedStyle(around.s).fill : "";
+    });
+  });
+  assert.equal(new Set(fills).size, 3, `各分支顏色要不同：${fills.join("、")}`);
+  for (const fill of fills) {
+    const [r, g, b] = fill.match(/[\d.]+/g).map(Number);
+    assert.ok(Math.max(r, g, b) >= 120, `太暗：${fill}`);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
