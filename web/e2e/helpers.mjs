@@ -34,7 +34,9 @@ const TYPES = {
 let browser;
 before(async () => {
   assert.ok(existsSync(join(DIST, "index.html")), "請先執行 npm run build");
-  browser = await chromium.launch();
+  // 瀏覽器不在 Playwright 預設位置的機器（例如已經裝好 Chromium 的容器）：用環境變數指定執行檔，不用改這個檔案。
+  const executablePath = process.env.OMARKER_E2E_CHROMIUM;
+  browser = await chromium.launch(executablePath ? { executablePath } : {});
 });
 after(() => browser?.close());
 
