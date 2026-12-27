@@ -16,7 +16,7 @@ mod table;
 pub use comrak;
 use html::escape_html;
 pub use json::format_json;
-pub use markdown::{html_tables_to_markdown, image_urls, with_document};
+pub use markdown::{details_text, html_tables_to_markdown, image_urls, with_document};
 pub use spacing::{add_spacing, spacing_positions};
 pub use stats::{count_text, Stats};
 pub use table::{format_all_tables, format_table};
