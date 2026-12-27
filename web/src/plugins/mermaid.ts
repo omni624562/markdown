@@ -3,6 +3,8 @@ import { t } from "../i18n.ts";
 import { icon } from "../ui/icons.ts";
 import { blockRemoteInMermaid, blockRemoteInSvg } from "../remote-images.ts";
 import { isDark } from "../palette.ts";
+import { pageScale, topDown } from "../mermaid-blocks.ts";
+import { viewBoxSize } from "../svg-image.ts";
 
 type Mermaid = typeof import("mermaid").default;
 
@@ -286,6 +288,31 @@ export async function renderMermaid(code: string, host?: Element, block = blockR
   return svg;
 }
 
+/** 一頁放得下多大的圖（px）。 */
+export interface PageSize {
+  width: number;
+  height: number;
+}
+/** 縮到比這個倍數還小，圖裡的字（原本 12 點）就小於 8 點：橫向的流程圖改成由上往下試試。 */
+const READABLE_SCALE = 0.65;
+
+/**
+ * 畫成放在紙上（Word、PDF）的樣子：白紙的顏色；很寬的橫向流程圖縮到頁面寬度後字太小時，改成由上往下畫，
+ * 字比較大才換（預覽照原本的方向）。回傳圖、原本的大小、放進頁面要縮到多少倍。
+ */
+export async function renderMermaidForPage(code: string, page: PageSize, host?: Element, block = blockRemote()): Promise<{ svg: string; width: number; height: number; scale: number }> {
+  const draw = async (source: string) => {
+    const svg = await renderMermaid(source, host, block, page.width, true);
+    const size = viewBoxSize(/viewBox="([^"]*)"/.exec(svg)?.[1] ?? null) ?? { width: 800, height: 600 };
+    const [width, height] = [Math.ceil(size.width), Math.ceil(size.height)];
+    return { svg, width, height, scale: pageScale(width, height, page.width, page.height) };
+  };
+  const drawn = await draw(code);
+  const upright = drawn.scale < READABLE_SCALE ? topDown(code) : null;
+  const other = upright ? await draw(upright).catch(() => null) : null;
+  return other && other.scale > drawn.scale ? other : drawn;
+}
+
 /** 預覽中的流程圖：點一下或按「放大」放大檢視，「複製成圖片」可以貼到其他軟體。 */
 export interface DiagramActions {
   open(svg: string): void;
@@ -322,12 +349,14 @@ function diagramTools(svg: string, source: string, actions: DiagramActions): HTM
  */
 export function mermaidPlugin(enabled: () => boolean, actions?: DiagramActions, block?: () => boolean): PreviewPlugin {
   /** 畫好（或畫失敗）之後填進圖框。 */
-  const fill = async (figure: HTMLElement, source: string, withTools: boolean) => {
+  const fill = async (figure: HTMLElement, source: string, withTools: boolean, page?: PageSize) => {
     let current = "";
     const draw = async () => {
       // 預覽裡的圖框在畫面上：在圖框裡量字（和預覽同一個字型）；匯出時還沒放進畫面，照預覽的字型量。
       // 匯出的 HTML、PDF（沒有工具列的）畫成白紙上的樣子：PDF 的紙是白的，HTML 不知道讀的人用深色還是淺色。
-      const svg = await renderMermaid(source, figure.isConnected ? figure : (document.getElementById("preview") ?? undefined), block?.(), undefined, !withTools);
+      const host = figure.isConnected ? figure : (document.getElementById("preview") ?? undefined);
+      // 要印在紙上（PDF）：很寬的橫向流程圖改成由上往下，字才不會縮得太小。
+      const svg = page ? (await renderMermaidForPage(source, page, host, block?.())).svg : await renderMermaid(source, host, block?.(), undefined, !withTools);
       current = svg;
       figure.innerHTML = svg;
       if (withTools && actions) figure.append(diagramTools(svg, source, actions));
@@ -385,7 +414,7 @@ export function mermaidPlugin(enabled: () => boolean, actions?: DiagramActions, 
       }
       return Promise.all(jobs).then(() => undefined);
     },
-    async exportTransform(root) {
+    async exportTransform(root, options) {
       if (!enabled() || !root.querySelector("code.language-mermaid")) return;
       for (const code of [...root.querySelectorAll<HTMLElement>("pre > code.language-mermaid")]) {
         const pre = code.parentElement!;
@@ -394,7 +423,7 @@ export function mermaidPlugin(enabled: () => boolean, actions?: DiagramActions, 
         figure.style.background = "#ffffff";
         figure.style.borderRadius = "8px";
         figure.style.padding = "8px";
-        await fill(figure, code.textContent ?? "", false);
+        await fill(figure, code.textContent ?? "", false, options?.page);
         pre.replaceWith(figure);
       }
     },
