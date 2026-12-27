@@ -285,6 +285,10 @@ export async function htmlToDocx(html: string, opts: DocxOptions): Promise<Blob>
       case "blockquote":
         for (const c of el.children) block(c, { ...ctx, quote: ctx.quote + 1 });
         return;
+      // 可收合區塊的標題：Word 沒有這種區塊，當成一行粗體字。
+      case "summary":
+        out.push(new Paragraph({ children: inline(el, { bold: true }), ...quoteProps(ctx) }));
+        return;
       case "pre": {
         const lines = (el.textContent ?? "").replace(/\n$/, "").split("\n");
         lines.forEach((line, i) =>

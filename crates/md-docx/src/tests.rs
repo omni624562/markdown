@@ -237,3 +237,19 @@ fn a_ragged_html_table_does_not_explode() {
     assert!(doc.contains("結尾"));
     assert!(doc.len() < 10_000_000, "{}", doc.len());
 }
+
+#[test]
+fn details_keep_their_summary() {
+    let doc = document(
+        "<details><summary>安裝步驟 &amp; 注意事項</summary>\n\n先下載\n\n</details>\n\n<details>\n<summary>同一塊</summary>\n接著的**內容**\n</details>\n\n<div>其他 HTML</div>",
+    );
+    // 標題是一行粗體字，內容照常輸出。
+    assert!(doc.contains(
+        r#"<w:rPr><w:b/></w:rPr><w:t xml:space="preserve">安裝步驟 &amp; 注意事項</w:t>"#
+    ));
+    assert!(doc.contains(">先下載<"));
+    assert!(doc.contains(r#"<w:rPr><w:b/></w:rPr><w:t xml:space="preserve">同一塊</w:t>"#));
+    assert!(doc.contains(">接著的<") && doc.contains(">內容<"));
+    // 標籤本身、其他 HTML 區塊不輸出。
+    assert!(!doc.contains("details") && !doc.contains("其他 HTML"));
+}
