@@ -139,6 +139,9 @@ test("甘特圖的日期：預覽窄的時候只寫月日、不重疊；預覽�
   await page.click('button[data-view="split"]');
   await setText(page, fence("gantt", "  dateFormat YYYY-MM-DD", "  axisFormat %d", "  section 設計", "  示意圖 :a1, 2026-01-05, 5d").join("\n"));
   await page.waitForFunction(() => /^\d\d$/.test(document.querySelector("#preview figure.mermaid-diagram > svg .tick text")?.textContent ?? ""), null, { timeout: 15000 });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
 
 test("深色模式的心智圖：分支的顏色不是接近黑色，各分支顏色不同", async () => {
   const { page, context, errors } = await open();
