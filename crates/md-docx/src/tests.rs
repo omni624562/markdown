@@ -253,3 +253,13 @@ fn details_keep_their_summary() {
     // 標籤本身、其他 HTML 區塊不輸出。
     assert!(!doc.contains("details") && !doc.contains("其他 HTML"));
 }
+
+#[test]
+fn alerts_use_their_own_color() {
+    let doc = document("> [!WARNING]\n> 先備份\n\n> 一般引言");
+    // 標題是粗體、提示的顏色；左邊的框線也是。
+    assert!(doc.contains(r#"<w:b/><w:color w:val="9A6700"/>"#));
+    assert!(doc.contains(r#"<w:left w:val="single" w:sz="12" w:space="8" w:color="9A6700"/>"#));
+    // 一般的引言還是灰色的框線。
+    assert!(doc.contains(r#"<w:left w:val="single" w:sz="12" w:space="8" w:color="D0D0D0"/>"#));
+}
