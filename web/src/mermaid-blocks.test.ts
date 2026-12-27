@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diagramTitle, mermaidBlocks, replaceBlocks } from "./mermaid-blocks.ts";
+import { diagramTitle, mermaidBlocks, pageScale, replaceBlocks, topDown } from "./mermaid-blocks.ts";
 
 test("找出 mermaid 區塊，其他程式碼區塊不算", () => {
   const md = ["# 標題", "```mermaid", "graph TD", "  A --> B", "```", "", "```js", "let a = 1;", "```", "~~~mermaid", "pie", "~~~"].join("\n");
@@ -41,4 +41,19 @@ test("圖的標題", () => {
   assert.equal(diagramTitle("gantt\n  title 第一季 [草稿] | 產品"), "第一季 草稿 產品");
   assert.equal(diagramTitle("graph TD\n  A[title 不是標題] --> B"), null);
   assert.equal(diagramTitle("graph TD\n  A --> B"), null);
+});
+
+test("橫向的流程圖改成由上往下", () => {
+  assert.equal(topDown("graph LR\n  A --> B"), "graph TB\n  A --> B");
+  assert.equal(topDown("flowchart RL\n  A --> B"), "flowchart TB\n  A --> B");
+  assert.equal(topDown("---\ntitle: 流程\n---\n%% 說明\nflowchart LR\n  A --> B"), "---\ntitle: 流程\n---\n%% 說明\nflowchart TB\n  A --> B");
+  assert.equal(topDown("graph TD\n  A --> B"), null);
+  assert.equal(topDown("gantt\n  title LR"), null);
+  assert.equal(topDown("sequenceDiagram\n  A->>B: graph LR"), null);
+});
+
+test("放進頁面要縮多少", () => {
+  assert.equal(pageScale(400, 300, 600, 850), 1);
+  assert.equal(pageScale(1800, 60, 600, 850), 1 / 3);
+  assert.equal(pageScale(300, 1700, 600, 850), 0.5);
 });
