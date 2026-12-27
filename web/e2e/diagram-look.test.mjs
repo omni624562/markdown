@@ -102,6 +102,44 @@ test("深色模式的圓餅圖：每一塊都不是接近黑色，彼此顏色�
   await context.close();
 });
 
+test("甘特圖的日期：預覽窄的時候只寫月日、不重疊；預覽變寬就重畫成完整的日期", async () => {
+  const { page, context, errors } = await open();
+  await setText(
+    page,
+    fence("gantt", "  title 產品時程", "  dateFormat YYYY-MM-DD", "  section 設計", "  示意圖 :a1, 2026-01-05, 5d", "  section 開發", "  前端 :after a1, 10d", "  後端 :2026-01-08, 12d").join("\n"),
+  );
+  await page.click('button[data-view="split"]');
+  const axis = () =>
+    page.evaluate(() => {
+      const svg = document.querySelector("#preview figure.mermaid-diagram > svg");
+      if (!svg) return null;
+      const dates = [...svg.querySelectorAll(".tick text")].map((x) => ({ text: x.textContent, box: x.getBoundingClientRect(), size: parseFloat(getComputedStyle(x).fontSize) }));
+      dates.sort((a, b) => a.box.left - b.box.left);
+      let overlap = 0;
+      for (let i = 1; i < dates.length; i++) if (dates[i].box.left < dates[i - 1].box.right + 2) overlap++;
+      return { texts: dates.map((d) => d.text), overlap, size: dates[0]?.size, width: svg.viewBox.baseVal.width, host: svg.parentElement.getBoundingClientRect().width };
+    });
+  await page.waitForFunction(() => document.querySelector("#preview figure.mermaid-diagram > svg .tick text"), null, { timeout: 30000 });
+  const narrow = await axis();
+  assert.ok(narrow.host < 600, JSON.stringify(narrow));
+  assert.ok(narrow.texts.length >= 4 && narrow.texts.every((x) => /^\d\d-\d\d$/.test(x)), `窄的時候只寫月日：${narrow.texts.join("、")}`);
+  assert.equal(narrow.overlap, 0, "日期不重疊");
+  assert.ok(narrow.size >= 12, `日期的字只有 ${narrow.size}px`);
+
+  // 只看預覽：變寬了，圖照新的寬度重畫，放得下完整的日期。
+  await page.click('button[data-view="preview"]');
+  await page.waitForFunction(() => /^\d{4}-\d\d-\d\d$/.test(document.querySelector("#preview figure.mermaid-diagram > svg .tick text")?.textContent ?? ""), null, { timeout: 15000 });
+  const wide = await axis();
+  assert.ok(wide.width > narrow.width + 200, JSON.stringify({ narrow: narrow.width, wide: wide.width }));
+  assert.equal(wide.overlap, 0, "完整的日期也不重疊");
+  // 重畫之後工具列還在，點圖還是放大現在這張。
+  assert.equal(await page.locator("#preview figure.mermaid-diagram .diagram-tools").count(), 1);
+
+  // 圖裡自己寫了日期格式的照圖裡的。
+  await page.click('button[data-view="split"]');
+  await setText(page, fence("gantt", "  dateFormat YYYY-MM-DD", "  axisFormat %d", "  section 設計", "  示意圖 :a1, 2026-01-05, 5d").join("\n"));
+  await page.waitForFunction(() => /^\d\d$/.test(document.querySelector("#preview figure.mermaid-diagram > svg .tick text")?.textContent ?? ""), null, { timeout: 15000 });
+
 test("深色模式的心智圖：分支的顏色不是接近黑色，各分支顏色不同", async () => {
   const { page, context, errors } = await open();
   await page.emulateMedia({ colorScheme: "dark" });
