@@ -338,7 +338,8 @@ export class FileTree {
     // 還沒畫過這個專案：先照記得的畫出來（不用等磁碟、遠端主機），下面實際列出的到了再換上。
     const known = this.#handlers.known;
     if (known?.(root) && this.#shown !== root) {
-      await this.#fill(this.#el, root, 0, async (dir) => known(dir) ?? []);
+      // 記得的畫不出來也沒關係：下面照實際列出的畫。
+      await this.#fill(this.#el, root, 0, async (dir) => known(dir) ?? []).catch(() => {});
       if (this.#root?.path !== root) return;
       this.#shown = root;
       this.#markActive();

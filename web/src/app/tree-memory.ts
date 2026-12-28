@@ -41,7 +41,10 @@ const rootPath = () => app.workspaceRoot?.path ?? null;
 /** 上次列出的 `dir`（目前這個專案的）；沒記過是 null。 */
 export function knownListing(dir: string): Entry[] | null {
   const root = rootPath();
-  return (root && load().find((p) => p.root === root)?.dirs[dir]) || null;
+  const list: unknown = root ? load().find((p) => p.root === root)?.dirs[dir] : null;
+  // 存壞了、或別的版本存的格式不一樣：當成沒記過（照常列出資料夾）。
+  if (!Array.isArray(list) || !list.every((e) => e && typeof e.name === "string" && typeof e.path === "string" && typeof e.isDir === "boolean")) return null;
+  return list as Entry[];
 }
 
 /** 列出資料夾，並記下來。 */
