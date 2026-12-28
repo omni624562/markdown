@@ -7,11 +7,19 @@ import { app } from "./context.ts";
 
 const name = (key: string) => `known:${app.ado?.account?.url ?? ""}|${key}`;
 
-/** 上次記下的；沒有（或壞了）是 undefined。 */
-export function recall<T>(key: string): T | undefined {
+/** 字串的陣列（存下來的內容拿來用之前檢查用）。 */
+export const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
+
+/**
+ * 上次記下的；沒有是 undefined。`ok` 檢查格式：存壞了、或別的版本存的格式不一樣（`ok` 說不對、或檢查時出錯）
+ * 也當成沒有——照常等伺服器，不要讓畫面壞掉。
+ */
+export function recall<T>(key: string, ok: (value: T) => boolean): T | undefined {
   try {
     const raw = storage.load(name(key));
-    return raw === null ? undefined : (JSON.parse(raw) as T);
+    if (raw === null) return undefined;
+    const value = JSON.parse(raw) as T;
+    return value && typeof value === "object" && ok(value) ? value : undefined;
   } catch {
     return undefined;
   }

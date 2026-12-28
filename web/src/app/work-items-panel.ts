@@ -36,7 +36,7 @@ import {
 } from "../work-item-filter.ts";
 import { markOf } from "../workitem-seen.ts";
 import { peekWorkItem } from "./ado-links.ts";
-import { keep, recall } from "./last-known.ts";
+import { keep, recall, strings } from "./last-known.ts";
 import { pingAdo } from "./ado-status.ts";
 import { forgetListCopies, keepFreshness, withOfflineCopy } from "./offline-copies.ts";
 import { collapsedWikis, selectedWikis } from "./favorite-lists.ts";
@@ -357,7 +357,10 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
     };
     // 上次讀到的先用（選單馬上有選項、目前的 Sprint 馬上套用），讀到新的、有變才換。
     const key = `sprints:${only}:${app.settings.value.adoDefaultTeam ?? ""}`;
-    const old = recall<{ team: string | null; list: AdoTeamIteration[] }>(key);
+    const old = recall<{ team: string | null; list: AdoTeamIteration[] }>(
+      key,
+      (v) => (v.team === null || typeof v.team === "string") && Array.isArray(v.list) && v.list.every((s) => s && strings([s.id, s.name, s.path]) && typeof s.current === "boolean"),
+    );
     if (old) show(old);
     else {
       sprintLoading = true;
@@ -440,7 +443,7 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
         if (keys.length) refreshStates();
     };
     // 上次讀到的先用，讀到新的、有變才換。
-    const old = wanted.map((k) => recall<Scope>(`scope:${k}`));
+    const old = wanted.map((k) => recall<Scope>(`scope:${k}`, (v) => strings(v.areas) && strings(v.people) && okStateSets(v.stateSets)));
     const known = old.every((s) => !!s);
     if (known) show(old as Scope[]);
     void Promise.all(wanted.map(scopeOf))
@@ -450,6 +453,11 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
       })
       .catch(() => {});
   };
+  /** 存下來的狀態清單格式對不對（沒有也算對）。 */
+  function okStateSets(v: unknown): boolean {
+    if (v === undefined) return true;
+    return Array.isArray(v) && v.every((k) => k && strings([k.project, k.kind]) && Array.isArray(k.states) && k.states.every((s: unknown) => !!s && typeof s === "object" && typeof (s as { name?: unknown }).name === "string"));
+  }
   let loaded = false;
   app.loadWorkItemFilterOptions = () => {
     if (loaded || !desktop) return;
@@ -464,7 +472,7 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
       project.setOptions(pairs(projects));
     };
     // 上次讀到的先用；沒有才在選單裡寫「讀取中…」。沒讀到寫出來並給「重試」（不然只有一個「全部」）。
-    const old = recall<Filters>("filters");
+    const old = recall<Filters>("filters", (v) => strings(v.projects) && strings(v.kinds) && okStateSets(v.stateSets));
     if (old) show(old);
     else for (const pick of [kind, project]) pick.setPending(t("讀取中…"));
     void desktop
