@@ -240,6 +240,45 @@ pub async fn dropped_file(
     Ok(Some(opened))
 }
 
+/// 把拖進來的第 `index` 個檔案或資料夾複製到專案的 `dir` 資料夾裡（拖到檔案樹上），回傳新路徑；
+/// 同名時加編號，不覆寫。這個平台沒有這個機制時回傳 `None`。
+#[tauri::command]
+pub async fn dropped_copy(
+    app: AppHandle,
+    dropped: State<'_, Dropped>,
+    id: String,
+    index: usize,
+    dir: String,
+) -> Result<Option<String>, String> {
+    if !cfg!(windows) || !valid_id(&id) {
+        return Ok(None);
+    }
+    let mut found = None;
+    for _ in 0..40 {
+        if let Some(path) = dropped.get(&id, index) {
+            found = Some(path);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let path = match found {
+        Some(Ok(path)) => path,
+        Some(Err(note)) => return Err(tr!("WebView2 沒有交出檔案的路徑（{note}）", note = note)),
+        None => {
+            return Err(tr!(
+                "沒有收到 WebView2 送來的檔案（{state}）",
+                state = listen_state()
+            ))
+        }
+    };
+    crate::io::blocking(move || {
+        let root = app.state::<crate::workspace::Workspace>().require_root()?;
+        crate::workspace::copy_into(&root, &path, std::path::Path::new(&dir))
+            .map(|to| Some(to.to_string_lossy().into_owned()))
+    })
+    .await
+}
+
 /// 拖進來的第 `index` 個檔案是 PDF 或 Office 文件、郵件時，回傳它的路徑給分頁檢視（並記成開過的檔案，
 /// 分頁才讀得到）；不是這些類型、或這個平台拿不到路徑時回傳 `None`，前端照原本的方式處理。
 #[tauri::command]

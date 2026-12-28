@@ -966,6 +966,116 @@ fn move_in(root: &Path, path: &Path, dir: &Path) -> Result<(PathBuf, PathBuf), S
     Ok((from, to))
 }
 
+/// 一次拖進來最多複製幾個項目（資料夾裡的每個檔案、資料夾都算）。
+const MAX_COPIED: usize = 5000;
+
+/// 把檔案或資料夾 `src`（通常在專案外面）複製到工作區 `root` 的 `dir` 資料夾裡（從電腦拖進檔案樹）。
+/// 名稱已經有人用時加上編號（`筆記 2.md`），不覆寫既有的檔案。資料夾連裡面的東西一起複製，
+/// 但 `.git` 與符號連結不複製。回傳新路徑。
+pub(crate) fn copy_into(root: &Path, src: &Path, dir: &Path) -> Result<PathBuf, String> {
+    let dest = resolve_inside(root, dir)?;
+    let real_dest = real_inside(root, dir)?;
+    // 寫法和實際位置都要看（和移動一樣）。
+    if in_git_dir(&dest) || in_git_dir(&real_dest) {
+        return Err(git_locked());
+    }
+    if !fs::metadata(&dest).is_ok_and(|m| m.is_dir()) {
+        return Err(tr!("只能複製到資料夾裡"));
+    }
+    let name = src.file_name().ok_or_else(|| tr!("路徑無效"))?;
+    if is_git_name(name) {
+        return Err(git_locked());
+    }
+    let unreadable = |e: &std::io::Error| {
+        crate::io::describe(e, &tr!("無法讀取「{name}」", name = display_name(src)))
+    };
+    let is_dir = fs::metadata(src).map_err(|e| unreadable(&e))?.is_dir();
+    if is_dir {
+        let real_src = dunce::canonicalize(src).map_err(|e| unreadable(&e))?;
+        if real_dest.starts_with(&real_src) {
+            return Err(tr!("不能把資料夾複製到它自己裡面"));
+        }
+        let mut count = 0;
+        count_entries(src, &mut count).map_err(|e| unreadable(&e))?;
+        if count > MAX_COPIED {
+            return Err(tr!(
+                "「{name}」裡的項目超過 {max} 個，請用檔案總管複製",
+                name = display_name(src),
+                max = MAX_COPIED
+            ));
+        }
+    }
+    let target = dest.join(free_name(&dest, &name.to_string_lossy(), is_dir)?);
+    if is_dir {
+        copy_dir(src, &target)
+    } else {
+        fs::copy(src, &target).map(|_| ())
+    }
+    .map_err(|e| crate::io::describe(&e, &tr!("無法複製「{name}」", name = display_name(src))))?;
+    Ok(target)
+}
+
+/// `dir` 裡還沒人用的名稱：`name` 本身，已經有了就加編號（`筆記 2.md`、`圖片 2`）。
+fn free_name(dir: &Path, name: &str, is_dir: bool) -> Result<String, String> {
+    let (stem, ext) = match name.rfind('.') {
+        Some(dot) if !is_dir && dot > 0 => name.split_at(dot),
+        _ => (name, ""),
+    };
+    for n in 1..=99 {
+        let candidate = if n == 1 {
+            name.to_string()
+        } else {
+            format!("{stem} {n}{ext}")
+        };
+        if !dir.join(&candidate).exists() {
+            return Ok(candidate);
+        }
+    }
+    Err(tr!("「{name}」已經存在", name = name))
+}
+
+/// 要複製的項目：不是符號連結，也不叫 `.git`。
+fn copied(entry: &fs::DirEntry) -> std::io::Result<Option<fs::FileType>> {
+    let kind = entry.file_type()?;
+    Ok((!kind.is_symlink() && !is_git_name(&entry.file_name())).then_some(kind))
+}
+
+/// 數 `dir` 裡要複製的項目，超過上限就不再往下數。
+fn count_entries(dir: &Path, count: &mut usize) -> std::io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let Some(kind) = copied(&entry)? else {
+            continue;
+        };
+        *count += 1;
+        if *count > MAX_COPIED {
+            return Ok(());
+        }
+        if kind.is_dir() {
+            count_entries(&entry.path(), count)?;
+        }
+    }
+    Ok(())
+}
+
+/// 把資料夾 `from` 連裡面的東西複製成 `to`（`to` 還不存在）。
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let Some(kind) = copied(&entry)? else {
+            continue;
+        };
+        let target = to.join(entry.file_name());
+        if kind.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
 /// 移到資源回收筒（可以從回收筒還原）。`.git` 和裡面的東西不行（見 [`check_entry`]）。
 #[tauri::command]
 pub async fn trash_entry(app: AppHandle, path: String) -> Result<(), String> {
@@ -1980,6 +2090,52 @@ mod tests {
         }
         assert!(dir.join(".git").join("config").exists());
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn dropped_files_are_copied_into_the_project() {
+        let dir = temp_ws("copy-into");
+        let outside = temp_ws("copy-from");
+        fs::create_dir_all(dir.join("docs")).unwrap();
+        fs::create_dir_all(dir.join(".git")).unwrap();
+        fs::write(outside.join("筆記.md"), "# 筆記").unwrap();
+        fs::create_dir_all(outside.join("圖片/小圖")).unwrap();
+        fs::create_dir_all(outside.join("圖片/.git")).unwrap();
+        fs::write(outside.join("圖片/a.png"), "a").unwrap();
+        fs::write(outside.join("圖片/小圖/b.png"), "b").unwrap();
+        fs::write(outside.join("圖片/.git/config"), "x").unwrap();
+
+        // 檔案：複製到指定的資料夾，原本的還在。
+        let to = copy_into(&dir, &outside.join("筆記.md"), &dir.join("docs")).unwrap();
+        assert_eq!(to, dir.join("docs").join("筆記.md"));
+        assert_eq!(fs::read_to_string(&to).unwrap(), "# 筆記");
+        assert!(outside.join("筆記.md").exists());
+        // 同名：加編號，不覆寫。
+        fs::write(outside.join("筆記.md"), "# 新的").unwrap();
+        let again = copy_into(&dir, &outside.join("筆記.md"), &dir.join("docs")).unwrap();
+        assert_eq!(again, dir.join("docs").join("筆記 2.md"));
+        assert_eq!(fs::read_to_string(&to).unwrap(), "# 筆記");
+        // 資料夾：連裡面的一起複製，`.git` 不複製。
+        let folder = copy_into(&dir, &outside.join("圖片"), &dir).unwrap();
+        assert_eq!(folder, dir.join("圖片"));
+        assert!(folder.join("a.png").exists());
+        assert!(folder.join("小圖").join("b.png").exists());
+        assert!(!folder.join(".git").exists());
+        assert_eq!(
+            copy_into(&dir, &outside.join("圖片"), &dir).unwrap(),
+            dir.join("圖片 2")
+        );
+        // 不能複製到專案外面、`.git` 裡，也不能把資料夾複製到它自己裡面。
+        assert!(copy_into(&dir, &outside.join("筆記.md"), &outside).is_err());
+        assert_eq!(
+            copy_into(&dir, &outside.join("筆記.md"), &dir.join(".git")),
+            Err(git_locked())
+        );
+        assert!(copy_into(&dir, &dir.join("docs"), &dir.join("docs")).is_err());
+        assert!(copy_into(&dir, &dir, &dir.join("docs")).is_err());
+        assert!(copy_into(&dir, &outside.join("沒有.md"), &dir).is_err());
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&outside);
     }
 
     #[test]

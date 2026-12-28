@@ -196,6 +196,7 @@ mod tests {
         "reopen_file",
         "dropped_file",
         "dropped_view_path",
+        "dropped_copy",
         "project_default_parent",
         "pick_project_parent",
         "create_project",

@@ -20,6 +20,13 @@ pub static EN: &[(&str, &str)] = &[
     ("不能移動專案資料夾本身", "You can't move the project folder itself."),
     ("只能移到資料夾裡", "You can only move it into a folder."),
     ("不能把資料夾移到它自己裡面", "You can't move a folder into itself."),
+    ("只能複製到資料夾裡", "You can only copy it into a folder."),
+    ("不能把資料夾複製到它自己裡面", "You can't copy a folder into itself."),
+    ("無法複製「{name}」", "Can't copy “{name}”"),
+    (
+        "「{name}」裡的項目超過 {max} 個，請用檔案總管複製",
+        "“{name}” holds more than {max} items; copy it with File Explorer instead.",
+    ),
     ("無法移動", "Couldn't move it"),
     ("不能刪除專案資料夾本身", "You can't delete the project folder itself."),
     (
