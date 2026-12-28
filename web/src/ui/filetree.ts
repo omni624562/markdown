@@ -13,6 +13,8 @@ export interface FileTreeHandlers {
   list(dir: string): Promise<Entry[]>;
   open(path: string): void;
   action(action: TreeAction, entry: Entry): void;
+  /** 上次列出的 `dir`（記得的話）：打開專案時先照這個畫，實際列出的到了再換上。 */
+  known?(dir: string): Entry[] | null;
   /** 展開或收合了資料夾（記住每個專案展開到哪裡）。 */
   expandedChanged?(): void;
   /** 是不是遠端資料夾（SSH、WebDAV）：可以上傳、下載，不能在檔案總管中顯示。 */
@@ -58,6 +60,8 @@ export class FileTree {
   #changedDirs = new Set<string>();
   /** 正在樹裡拖曳的檔案或資料夾（拖到另一個資料夾就移動）。 */
   #dragging: Entry | null = null;
+  /** 已經畫出內容的專案（照記得的或實際列出的）。 */
+  #shown: string | null = null;
 
   constructor(el: HTMLElement, handlers: FileTreeHandlers) {
     this.#el = el;
@@ -326,17 +330,30 @@ export class FileTree {
 
   async #renderAll(): Promise<void> {
     if (!this.#root) {
+      this.#shown = null;
       this.#el.replaceChildren();
       return;
     }
-    await this.#fill(this.#el, this.#root.path, 0);
+    const root = this.#root.path;
+    // 還沒畫過這個專案：先照記得的畫出來（不用等磁碟、遠端主機），下面實際列出的到了再換上。
+    const known = this.#handlers.known;
+    if (known?.(root) && this.#shown !== root) {
+      await this.#fill(this.#el, root, 0, async (dir) => known(dir) ?? []);
+      if (this.#root?.path !== root) return;
+      this.#shown = root;
+      this.#markActive();
+    }
+    await this.#fill(this.#el, root, 0);
+    if (this.#root?.path !== root) return;
+    this.#shown = root;
     this.#markActive();
   }
 
-  async #fill(container: HTMLElement, dir: string, level: number): Promise<void> {
+  /** 列出 `dir` 放進 `container`；展開的子資料夾一起列（同時送出，不一個等一個），都到了才換上。 */
+  async #fill(container: HTMLElement, dir: string, level: number, list: (dir: string) => Promise<Entry[]> = this.#handlers.list): Promise<void> {
     let entries: Entry[];
     try {
-      entries = await this.#handlers.list(dir);
+      entries = await list(dir);
     } catch (e) {
       const err = document.createElement("p");
       err.className = "tree-empty";
@@ -345,6 +362,7 @@ export class FileTree {
       return;
     }
     const items: HTMLElement[] = [];
+    const inner: Promise<void>[] = [];
     for (const entry of entries) {
       const item = document.createElement("div");
       item.role = "none";
@@ -353,10 +371,11 @@ export class FileTree {
       if (entry.isDir && this.#expanded.has(entry.path)) {
         const group = this.#group(entry.path, level + 1);
         item.append(group);
-        await this.#fill(group, entry.path, level + 1);
+        inner.push(this.#fill(group, entry.path, level + 1, list));
       }
       items.push(item);
     }
+    await Promise.all(inner);
     if (!entries.length) {
       const empty = document.createElement("p");
       const root = container === this.#el;
