@@ -1305,15 +1305,29 @@ function draw(body: HTMLElement): void {
   };
 
   // 有暫存：先顯示（不用等伺服器），下面照常讀，讀到再換上（捲動位置不變）。
-  const cache = cachedLoaded();
   syncNote = null;
-  if (cache) {
-    loaded = cache.loaded;
-    savedAt = cache.savedAt;
-    scope = { project: loaded.project, team: loaded.team, areas: loaded.areas, sprints: loaded.sprints, sprint: loaded.sprint };
-    syncNote = { text: t("更新中…"), error: false };
-    render();
-  }
+  const cache = (() => {
+    try {
+      const c = cachedLoaded();
+      if (!c) return null;
+      loaded = c.loaded;
+      savedAt = c.savedAt;
+      scope = { project: loaded.project, team: loaded.team, areas: loaded.areas, sprints: loaded.sprints, sprint: loaded.sprint };
+      syncNote = { text: t("更新中…"), error: false };
+      render();
+      return c;
+    } catch {
+      // 暫存的內容不能用（存壞了、或別的版本存的格式不一樣）：丟掉，當成沒有暫存，照常向伺服器讀。
+      memo = [];
+      storage.remove(CACHE_KEY);
+      loaded = null;
+      scope = null;
+      savedAt = Date.now();
+      syncNote = null;
+      page.replaceChildren(el("p", "sr-note-line", t("讀取中…")));
+      return null;
+    }
+  })();
   // 有暫存時工作項目馬上開始讀（照暫存的 Sprint、區域），不用等團隊和 Sprint 清單先回來。
   const early = cache ? fetchItems() : null;
 

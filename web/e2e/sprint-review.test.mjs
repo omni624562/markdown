@@ -954,3 +954,35 @@ test("Sprint 進度：看過的 Sprint 換回去馬上有內容（不等伺服�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("Sprint 進度：存下來的暫存壞了（不是 JSON、缺欄位、格式不對）也照常打開，照伺服器的顯示", async () => {
+  const { page, context, errors, notice, view } = await openReview();
+  await notice.locator(".notif-open").click();
+  await view.getByText("串接付款服務").waitFor();
+  const good = await page.evaluate(() => localStorage.getItem("md-editor:sprint-review-cache"));
+  assert.ok(good, "有記下來");
+  const damage = [
+    () => "{不是 JSON",
+    () => JSON.stringify("字串"),
+    (c) => JSON.stringify([{ ...c, loaded: { ...c.loaded, data: {} } }]),
+    (c) => JSON.stringify([{ ...c, loaded: { ...c.loaded, data: { ...c.loaded.data, items: [null, 5, {}] } } }]),
+    (c) => JSON.stringify([{ ...c, loaded: { ...c.loaded, data: { ...c.loaded.data, items: "x", links: 3 } } }]),
+    (c) => JSON.stringify([{ ...c, loaded: { ...c.loaded, sprints: undefined } }]),
+    (c) => JSON.stringify([{ ...c, loaded: { ...c.loaded, sprint: null } }]),
+    (c) => JSON.stringify([{ ...c, loaded: { ...c.loaded, sprints: [null], areas: "x" } }]),
+    (c) => JSON.stringify([null, 3, { sig: c.sig, areas: [], loaded: { data: 1 } }]),
+  ];
+  for (const make of damage) {
+    const value = make(JSON.parse(good)[0]);
+    await page.evaluate((value) => localStorage.setItem("md-editor:sprint-review-cache", value), value);
+    await page.reload();
+    await page.waitForSelector(".cm-editor .cm-content");
+    await page.locator("#top-notifications").click();
+    await notice.waitFor();
+    await notice.locator(".notif-open").click();
+    await view.getByText("串接付款服務").waitFor({ timeout: 8000 }).catch(() => assert.fail(`打不開：${value.slice(0, 300)}`));
+    await page.waitForFunction(() => /更新於/.test(document.querySelector(".sr-sync")?.textContent ?? ""), null, { timeout: 8000 }).catch(() => assert.fail(`沒有換上伺服器的：${value.slice(0, 300)}`));
+    assert.deepEqual(errors, [], value.slice(0, 300));
+  }
+  await context.close();
+});
