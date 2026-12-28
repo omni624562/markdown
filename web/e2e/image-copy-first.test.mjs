@@ -1,0 +1,92 @@
+/**
+ * 工作項目裡的圖片：看過的不用等伺服器。貼在說明、留言裡的圖和附件（網址是伺服器給的識別碼，內容不會變）
+ * 有存下來的副本就直接用、不再下載；其他會變的圖先顯示副本，讀到伺服器上的再換上。
+ * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { calls, open } from "./helpers.mjs";
+
+const OLD = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+const NEW = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+const FIXED = "https://ado.test/c/_apis/wit/attachments/11111111-2222-3333-4444-555555555555?fileName=screen.png";
+const LIVE = "https://ado.test/c/Contoso/_apis/git/repositories/docs/items?path=/logo.png";
+const detail = (src) => ({
+  id: 42,
+  title: "修正登入",
+  state: "Active",
+  kind: "Task",
+  project: "產品",
+  assignedTo: "王小明",
+  changed: "2026-10-30T00:00:00Z",
+  priority: 2,
+  webUrl: "https://ado.test/c/產品/_workitems/edit/42",
+  createdBy: "王小明",
+  area: "產品",
+  iteration: "產品",
+  tags: [],
+  description: `<p>畫面如下</p><p><img src="${src}" alt="畫面"></p>`,
+  details: null,
+  rev: 3,
+  relations: [],
+  attachments: [],
+  comments: [],
+});
+const ACCOUNT = { url: "https://ado.test/c", name: "王小明" };
+
+async function openItem(page) {
+  await page.keyboard.press("Control+P");
+  await page.locator("dialog[open] input").first().fill("#42");
+  await page.locator("dialog[open] [role=option]").first().waitFor();
+  await page.keyboard.press("Enter");
+}
+const src = (page) => page.locator('.issue-pane img[alt="畫面"]').first().getAttribute("src");
+const until = async (read, want) => {
+  const deadline = Date.now() + 5000;
+  let got = await read();
+  while (got !== want && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 50));
+    got = await read();
+  }
+  return got;
+};
+
+test("貼在工作項目裡的圖（內容不會變）：有副本就直接用，不再向伺服器下載", async () => {
+  const { page, context, errors } = await open({
+    desktop: { ado_account: ACCOUNT, ado_work_item: detail(FIXED), offline_get: { $by: "key", values: { [`ado-img:${FIXED}`]: OLD } }, ado_image: { $delay: 3000, value: NEW } },
+  });
+  await openItem(page);
+  assert.equal(await until(() => src(page), OLD), OLD);
+  await page.waitForTimeout(300);
+  assert.equal((await calls(page)).filter((c) => c.cmd === "ado_image").length, 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("沒有副本：照舊向伺服器讀，並存一份", async () => {
+  const { page, context, errors } = await open({ desktop: { ado_account: ACCOUNT, ado_work_item: detail(FIXED), ado_image: NEW } });
+  await openItem(page);
+  assert.equal(await until(() => src(page), NEW), NEW);
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "offline_put" && String(c.args.key).startsWith("ado-img:")));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("會變的圖：先顯示副本，伺服器回應後換上新的；讀不到時副本留著", async () => {
+  const desktop = { ado_account: ACCOUNT, ado_work_item: detail(LIVE), offline_get: { $by: "key", values: { [`ado-img:${LIVE}`]: OLD } } };
+  const slow = await open({ desktop: { ...desktop, ado_image: { $delay: 1500, value: NEW } } });
+  await openItem(slow.page);
+  assert.equal(await until(() => src(slow.page), OLD), OLD);
+  assert.equal(await until(() => src(slow.page), NEW), NEW);
+  assert.deepEqual(slow.errors, []);
+  await slow.context.close();
+
+  const down = await open({ desktop: { ...desktop, ado_image: { $error: "連不上伺服器" } } });
+  await openItem(down.page);
+  assert.equal(await until(() => src(down.page), OLD), OLD);
+  await down.page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_image"));
+  await down.page.waitForTimeout(200);
+  assert.equal(await src(down.page), OLD);
+  assert.deepEqual(down.errors, []);
+  await down.context.close();
+});

@@ -34,12 +34,62 @@ export const offlineRefs = new Map<string, OfflineRef>();
 /** 這次執行已經存過的圖片（同一張不重複寫入）。 */
 const savedImages = new Set<string>();
 
-/** 讀圖片並存一份離線副本；讀不到時改用副本。 */
-export async function offlineImage(key: string, fetch: () => Promise<string>): Promise<string> {
+/** 這次執行讀過的圖片（切換分頁、重畫時不用再讀）：只留最近的，總大小有上限。 */
+const shownImages = new Map<string, string>();
+const SHOWN_MAX = 150;
+const SHOWN_CHARS = 48 * 1024 * 1024;
+let shownChars = 0;
+function noteShown(key: string, url: string): void {
+  shownChars -= shownImages.get(key)?.length ?? 0;
+  shownImages.delete(key);
+  shownImages.set(key, url);
+  shownChars += url.length;
+  while (shownImages.size > SHOWN_MAX || (shownChars > SHOWN_CHARS && shownImages.size > 1)) {
+    const oldest = shownImages.keys().next().value!;
+    shownChars -= shownImages.get(oldest)!.length;
+    shownImages.delete(oldest);
+  }
+}
+
+/** 副本是可以直接顯示的圖片（SVG 不行：可以夾帶指令碼）。 */
+const usable = (copy: string | null | undefined): copy is string => !!copy && /^data:image\/(?!svg)/i.test(copy);
+
+/**
+ * 內容不會變的圖片：工作項目、留言裡貼的圖和附件，網址裡是伺服器給的一組識別碼（換了圖就是另一個網址）。
+ * 這種圖有副本就直接用，不用再問伺服器。
+ */
+const fixedImage = (key: string) => /^ado-img:.*\/_apis\/wit\/attachments\/[0-9a-f]{8}-[0-9a-f-]{27}/i.test(key);
+
+/**
+ * 讀圖片並存一份離線副本；讀不到時改用副本。
+ *
+ * 看過的圖不用等伺服器：內容不會變的（見 `fixedImage`）有副本就直接回傳；會變的（Wiki 儲存庫裡的圖）
+ * 先把副本交給 `early` 顯示，再回傳伺服器上最新的。
+ */
+export async function offlineImage(key: string, fetch: () => Promise<string>, early?: (url: string) => void): Promise<string> {
   const page = app.issueKey;
+  const kept = !!page && isKept(page);
+  const fixed = fixedImage(key);
+  let copy: string | null = shownImages.get(key) ?? null;
+  if (!copy && desktop && (fixed || early)) {
+    const saved = await desktop.offlineGet(key).catch(() => null);
+    if (usable(saved)) copy = saved;
+  }
+  if (copy) {
+    noteShown(key, copy);
+    if (fixed) {
+      // 這一頁保留離線：圖片的副本也要算在裡面（放到不會自動刪掉的那一區）。
+      if (kept && !keptPages.some((p) => p.key === page && p.images.includes(key))) {
+        void desktop?.offlinePut(key, copy, true).catch(() => {});
+        saveKept(addImage(keptPages, page, key));
+      }
+      return copy;
+    }
+    early?.(copy);
+  }
   try {
     const url = await fetch();
-    const kept = !!page && isKept(page);
+    noteShown(key, url);
     if (desktop && !savedImages.has(key)) {
       savedImages.add(key);
       void desktop.offlinePut(key, url, kept).catch(() => savedImages.delete(key));
@@ -47,8 +97,9 @@ export async function offlineImage(key: string, fetch: () => Promise<string>): P
     if (kept) saveKept(addImage(keptPages, page, key));
     return url;
   } catch (e) {
-    const copy = await desktop?.offlineGet(key).catch(() => null);
-    if (copy && /^data:image\/(?!svg)/i.test(copy)) return copy;
+    if (copy) return copy;
+    const saved = await desktop?.offlineGet(key).catch(() => null);
+    if (usable(saved)) return saved;
     throw e;
   }
 }
