@@ -93,6 +93,7 @@ import { NOT_CONNECTED, canRenameFile, closeProject, fileSaved, openPath, openRe
 import { saveWikiPage } from "./app/ado-files.ts";
 import { saveAttachmentDoc } from "./app/attachment-edit.ts";
 import { assistantInline } from "./app/assistant-inline.ts";
+import { setupExternalLinkMarks } from "./app/external-links.ts";
 import { followLink } from "./app/follow-link.ts";
 import { guidePlugin, isGuide, leftGuide } from "./app/guide.ts";
 import { markdownFiles, openWiki, wikiExists } from "./app/wiki-links.ts";
@@ -2564,6 +2565,7 @@ window.setTimeout(() => showActivityLabels(firstLaunch), 800);
 setTimeout(() => dropOrphanDrafts(), 10_000);
 
 if (desktop) void startDesktop(desktop).catch(reportError);
+setupExternalLinkMarks();
 
 function docPath(doc: Doc): string | null {
   return doc === active ? (cur.fileHandle?.path ?? doc.path) : doc.path;
