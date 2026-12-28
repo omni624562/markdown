@@ -90,3 +90,29 @@ test("會變的圖：先顯示副本，伺服器回應後換上新的；讀不�
   assert.deepEqual(down.errors, []);
   await down.context.close();
 });
+
+// 被截斷的副本：長度不是 4 的倍數、少了檔尾、Base64 裡有不該有的字。
+const CUT = [OLD.slice(0, -7), OLD.slice(0, -12), OLD.slice(0, 60) + "!!!!" + OLD.slice(64), "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD"];
+
+test("副本不完整（被截斷、壞掉）：不拿來用，照常向伺服器讀，讀到的換掉它", async () => {
+  for (const cut of CUT) {
+    const { page, context, errors } = await open({
+      desktop: { ado_account: ACCOUNT, ado_work_item: detail(FIXED), offline_get: { $by: "key", values: { [`ado-img:${FIXED}`]: cut } }, ado_image: NEW },
+    });
+    await openItem(page);
+    assert.equal(await until(() => src(page), NEW), NEW, cut.slice(-20));
+    await page.waitForFunction((want) => window.__fake.calls.some((c) => c.cmd === "offline_put" && String(c.args.key).startsWith("ado-img:") && c.args.value === want), NEW);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test("副本不完整、伺服器也連不上：還是先拿副本頂著（有一部分總比沒有好）", async () => {
+  const cut = CUT[1];
+  const { page, context } = await open({
+    desktop: { ado_account: ACCOUNT, ado_work_item: detail(FIXED), offline_get: { $by: "key", values: { [`ado-img:${FIXED}`]: cut } }, ado_image: { $error: "連不上伺服器" } },
+  });
+  await openItem(page);
+  assert.equal(await until(() => src(page), cut), cut);
+  await context.close();
+});

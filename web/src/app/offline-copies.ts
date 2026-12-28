@@ -60,6 +60,46 @@ const usable = (copy: string | null | undefined): copy is string => !!copy && /^
  */
 const fixedImage = (key: string) => /^ado-img:.*\/_apis\/wit\/attachments\/[0-9a-f]{8}-[0-9a-f-]{27}/i.test(key);
 
+/** Base64 的一小段（長度是 4 的倍數）解成位元組；解不出來是 null。 */
+function bytes(b64: string): number[] | null {
+  try {
+    return [...atob(b64)].map((c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 圖片的副本是不是完整的（沒有被截斷、沒有壞掉）：Base64 的長度與結尾要對，PNG、JPEG、GIF、WebP 再看檔頭與檔尾。
+ * 不完整的副本不拿來代替伺服器上的圖（不然會一直顯示破圖）；連不上伺服器時還是可以拿來頂著用。
+ */
+export function intactImage(copy: string): boolean {
+  const m = /^data:image\/([a-z0-9.+-]+);base64,/i.exec(copy);
+  if (!m) return false;
+  const start = m[0].length;
+  const length = copy.length - start;
+  if (length < 16 || length % 4) return false;
+  // 中間混進不是 Base64 的字（檔案壞了）。
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(copy.slice(start))) return false;
+  const head = bytes(copy.slice(start, start + 16));
+  const tail = bytes(copy.slice(-16));
+  if (!head || !tail) return false;
+  const ends = (...want: number[]) => want.every((b, i) => tail[tail.length - want.length + i] === b);
+  const starts = (...want: number[]) => want.every((b, i) => head[i] === b);
+  const kind = m[1].toLowerCase();
+  if (kind === "png") return starts(0x89, 0x50, 0x4e, 0x47) && ends(0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82);
+  if (kind === "jpeg" || kind === "jpg") return starts(0xff, 0xd8) && ends(0xff, 0xd9);
+  if (kind === "gif") return starts(0x47, 0x49, 0x46, 0x38) && ends(0x3b);
+  if (kind === "webp") {
+    // RIFF 檔頭記著後面有幾個位元組：和實際的長度對得上才是完整的。
+    const padding = copy.endsWith("==") ? 2 : copy.endsWith("=") ? 1 : 0;
+    const size = (length / 4) * 3 - padding;
+    const declared = head[4] + head[5] * 0x100 + head[6] * 0x10000 + head[7] * 0x1000000;
+    return starts(0x52, 0x49, 0x46, 0x46) && declared + 8 === size;
+  }
+  return true;
+}
+
 /**
  * 讀圖片並存一份離線副本；讀不到時改用副本。
  *
@@ -73,7 +113,8 @@ export async function offlineImage(key: string, fetch: () => Promise<string>, ea
   let copy: string | null = shownImages.get(key) ?? null;
   if (!copy && desktop && (fixed || early)) {
     const saved = await desktop.offlineGet(key).catch(() => null);
-    if (usable(saved)) copy = saved;
+    // 不完整的副本（寫到一半、檔案壞了）不用：照常向伺服器讀，讀到會換掉它。
+    if (usable(saved) && intactImage(saved)) copy = saved;
   }
   if (copy) {
     noteShown(key, copy);
