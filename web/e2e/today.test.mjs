@@ -177,3 +177,36 @@ test("今天總覽：先顯示上次讀到的（標「更新中…」），伺�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("今天總覽：存下來的上次結果壞了（不是 JSON、格式不對、缺欄位）也照常打開，照伺服器的顯示", async () => {
+  const server = "https://ado.test/c";
+  const broken = [
+    "{不是 JSON",
+    JSON.stringify("字串"),
+    JSON.stringify({ server, due: "x", mentioned: {}, mine: 5, wiki: "y", sprint: "z" }),
+    JSON.stringify({ server, due: [null, 3], mentioned: [{ id: "不是數字" }], mine: [{}], wiki: [{}, null], sprint: {} }),
+    JSON.stringify({ server, due: [{ id: 1, title: "少了欄位" }], wiki: [{ w: { id: "w1" }, c: null }], sprint: { sprint: null, total: "x" } }),
+  ];
+  const opened = await open({
+    desktop: desktop({ ado_work_items: [MINE], ado_work_items_due: [[TODAY]], ado_work_items_mentioned: [[MENTION]], ado_wikis: [[WIKI]], ado_wiki_recent: [RECENT] }),
+    timezoneId: TZ,
+    now: NOW,
+  });
+  const { page, context, errors } = opened;
+  for (const value of broken) {
+    await page.evaluate((value) => {
+      localStorage.setItem("md-editor:ado-wiki", "w1");
+      localStorage.setItem("md-editor:today-last", value);
+    }, value);
+    await page.reload();
+    await page.waitForSelector(".cm-editor .cm-content");
+    await page.locator("#top-notifications").click();
+    await page.locator("#notif-today").click();
+    const view = page.locator(".today-page");
+    await page.waitForFunction(() => document.querySelector('[data-section="due"] .today-title')?.textContent === "更新憑證", null, { timeout: 8000 }).catch(() => assert.fail(`打不開：${value}`));
+    await page.waitForFunction(() => document.querySelector('[data-section="wiki"] .today-title')?.textContent === "安裝說明");
+    assert.deepEqual(await titles(view, "mentioned"), ["登入頁的錯誤訊息要改"], value);
+    assert.deepEqual(errors, [], value);
+  }
+  await context.close();
+});

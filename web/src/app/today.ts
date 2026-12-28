@@ -57,13 +57,35 @@ const LAST_KEY = "today-last";
 const LAST_MAX = 200;
 let last: (Last & { server: string }) | null = null;
 
+/**
+ * 存的內容只留看起來對的：格式不對的那一區當成沒有（照常等伺服器），
+ * 不要因為存壞了、或別的版本存的格式不一樣，讓「今天」打不開。
+ */
+function usable(saved: Last): Last {
+  const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";
+  const str = (v: unknown) => typeof v === "string";
+  const items = (v: unknown) =>
+    Array.isArray(v) && v.every((w) => obj(w) && typeof w.id === "number" && str(w.title) && str(w.kind) && str(w.state) && str(w.webUrl)) ? (v as AdoWorkItem[]) : undefined;
+  const wiki = (v: unknown) =>
+    Array.isArray(v) && v.every((x) => obj(x) && obj(x.w) && str(x.w.id) && str(x.w.name) && obj(x.c) && str(x.c.path) && str(x.c.date) && str(x.c.change))
+      ? (v as Last["wiki"])
+      : undefined;
+  const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+  const s = saved.sprint as unknown;
+  const sprint =
+    obj(s) && obj(s.sprint) && str(s.sprint.name) && (s.left === null || num(s.left)) && num(s.total) && num(s.done) && num(s.mine) && num(s.open)
+      ? (s as unknown as SprintSnapshot)
+      : undefined;
+  return { due: items(saved.due), mentioned: items(saved.mentioned), mine: items(saved.mine), wiki: wiki(saved.wiki), sprint };
+}
+
 function lastResults(): Last {
   const server = app.ado?.account?.url ?? "";
   if (last?.server === server) return last;
   last = { server };
   try {
     const saved = JSON.parse(storage.load(LAST_KEY) ?? "null") as (Last & { server?: unknown }) | null;
-    if (saved && saved.server === server) last = { ...saved, server };
+    if (saved && saved.server === server) last = { ...usable(saved), server };
   } catch {
     // 存的內容壞了：當成沒有。
   }
