@@ -126,3 +126,54 @@ test("今天總覽：標頭的「內容寬度」三種都有作用", async () =>
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("今天總覽：先顯示上次讀到的（標「更新中…」），伺服器回應後換上新的；讀不到時上次的留著", async () => {
+  const slow = (value) => ({ $delay: 2500, value });
+  const opened = await open({
+    desktop: desktop({
+      ado_work_items: slow(MINE),
+      ado_work_items_due: slow([TODAY]),
+      ado_work_items_mentioned: { $delay: 2500, $error: "連不上伺服器" },
+      ado_wikis: slow([WIKI]),
+      ado_wiki_recent: [RECENT],
+    }),
+    timezoneId: TZ,
+    now: NOW,
+  });
+  const { page, context, errors } = opened;
+  // 上一次打開「今天」時讀到的。
+  await page.evaluate(
+    ([last]) => {
+      localStorage.setItem("md-editor:ado-wiki", "w1");
+      localStorage.setItem("md-editor:today-last", JSON.stringify(last));
+    },
+    [{ server: "https://ado.test/c", due: [OVERDUE], mentioned: [MENTION], mine: [MINE[0]], wiki: [{ w: WIKI, c: { ...RECENT[0], path: "/產品/上次看到的頁面" } }] }],
+  );
+  await page.reload();
+  await page.waitForSelector(".cm-editor .cm-content");
+  await page.locator("#top-notifications").click();
+  await page.locator("#notif-today").click();
+  const view = page.locator(".today-page");
+  // 伺服器還沒回應：每一區都已經有內容，沒有「讀取中…」。
+  await view.locator('[data-section="due"] .today-row').waitFor({ timeout: 1500 });
+  assert.deepEqual(await titles(view, "due"), ["補測試報告"]);
+  assert.deepEqual(await titles(view, "mentioned"), ["登入頁的錯誤訊息要改"]);
+  assert.deepEqual(await titles(view, "mine"), ["整理安裝說明"]);
+  assert.deepEqual(await titles(view, "wiki"), ["上次看到的頁面"]);
+  assert.equal(await view.getByText("讀取中…").count(), 0);
+  for (const id of ["due", "mentioned", "mine", "wiki"]) assert.equal(await view.locator(`[data-section="${id}"] .today-updating`).isVisible(), true, id);
+  // 回應了：換上新的，「更新中…」收起來。
+  await page.waitForFunction(() => document.querySelector('[data-section="due"] .today-title')?.textContent === "更新憑證");
+  await page.waitForFunction(() => document.querySelectorAll('[data-section="mine"] .today-row').length === 2);
+  await page.waitForFunction(() => document.querySelector('[data-section="wiki"] .today-title')?.textContent === "安裝說明");
+  // 讀不到的那一區：上次的留著，上面寫出原因。
+  await view.locator('[data-section="mentioned"] .today-error').waitFor();
+  assert.deepEqual(await titles(view, "mentioned"), ["登入頁的錯誤訊息要改"]);
+  for (const id of ["due", "mentioned", "mine", "wiki"]) assert.equal(await view.locator(`[data-section="${id}"] .today-updating`).isVisible(), false, id);
+  // 這次讀到的記下來，下次先顯示。
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("md-editor:today-last")));
+  assert.deepEqual(saved.due.map((w) => w.id), [101]);
+  assert.deepEqual(saved.mine.map((w) => w.id), [301, 302]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
