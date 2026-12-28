@@ -60,6 +60,32 @@ const usable = (copy: string | null | undefined): copy is string => !!copy && /^
  */
 const fixedImage = (key: string) => /^ado-img:.*\/_apis\/wit\/attachments\/[0-9a-f]{8}-[0-9a-f-]{27}/i.test(key);
 
+/** 圖片副本的檢查碼存在哪個鍵。 */
+const sumKey = (key: string) => `${key}#sum`;
+
+/** 內容的檢查碼（長度加上 FNV-1a）：只用來發現副本和存的時候不一樣，不是防人竄改。 */
+export function checksum(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return `${text.length}:${(h >>> 0).toString(16)}`;
+}
+
+/** 存一份圖片的副本，連同檢查碼（讀回來時對不上就不用）。 */
+async function putImage(key: string, url: string, kept: boolean): Promise<void> {
+  await desktop!.offlinePut(key, url, kept);
+  void desktop!.offlinePut(sumKey(key), checksum(url), kept).catch(() => {});
+}
+
+/**
+ * 讀圖片的副本，並確認是完整的：和存的時候記下的檢查碼一樣；沒有檢查碼的（以前存的）看格式（見 intactImage）。
+ * 不完整的回傳 null（照常向伺服器讀，讀到的會換掉它）。
+ */
+async function intactCopy(key: string): Promise<string | null> {
+  const [saved, sum] = await Promise.all([desktop!.offlineGet(key).catch(() => null), desktop!.offlineGet(sumKey(key)).catch(() => null)]);
+  if (!usable(saved) || !intactImage(saved)) return null;
+  return sum && sum !== checksum(saved) ? null : saved;
+}
+
 /** Base64 的一小段（長度是 4 的倍數）解成位元組；解不出來是 null。 */
 function bytes(b64: string): number[] | null {
   try {
@@ -112,16 +138,15 @@ export async function offlineImage(key: string, fetch: () => Promise<string>, ea
   const fixed = fixedImage(key);
   let copy: string | null = shownImages.get(key) ?? null;
   if (!copy && desktop && (fixed || early)) {
-    const saved = await desktop.offlineGet(key).catch(() => null);
     // 不完整的副本（寫到一半、檔案壞了）不用：照常向伺服器讀，讀到會換掉它。
-    if (usable(saved) && intactImage(saved)) copy = saved;
+    copy = await intactCopy(key);
   }
   if (copy) {
     noteShown(key, copy);
     if (fixed) {
       // 這一頁保留離線：圖片的副本也要算在裡面（放到不會自動刪掉的那一區）。
       if (kept && !keptPages.some((p) => p.key === page && p.images.includes(key))) {
-        void desktop?.offlinePut(key, copy, true).catch(() => {});
+        void putImage(key, copy, true).catch(() => {});
         saveKept(addImage(keptPages, page, key));
       }
       return copy;
@@ -133,7 +158,7 @@ export async function offlineImage(key: string, fetch: () => Promise<string>, ea
     noteShown(key, url);
     if (desktop && !savedImages.has(key)) {
       savedImages.add(key);
-      void desktop.offlinePut(key, url, kept).catch(() => savedImages.delete(key));
+      void putImage(key, url, kept).catch(() => savedImages.delete(key));
     }
     if (kept) saveKept(addImage(keptPages, page, key));
     return url;
@@ -232,7 +257,7 @@ export function initOfflineCopies(): void {
           const old = keptPages.find((p) => p.key === source.key);
           if (old) {
             saveKept(keptPages.filter((p) => p.key !== source.key));
-            for (const key of [`page:${source.key}`, ...old.images]) void desktop!.offlineRelease(key).catch(() => {});
+            for (const key of [`page:${source.key}`, ...old.images, ...old.images.map(sumKey)]) void desktop!.offlineRelease(key).catch(() => {});
             announce(t("已取消保留離線"));
             return;
           }
@@ -245,13 +270,13 @@ export function initOfflineCopies(): void {
             if (!img.src.startsWith("data:")) continue;
             images.push(key);
             savedImages.add(key);
-            void desktop!.offlinePut(key, img.src, true).catch(() => {});
+            void putImage(key, img.src, true).catch(() => {});
           }
           saveKept(keep(keptPages, { key: source.key, title: source.title, label: source.label, ref, images, savedAt: Date.now() }));
           void desktop!.offlinePut(`page:${source.key}`, pageCopy(markdown), true).catch((e: unknown) => {
             // 保留不了（例如保留的副本已經滿了）：取消這一頁的保留，圖片也放回自動存的區域。
             saveKept(keptPages.filter((p) => p.key !== source.key));
-            for (const key of images) void desktop!.offlineRelease(key).catch(() => {});
+            for (const key of [...images, ...images.map(sumKey)]) void desktop!.offlineRelease(key).catch(() => {});
             reportError(e);
           });
           toast(t("已保留離線：沒有網路時也能開啟（指令面板的「{command}」）", { command: commands.title("ado-offline") }));

@@ -116,3 +116,45 @@ test("副本不完整、伺服器也連不上：還是先拿副本頂著（有�
   assert.equal(await until(() => src(page), cut), cut);
   await context.close();
 });
+
+// 和 app/offline-copies.ts 的 checksum 一樣的算法。
+const checksum = (text) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return `${text.length}:${(h >>> 0).toString(16)}`;
+};
+const KEY = `ado-img:${FIXED}`;
+
+test("存副本時連檢查碼一起存", async () => {
+  const { page, context, errors } = await open({ desktop: { ado_account: ACCOUNT, ado_work_item: detail(FIXED), ado_image: NEW } });
+  await openItem(page);
+  assert.equal(await until(() => src(page), NEW), NEW);
+  await page.waitForFunction((key) => window.__fake.calls.some((c) => c.cmd === "offline_put" && c.args.key === key), `${KEY}#sum`);
+  const put = (await calls(page)).find((c) => c.cmd === "offline_put" && c.args.key === `${KEY}#sum`);
+  assert.equal(put.args.value, checksum(NEW));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("副本看起來完整、但內容和存的時候不一樣（檢查碼對不上）：不拿來用，向伺服器讀；對得上的直接用", async () => {
+  // 中間改了一個字：還是合法的 Base64，檔頭檔尾也都對。
+  const altered = OLD.replace("lEQVR42", "lEQVR43");
+  assert.notEqual(altered, OLD);
+  const bad = await open({
+    desktop: { ado_account: ACCOUNT, ado_work_item: detail(FIXED), offline_get: { $by: "key", values: { [KEY]: altered, [`${KEY}#sum`]: checksum(OLD) } }, ado_image: NEW },
+  });
+  await openItem(bad.page);
+  assert.equal(await until(() => src(bad.page), NEW), NEW);
+  assert.deepEqual(bad.errors, []);
+  await bad.context.close();
+
+  const good = await open({
+    desktop: { ado_account: ACCOUNT, ado_work_item: detail(FIXED), offline_get: { $by: "key", values: { [KEY]: OLD, [`${KEY}#sum`]: checksum(OLD) } }, ado_image: { $delay: 3000, value: NEW } },
+  });
+  await openItem(good.page);
+  assert.equal(await until(() => src(good.page), OLD), OLD);
+  await good.page.waitForTimeout(300);
+  assert.equal((await calls(good.page)).filter((c) => c.cmd === "ado_image").length, 0);
+  assert.deepEqual(good.errors, []);
+  await good.context.close();
+});
