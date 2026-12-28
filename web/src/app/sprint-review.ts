@@ -128,36 +128,51 @@ interface Cached {
   loaded: Loaded;
 }
 
-/** 這次執行用的暫存（第一次從 storage 讀；關掉程式再打開也能先顯示）。 */
-let memo: Cached | null | undefined;
+/** 記住最近看過的幾個（不同的 Sprint、不同的區域各算一個）：換回去時不用等伺服器。 */
+const CACHE_KEEP = 6;
+
+/** 這次執行用的暫存，新的在前（第一次從 storage 讀；關掉程式再打開也能先顯示）。 */
+let memo: Cached[] | undefined;
 
 const cacheSig = () => {
   const s = app.settings.value;
   return JSON.stringify([app.ado?.account?.url ?? "", s.adoDefaultProject, s.adoDefaultTeam]);
 };
 
-/** 可以先顯示的暫存：同一個帳號、專案與團隊，同一個 Sprint（沒選時要還是目前的 Sprint）、同樣的區域。 */
-function cachedLoaded(now = new Date()): Cached | null {
+function cachedAll(): Cached[] {
   if (memo === undefined) {
     try {
-      memo = JSON.parse(storage.load(CACHE_KEY) ?? "null") as Cached | null;
+      // 以前只記一個（存的是物件）。
+      const saved = JSON.parse(storage.load(CACHE_KEY) ?? "null") as Cached | Cached[] | null;
+      memo = (Array.isArray(saved) ? saved : saved ? [saved] : []).filter((c) => !!c?.loaded?.data && Array.isArray(c.areas));
     } catch {
-      memo = null;
+      memo = [];
     }
   }
-  const c = memo;
-  if (!c?.loaded?.data || c.sig !== cacheSig()) return null;
-  const l = c.loaded;
-  const sprint = view.sprint ?? currentSprint(l.sprints, now)?.path;
-  if (l.sprint.path !== sprint) return null;
-  const areas = chosenAreas(l.project, l.areas);
-  return areas.length === c.areas.length && areas.every((a) => c.areas.includes(a)) ? c : null;
+  return memo;
+}
+
+const sameAreas = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+
+/** 可以先顯示的暫存：同一個帳號、專案與團隊，同一個 Sprint（沒選時要還是目前的 Sprint）、同樣的區域。 */
+function cachedLoaded(now = new Date()): Cached | null {
+  const sig = cacheSig();
+  return (
+    cachedAll().find((c) => {
+      if (c.sig !== sig) return false;
+      const l = c.loaded;
+      const sprint = view.sprint ?? currentSprint(l.sprints, now)?.path;
+      return l.sprint.path === sprint && sameAreas(chosenAreas(l.project, l.areas), c.areas);
+    }) ?? null
+  );
 }
 
 function rememberLoaded(loaded: Loaded, areas: string[]): void {
-  memo = { sig: cacheSig(), areas, savedAt: Date.now(), loaded };
-  // 太大存不下時只留在這次執行（storage.save 會回傳 false）。
-  storage.save(CACHE_KEY, JSON.stringify(memo));
+  const sig = cacheSig();
+  const rest = cachedAll().filter((c) => !(c.sig === sig && c.loaded.sprint.path === loaded.sprint.path && sameAreas(c.areas, areas)));
+  memo = [{ sig, areas, savedAt: Date.now(), loaded }, ...rest].slice(0, CACHE_KEEP);
+  // 太大存不下時少存幾個舊的（storage.save 會回傳 false）；這次執行還是都記得。
+  for (let keep = memo.length; keep > 0 && !storage.save(CACHE_KEY, JSON.stringify(memo.slice(0, keep))); keep--);
 }
 
 /** 標題下面的「更新中…」「更新於 10:30」「更新失敗」（重畫時保留；只改這一小段，不重畫整頁）。 */
@@ -1299,10 +1314,16 @@ function draw(body: HTMLElement): void {
     syncNote = { text: t("更新中…"), error: false };
     render();
   }
+  // 有暫存時工作項目馬上開始讀（照暫存的 Sprint、區域），不用等團隊和 Sprint 清單先回來。
+  const early = cache ? fetchItems() : null;
 
   void loadScope()
     .then((s) => {
+      const c = cache?.loaded;
+      // 團隊、Sprint、區域都和暫存的一樣：剛才那次讀取就是要的。
+      const same = !!c && !!early && s.project === c.project && s.sprint?.path === c.sprint.path && JSON.stringify(s.sprints) === JSON.stringify(c.sprints) && sameAreas(chosenAreas(s.project, s.areas), cache.areas);
       scope = s;
+      if (same) return early;
       if (!page.isConnected) return;
       if (!s.sprint) {
         loaded = null;

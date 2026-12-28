@@ -928,3 +928,29 @@ test("窄的時候卡片的第一行不折成兩行（可以關閉的上層、�
     await context.close();
   }
 });
+
+test("Sprint 進度：看過的 Sprint 換回去馬上有內容（不等伺服器），讀到再換上新的", async () => {
+  const data47 = { ...DATA, items: [item(601, "上一個 Sprint 的工作")], links: [], parents: [] };
+  const by = (now48, now47) => ({ $by: "iteration", values: { "產品\\Sprint 48": now48, "產品\\Sprint 47": now47 } });
+  const { page, context, errors, notice, view } = await openReview({ ado_sprint_items: by(DATA, data47) });
+  await notice.locator(".notif-open").click();
+  await view.getByText("串接付款服務").waitFor();
+  await view.locator("#sr-prev").click();
+  await view.getByText("上一個 Sprint 的工作").waitFor();
+  // 之後伺服器變慢，Sprint 48 也多了一項。
+  const slow = (value) => ({ $delay: 2500, value });
+  await page.evaluate((d) => window.__fake.respond("ado_sprint_items", d), by(slow({ ...DATA, items: [...ITEMS, item(530, "剛加進來的工作")] }), slow(data47)));
+  // 換回 Sprint 48：伺服器要 2.5 秒才回，但上次看到的已經在畫面上，標「更新中…」。
+  await view.locator("#sr-next").click();
+  await view.getByText("串接付款服務").waitFor({ timeout: 1000 });
+  assert.equal(await view.getByText("讀取中…").count(), 0);
+  assert.match(await view.locator(".sr-sync").textContent(), /更新中/);
+  // 讀到了：換上新的。
+  await view.getByText("剛加進來的工作").waitFor();
+  assert.match(await view.locator(".sr-sync").textContent(), /更新於/);
+  // 再換到 Sprint 47：一樣馬上有。
+  await view.locator("#sr-prev").click();
+  await view.getByText("上一個 Sprint 的工作").waitFor({ timeout: 1000 });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
