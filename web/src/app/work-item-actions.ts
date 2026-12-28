@@ -20,7 +20,7 @@ import { isWorkItemShortcut } from "../wiki-shortcuts.ts";
 import { compareLinkOf, historyMarkdown } from "../work-item-history.ts";
 import { type Iteration, longFields } from "../work-item-fields.ts";
 import { openAttachment, saveAttachment, showIssue } from "./ado-files.ts";
-import { insertIssueLink } from "./ado-links.ts";
+import { insertIssueLink, takePeeked } from "./ado-links.ts";
 import { forgetListCopies, offlineImage, offlineRefs } from "./offline-copies.ts";
 import { workItemSeen } from "./work-item-updates.ts";
 import { workItemsPanel, barShortcuts, toggleWorkItemShortcut } from "./work-items-panel.ts";
@@ -33,6 +33,7 @@ import { app } from "./context.ts";
 import { workItemLoaded } from "./work-item-updates.ts";
 import { stateGraphLoaded } from "./state-graph-panel.ts";
 import { noteWorkItemDetail } from "./viewed-work-item.ts";
+import { rememberWorkItem } from "./work-item-known.ts";
 import { dueChanged } from "./notifications.ts";
 import { teamsEntries } from "./teams-notify.ts";
 import { issueView } from "./wiki-edit.ts";
@@ -203,6 +204,7 @@ export function showWorkItem(item: AdoWorkItem): void {
   // 開啟之前記下「上次看過」的時間（開啟後會更新），之後的留言標「新」。
   const seenAt = workItemSeen?.[item.id] ?? null;
   offlineRefs.set(`ado:${item.id}`, { type: "ado", item });
+  rememberWorkItem(item);
   const editing = workItemEditing(item);
   void showIssue({
     key: `ado:${item.id}`,
@@ -214,7 +216,8 @@ export function showWorkItem(item: AdoWorkItem): void {
     // 切換分頁回來：只問修訂版本，和上次讀到的一樣就不重讀（相關項目的狀態另外改了不會發現，按「重新整理」）。
     unchanged: async () => !!detail && detail.rev !== null && (await desktop!.adoWorkItemRev(item.id)) === detail.rev,
     load: async () => {
-      const d = await desktop!.adoWorkItem(item.id);
+      const d = await (takePeeked(item.id) ?? desktop!.adoWorkItem(item.id));
+      rememberWorkItem(d);
       rememberAvatars(d.avatars);
       workItemLoaded(d);
       stateGraphLoaded(d);
