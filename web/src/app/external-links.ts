@@ -9,7 +9,8 @@ import { app } from "./context.ts";
 
 /** 排版過的內容裡的連結（不含裡面是圖片的、檔案小方塊）。 */
 const LINKS = ".markdown-body a[href]";
-const skip = (a: HTMLAnchorElement) => a.classList.contains("ado-file") || !!a.querySelector("img, svg, picture");
+// 試算表的儲存格也不加：格子的寬度是照文字算的（自動調整欄寬），多一個箭頭字就被切掉。
+const skip = (a: HTMLAnchorElement) => a.classList.contains("ado-file") || !!a.querySelector("img, svg, picture") || !!a.closest(".sheet-cell");
 
 /** 桌面版才有「在 oMarker 裡開」；網頁版所有的外部網址都是開新分頁。 */
 const serverBase = () => (desktop ? (app.ado?.account?.url ?? null) : null);
