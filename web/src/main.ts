@@ -89,11 +89,12 @@ import { applySettings, onSimplifiedPaste, settingsDialog, initSettingsUi } from
 import { type ClosedItem, closeItem, closeItems, docClosing, findItemTab, focusedItem, hideItem, itemTabInfo, itemTabs, reopenItem, selectItem, selectedItemId, setItemPinned, tabOrder } from "./app/item-tabs.ts";
 import { checkWikiNewer, issueSide, renderWikiBar, renderWikiMine, rerenderIssue, wikiCheckedAt, wikiNewer, initWikiEdit } from "./app/wiki-edit.ts";
 import { commands, initCommands } from "./app/commands.ts";
-import { NOT_CONNECTED, canRenameFile, closeProject, fileSaved, openPath, openRecentFolder, openRemote, openTag, renameEntry, rightColumnOn, pendingPanel, placeOutline, refreshIndexPanels, renderFilesEmpty, setWorkspace, showPanel, suggestReconnect, treeAction, uploadFiles, initWorkspaceUi } from "./app/workspace-ui.ts";
+import { NOT_CONNECTED, canRenameFile, closeProject, fileSaved, openPath, openRecentFolder, openRemote, openTag, renameEntry, rightColumnOn, pendingPanel, placeOutline, refreshIndexPanels, renderFilesEmpty, setWorkspace, showPanel, suggestReconnect, treeAction, initWorkspaceUi } from "./app/workspace-ui.ts";
 import { saveWikiPage } from "./app/ado-files.ts";
 import { saveAttachmentDoc } from "./app/attachment-edit.ts";
 import { assistantInline } from "./app/assistant-inline.ts";
 import { setupExternalLinkMarks } from "./app/external-links.ts";
+import { dropIntoTree } from "./app/tree-drop.ts";
 import { followLink } from "./app/follow-link.ts";
 import { guidePlugin, isGuide, leftGuide } from "./app/guide.ts";
 import { markdownFiles, openWiki, wikiExists } from "./app/wiki-links.ts";
@@ -1604,7 +1605,7 @@ const fileTree = desktop
       open: (path) => void openPath(path).catch(reportError),
       action: (action, entry) => void treeAction(action, entry).catch(reportError), mark: cometTreeMark,
       remote: () => !!workspaceRoot && isRemote(workspaceRoot.path),
-      dropFiles: (dir, files) => void uploadFiles(dir, files).catch(reportError),
+      dropFiles: (dir, files) => void dropIntoTree(dir, files).catch(reportError),
       expandedChanged: () => {
         if (workspaceRoot && fileTree) saveProjectView(workspaceRoot.path, { expanded: fileTree.expanded });
       },

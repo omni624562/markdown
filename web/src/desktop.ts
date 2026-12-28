@@ -912,6 +912,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
     droppedFile: (id: string, index: number) => core.invoke<DesktopFile | null>("dropped_file", { id, index }),
     /** 拖進來的 PDF、Office 文件、郵件：回傳路徑給分頁檢視（拿不到路徑或不是這些類型時是 null）。 */
     droppedViewPath: (id: string, index: number) => core.invoke<string | null>("dropped_view_path", { id, index }),
+    /** 把拖進來的檔案或資料夾複製到專案的資料夾裡（拖到檔案樹上），回傳新路徑；拿不到路徑時是 null。 */
+    droppedCopy: (id: string, index: number, dir: string) => core.invoke<string | null>("dropped_copy", { id, index, dir }),
     reopenFile: (path: string) =>
       route(
         path,

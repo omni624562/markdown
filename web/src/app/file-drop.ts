@@ -29,7 +29,8 @@ export function initFileDrop(): void {
   window.addEventListener("dragenter", (e) => {
     if (!e.dataTransfer?.types.includes("Files")) return;
     dragDepth++;
-    overlay.hidden = false;
+    // 拖到專案的檔案樹上：放開是複製進那個資料夾（樹上會框出是哪一個），不蓋住它。
+    overlay.hidden = !!app.workspaceRoot && e.target instanceof Element && !!e.target.closest("#file-tree");
     // 拖到開著的工作項目上：放開是加入附件，不是開檔。
     const attach = overWorkItem(e.target);
     // 拖到助理的輸入區上：放開是附到問題上（圖片、PDF）。
@@ -128,7 +129,7 @@ interface WebViewHost {
  * 把拖進來的檔案物件交給原生端（它才問得到路徑），回傳這次拖放的代號；之後用 `desktop.droppedFile(代號, 順序)`
  * 依原本的路徑開啟。這個平台本來就沒有這個機制時回傳 null，應該有卻沒有時丟出原因。
  */
-function handOver(files: File[]): string | null {
+export function handOver(files: File[]): string | null {
   const host = (window as { chrome?: { webview?: WebViewHost } }).chrome?.webview;
   if (!desktop) return null;
   if (!host?.postMessageWithAdditionalObjects) {

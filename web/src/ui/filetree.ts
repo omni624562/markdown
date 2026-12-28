@@ -17,7 +17,7 @@ export interface FileTreeHandlers {
   expandedChanged?(): void;
   /** 是不是遠端資料夾（SSH、WebDAV）：可以上傳、下載，不能在檔案總管中顯示。 */
   remote?(): boolean;
-  /** 從電腦拖曳檔案到資料夾（只有遠端資料夾會用到）。 */
+  /** 從電腦拖曳檔案、資料夾到樹上：`dir` 是放下的資料夾（本機的專案是複製進去，遠端資料夾是上傳）。 */
   dropFiles?(dir: string, files: File[]): void;
   /** 檔案（不是資料夾）的選單由外面提供（和原始碼控制共用同一份）：打開了回傳 true，否則用內建的選單。 */
   fileMenu?(entry: Entry, x: number, y: number): boolean;
@@ -102,10 +102,10 @@ export class FileTree {
     document.body.append(this.#menu);
   }
 
-  /** 遠端資料夾：從電腦拖曳檔案到資料夾（或檔案所在的資料夾）就上傳。 */
+  /** 從電腦拖曳檔案到資料夾（或檔案所在的資料夾、空白處＝最上層）：交給 `dropFiles`（複製進專案，遠端資料夾是上傳）。 */
   #setupDrop(): void {
     const target = (e: DragEvent): HTMLElement | null => {
-      if (!this.#root || !this.#handlers.remote?.() || !e.dataTransfer?.types.includes("Files")) return null;
+      if (!this.#root || !this.#handlers.dropFiles || !e.dataTransfer?.types.includes("Files")) return null;
       return (e.target as HTMLElement).closest<HTMLElement>(".tree-row") ?? this.#el;
     };
     const dirOf = (el: HTMLElement): string => {

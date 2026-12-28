@@ -1011,6 +1011,8 @@ kbd {
 .side-actions .btn:hover { color: var(--fg); border-color: transparent; }
 .side-actions .btn .icon { width: 16px; height: 16px; }
 .side-body { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 12px; }
+/* 檔案樹佔滿面板剩下的高度：下面的空白也可以放（拖進來、移到最上層）。 */
+#file-tree:not(:empty) { min-height: 100%; }
 .side-empty { margin: 4px 6px; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .side-empty p { margin: 0 0 12px; }
 .side-empty .btn { border-color: var(--border-strong); background: var(--bg); text-decoration: none; }

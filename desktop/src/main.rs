@@ -443,6 +443,7 @@ fn main() {
             files::reopen_file,
             dropped::dropped_file,
             dropped::dropped_view_path,
+            dropped::dropped_copy,
             new_project::project_default_parent,
             new_project::pick_project_parent,
             new_project::create_project,
