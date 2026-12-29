@@ -198,6 +198,9 @@ export function forgetListCopies(prefix = ""): void {
   copies.forget(prefix);
 }
 
+/** 超過這個長度的內容晚一點再存離線副本（見 `initOfflineCopies` 的 `save`）。 */
+const BIG_COPY = 200_000;
+
 function pageCopy(markdown: string, savedAt = Date.now()): string {
   return JSON.stringify({ markdown, savedAt });
 }
@@ -239,8 +242,14 @@ export function initOfflineCopies(): void {
           // 壓縮檔的內容（清單、裡面的文字檔）不存成離線副本：只在這次開著的時候看。工作項目的草稿也不存。
           if (/^(zip(text)?|ado-draft):|[\\/]omarker-zip[\\/]/.test(source.key)) return;
           const kept = isKept(source.key);
-          void desktop!.offlinePut(`page:${source.key}`, pageCopy(markdown), kept).catch(() => {});
-          if (kept) saveKept(keptPages.map((p) => (p.key === source.key ? { ...p, savedAt: Date.now() } : p)));
+          const put = () => {
+            void desktop!.offlinePut(`page:${source.key}`, pageCopy(markdown), kept).catch(() => {});
+            if (kept) saveKept(keptPages.map((p) => (p.key === source.key ? { ...p, savedAt: Date.now() } : p)));
+          };
+          // 很大的內容（幾 MB 的資料檔）：包裝、交給原生端要幾十到幾百毫秒，等畫面畫好、有空再存。
+          if (markdown.length < BIG_COPY) put();
+          else if (typeof requestIdleCallback === "function") requestIdleCallback(put, { timeout: 5000 });
+          else setTimeout(put, 500);
         },
         async load(source) {
           const raw = await desktop!.offlineGet(`page:${source.key}`);
