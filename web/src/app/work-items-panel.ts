@@ -36,6 +36,7 @@ import {
 } from "../work-item-filter.ts";
 import { markOf } from "../workitem-seen.ts";
 import { peekWorkItem } from "./ado-links.ts";
+import { keep, recall, strings } from "./last-known.ts";
 import { pingAdo } from "./ado-status.ts";
 import { forgetListCopies, keepFreshness, withOfflineCopy } from "./offline-copies.ts";
 import { collapsedWikis, selectedWikis } from "./favorite-lists.ts";
@@ -335,12 +336,7 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
       sprint.value = [];
       return;
     }
-    sprintLoading = true;
-    sprint.setOptions([]);
-    sprint.setCaption("");
-    void sprintsOf(only)
-      .then(({ team, list }) => {
-        if (f.projects.length !== 1 || f.projects[0] !== only) return;
+    const show = ({ team, list }: { team: string | null; list: AdoTeamIteration[] }) => {
         const { options, current, items } = sprintOptions(list, only);
         sprintItems = items;
         sprintLoading = false;
@@ -358,10 +354,27 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
           sprint.value = f.iterations;
           renderState();
         }
+    };
+    // 上次讀到的先用（選單馬上有選項、目前的 Sprint 馬上套用），讀到新的、有變才換。
+    const key = `sprints:${only}:${app.settings.value.adoDefaultTeam ?? ""}`;
+    const old = recall<{ team: string | null; list: AdoTeamIteration[] }>(
+      key,
+      (v) => (v.team === null || typeof v.team === "string") && Array.isArray(v.list) && v.list.every((s) => s && strings([s.id, s.name, s.path]) && typeof s.current === "boolean"),
+    );
+    if (old) show(old);
+    else {
+      sprintLoading = true;
+      sprint.setOptions([]);
+      sprint.setCaption("");
+    }
+    void sprintsOf(only)
+      .then((fresh) => {
+        if (f.projects.length !== 1 || f.projects[0] !== only) return;
+        if (keep(key, fresh) || !old) show(fresh);
       })
       .catch(() => {
-        // 讀不到（權限不足、舊版伺服器）：不顯示 Sprint，也不篩選。
-        if (f.projects[0] !== only) return;
+        // 讀不到（權限不足、舊版伺服器）：不顯示 Sprint，也不篩選；有上次讀到的就照舊用它。
+        if (f.projects[0] !== only || old) return;
         sprintLoading = false;
         sprint.hidden = true;
         if (f.iterations.length) {
@@ -412,9 +425,9 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
     showArea(keys.length > 0);
     if (!desktop) return;
     const now = () => keys.join("\n") === f.projects.join("\n");
-    void Promise.all((keys.length ? keys : [""]).map(scopeOf))
-      .then((all) => {
-        if (!now()) return;
+    type Scope = { areas: string[]; people: string[]; stateSets?: KindStates[] };
+    const wanted = keys.length ? keys : [""];
+    const show = (all: Scope[]) => {
         // 區域路徑的第一層是專案本身：只選一個專案時顯示時省略，選了幾個時留著才分得出來。
         area.setOptions(all.flatMap(({ areas }, i) => areas.map((a): [string, string] => [a, keys.length === 1 ? a.slice(keys[i].length + 1) : a])));
         // 「依區域分組」的組照這個順序排（順序變了才重畫）。
@@ -428,28 +441,48 @@ function workItemFilterBar(): { filters: HTMLElement; placeSearch(input: HTMLInp
         // 選的專案不在篩選選項讀到的前 20 個裡時，狀態從這裡補。
         keys.forEach((k, i) => projectStateSets.set(k, all[i].stateSets ?? []));
         if (keys.length) refreshStates();
+    };
+    // 上次讀到的先用，讀到新的、有變才換。
+    const old = wanted.map((k) => recall<Scope>(`scope:${k}`, (v) => strings(v.areas) && strings(v.people) && okStateSets(v.stateSets)));
+    const known = old.every((s) => !!s);
+    if (known) show(old as Scope[]);
+    void Promise.all(wanted.map(scopeOf))
+      .then((all) => {
+        const changedAny = all.map((s, i) => keep(`scope:${wanted[i]}`, s)).some(Boolean);
+        if (now() && (changedAny || !known)) show(all);
       })
       .catch(() => {});
   };
+  /** 存下來的狀態清單格式對不對（沒有也算對）。 */
+  function okStateSets(v: unknown): boolean {
+    if (v === undefined) return true;
+    return Array.isArray(v) && v.every((k) => k && strings([k.project, k.kind]) && Array.isArray(k.states) && k.states.every((s: unknown) => !!s && typeof s === "object" && typeof (s as { name?: unknown }).name === "string"));
+  }
   let loaded = false;
   app.loadWorkItemFilterOptions = () => {
     if (loaded || !desktop) return;
     loaded = true;
     loadScope();
     loadSprints();
-    // 選項還沒到：選單裡寫「讀取中…」；沒讀到寫出來並給「重試」（不然只有一個「全部」）。
-    for (const pick of [kind, project]) pick.setPending(t("讀取中…"));
+    type Filters = Awaited<ReturnType<NonNullable<typeof desktop>["adoWorkItemFilters"]>>;
+    const show = ({ projects, kinds, stateSets: sets }: Filters) => {
+      kind.setOptions(pairs(kinds));
+      stateSets = sets ?? [];
+      refreshStates();
+      project.setOptions(pairs(projects));
+    };
+    // 上次讀到的先用；沒有才在選單裡寫「讀取中…」。沒讀到寫出來並給「重試」（不然只有一個「全部」）。
+    const old = recall<Filters>("filters", (v) => strings(v.projects) && strings(v.kinds) && okStateSets(v.stateSets));
+    if (old) show(old);
+    else for (const pick of [kind, project]) pick.setPending(t("讀取中…"));
     void desktop
       .adoWorkItemFilters()
-      .then(({ projects, kinds, stateSets: sets }) => {
-        kind.setOptions(pairs(kinds));
-        stateSets = sets ?? [];
-        refreshStates();
-        project.setOptions(pairs(projects));
+      .then((fresh) => {
+        if (keep("filters", fresh) || !old) show(fresh);
       })
       .catch(() => {
         loaded = false;
-        for (const pick of [kind, project]) pick.setPending(t("讀不到選項"), () => app.loadWorkItemFilterOptions?.());
+        if (!old) for (const pick of [kind, project]) pick.setPending(t("讀不到選項"), () => app.loadWorkItemFilterOptions?.());
       });
   };
   /** 清掉全部條件，回到預設（指派給我、進行中）。 */

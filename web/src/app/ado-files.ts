@@ -21,7 +21,7 @@ import { attachmentFolder } from "./folder-list.ts";
 import { reportError } from "./git-actions.ts";
 import { insertLinkIntoDoc } from "./insert-link.ts";
 import { anchorItems, closeItemsWhere, itemSlot, openItem, openNextBeside, tabOrder } from "./item-tabs.ts";
-import { forgetListCopies, withOfflineCopy } from "./offline-copies.ts";
+import { forgetListCopies, offlineImage, withOfflineCopy } from "./offline-copies.ts";
 import { adoMe, wikiCheckedAt, wikiNewer, renderWikiBar } from "./wiki-edit.ts";
 import { wikiPanel, barShortcuts, setBarShortcuts, openBarShortcut } from "./work-items-panel.ts";
 import { markSaved } from "./autosave.ts";
@@ -70,7 +70,7 @@ export function openAttachment(href: string, owner?: { id: number; project: stri
   if (kind === "text") {
     void showRepoFile({ kind: "attachment", url: link.url, name: link.name }, owner);
   } else if (kind === "image") {
-    showImage(link.name, desktop!.adoImage(link.url));
+    showImage(link.name, offlineImage(`ado-img:${link.url}`, () => desktop!.adoImage(link.url)));
   } else if (kind === "zip") {
     showAttachmentZip(href, saveAttachment);
   } else if (kind === "save") {
@@ -161,7 +161,7 @@ export function openRepoFileLink(href: string): boolean {
   const image = parseImageLink(href, base);
   if (image) {
     const d = desktop;
-    const read = (l: RepoFileLink) => () => (l.kind === "attachment" ? d.adoImage(l.url) : d.adoRepoImage(l.project, l.repo, l.path, l.version));
+    const read = (l: RepoFileLink) => () => (l.kind === "attachment" ? offlineImage(`ado-img:${l.url}`, () => d.adoImage(l.url)) : d.adoRepoImage(l.project, l.repo, l.path, l.version));
     // 同一份內容裡連到圖片的連結是一組（例如工作項目的好幾張截圖），可以換上一張、下一張；換到那一張才讀。
     const hrefs = siblingLinks(href).filter((h) => h === href || !!parseImageLink(h, base));
     const items: LightboxItem[] = hrefs.map((h) => {

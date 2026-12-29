@@ -77,3 +77,36 @@ test("起始頁（沒有分頁列）時打開 Git 歷史：一樣在起始頁下
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("重新整理時舊的清單留著（變淡），讀到才換上；看過的提交再點一次不用再讀", async () => {
+  const detail = (id, message) => ({ id, parents: [], message, author: "王小明", email: "", time: NOW - 100, committer: "王小明", commitTime: NOW - 100, changes: { files: [], truncated: false } });
+  const { page, context, errors } = await open({
+    desktop: { ...desktop, git_commit_detail: { $by: "id", values: { b2: detail("b2", "補上出席名單"), a1: detail("a1", "建立會議紀錄") } } },
+  });
+  await page.locator("#side-tab-git").click();
+  await page.locator('#panel-git button[aria-label="Git 歷史（線圖）"]').click();
+  const pane = page.locator(".history-pane");
+  await pane.getByText("補上出席名單").first().waitFor();
+  const details = () => page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "git_commit_detail").map((c) => c.args.id));
+  // 來回點兩個提交：每個只讀一次。
+  await pane.locator(".gh-list").getByText("建立會議紀錄").click();
+  await pane.locator(".gh-detail").getByText("建立會議紀錄").first().waitFor();
+  await pane.locator(".gh-list").getByText("補上出席名單").click();
+  await pane.locator(".gh-detail").getByText("補上出席名單").first().waitFor();
+  await pane.locator(".gh-list").getByText("建立會議紀錄").click();
+  await pane.locator(".gh-detail").getByText("建立會議紀錄").first().waitFor();
+  assert.deepEqual((await details()).sort(), ["a1", "b2"]);
+
+  // 重新整理，伺服器慢：舊的清單還在、沒有「讀取中…」，讀到之後換上新的。
+  const next = { commits: [{ ...commit("c3", "加上結論", "王小明", 60, ["b2"]), refs: [{ name: "main", kind: "head" }] }, commit("b2", "補上出席名單", "王小明", 7200, ["a1"]), commit("a1", "建立會議紀錄", "李大同", 86400)], more: false, head: "c3" };
+  await page.evaluate((log) => window.__fake.respond("git_log", { $delay: 1500, value: log }), next);
+  await pane.getByRole("button", { name: "重新整理" }).click();
+  await page.waitForTimeout(300);
+  assert.equal(await pane.locator(".gh-list").getByText("補上出席名單").isVisible(), true);
+  assert.equal(await pane.locator(".gh-list").getByText("讀取中…").count(), 0);
+  assert.equal(await pane.locator(".gh-updating").count(), 1);
+  await pane.locator(".gh-list").getByText("加上結論").waitFor();
+  assert.equal(await pane.locator(".gh-updating").count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

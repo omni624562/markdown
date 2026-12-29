@@ -25,6 +25,7 @@ import { insertAtCursor } from "./image-paste.ts";
 import { itemTabs, selectItem, selectedItemId } from "./item-tabs.ts";
 import { showWikiPage } from "./wiki-edit.ts";
 import { showWorkItem } from "./work-item-actions.ts";
+import { knownWorkItem } from "./work-item-known.ts";
 import { wikiPanel } from "./work-items-panel.ts";
 import { selectedWikis } from "./favorite-lists.ts";
 import { openPath } from "./workspace-ui.ts";
@@ -281,6 +282,9 @@ const opening = new Set<number>();
 
 export async function openWorkItemById(id: number): Promise<void> {
   if (opening.has(id)) return;
+  // 認得的（看過、指派給我）不等伺服器：先開起來顯示存下來的那一份，讀不到時分頁裡會說。
+  const known = knownWorkItem(id);
+  if (known) return showWorkItem(known);
   opening.add(id);
   // 伺服器慢的時候先講正在開啟，不然好幾秒什麼都沒有，會以為沒按到。
   let wait: { dismiss(): void } | null = null;

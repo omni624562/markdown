@@ -107,8 +107,7 @@ test("只有部分欄位：沒有值的不顯示，也沒有空的「—」；�
 });
 
 test("重新整理之後跟著伺服器上的值更新；值被清掉就不再顯示", async () => {
-  // 用編號開啟時會讀兩次（找到項目、開分頁）。
-  const { page, context, errors } = await openItem([FULL, FULL, { ...FULL, completed: 4.5, remaining: null, rev: 4 }, { rev: 5 }]);
+  const { page, context, errors } = await openItem([FULL, { ...FULL, completed: 4.5, remaining: null, rev: 4 }, { rev: 5 }]);
   await page.locator(".ado-hero .ado-plan").waitFor();
   const refresh = page.locator(".issue-pane").getByRole("button", { name: "重新整理" });
   await refresh.click();

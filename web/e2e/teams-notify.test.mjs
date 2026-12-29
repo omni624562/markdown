@@ -140,7 +140,7 @@ test("右上角的「Teams」列出建立者（自己不列），選了打開 Te
 
 test("改成完成：標題下面出現「要在 Teams 告訴對方嗎？」，通知之後不再出現", async () => {
   const { page, context, errors } = await openItem({
-    ado_work_item: [detail(), detail(), detail({ state: "Closed", reason: "Fixed", rev: 4 })],
+    ado_work_item: [detail(), detail({ state: "Closed", reason: "Fixed", rev: 4 })],
   });
   await page.locator("button#wi-edit-state").click();
   await page.locator("#wi-edit-state-popover:popover-open button", { hasText: "Closed" }).click();
@@ -153,7 +153,7 @@ test("改成完成：標題下面出現「要在 Teams 告訴對方嗎？」，�
   assert.equal(await banner(page).count(), 0);
   // 重新整理之後也不再出現。
   await page.locator('.issue-actions button[aria-label="重新整理"]').click();
-  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_work_item").length >= 4);
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_work_item").length >= 3);
   await page.locator("button#wi-edit-state").waitFor();
   assert.equal(await banner(page).count(), 0);
   assert.deepEqual(errors, []);
@@ -162,7 +162,7 @@ test("改成完成：標題下面出現「要在 Teams 告訴對方嗎？」，�
 
 test("打開已經完成的：有提示列，按「不用」收起來；重新打開（不是完成）後再完成又會出現", async () => {
   const { page, context, errors } = await openItem({
-    ado_work_item: [detail({ state: "Closed" }), detail({ state: "Closed" }), detail({ state: "Active", rev: 4 }), detail({ state: "Closed", rev: 5 })],
+    ado_work_item: [detail({ state: "Closed" }), detail({ state: "Active", rev: 4 }), detail({ state: "Closed", rev: 5 })],
   });
   await banner(page).waitFor();
   await banner(page).locator("button", { hasText: "不用" }).click();
@@ -170,11 +170,11 @@ test("打開已經完成的：有提示列，按「不用」收起來；重新�
   const refresh = page.locator('.issue-actions button[aria-label="重新整理"]');
   const loads = (n) => page.waitForFunction((n) => window.__fake.calls.filter((c) => c.cmd === "ado_work_item").length >= n, n);
   await refresh.click();
-  await loads(3);
+  await loads(2);
   await page.waitForFunction(() => document.querySelector('.ado-fact[data-field="state"], button#wi-edit-state')?.textContent?.includes("Active"));
   assert.equal(await banner(page).count(), 0);
   await refresh.click();
-  await loads(4);
+  await loads(3);
   await banner(page).waitFor();
   assert.equal(await page.locator("#issue-teams").isVisible(), true);
   assert.deepEqual(errors, []);
