@@ -2703,3 +2703,16 @@ fn clearing_tags_falls_back_to_removing_the_field() {
         serde_json::json!([{ "op": "remove", "path": "/fields/System.Tags" }])
     );
 }
+
+#[test]
+fn server_url_with_credentials_is_refused() {
+    for url in [
+        "https://ming:secret@ado.test/c",
+        "https://token@ado.test/c/_git/repo",
+        "http://ming:secret@tfs/tfs",
+    ] {
+        assert!(candidates(url).is_err(), "{url}");
+    }
+    // 路徑裡的 @ 不算。
+    assert!(candidates("https://ado.test/c/team@home").is_ok());
+}

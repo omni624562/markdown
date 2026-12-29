@@ -30,6 +30,7 @@ pub static EN: &[(&str, &str)] = &[
     ("無法讀取圖片：不是圖片", "Couldn't load the image: It isn't an image."),
     ("無法上傳圖片：不是圖片", "Couldn't upload the image: It isn't an image."),
     ("上傳圖片到 Wiki", "Uploading the image to the wiki"),
+    ("網址裡不要放帳號或密碼（@ 前面的部分）；權杖請填在下面的欄位", "Don't put a user name or password in the address (the part before @). Enter the token in the field below."),
     ("請輸入 https:// 或 http:// 開頭的網址", "Enter a URL that starts with https:// or http://."),
     ("{what}失敗：伺服器的回應不是預期的格式，請確認網址與個人存取權杖", "{what} failed: The server's response wasn't in the expected format. Check the URL and personal access token."),
     ("{what}失敗：個人存取權杖無效或已過期，請到設定的 Azure DevOps 頁更新權杖", "{what} failed: The personal access token is invalid or has expired. Update it on the Azure DevOps page in Settings."),
