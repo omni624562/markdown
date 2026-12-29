@@ -4313,6 +4313,14 @@ body:has(.workspace.issue-open:not(.issue-side)) .tab:not(.tab-item)[aria-select
 .issue-pane.issue-page-hero:not(.issue-title-away) .issue-head .issue-title { flex: 0 0 0; }
 .issue-pane.issue-page-hero.issue-title-away .issue-head .issue-title::before { content: "›"; margin-right: 4px; color: var(--subtle); font-weight: 400; }
 .issue-pane.issue-title-away .issue-head .issue-title { cursor: pointer; }
+/* 很長的頁面：畫面外的段落、清單、表格先不排版（高度先估，排過之後記住實際的）。標題不算（大綱要它們的位置）；
+   其他種類的區塊（圖表、公式、收合的段落）照舊。 */
+.issue-body.big-page > :is(p, ul, ol, blockquote, table, pre) { content-visibility: auto; contain-intrinsic-size: auto 3lh; }
+/* 這樣處理的清單、引言自成一塊，最後一個子項目的下邊界不再和外層的合併（會多出一段空白）：拿掉，間距和原本一樣。 */
+.issue-body.big-page > :is(ul, ol, blockquote) > :is(ul, ol, li, p, blockquote):last-child,
+.issue-body.big-page > :is(ul, ol, blockquote) > :is(ul, ol, li, p, blockquote):last-child > :is(ul, ol, li, p, blockquote):last-child,
+.issue-body.big-page > :is(ul, ol, blockquote) > :is(ul, ol, li, p, blockquote):last-child > :is(ul, ol, li, p, blockquote):last-child > :is(ul, ol, li, p, blockquote):last-child,
+.issue-body.big-page > :is(ul, ol, blockquote) > :is(ul, ol, li, p, blockquote):last-child > :is(ul, ol, li, p, blockquote):last-child > :is(ul, ol, li, p, blockquote):last-child > :is(ul, ol, li, p, blockquote):last-child { margin-bottom: 0; }
 .issue-body > h1.page-hero { margin-top: 0; }
 /* 項目上方的大標題（工作項目、Wiki 頁面、修改紀錄）：第一行寫滿才換行（不平均分成兩行，右邊不會空一大塊）；
    短的括號內容（title-wrap.ts 包起來的 `.title-keep`）整個留在同一行：比整行還寬時（很窄的並排）才在裡面換行，不會撐破版面。 */
