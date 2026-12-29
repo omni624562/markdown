@@ -20,6 +20,7 @@ import { announce, copied, toast } from "../ui/toast.ts";
 import { type WikiPageInfo, myChanges } from "../wiki-coedit.ts";
 import { isWikiShortcut } from "../wiki-shortcuts.ts";
 import { pageName, wikiMarkdown, wikiPageLink } from "../wiki-text.ts";
+import { codeBlock, isDataFileName } from "../repo-links.ts";
 import { openDiagram, copyDiagram, openUrl } from "./activity-bar.ts";
 import { createWikiPage, deleteWikiPage, editWikiPage, finishWikiEdit, openRepoFileLink, repoImagesPlugin, showIssue, wikiServerEtag } from "./ado-files.ts";
 import { openRemoteLink, wikiPageTree } from "./ado-links.ts";
@@ -429,7 +430,8 @@ export function showWikiPage(wiki: AdoWiki, path: string): void {
       const page = await desktop!.adoWikiPage(wiki, path);
       webUrl = page.webUrl ?? webUrl;
       etag = page.etag;
-      return wikiMarkdown(page.content);
+      // 頁名是文字檔（`findings.json`、`設定.yaml`）：內容不是 Markdown，放進程式碼區塊照原本的格式顯示。
+      return isDataFileName(title) ? codeBlock(title, page.content) : wikiMarkdown(page.content);
     },
     // 切換回來時只問版本（ETag，不讀內容）：沒被改過就不用再讀整頁、重畫。
     unchanged: async () => !!etag && (await desktop!.adoWikiPageEtag(wiki, path)) === etag,
