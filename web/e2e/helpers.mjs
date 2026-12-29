@@ -89,7 +89,7 @@ function fakeTauri(respond) {
         calls.push({ cmd, args: args ?? null });
         const queue = queues.get(cmd);
         if (!queue) return cmd in DEFAULTS ? DEFAULTS[cmd] : null;
-        const next = queue.length > 1 ? queue.shift() : queue[0];
+        let next = queue.length > 1 ? queue.shift() : queue[0];
         // `{ $base64: "…" }`：回傳二進位內容（ArrayBuffer，例如讀取 Word 檔）。
         const bytes = (v) => (v && typeof v === "object" && "$base64" in v ? Uint8Array.from(atob(v.$base64), (c) => c.charCodeAt(0)).buffer : v);
         // `{ $by: "id", values: { 42: … } }`：依參數決定回應（例如依工作項目編號）。
@@ -98,7 +98,9 @@ function fakeTauri(respond) {
           const arg = String(next.$by)
             .split(".")
             .reduce((v, k) => v?.[k], args);
-          return bytes(next.values[String(arg)] ?? null);
+          // 選到的回應本身可以再是 `{ $delay … }`、`{ $error … }`（那個參數的回應比較慢、失敗）。
+          next = next.values[String(arg)] ?? null;
+          if (!(next && typeof next === "object" && ("$delay" in next || "$error" in next))) return bytes(next);
         }
         if (next && typeof next === "object" && "$base64" in next) return bytes(next);
         // `{ $delay: 毫秒, value }`：慢一點才回應（模擬伺服器很慢）；`{ $error: 訊息 }`：失敗（模擬連不上）。
