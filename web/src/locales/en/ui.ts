@@ -1213,7 +1213,6 @@ export const ui: Record<string, Translation> = {
   "INI／Properties": "INI / Properties",
   "自動（依副檔名）": "Auto (from file extension)",
   "文件": "Documents",
-  "資料與設定": "Data & Config",
   "最近用過": "Recently Used",
   "更多語言…": "More Languages…",
   "選擇語言": "Select Language",

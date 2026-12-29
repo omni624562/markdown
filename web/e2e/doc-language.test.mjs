@@ -25,10 +25,15 @@ test("語言選單：選語言就換上色與副檔名；更多語言可以打�
   await pick(page, "YAML");
   await page.waitForFunction(() => document.querySelector("#doc-kind span")?.textContent === "YAML");
   await page.waitForFunction(() => document.querySelectorAll(".cm-content .cm-line span[class]").length > 0);
-  // 選單上方多了「自動（依副檔名）」，資料與設定一區裡 YAML 打勾。
+  // 選單上方多了「自動（依副檔名）」，YAML 打勾。不分「文件」「資料與設定」兩區：只用一條線隔開，沒有小標題。
   await page.click("#doc-kind");
   const menu = page.locator("#doc-kind-popover");
-  await menu.locator(".menu-head", { hasText: "資料與設定" }).waitFor();
+  await menu.locator("button", { hasText: "YAML" }).waitFor();
+  assert.equal(await menu.locator(".menu-head").count(), 0);
+  assert.deepEqual(
+    await menu.evaluate((m) => [...m.children].map((el) => (el.classList.contains("menu-sep") ? "-" : el.textContent.trim()))),
+    ["自動（依副檔名）", "Markdown", "純文字", "-", "JSON", "YAML", "XML", "TOML", "INI／Properties", "-", "更多語言…"],
+  );
   assert.equal(await menu.locator('button[aria-checked="true"]').textContent(), "YAML");
   assert.equal(await menu.locator("button", { hasText: "自動（依副檔名）" }).count(), 1);
   await page.keyboard.press("Escape");
@@ -41,9 +46,10 @@ test("語言選單：選語言就換上色與副檔名；更多語言可以打�
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector("#doc-kind span")?.textContent === "Python");
 
-  // 最近用過：Python（YAML 已經在「資料與設定」，不重複列）。
+  // 最近用過（唯一的小標題）：Python（YAML 已經列在上面，不重複列）。
   await page.click("#doc-kind");
   await menu.locator(".menu-head", { hasText: "最近用過" }).waitFor();
+  assert.deepEqual(await menu.locator(".menu-head").allTextContents(), ["最近用過"]);
   assert.equal(await menu.locator("button", { hasText: "Python" }).count(), 1);
   await page.keyboard.press("Escape");
 
