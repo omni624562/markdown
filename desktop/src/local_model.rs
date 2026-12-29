@@ -169,15 +169,54 @@ fn server(settings: &serde_json::Value) -> String {
     base[..end].to_string()
 }
 
-/// 存了 API 金鑰時，把網址換到另一台伺服器要問的話：之後金鑰和對話都會送到那裡。
-/// 網頁可能顯示不可信的內容，不能讓它自己改網址就把金鑰帶走。沒有金鑰、還是同一台時不問。
+/// 伺服器的主機名稱（去掉 `http://`、帳號與連接埠；IPv6 去掉中括號）。
+fn host_of(server: &str) -> &str {
+    let rest = server.split_once("://").map_or(server, |(_, r)| r);
+    let rest = rest.rsplit_once('@').map_or(rest, |(_, r)| r);
+    match rest.strip_prefix('[') {
+        Some(v6) => v6.split_once(']').map_or(v6, |(h, _)| h),
+        None => rest.split_once(':').map_or(rest, |(h, _)| h),
+    }
+}
+
+/// 看得出來在區域網路裡的伺服器（本機、私有 IP、沒有網域的電腦名稱）。
+/// 有網域的名稱（`llm.contoso.test`）分不出來是公司內部還是網際網路上的，當成不確定。
+fn on_local_network(server: &str) -> bool {
+    crate::dav::is_private_host(host_of(server))
+}
+
+/// 改地端模型的設定時要問的話（沒有就是 `None`）。網頁可能顯示不可信的內容，不能讓它自己改設定就把內容帶走：
+/// - 存了 API 金鑰時換到另一台伺服器：之後金鑰和對話都會送到那裡；
+/// - 換到一台看不出來在區域網路裡的伺服器，或在這樣的伺服器上打開「讀 Azure DevOps 的內容」：
+///   畫面上說內容留在公司裡，要使用者確認這台真的是公司內部的。
 pub fn server_question(
     old: &serde_json::Value,
     new: &serde_json::Value,
     has_key: bool,
 ) -> Option<crate::confirm::Question> {
     let (from, to) = (server(old), server(new));
-    if !has_key || to.is_empty() || from == to {
+    if to.is_empty() {
+        return None;
+    }
+    let changed = from != to;
+    let ado_on = new["localModelAdo"] == true && old["localModelAdo"] != true;
+    if !on_local_network(&to) && (changed || ado_on) {
+        return Some(crate::confirm::Question::new(
+            tr!("確認地端模型的伺服器"),
+            if has_key {
+                tr!(
+                    "{server} 看起來不在區域網路裡。之後問地端模型的內容（允許時包含 Azure DevOps 的工作項目與 Wiki）和存好的 API 金鑰都會送到這台伺服器。請確認它是公司內部的伺服器。要使用嗎？",
+                    server = to
+                )
+            } else {
+                tr!(
+                    "{server} 看起來不在區域網路裡。之後問地端模型的內容（允許時包含 Azure DevOps 的工作項目與 Wiki）都會送到這台伺服器。請確認它是公司內部的伺服器。要使用嗎？",
+                    server = to
+                )
+            },
+        ));
+    }
+    if !has_key || !changed {
         return None;
     }
     Some(crate::confirm::Question::new(
@@ -646,10 +685,50 @@ mod tests {
         // 先清空再填別的，一樣要問；清空本身不問。
         assert!(!ask(old, ""));
         assert!(ask("", old));
-        // 沒有金鑰：不問。
-        assert!(server_question(&v(old), &v("http://other.test"), false).is_none());
+        // 沒有金鑰、換到區域網路裡的另一台：不問。
+        assert!(server_question(&v(old), &v("http://other-box:8000"), false).is_none());
         let q = server_question(&v(old), &v("http://other.test/v1"), true).unwrap();
         assert!(q.message.contains("http://other.test"));
+    }
+
+    #[test]
+    fn a_server_outside_the_local_network_is_confirmed() {
+        let v = |url: &str, ado: bool| serde_json::json!({ "localModelUrl": url, "localModelAdo": ado });
+        let ask = |a: (&str, bool), b: (&str, bool)| {
+            server_question(&v(a.0, a.1), &v(b.0, b.1), false).map(|q| q.title)
+        };
+        // 區域網路裡的（本機、私有 IP、沒有網域的電腦名稱）：沒有金鑰就不問。
+        for local in [
+            "http://localhost:11434/v1",
+            "http://192.168.1.20:8000/v1",
+            "http://10.0.0.5/v1",
+            "http://llm-box:8000/v1",
+            "http://[::1]:8000/v1",
+        ] {
+            assert_eq!(ask(("", false), (local, false)), None, "{local}");
+            assert_eq!(ask((local, false), (local, true)), None, "{local}");
+        }
+        // 看不出來在區域網路裡的：換過去要問；已經在用、沒改就不問。
+        for outside in [
+            "https://api.example.com/v1",
+            "http://llm.contoso.test:8000/v1",
+            "http://8.8.8.8/v1",
+            "http://user@api.example.com/v1",
+        ] {
+            assert!(ask(("", false), (outside, false)).is_some(), "{outside}");
+            assert_eq!(ask((outside, false), (outside, false)), None, "{outside}");
+            // 在這樣的伺服器上打開「讀 Azure DevOps 的內容」也要問；關掉不問。
+            assert!(
+                ask((outside, false), (outside, true)).is_some(),
+                "{outside}"
+            );
+            assert_eq!(ask((outside, true), (outside, false)), None, "{outside}");
+        }
+        let q =
+            server_question(&v("", false), &v("https://api.example.com/v1", false), true).unwrap();
+        assert!(q.message.contains("https://api.example.com") && q.message.contains("API 金鑰"));
+        assert_eq!(host_of("http://[fe80::1]:8000"), "fe80::1");
+        assert_eq!(host_of("https://llm.test:8443"), "llm.test");
     }
 
     #[test]

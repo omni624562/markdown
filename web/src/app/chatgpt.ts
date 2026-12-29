@@ -41,7 +41,7 @@ async function acknowledged(): Promise<boolean> {
   if (app.settings.value.chatgptAcknowledged) return true;
   const pick = await choose(
     t("傳給 ChatGPT"),
-    t("內容會送到 OpenAI 的 ChatGPT（公司以外的服務）。公司文件、Wiki、工作項目等資料，請先確認公司規定允許再傳送。之後不會再問，可以在設定關掉這個功能。"),
+    t("內容會送到 OpenAI 的 ChatGPT（公司以外的服務）。公司的文件請先確認公司規定允許再傳送。之後傳一般的文件不會再問；工作項目、Wiki 的內容每次都會先問。可以在設定關掉這個功能。"),
     [
       { id: "cancel", label: t("取消") },
       { id: "send", label: t("傳給 ChatGPT"), primary: true },
@@ -52,11 +52,33 @@ async function acknowledged(): Promise<boolean> {
   return true;
 }
 
-/** 把 `text` 帶進 ChatGPT；太長時先複製到剪貼簿。 */
-export async function sendToChatGpt(text: string): Promise<void> {
+/** 現在顯示的是不是伺服器上的內容（工作項目、Wiki 頁面、附件）；由 wiki-edit.ts 設定（它引用這個模組，不能反過來引用）。 */
+let serverShown: () => boolean = () => false;
+export function setChatgptServerCheck(fn: () => boolean): void {
+  serverShown = fn;
+}
+const fromServer = (): boolean => serverShown() || !!(app.active.wiki || app.active.attachment);
+
+/** 工作項目、Wiki 的內容：每次都問（第一次的提醒只問一次，這些是公司伺服器上的資料）。 */
+async function serverConfirmed(): Promise<boolean> {
+  const pick = await choose(
+    t("把 Azure DevOps 的內容傳給 ChatGPT"),
+    t("這是工作項目或 Wiki 的內容，會送到 OpenAI 的 ChatGPT（公司以外的服務）。請先確認公司規定允許。"),
+    [
+      { id: "cancel", label: t("取消") },
+      { id: "send", label: t("傳給 ChatGPT"), primary: true },
+    ],
+  );
+  return pick === "send";
+}
+
+/** 把 `text` 帶進 ChatGPT；太長時先複製到剪貼簿。`server`：內容來自工作項目、Wiki（每次都先問）。 */
+export async function sendToChatGpt(text: string, server = fromServer()): Promise<void> {
   const to = target();
   if (!to || !text.trim()) return;
-  if (!(await acknowledged())) return;
+  // 伺服器的內容每次都問，問過就不用再顯示第一次的提醒。
+  if (server ? !(await serverConfirmed()) : !(await acknowledged())) return;
+  if (server && !app.settings.value.chatgptAcknowledged) app.settings.update({ chatgptAcknowledged: true });
   let prompt = text;
   if (!chatgptUrl(to, text)) {
     try {
@@ -73,14 +95,14 @@ export async function sendToChatGpt(text: string): Promise<void> {
   else openUrl(chatgptUrl("web", prompt) ?? "https://chatgpt.com/");
 }
 
-const send = (text: string) => void sendToChatGpt(text).catch(reportError);
+const send = (text: string, server?: boolean) => void sendToChatGpt(text, server).catch(reportError);
 
 /** Wiki 頁面、工作項目分頁的「傳給 ChatGPT」（見 ui/issue-view.ts）。 */
-export const chatgptIssueHooks = { enabled: chatgptEnabled, send };
+export const chatgptIssueHooks = { enabled: chatgptEnabled, send: (markdown: string) => send(markdown) };
 
 /** 「複製…」按鈕旁邊的「傳給 ChatGPT」按鈕（設定關閉時是 null）。 */
-export function chatgptButton(text: () => string, make: (label: string, run: () => void) => HTMLElement): HTMLElement | null {
-  return chatgptEnabled() ? make(t("傳給 ChatGPT"), () => send(text())) : null;
+export function chatgptButton(text: () => string, make: (label: string, run: () => void) => HTMLElement, server?: boolean): HTMLElement | null {
+  return chatgptEnabled() ? make(t("傳給 ChatGPT"), () => send(text(), server)) : null;
 }
 
 /** 有沒有 ChatGPT 桌面版（設定裡的桌面版選項用）。 */

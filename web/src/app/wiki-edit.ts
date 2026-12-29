@@ -38,7 +38,8 @@ import { moveWikiPage } from "./wiki-move.ts";
 import { workItemOpened } from "./work-item-updates.ts";
 import { barShortcuts, toggleWikiShortcut, wikiPanel, workItemsPanel, markBarShortcuts } from "./work-items-panel.ts";
 import type { Doc } from "../main.ts";
-import { chatgptButton, chatgptIssueHooks } from "./chatgpt.ts";
+import { viewedFile } from "../item-tabs.ts";
+import { chatgptButton, chatgptIssueHooks, setChatgptServerCheck } from "./chatgpt.ts";
 import { app } from "./context.ts";
 import { finishAttachmentEdit } from "./attachment-edit.ts";
 import { setIssueFacts } from "./status-view.ts";
@@ -270,6 +271,7 @@ export function renderWikiMine(): void {
   const gpt = chatgptButton(
     () => mine.text,
     (label, run) => btn(label, "message-square", run),
+    true,
   );
   tools.append(
     btn(t("複製我的完整版本"), "copy", () => copy(mine.text)),
@@ -490,6 +492,8 @@ export function initWikiEdit(): void {
   window.addEventListener("focus", () => {
     if (app.active.wiki) void checkWikiNewer(app.active);
   });
+  // 檢視分頁顯示的是伺服器的內容（專案裡的檔案除外）：傳給 ChatGPT 前每次都問。
+  setChatgptServerCheck(() => !!issueView.shownKey && !viewedFile(issueView.shownKey));
   issueView = new IssueView(app.$(".workspace"), {
     decorateFailed: (error) =>
       toast(t("畫面有一部分沒辦法顯示（{error}），內容照常顯示。可以用「{command}」回報。", { error, command: commands.title("copy-error-log") }), {

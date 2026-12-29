@@ -318,6 +318,7 @@ function createSettingsDialog(SettingsDialog: typeof import("../ui/settings-dial
         return c ? { title: c.title, icon: c.icon ?? "command" } : null;
       },
       add: () => void addActivityCommand().catch(reportError),
+      run: (id) => void commands.run(id).catch(reportError),
     },
     fileTypesPage(),
   );
