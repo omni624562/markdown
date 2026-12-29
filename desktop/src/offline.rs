@@ -6,7 +6,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
@@ -148,6 +148,40 @@ fn trim(dir: &Path, quota: u64, target: u64) {
     }
 }
 
+/// 自動存的副本超過這麼久沒有再看過就刪掉（讀過會更新時間，見 [`get_at`]）：
+/// 很久以前看過的工作項目、Wiki 頁面不會一直留在電腦上。「保留離線」的不受影響。
+const CACHE_MAX_AGE: Duration = Duration::from_secs(90 * 24 * 60 * 60);
+
+/// 刪掉 `cache/` 裡超過 `max_age` 沒用過的副本；回傳刪了幾份。
+pub fn expire_at(root: &Path, now: SystemTime, max_age: Duration) -> usize {
+    fs::read_dir(root.join("cache"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| {
+            e.metadata().is_ok_and(|m| {
+                m.is_file()
+                    && m.modified()
+                        .ok()
+                        .and_then(|t| now.duration_since(t).ok())
+                        .is_some_and(|age| age > max_age)
+            })
+        })
+        .filter(|e| fs::remove_file(e.path()).is_ok())
+        .count()
+}
+
+/// 啟動一陣子後在背景刪掉太久沒用的副本（不影響開啟速度）。
+pub fn maintain(app: &AppHandle) {
+    let Ok(root) = root(app) else {
+        return;
+    };
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(45));
+        expire_at(&root, SystemTime::now(), CACHE_MAX_AGE);
+    });
+}
+
 #[tauri::command]
 pub async fn offline_put(
     app: AppHandle,
@@ -184,6 +218,30 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn old_cached_copies_expire_but_kept_ones_stay() {
+        let dir = temp_dir("expire");
+        let root = dir.as_path();
+        put_at(root, "ado:1", "很久以前看的", false).unwrap();
+        put_at(root, "ado:2", "最近看的", false).unwrap();
+        put_at(root, "ado:3", "保留離線的", true).unwrap();
+        let day = Duration::from_secs(24 * 60 * 60);
+        let old = SystemTime::now() - day * 100;
+        for (zone, key) in [("cache", "ado:1"), ("kept", "ado:3")] {
+            let f = fs::OpenOptions::new()
+                .write(true)
+                .open(root.join(zone).join(file_name(key)))
+                .unwrap();
+            f.set_modified(old).unwrap();
+        }
+        assert_eq!(expire_at(root, SystemTime::now(), day * 90), 1);
+        assert_eq!(get_at(root, "ado:1"), None);
+        assert_eq!(get_at(root, "ado:2").as_deref(), Some("最近看的"));
+        assert_eq!(get_at(root, "ado:3").as_deref(), Some("保留離線的"));
+        // 還沒有資料夾時不出錯。
+        assert_eq!(expire_at(&root.join("nope"), SystemTime::now(), day), 0);
     }
 
     #[test]
