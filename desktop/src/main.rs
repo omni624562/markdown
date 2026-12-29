@@ -42,6 +42,7 @@ mod images;
 mod io;
 mod jump_list;
 mod lexical;
+mod local_data;
 mod local_model;
 mod locales;
 mod login;
@@ -400,6 +401,7 @@ fn main() {
                 settings::read_value(app.handle()).as_ref(),
             ));
             history::maintain(app.handle());
+            offline::maintain(app.handle());
             std::thread::spawn(update::remove_leftovers);
             std::thread::spawn(view_copy::remove_leftovers);
             std::thread::spawn(zip_view::remove_leftovers);
@@ -512,6 +514,8 @@ fn main() {
             offline::offline_put,
             offline::offline_get,
             offline::offline_release,
+            local_data::local_data_sizes,
+            local_data::local_data_clear,
             ado::ado_wiki_search,
             ado::ado_work_items_by_ids,
             ado::ado_work_item_parents,
@@ -732,6 +736,15 @@ pub fn before_exit(app: &AppHandle) {
     app.state::<ai::term::Terminals>().kill_all();
     ai::mcp::mcp_stop(app.state());
     window_state::save(app);
+    remove_temp_copies();
+}
+
+/// 暫存資料夾裡下載的附件、從壓縮檔解出來的檔案、複製出來檢視的檔案：結束時就刪掉，不留到下次啟動
+/// （之後不再開 oMarker 的話，公司的檔案會一直留在暫存資料夾裡）。還被別的程式開著的刪不掉，下次啟動時再刪。
+fn remove_temp_copies() {
+    ado::remove_attachment_leftovers();
+    view_copy::remove_leftovers();
+    zip_view::remove_leftovers();
 }
 
 #[cfg(test)]

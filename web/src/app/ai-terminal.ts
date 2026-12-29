@@ -48,6 +48,10 @@ export const terminalAiReady = () => !!app.terminal && !!app.ai?.enabled && !!(a
 /** 把選取範圍（或整份文件）的參照 `@檔案#L行號` 貼到終端機中的 Claude Code／Codex。 */
 export async function sendSelectionToAi(): Promise<void> {
   if (!app.terminal) return;
+  if (adoEditing()) {
+    toast(ADO_NOT_SENT());
+    return;
+  }
   const state = app.editor.view.state;
   const { from, to } = state.selection.main;
   let path = app.cur.fileHandle?.path ?? null;
@@ -100,10 +104,23 @@ export async function addClaudeWorkflow(): Promise<void> {
   if (next === "token") app.terminal?.runSetupToken();
 }
 
+/**
+ * 正在編輯的是 Azure DevOps 的內容嗎（Wiki 頁面、工作項目的文字檔附件）。
+ * 終端機裡的 Claude Code／Codex 會把讀到的內容送到雲端：這些分頁不同步、不傳送，和助理對 Claude API 的規則一樣。
+ */
+const adoEditing = (d: { wiki?: unknown; attachment?: unknown } = app.active): boolean => !!(d.wiki || d.attachment);
+const ADO_NOT_SENT = () => t("這裡是 Azure DevOps／GitHub 的內容，不會送給 AI。");
+
 /** 上次同步給 MCP 的文件內容（CodeMirror 的文件物件，內容不變時是同一個）。 */
 let syncedDoc: unknown = null;
 
 function editorSnapshot(full: boolean): EditorSnapshot {
+  const open = app.docs.filter((d) => !adoEditing(d)).map((d) => ({ path: d.path, name: d.name, dirty: d.dirty }));
+  if (adoEditing()) {
+    // 切回一般的文件時要送全文。
+    syncedDoc = null;
+    return { active: null, open };
+  }
   const { from, to } = app.editor.view.state.selection.main;
   const doc = app.editor.view.state.doc;
   // 內容沒變（例如只移動游標）：不必再把整份文件轉成字串送過去。
@@ -121,7 +138,7 @@ function editorSnapshot(full: boolean): EditorSnapshot {
           ? null
           : { text: doc.sliceString(from, to), fromLine: doc.lineAt(from).number, toLine: doc.lineAt(to).number },
     },
-    open: app.docs.map((d) => ({ path: d.path, name: d.name, dirty: d.dirty })),
+    open,
   };
 }
 
@@ -178,6 +195,9 @@ export function initAiTerminal(): void {
         : actions;
     },
     render: (a) => ({ title: a.name, detail: a.custom ? t("自訂指示") : undefined, icon: "sparkles" }),
-    pick: (a) => void app.ai?.runAction(a).catch(reportError),
+    pick: (a) => {
+      if (adoEditing()) toast(ADO_NOT_SENT());
+      else void app.ai?.runAction(a).catch(reportError);
+    },
   });
 }
