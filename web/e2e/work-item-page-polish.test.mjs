@@ -111,6 +111,10 @@ test("標籤：滑鼠移上去出現 × 時旁邊的標籤不動；移除之後�
   await chips.first().hover();
   await chips.first().locator(".ado-tag-remove").waitFor();
   assert.deepEqual(await lefts(), before, "× 出現時位置不變");
+  // 標籤和 × 都不放滑鼠提示（兩個會疊在一起）；× 的名稱留給螢幕報讀。
+  assert.equal(await chips.first().getAttribute("title"), null);
+  assert.equal(await chips.first().locator(".ado-tag-remove").getAttribute("title"), null);
+  assert.equal(await chips.first().locator(".ado-tag-remove").getAttribute("aria-label"), "移除標籤「登入」");
   // 存好之後重新讀取：伺服器上已經沒有這個標籤。
   await page.evaluate((item) => window.__fake.respond("ado_work_item", { ...item, tags: ["前端", "客戶回報"] }), ITEM);
   await chips.first().locator(".ado-tag-remove").click();

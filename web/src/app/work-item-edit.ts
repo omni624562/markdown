@@ -549,8 +549,8 @@ function editableTags(hero: HTMLElement, h: WorkItemEditHooks): void {
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "ado-tag-remove";
-    remove.title = t("移除標籤「{tag}」", { tag });
-    remove.setAttribute("aria-label", remove.title);
+    // 不放滑鼠提示：× 就在標籤上，一看就懂（標籤本身也不放「標籤」的提示——兩個提示會疊在一起）。
+    remove.setAttribute("aria-label", t("移除標籤「{tag}」", { tag }));
     remove.append(icon("x"));
     remove.addEventListener("click", () => {
       const d = h.detail();
