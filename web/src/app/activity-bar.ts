@@ -18,7 +18,7 @@ import { compressImage } from "../image-compress.ts";
 import { encodeLinkPath } from "../link-complete.ts";
 import { basename, dirname, localImagePath } from "../paths.ts";
 import { isRemoteUrl } from "../remote-images.ts";
-import { richHtml, fileUrl as localFileUrl } from "../rich-copy.ts";
+import { richHtml } from "../rich-copy.ts";
 import { saveDraft } from "../session.ts";
 import { type Settings, ACTIVITY_LIMIT } from "../settings.ts";
 import * as storage from "../storage.ts";
@@ -714,13 +714,44 @@ export async function saveAsTemplate(): Promise<void> {
  * 把 Markdown 渲染成加了行內樣式的 HTML（圖片換成貼上的程式讀得到的網址）放進剪貼簿，
  * 同時放一份 Markdown 純文字；失敗時提示並回傳 false。
  */
+/** 嵌進剪貼簿的圖片：單張與總共最多多大（太大的剪貼簿貼到 Word、Outlook 會很慢）。 */
+const EMBED_ONE = 3_000_000;
+const EMBED_ALL = 12_000_000;
+
+/** 讀本機的圖片，轉成 `data:` 網址；讀不到或超過 `limit` 時是 null。 */
+async function imageDataUrl(path: string, limit: number): Promise<string | null> {
+  try {
+    const blob = await (await fetch(desktop!.fileUrl(path))).blob();
+    if (!blob.type.startsWith("image/") || blob.size > limit) return null;
+    return await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function writeRichClipboard(markdown: string): Promise<boolean> {
-  const docDir = app.cur.fileHandle?.path && !isRemote(app.cur.fileHandle.path) ? dirname(app.cur.fileHandle.path) : null;
-  const html = richHtml(renderMarkdown(markdown, { kind: "markdown" }).html, (src) => {
-    if (/^(https?:|data:)/i.test(src) || !docDir) return null;
-    const path = localImagePath(src, docDir);
-    return path ? localFileUrl(path) : null;
-  });
+  const docDir = desktop && app.cur.fileHandle?.path && !isRemote(app.cur.fileHandle.path) ? dirname(app.cur.fileHandle.path) : null;
+  const rendered = renderMarkdown(markdown, { kind: "markdown" }).html;
+  // 本機的圖片把內容嵌進去（data:），不放 file:/// 路徑：路徑裡有使用者名稱與資料夾名稱，貼到信件、聊天裡會跟著出去，
+  // 對方也讀不到那個路徑。讀不到或太大的圖片維持原本的相對路徑（貼上後不顯示）。
+  const embedded = new Map<string, string>();
+  if (docDir) {
+    const srcs = new Set([...new DOMParser().parseFromString(rendered, "text/html").querySelectorAll("img")].map((img) => img.getAttribute("src") ?? ""));
+    let left = EMBED_ALL;
+    for (const src of srcs) {
+      const path = /^(https?:|data:)/i.test(src) ? null : localImagePath(src, docDir);
+      const url = path ? await imageDataUrl(path, Math.min(EMBED_ONE, left)) : null;
+      if (!url) continue;
+      embedded.set(src, url);
+      left -= url.length;
+    }
+  }
+  const html = richHtml(rendered, (src) => embedded.get(src) ?? null);
   try {
     await navigator.clipboard.write([
       new ClipboardItem({
