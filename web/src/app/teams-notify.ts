@@ -95,7 +95,11 @@ function personMail(name: string): Promise<string | null> {
     .adoPersonMail(name)
     .catch(() => null)
     .then((mail) => {
-      if (mail) storage.save(MAIL_KEY, JSON.stringify({ ...mailCache(), [name]: { mail, at: Date.now() } }));
+      if (mail) {
+        // 順便把過期的拿掉：不再用到的同事信箱不會一直留在電腦上。
+        const fresh = Object.entries(mailCache()).filter(([, v]) => typeof v?.at === "number" && Date.now() - v.at < MAIL_DAYS * 86_400_000);
+        storage.save(MAIL_KEY, JSON.stringify({ ...Object.fromEntries(fresh), [name]: { mail, at: Date.now() } }));
+      }
       return mail;
     })
     .finally(() => pendingMail.delete(name));
