@@ -972,7 +972,8 @@ const MAX_COPIED: usize = 5000;
 /// 把檔案或資料夾 `src`（通常在專案外面）複製到工作區 `root` 的 `dir` 資料夾裡（從電腦拖進檔案樹）。
 /// 名稱已經有人用時加上編號（`筆記 2.md`），不覆寫既有的檔案。資料夾連裡面的東西一起複製，
 /// 但 `.git` 與符號連結不複製。回傳新路徑。
-pub(crate) fn copy_into(root: &Path, src: &Path, dir: &Path) -> Result<PathBuf, String> {
+/// 專案裡可以放進新檔案的資料夾：`dir` 要在專案裡、是資料夾、不在 `.git` 裡；回傳（寫法、實際位置）。
+pub(crate) fn folder_inside(root: &Path, dir: &Path) -> Result<(PathBuf, PathBuf), String> {
     let dest = resolve_inside(root, dir)?;
     let real_dest = real_inside(root, dir)?;
     // 寫法和實際位置都要看（和移動一樣）。
@@ -982,6 +983,11 @@ pub(crate) fn copy_into(root: &Path, src: &Path, dir: &Path) -> Result<PathBuf, 
     if !fs::metadata(&dest).is_ok_and(|m| m.is_dir()) {
         return Err(tr!("只能複製到資料夾裡"));
     }
+    Ok((dest, real_dest))
+}
+
+pub(crate) fn copy_into(root: &Path, src: &Path, dir: &Path) -> Result<PathBuf, String> {
+    let (dest, real_dest) = folder_inside(root, dir)?;
     let name = src.file_name().ok_or_else(|| tr!("路徑無效"))?;
     if is_git_name(name) {
         return Err(git_locked());
@@ -1016,7 +1022,7 @@ pub(crate) fn copy_into(root: &Path, src: &Path, dir: &Path) -> Result<PathBuf, 
 }
 
 /// `dir` 裡還沒人用的名稱：`name` 本身，已經有了就加編號（`筆記 2.md`、`圖片 2`）。
-fn free_name(dir: &Path, name: &str, is_dir: bool) -> Result<String, String> {
+pub(crate) fn free_name(dir: &Path, name: &str, is_dir: bool) -> Result<String, String> {
     let (stem, ext) = match name.rfind('.') {
         Some(dot) if !is_dir && dot > 0 => name.split_at(dot),
         _ => (name, ""),

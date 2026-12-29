@@ -453,8 +453,17 @@ pub async fn ado_wiki_download(
     mapped_path: Option<String>,
     version: Option<String>,
     path: String,
+    into: Option<String>,
 ) -> Result<Option<WikiDownload>, String> {
     let (a, pat) = require(&app)?;
+    // 拖進檔案樹：直接放進專案裡的那個資料夾，不問位置（先確認資料夾在專案裡）。
+    let into = match into.filter(|d| !d.is_empty()) {
+        Some(dir) => {
+            let root = app.state::<crate::workspace::Workspace>().require_root()?;
+            Some(crate::workspace::folder_inside(&root, Path::new(&dir))?.0)
+        }
+        None => None,
+    };
     CANCEL.store(false, Ordering::SeqCst);
     let repo_id = repository_id
         .filter(|r| !r.is_empty())
@@ -509,8 +518,17 @@ pub async fn ado_wiki_download(
         && plan[0]
             .page
             .eq_ignore_ascii_case(path.trim_end_matches('/'));
-    crate::pointer::reveal();
-    let target = if single {
+    let target = if let Some(dir) = into {
+        // 同名時加編號，不覆寫。
+        if single {
+            let file = plan[0].file.rsplit('/').next().unwrap_or(&plan[0].file);
+            Target::File(dir.join(crate::workspace::free_name(&dir, file, false)?))
+        } else {
+            let folder = crate::workspace::free_name(&dir, &safe_file_name(&name), true)?;
+            Target::Folder(fresh_dir(&dir, &folder)?)
+        }
+    } else if single {
+        crate::pointer::reveal();
         let picked = rfd::AsyncFileDialog::new()
             .set_parent(&window)
             .set_title(tr!("下載到電腦"))
@@ -523,6 +541,7 @@ pub async fn ado_wiki_download(
             None => return Ok(None),
         }
     } else {
+        crate::pointer::reveal();
         let picked = rfd::AsyncFileDialog::new()
             .set_parent(&window)
             .set_title(tr!(

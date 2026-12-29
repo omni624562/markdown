@@ -39,7 +39,7 @@ const desktop = {
   ado_wiki_page: { content: "# 內容", webUrl: null, etag: '"1"' },
   ado_wiki_download: saved(),
 };
-const ARGS = { projectId: "p1", wikiId: "w1", repositoryId: "r1", mappedPath: "/", version: "wikiMaster" };
+const ARGS = { projectId: "p1", wikiId: "w1", repositoryId: "r1", mappedPath: "/", version: "wikiMaster", into: null };
 
 async function wikiPanel(extra = {}) {
   const opened = await open({ desktop: { ...desktop, ...extra } });
@@ -165,6 +165,56 @@ test("右鍵選單、頁面的「更多」選單、指令面板也能下載（�
     { ...ARGS, path: "/首頁" },
     { ...ARGS, path: "/首頁" },
   ]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("把 Wiki 頁面拖進檔案樹：下載進那個資料夾（不問位置），檔案樹跟著更新；放在空白處是最上層", async () => {
+  const ROOT = { kind: "folder", path: "/notes", name: "notes" };
+  const before = [
+    { name: "旅行", path: "/notes/旅行", isDir: true },
+    { name: "筆記.md", path: "/notes/筆記.md", isDir: false },
+  ];
+  const { page, context, errors } = await open({
+    desktop: {
+      ...desktop,
+      startup_target: ROOT,
+      list_dir: { $by: "path", values: { "/notes": before, "/notes/旅行": [] } },
+      list_files: [[]],
+      scan_docs: [[]],
+      ado_wiki_download: saved({ path: "/notes/旅行/產品" }),
+    },
+  });
+  const tree = (path) => `#file-tree .tree-row[data-path="${path}"]`;
+  await page.locator(tree("/notes/旅行")).waitFor();
+  // 從 Wiki 面板拖出來。
+  await page.click("#side-tab-wiki");
+  await page.locator('#wiki-host .wiki-page[data-path="/產品"]').waitFor();
+  const data = await page.evaluateHandle(() => new DataTransfer());
+  await page.dispatchEvent('#wiki-host .wiki-page[data-path="/產品"]', "dragstart", { dataTransfer: data });
+  assert.ok(await data.evaluate((dt) => dt.types.includes("application/x-omarker-wiki-page")), "拖曳資料裡有 Wiki 頁面");
+  // 放到檔案樹的資料夾上。
+  await page.click("#side-tab-files");
+  await page.dispatchEvent(tree("/notes/旅行"), "dragover", { dataTransfer: data });
+  assert.equal(await page.locator(tree("/notes/旅行")).evaluate((el) => el.classList.contains("tree-drop")), true, "標出要放進哪個資料夾");
+  await page.evaluate(() => window.__fake.respond("list_dir", { $by: "path", values: { "/notes": [{ name: "旅行", path: "/notes/旅行", isDir: true }], "/notes/旅行": [{ name: "產品", path: "/notes/旅行/產品", isDir: true }] } }));
+  await page.dispatchEvent(tree("/notes/旅行"), "drop", { dataTransfer: data });
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_wiki_download"));
+  assert.deepEqual(await downloads(page), [{ ...ARGS, path: "/產品", into: "/notes/旅行" }]);
+  await page.locator(".toast", { hasText: "已下載 3 頁、2 個附件到「/notes/旅行/產品」" }).waitFor();
+  assert.equal(await page.locator(tree("/notes/旅行")).evaluate((el) => el.classList.contains("tree-drop")), false);
+
+  // 放在檔案上：它所在的資料夾；放在空白處：最上層。
+  await page.dispatchEvent(tree("/notes/旅行"), "dragover", { dataTransfer: data });
+  await page.dispatchEvent("#file-tree", "drop", { dataTransfer: data });
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_wiki_download").length === 2);
+  assert.equal((await downloads(page))[1].into, "/notes");
+  // 原本的下載（按鈕）照舊問位置：不帶資料夾。
+  await page.click("#side-tab-wiki");
+  await row(page, "/首頁").hover();
+  await row(page, "/首頁").locator(".wiki-download").click();
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_wiki_download").length === 3);
+  assert.equal((await downloads(page))[2].into, null);
   assert.deepEqual(errors, []);
   await context.close();
 });

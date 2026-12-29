@@ -1524,8 +1524,11 @@ function bridge(core: TauriCore, event: TauriEvent) {
         mappedPath: w.mappedPath || "/",
         version: w.version ?? null,
       }),
-    /** 把一頁（有子頁面時連同底下所有頁面）下載到電腦：原生端問存在哪裡，取消時回傳 null。 */
-    adoWikiDownload: (w: AdoWiki, path: string) =>
+    /**
+     * 把一頁（有子頁面時連同底下所有頁面）下載到電腦：原生端問存在哪裡，取消時回傳 null。
+     * `into` 是專案裡的資料夾時直接放進去，不問（拖進檔案樹）。
+     */
+    adoWikiDownload: (w: AdoWiki, path: string, into: string | null = null) =>
       core.invoke<AdoWikiDownload | null>("ado_wiki_download", {
         projectId: w.projectId,
         wikiId: w.id,
@@ -1533,6 +1536,7 @@ function bridge(core: TauriCore, event: TauriEvent) {
         mappedPath: w.mappedPath || "/",
         version: w.version ?? null,
         path,
+        into,
       }),
     adoWikiDownloadCancel: () => core.invoke<void>("ado_wiki_download_cancel"),
     /** 在檔案總管中顯示剛下載的檔案或資料夾。 */

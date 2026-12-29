@@ -1155,6 +1155,7 @@ export const ui: Record<string, Translation> = {
   "把「{name}」下載到電腦…": "Download “{name}” to computer…",
   "把「{name}」和底下的頁面下載到電腦…": "Download “{name}” and the pages under it to computer…",
   "正在準備下載「{name}」…": "Preparing to download “{name}”…",
+  "Wiki 頁面不能直接拖進遠端資料夾：先下載到電腦，再拖進來。": "Wiki pages can't be dragged straight into a remote folder: download the page to your computer first, then drag it in.",
   "正在下載另一份，等它完成再試": "Another download is running. Try again when it finishes.",
   "已下載 {pages} 頁到「{path}」": "Downloaded {pages} pages to \"{path}\"",
   "已下載 {pages} 頁、{files} 個附件到「{path}」": "Downloaded {pages} pages and {files} attachments to \"{path}\"",
