@@ -298,7 +298,7 @@ pub fn github_login_cancel() {
 
 #[tauri::command]
 pub fn github_logout(app: AppHandle) {
-    crate::secrets::forget(SERVICE, "token");
+    crate::secrets::forget_or_warn(&app, SERVICE, "token", &tr!("GitHub 的登入權杖"));
     *TOKEN.lock() = None;
     if let Some(p) = account_file(&app) {
         let _ = fs::remove_file(p);

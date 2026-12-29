@@ -133,8 +133,8 @@ pub fn local_model_key_set(key: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn local_model_key_forget() {
-    crate::secrets::forget(KEY_SERVICE, KEY_ID);
+pub fn local_model_key_forget(app: AppHandle) {
+    crate::secrets::forget_or_warn(&app, KEY_SERVICE, KEY_ID, &tr!("地端模型的 API 金鑰"));
     *MEMORY_KEY.lock() = None;
 }
 

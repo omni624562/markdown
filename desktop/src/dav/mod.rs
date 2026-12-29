@@ -367,7 +367,7 @@ fn remember_password(id: &str, password: &str) -> bool {
 }
 
 fn forget_password(id: &str) {
-    crate::secrets::forget(KEYRING_SERVICE, id);
+    let _ = crate::secrets::forget(KEYRING_SERVICE, id);
 }
 
 /// SSH 連線的跳板主機密碼存在哪個名稱底下（和目標主機的密碼分開）。

@@ -1631,6 +1631,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
       event.listen<{ path: string; text: string }>("file-changed", (e) => fn(e.payload)),
     /** 又開了一次 exe（例如在檔案總管雙擊另一個檔案）：在原本的視窗開啟。 */
     onOpenTarget: (fn: (t: StartupTarget) => void) => event.listen<StartupTarget>("open-target", (e) => fn(e.payload)),
+    /** 中斷連線、移除金鑰時，存的權杖沒有從系統的認證管理員刪掉（訊息是原生端寫好的）。 */
+    onCredentialLeft: (fn: (message: string) => void) => event.listen<string>("credential-left", (e) => fn(e.payload)),
     onOpenTargetFailed: (fn: (message: string) => void) =>
       event.listen<string>("open-target-failed", (e) => fn(e.payload)),
     onFileRemoved: (fn: (p: { path: string }) => void) =>

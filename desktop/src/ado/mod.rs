@@ -492,7 +492,7 @@ pub async fn ado_connect(
 /// 中斷連線：刪掉權杖與帳號（上次連線的伺服器留著，見 `last_server_file`）。
 #[tauri::command]
 pub fn ado_disconnect(app: AppHandle) {
-    crate::secrets::forget(SERVICE, "pat");
+    crate::secrets::forget_or_warn(&app, SERVICE, "pat", &tr!("Azure DevOps 的個人存取權杖"));
     *TOKEN.lock() = None;
     if let Some(p) = account_file(&app) {
         let _ = fs::remove_file(p);
