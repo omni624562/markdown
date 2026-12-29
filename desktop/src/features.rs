@@ -218,6 +218,8 @@ mod tests {
         "offline_put",
         "offline_get",
         "offline_release",
+        "local_data_sizes",
+        "local_data_clear",
         "pick_pdf_path",
         "print_to_pdf",
         "load_settings",
