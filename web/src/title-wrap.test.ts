@@ -17,17 +17,17 @@ test("沒有括號：整個標題是一個一般的片段", () => {
 });
 
 test("短的括號內容連同括號是一個不換行的片段", () => {
-  assert.deepEqual(splitTitle("部署單 MID-LX-01 【小明 Agent】 Gen AI Chatbot"), [
-    { text: "部署單 MID-LX-01 ", keep: false },
+  assert.deepEqual(splitTitle("部署單 PRD-01 【小明 Agent】 Demo Chatbot"), [
+    { text: "部署單 PRD-01 ", keep: false },
     { text: "【小明 Agent】", keep: true },
-    { text: " Gen AI Chatbot", keep: false },
+    { text: " Demo Chatbot", keep: false },
   ]);
 });
 
 test("各種括號都算，一個標題可以有好幾個", () => {
   const title = "【甲】［乙］[丙]（丁）(戊)《己》「庚」『辛』";
   assert.deepEqual(kept(title), ["【甲】", "［乙］", "[丙]", "（丁）", "(戊)", "《己》", "「庚」", "『辛』"]);
-  assert.deepEqual(kept("12/04 部署單 【小明 Agent】 Chatbot agent(業務平台) Phase2"), ["【小明 Agent】", "(業務平台)"]);
+  assert.deepEqual(kept("12/04 部署單 【小明 Agent】 Chatbot agent(產品平台) Phase2"), ["【小明 Agent】", "(產品平台)"]);
 });
 
 test("開頭、結尾的括號", () => {
