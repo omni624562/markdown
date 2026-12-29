@@ -11,6 +11,7 @@ import type { SyntaxNode } from "@lezer/common";
 import { type DetailsRegion, detailsRegions } from "./details-blocks.ts";
 import { TAG } from "./doc-index.ts";
 import { t } from "./i18n.ts";
+import { colonMermaid } from "./mermaid-blocks.ts";
 import { rangeChecker } from "./ranges.ts";
 import { editorFocused, focusChanged, focusTracking } from "./inline-tools.ts";
 import { EditableTableWidget } from "./table-widget.ts";
@@ -717,8 +718,8 @@ export interface Blocks {
   blocks: [number, number][];
 }
 
-/** 會形成區塊的字元：表格的 `|`、程式碼圍欄的 `` ` `` 與 `~`、公式的 `$`、`<details>` 的 `<`。 */
-const BLOCK_CHARS = /[|`~$<]/;
+/** 會形成區塊的字元：表格的 `|`、程式碼圍欄的 `` ` `` 與 `~`、公式的 `$`、`<details>` 的 `<`、`::: mermaid` 的 `:::`。 */
+const BLOCK_CHARS = /[|`~$<]|:::/;
 
 /**
  * 修改沒有碰到任何區塊（前後各留一個字元，改到區塊旁邊的那一行也算碰到），改動的行與刪掉的文字
@@ -740,6 +741,8 @@ export function mapBlocks(value: Blocks, tr: Transaction): Blocks | null {
   };
 }
 
+const CONTAINERS = new Set(["Blockquote", "BulletList", "OrderedList", "ListItem"]);
+
 /**
  * 區塊元件（表格、`$$` 公式、流程圖）：會改變版面高度，CodeMirror 規定要由 StateField 提供，所以看整份文件；
  * 只走區塊層級的節點（不進入段落內容），大文件也很快。
@@ -757,8 +760,23 @@ function buildBlocks(state: EditorState, opts: LivePreviewOptions): Blocks {
   const decos: Range<Decoration>[] = [];
   const htmlLines: { number: number; text: string }[] = [];
   const htmlRanges: [number, number][] = [];
+  // Azure DevOps Wiki 的 `::: mermaid` … `:::`：語法樹裡只是幾段文字，另外找出來；裡面的內容不再當成段落、表格處理。
+  const colons = mermaidOn ? colonMermaid(doc) : [];
+  for (const c of colons) {
+    blocks.push([c.from, c.to]);
+    if (!rangeActive(c.from, c.to)) {
+      decos.push(Decoration.replace({ widget: new MermaidWidget(c.code, theme, false, opts), block: true }).range(c.from, c.to));
+    } else if (c.code.trim()) {
+      decos.push(Decoration.widget({ widget: new MermaidWidget(c.code, theme, true, opts), block: true, side: 1 }).range(c.to));
+    }
+  }
+  const inColon = (from: number, to: number) => colons.some((c) => from < c.to && to > c.from);
   syntaxTree(state).iterate({
     enter: ({ name, from, to }) => {
+      if (colons.length && name !== "Document" && inColon(from, to)) {
+        // 外層的清單、引言繼續往下找（區塊可能只佔其中一部分）；其他的整個略過。
+        return CONTAINERS.has(name) && !colons.some((c) => from >= c.from && to <= c.to) ? undefined : false;
+      }
       switch (name) {
         case "HTMLBlock":
           for (let l = doc.lineAt(from).number; l <= doc.lineAt(to).number; l++) htmlLines.push({ number: l, text: doc.line(l).text });
