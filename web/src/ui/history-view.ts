@@ -25,6 +25,25 @@ import { copied, toast } from "./toast.ts";
 const ROW = 32;
 const LANE = 14;
 const PAGE = 300;
+
+/**
+ * 看過的提交內容、兩個提交的比較、檔案在兩個提交之間的差異：提交的識別碼對應的內容不會變，
+ * 這次執行看過的記著（只留最近的），再點到同一個不用再讀。
+ */
+function once<T>(map: Map<string, Promise<T>>, key: string, read: () => Promise<T>, max = 100): Promise<T> {
+  let hit = map.get(key);
+  if (hit) map.delete(key);
+  else {
+    hit = read();
+    hit.catch(() => map.delete(key));
+  }
+  map.set(key, hit);
+  if (map.size > max) map.delete(map.keys().next().value!);
+  return hit;
+}
+const details = new Map<string, Promise<CommitDetail>>();
+const compares = new Map<string, Promise<ChangeList>>();
+const pairs = new Map<string, Promise<Awaited<ReturnType<Desktop["gitFilePair"]>>>>();
 const WORKTREE = "__worktree__";
 const DRAG_TYPE = "application/x-omarker-git";
 const SVG = "http://www.w3.org/2000/svg";
@@ -124,6 +143,8 @@ export class GitHistory {
   #head: string | null = null;
   #more = false;
   #loading = false;
+  /** 重新讀取中：第一頁到了才把舊的清單換掉。 */
+  #restart = false;
   #skip = 0;
   #seq = 0;
   #detailSeq = 0;
@@ -388,9 +409,8 @@ export class GitHistory {
   async reload(keepSelection = false): Promise<void> {
     const seq = ++this.#seq;
     const keep = keepSelection ? this.#idAt(this.#selected) : null;
-    this.#items = [];
-    this.#rows = [];
-    this.#builder = new GraphBuilder();
+    // 已經有清單：留在畫面上（變淡），讀到第一頁才換掉，不要每次重新讀取都先清成「讀取中…」。
+    this.#restart = true;
     this.#skip = 0;
     this.#more = false;
     this.#second = null;
@@ -399,7 +419,8 @@ export class GitHistory {
     this.#branchLabel.title = status?.branch ? t("目前在「{branch}」", { branch: status.branch.name }) : "";
     this.#branchLabel.hidden = !status?.branch;
     const changes = status?.changes.length ?? 0;
-    this.#inner.replaceChildren(el("div", "gh-loading", t("讀取中…")));
+    if (this.#items.length) this.#inner.classList.add("gh-updating");
+    else this.#inner.replaceChildren(el("div", "gh-loading", t("讀取中…")));
     await this.#loadMore(seq, changes);
     if (seq !== this.#seq) return;
     const index = keep ? this.#items.findIndex((it) => this.#itemId(it) === keep) : -1;
@@ -418,6 +439,7 @@ export class GitHistory {
         this.#search.value.trim() || null,
       );
       if (seq !== this.#seq) return;
+      this.#startOver();
       if (!this.#skip) {
         this.#head = page.head;
         if (worktreeChanges && !this.#filtered && page.head) {
@@ -438,10 +460,22 @@ export class GitHistory {
       }
       this.#paint(true);
     } catch (e) {
-      if (seq === this.#seq) this.#inner.replaceChildren(el("div", "gh-loading gh-error", errorText(e)));
+      if (seq !== this.#seq) return;
+      this.#startOver();
+      this.#inner.replaceChildren(el("div", "gh-loading gh-error", errorText(e)));
     } finally {
       if (seq === this.#seq) this.#loading = false;
     }
+  }
+
+  /** 重新讀取的第一頁到了（或失敗）：這時才丟掉舊的清單。 */
+  #startOver(): void {
+    this.#inner.classList.remove("gh-updating");
+    if (!this.#restart) return;
+    this.#restart = false;
+    this.#items = [];
+    this.#rows = [];
+    this.#builder = new GraphBuilder();
   }
 
   #itemId(it: Item | undefined): string | null {
@@ -659,12 +693,12 @@ export class GitHistory {
       if (other?.kind === "commit") {
         // 清單上越下面越舊：從舊的比到新的。
         const [older, newer] = this.#second! > this.#selected ? [other.c, it.c] : [it.c, other.c];
-        const changes = await this.#d.gitCompare(older.id, newer.id);
+        const changes = await once(compares, `${older.id}..${newer.id}`, () => this.#d.gitCompare(older.id, newer.id));
         if (seq !== this.#detailSeq) return;
         this.#renderCompare(older, newer, changes);
         return;
       }
-      const detail = await this.#d.gitCommitDetail(it.c.id);
+      const detail = await once(details, it.c.id, () => this.#d.gitCommitDetail(it.c.id));
       if (seq !== this.#detailSeq) return;
       this.#renderCommit(it.c, detail);
     } catch (e) {
@@ -824,7 +858,9 @@ export class GitHistory {
     }
     box.append(el("p", "gh-hint", t("讀取中…")));
     try {
-      const pair = await this.#d.gitFilePair(from, to, f.path, f.oldPath);
+      // 兩邊都是提交（不是工作目錄）時內容不會變：看過的不用再讀。
+      const read = () => this.#d.gitFilePair(from, to, f.path, f.oldPath);
+      const pair = await (from && to ? once(pairs, [from, to, f.path, f.oldPath ?? ""].join("\n"), read, 60) : read());
       box.replaceChildren();
       if (pair.note) {
         box.append(el("p", "gh-hint", pair.note));

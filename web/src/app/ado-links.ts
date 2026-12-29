@@ -14,6 +14,7 @@ import { insertLinkIntoDoc } from "./insert-link.ts";
 import { app } from "./context.ts";
 import { showWikiPage } from "./wiki-edit.ts";
 import { showWorkItem } from "./work-item-actions.ts";
+import { knownWorkItem } from "./work-item-known.ts";
 
 
 /** `href` 是連線中那台伺服器上的工作項目或 Wiki 頁面嗎。 */
@@ -31,6 +32,17 @@ export function peekWorkItem(id: number): Promise<AdoWorkItemDetail> {
   setBounded(workItemPeek, id, { at: Date.now(), item }, 200);
   item.catch(() => workItemPeek.delete(id));
   return item;
+}
+
+/**
+ * 剛讀到、還沒用過的那一份（幾秒內）：依編號開啟時先讀了一次才知道標題，開起來的分頁直接用它，不再讀第二次。
+ * 只給一次，之後的重新讀取（例如改了狀態）一定問伺服器。
+ */
+export function takePeeked(id: number): Promise<AdoWorkItemDetail> | null {
+  const hit = workItemPeek.get(id);
+  if (!hit || Date.now() - hit.at > 5000) return null;
+  workItemPeek.delete(id);
+  return hit.item;
 }
 
 export const wikiPagesCache = new Map<string, Promise<AdoWikiPage[]>>();
@@ -82,7 +94,8 @@ export async function openRemoteLink(href: string): Promise<boolean> {
   if (!link) return false;
   try {
     if (link.kind === "workitem") {
-      showWorkItem(await peekWorkItem(link.id));
+      // 認得的（看過、指派給我）不等伺服器：先開起來顯示存下來的那一份。
+      showWorkItem(knownWorkItem(link.id) ?? (await peekWorkItem(link.id)));
       return true;
     }
     const target = await resolveWikiLink(link);

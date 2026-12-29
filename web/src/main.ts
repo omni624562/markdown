@@ -1757,7 +1757,7 @@ const adoImagesPlugin: PreviewPlugin = {
     for (const img of scope.querySelectorAll<HTMLImageElement>("img[data-ado-src]")) {
       const src = img.dataset.adoSrc!;
       img.dataset.offlineKey = `ado-img:${src}`;
-      void offlineImage(img.dataset.offlineKey, () => desktop!.adoImage(src))
+      void offlineImage(img.dataset.offlineKey, () => desktop!.adoImage(src), (url) => (img.src = url))
         .then((url) => (img.src = url))
         .catch((e) => (img.title = e instanceof Error ? e.message : String(e)));
     }
@@ -1792,8 +1792,8 @@ const wikiImagesPlugin: PreviewPlugin = {
     for (const img of scope.querySelectorAll<HTMLImageElement>("img[data-wiki-src]")) {
       const path = img.dataset.wikiSrc!;
       img.dataset.offlineKey = `wiki-img:${page.wiki.id}:${path}`;
-      void offlineImage(img.dataset.offlineKey, () => desktop!.adoWikiImage(page.wiki, path))
-        .then((url) => (img.src = url))
+      void offlineImage(img.dataset.offlineKey, () => desktop!.adoWikiImage(page.wiki, path), (url) => (img.src = url))
+        .then((url) => img.src !== url && (img.src = url))
         .catch((e) => (img.title = e instanceof Error ? e.message : String(e)));
     }
   },

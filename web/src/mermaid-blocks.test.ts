@@ -57,3 +57,16 @@ test("放進頁面要縮多少", () => {
   assert.equal(pageScale(1800, 60, 600, 850), 1 / 3);
   assert.equal(pageScale(300, 1700, 600, 850), 0.5);
 });
+
+test("Azure DevOps Wiki 的 ::: mermaid 也算；沒有結尾的、寫在程式碼區塊裡的、不是 mermaid 的不算", () => {
+  const md = ["# 架構", "::: mermaid", "graph TB", "", '    subgraph s["服務"]', "    end", ":::", "", ":::Mermaid", "pie", ":::\r"].join("\n");
+  assert.deepEqual(mermaidBlocks(md).map((b) => [b.start, b.end, b.code]), [
+    [1, 6, 'graph TB\n\n    subgraph s["服務"]\n    end'],
+    [8, 10, "pie"],
+  ]);
+  assert.deepEqual(mermaidBlocks("::: mermaid\ngraph TB\n"), []);
+  assert.deepEqual(mermaidBlocks("```\n::: mermaid\ngraph TB\n:::\n```\n"), []);
+  assert.deepEqual(mermaidBlocks("::: note\n內容\n:::\n"), []);
+  const blocks = mermaidBlocks(md);
+  assert.equal(replaceBlocks(md, blocks, (i) => `![圖${i}](d${i}.png)`).includes(":::"), false);
+});
