@@ -53,9 +53,3 @@ export function richHtml(html: string, imageUrl: (src: string) => string | null 
   root.setAttribute("style", `font-family:${FONT};font-size:11pt;line-height:1.6`);
   return root.outerHTML;
 }
-
-/** 本機絕對路徑轉成 file:/// 網址（Windows 的 \ 換成 /）。 */
-export function fileUrl(path: string): string {
-  const p = path.replace(/\\/g, "/");
-  return `file:///${encodeURI(p.replace(/^\/+/, ""))}`;
-}
