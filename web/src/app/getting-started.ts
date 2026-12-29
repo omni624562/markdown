@@ -15,6 +15,7 @@ import { icon } from "../ui/icons.ts";
 import type { StartAction } from "../ui/start-page.ts";
 import { openWelcome } from "./activity-bar.ts";
 import { app } from "./context.ts";
+import { blankDoc } from "./doc-names.ts";
 import { commands } from "./commands.ts";
 import { settingsDialog } from "./settings-ui.ts";
 import { startScreenTour } from "./screen-tour.ts";
@@ -213,9 +214,9 @@ export function startConnect(): StartAction[] {
 /** 「說明：開始使用」：重新顯示清單，在空白分頁的起始頁上打開。 */
 export function openGettingStarted(): void {
   storage.save(KEY, "show");
-  const blank = !/\S/.test(app.editor.text) && !app.startSkipped(app.active.id) && app.active.kind === "markdown" && !app.active.path;
+  const blank = !/\S/.test(app.editor.text) && !app.startSkipped(app.active.id) && !app.active.path;
   if (!blank) {
-    const doc = app.makeDoc({ name: t("未命名.md"), kind: "markdown", baseline: app.hash("") });
+    const doc = app.makeDoc({ ...blankDoc(), baseline: app.hash("") });
     saveDraft(doc.id, "");
     app.addTab(doc);
   }

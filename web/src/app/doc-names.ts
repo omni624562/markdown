@@ -28,6 +28,14 @@ export function unsavedDoc(doc: Doc): boolean {
   return fields(doc).unsaved;
 }
 
+/**
+ * 新的空白文件的名稱與格式：照設定的「新文件的格式」（預設純文字）。已經存在的檔案不走這裡，一律照副檔名。
+ * `kind` 是啟動時 `app` 還沒準備好的時候用的（main.ts 直接傳設定值）。
+ */
+export function blankDoc(kind: "text" | "markdown" = app.settings.value.newDocKind): { name: string; kind: DocKind } {
+  return { name: t("未命名{ext}", { ext: KINDS[kind].ext }), kind };
+}
+
 /** 用內容命名的文件：還沒存成檔案，名稱也還是預設的「未命名」（使用者自己取的名稱優先）。 */
 function contentNamed(doc: Doc): boolean {
   const f = fields(doc);
