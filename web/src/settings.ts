@@ -77,6 +77,8 @@ export interface Settings {
   /** 工作項目附件的排序、用卡片或清單顯示、附件很多時有沒有展開全部（所有工作項目共用）。 */
   attachmentSort: AttachmentSort;
   attachmentView: "cards" | "list";
+  /** 新文件一開始的格式（已經存在的檔案一律照副檔名）。 */
+  newDocKind: "text" | "markdown";
   attachmentsExpanded: boolean;
   /** 從網路下載的檔案（例如工作項目的附件）不再詢問，自動解除封鎖並用 Office 預覽。使用者自己開啟才會這樣做，預設關閉。 */
   officePreviewUnblock: boolean;
@@ -282,6 +284,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   sheetZoom: 100,
   attachmentSort: "date-desc",
   attachmentView: "cards",
+  newDocKind: "text",
   attachmentsExpanded: false,
   officePreviewUnblock: false,
   autoPairBrackets: true,
@@ -476,6 +479,7 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
     if (v === "cards" || v === "list") out.attachmentView = v;
     else problems++;
   }
+  if (input.newDocKind === "text" || input.newDocKind === "markdown") out.newDocKind = input.newDocKind;
   bool("autoPairBrackets");
   bool("tableAutoFormat");
   bool("smartPaste");

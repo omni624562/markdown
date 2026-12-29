@@ -87,6 +87,17 @@ function fakeTauri(respond) {
       async invoke(cmd, args) {
         if (args && typeof args === "object") channels.push(...Object.values(args).filter((v) => v instanceof Channel));
         calls.push({ cmd, args: args ?? null });
+        const value = await window.__TAURI__.core.answer(cmd, args);
+        // 測試大多在一開始的空白文件裡寫 Markdown：新文件的格式先設成 Markdown（正式的預設是純文字，
+        // 要測預設值時用 `open({ newDocDefault: true })`）。測試自己指定了 `newDocKind` 的照測試的。
+        if (cmd !== "load_settings" || window.__newDocDefault || (value !== null && typeof value !== "string")) return value;
+        try {
+          return JSON.stringify({ newDocKind: "markdown", ...JSON.parse(value ?? "{}") });
+        } catch {
+          return value; // 測試故意給壞掉的設定
+        }
+      },
+      async answer(cmd, args) {
         const queue = queues.get(cmd);
         if (!queue) return cmd in DEFAULTS ? DEFAULTS[cmd] : null;
         let next = queue.length > 1 ? queue.shift() : queue[0];
@@ -159,14 +170,26 @@ export const setNow = (page, time) => page.evaluate((ms) => window.__setNow(ms),
  * `desktop` 是假原生端的回應（指令名稱 → 回傳值，或依序回傳的陣列）；不給就是網頁版。
  * `page: "terminal.html"` 開終端機的頁面（桌面版的終端機 webview），等 `ready` 選到的元素出現。
  */
-export async function open({ desktop, android, settings, viewport = { width: 1280, height: 800 }, page: path = "index.html", ready = ".cm-editor .cm-content", timezoneId, now, deviceScaleFactor } = {}) {
+export async function open({ desktop, android, settings, newDocDefault = false, viewport = { width: 1280, height: 800 }, page: path = "index.html", ready = ".cm-editor .cm-content", timezoneId, now, deviceScaleFactor } = {}) {
   // `timezoneId`：測試和時區有關的顯示（例如工作項目的日期）時固定時區。
   const context = await browser.newContext({ viewport, locale: "zh-TW", ...(timezoneId ? { timezoneId } : {}), ...(deviceScaleFactor ? { deviceScaleFactor } : {}) });
   // `deviceScaleFactor`：螢幕的縮放比例（1.5 是 150%）。
   // `now`：把頁面裡的「現在」固定在這個時間（計時器照常走）；之後用 `setNow(page, 時間)` 往後撥（例如到期提醒）。
   if (now) await context.addInitScript(fixedNow, new Date(now).getTime());
   // 網頁版、Android 版的設定存在瀏覽器裡：先放好。
-  if (settings) await context.addInitScript((s) => localStorage.setItem("md-editor:settings", JSON.stringify(s)), settings);
+  // 新文件的格式：測試大多在一開始的空白文件裡寫 Markdown，所以先設成 Markdown；`newDocDefault: true` 用正式的預設（純文字）。
+  if (newDocDefault) await context.addInitScript(() => (window.__newDocDefault = true));
+  if (settings) await context.addInitScript(([s, seed]) => localStorage.setItem("md-editor:settings", JSON.stringify(seed ? { newDocKind: "markdown", ...s } : s)), [settings, !newDocDefault]);
+  // 測試沒有給設定：只在還沒有設定時放（重新載入時不要蓋掉頁面自己存的設定）。
+  else if (!newDocDefault) {
+    await context.addInitScript(() => {
+      try {
+        localStorage.getItem("md-editor:settings") ?? localStorage.setItem("md-editor:settings", JSON.stringify({ newDocKind: "markdown" }));
+      } catch {
+        // sandbox 的 iframe（PDF 檢視器）裡不能用 localStorage：那裡也用不到設定。
+      }
+    });
+  }
   // Android 版：有 `window.__TAURI__`，但原生端只有助理等少數指令（見 platform.ts）。
   if (android) await context.addInitScript(() => (window.__OMARKER_ANDROID__ = true));
   if (desktop || android) await context.addInitScript(fakeTauri, desktop ?? (android === true ? {} : android));

@@ -101,7 +101,7 @@ import { followLink } from "./app/follow-link.ts";
 import { guidePlugin, isGuide, leftGuide } from "./app/guide.ts";
 import { markdownFiles, openWiki, wikiExists } from "./app/wiki-links.ts";
 import { renderSaveState, updateActiveHeading, initOutline, markBlankTab, onlyBlankDoc } from "./app/outline.ts";
-import { docName, docTooltip, renumber, saveFileName } from "./app/doc-names.ts";
+import { blankDoc, docName, docTooltip, renumber, saveFileName } from "./app/doc-names.ts";
 import { wikiLinkPages, workItemIdCompletion } from "./app/quick-open.ts";
 import { rightSideUsable } from "./app/right-tabs.ts";
 import { initDocStats, renderStats } from "./app/doc-stats.ts";
@@ -716,7 +716,7 @@ if (firstLaunch) {
   gettingStartedFirstLaunch();
   // 第一次使用：空白文件，畫面上是起始頁（新增、開啟、連線、「3 分鐘認識 oMarker」）。
   // 「3 分鐘認識 oMarker」很長，不再一開始就塞給使用者；想看時從起始頁或「說明」開啟。
-  docs = [makeDoc({ name: t("未命名.md"), kind: "markdown", baseline: hash("") })];
+  docs = [makeDoc({ ...blankDoc(settings.value.newDocKind), baseline: hash("") })];
 }
 let active: Doc = docs.find((d) => d.id === restored?.activeId) ?? docs[0];
 
@@ -2107,7 +2107,7 @@ async function closeTab(id: string): Promise<void> {
   wikiNewer.delete(doc.id);
   wikiCheckedAt.delete(doc.id);
   if (!docs.length) {
-    const blank = makeDoc({ name: t("未命名{ext}", { ext: KINDS[cur.kind].ext }), kind: cur.kind });
+    const blank = makeDoc(blankDoc());
     docs.push(blank);
   }
   if (doc === active) {
