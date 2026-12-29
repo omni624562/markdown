@@ -872,7 +872,7 @@ export const ui: Record<string, Translation> = {
   "無法把診斷資料存檔：{error}": "Couldn't save diagnostics: {error}",
   "Azure DevOps：把診斷資料存檔…": "Azure DevOps: Save Diagnostics…",
   "診斷資料": "Diagnostics",
-  "把伺服器對常用請求的實際回應存成檔案（人名、信箱、標題與內容會拿掉），回報問題時附上": "Save the server's actual responses to common requests to a file (names, email addresses, titles and content are removed) to attach when reporting a problem",
+  "把伺服器對常用請求的實際回應存成檔案，回報問題時附上。人名、信箱、標題、內容與工作項目欄位的值會拿掉；專案、團隊、Wiki 的名稱還在，寄出前請先開啟看看": "Saves the server's actual responses to common requests as a file to attach when you report a problem. Names, email addresses, titles, content and work item field values are removed; project, team and wiki names are still there, so open the file and check it before you send it",
   "存檔…": "Save…",
   "發生錯誤：{error}。可以用「{command}」把細節貼給開發者。": "Something went wrong: {error}. Use “{command}” to send the details to the developers.",
   "目前沒有錯誤紀錄": "No errors have been logged",

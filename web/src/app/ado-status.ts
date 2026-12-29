@@ -70,7 +70,7 @@ function renderAdoStatus(): void {
   adoStatus.setAttribute("aria-label", adoStatus.title);
 }
 
-/** 把診斷資料存檔：選檔案後讀幾個常用的請求，把回應（拿掉人名、信箱、標題與內容）存起來。 */
+/** 把診斷資料存檔：選檔案後讀幾個常用的請求，把回應（拿掉人名、信箱、標題、內容與工作項目欄位的值）存起來。 */
 export async function saveAdoDiagnostics(): Promise<void> {
   if (!desktop) return;
   try {
