@@ -7,7 +7,7 @@ import { desktop, type AdoWiki } from "../desktop.ts";
 import { timeAgo } from "../history-label.ts";
 import { t, currentLang } from "../i18n.ts";
 import type { PreviewPlugin } from "../preview.ts";
-import { fenceLanguage, isMarkdownName, isReadableFileName, parseImageLink, parseRepoFileLink, parseViewerLink, parseZipLink, repoFileUrl, resolveRepoPath, type RepoFileLink } from "../repo-links.ts";
+import { codeBlock, isMarkdownName, isReadableFileName, parseImageLink, parseRepoFileLink, parseViewerLink, parseZipLink, repoFileUrl, resolveRepoPath, type RepoFileLink } from "../repo-links.ts";
 import { saveDraft } from "../session.ts";
 import * as storage from "../storage.ts";
 import { choose } from "../ui/choice.ts";
@@ -241,8 +241,7 @@ export function showRepoFile(link: RepoFileLink, owner?: { id: number; project: 
       app.repoFile = git;
       if (isMarkdownName(link.name)) return text;
       // 其他文字檔放進程式碼區塊（圍欄比內容裡最長的 ` 多一個）。
-      const fence = "`".repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
-      const block = `${fence}${fenceLanguage(link.name)}\n${text.replace(/\n$/, "")}\n${fence}`;
+      const block = codeBlock(link.name, text);
       return files ? `${block}\n\n${files}` : block;
     },
     insertLink: () => {

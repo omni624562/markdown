@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fenceLanguage, isImageName, isReadableFileName, parseImageLink, parseRepoFileLink, repoFileUrl, resolveRepoPath } from "./repo-links.ts";
+import { codeBlock, isDataFileName, fenceLanguage, isImageName, isReadableFileName, parseImageLink, parseRepoFileLink, repoFileUrl, resolveRepoPath } from "./repo-links.ts";
 
 const base = "https://tfs.corp/tfs/DC";
 
@@ -84,4 +84,18 @@ test("連到伺服器上的圖片：附件、Git 網頁網址、API 網址都認
   assert.equal(parseImageLink(`https://other/tfs/DC/P/_git/docs?path=/a.png`, base), null);
   assert.equal(parseRepoFileLink(`${base}/P/_apis/git/repositories/r/items?path=/a.png`, base), null);
   assert.equal(isImageName("S07.PNG"), true);
+});
+
+test("codeBlock：文字檔放進程式碼區塊；JSON 重新縮排、跳脫碼還原，不合法的照原樣", () => {
+  assert.equal(codeBlock("a.yaml", "a: 1\n"), "```yaml\na: 1\n```");
+  assert.equal(codeBlock("findings.json", '{"title":"\\u767b\\u5165","items":[1,2]}'), '```json\n{\n  "title": "登入",\n  "items": [\n    1,\n    2\n  ]\n}\n```');
+  // 不是合法的 JSON：照原樣。
+  assert.equal(codeBlock("a.json", "{ // 註解\n}"), "```json\n{ // 註解\n}\n```");
+  // 內容裡有 ```：圍欄多一個。
+  assert.equal(codeBlock("a.txt", "x ``` y"), "````\nx ``` y\n````");
+});
+
+test("isDataFileName：資料、設定檔才算；一般頁名裡常見的 .js、.NET 不算", () => {
+  for (const name of ["findings.json", "設定.YAML", "a.yml", "report.xml", "清單.csv"]) assert.ok(isDataFileName(name), name);
+  for (const name of ["Node.js", "ASP.NET", "v1.2", "readme.md", "部署說明", "json"]) assert.ok(!isDataFileName(name), name);
 });
