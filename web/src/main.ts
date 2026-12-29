@@ -95,6 +95,7 @@ import { saveAttachmentDoc } from "./app/attachment-edit.ts";
 import { assistantInline } from "./app/assistant-inline.ts";
 import { setupExternalLinkMarks } from "./app/external-links.ts";
 import { dropIntoTree } from "./app/tree-drop.ts";
+import { knownListing, listAndRemember } from "./app/tree-memory.ts";
 import { followLink } from "./app/follow-link.ts";
 import { guidePlugin, isGuide, leftGuide } from "./app/guide.ts";
 import { markdownFiles, openWiki, wikiExists } from "./app/wiki-links.ts";
@@ -1601,7 +1602,7 @@ const DOWNLOAD_URL = "https://github.com/omni624562/markdown/releases/download/l
 
 const fileTree = desktop
   ? new FileTree($("#file-tree"), {
-      list: (dir) => desktop!.listDir(dir),
+      list: listAndRemember, known: knownListing,
       open: (path) => void openPath(path).catch(reportError),
       action: (action, entry) => void treeAction(action, entry).catch(reportError), mark: cometTreeMark,
       remote: () => !!workspaceRoot && isRemote(workspaceRoot.path),
