@@ -76,6 +76,7 @@ import { type Cite, appendMarks, citeMarks } from "../assistant-cites.ts";
 import { citesMarkdown, linkCites, rememberNotes } from "./assistant-cites.ts";
 import { docName as tabName } from "./doc-names.ts";
 import { issueView } from "./wiki-edit.ts";
+import { sprintPageText } from "./sprint-review.ts";
 import { settingsDialog } from "./settings-ui.ts";
 import { viewedFile } from "../item-tabs.ts";
 import { isInside } from "../paths.ts";
@@ -247,8 +248,10 @@ function blocked(): { message: string; action?: { label: string; run: () => void
 const ADO_VIEWS = /^(ado|ado-history|wiki|file):/;
 
 /** 分頁 `key` 的內容來自 Azure DevOps（包括 Word、Excel、PowerPoint、郵件附件）。 */
+/** 「Sprint 進度」那一頁：內容是自己畫的，給助理的是整理過的文字（見 `sprintPageText`）。 */
+const SPRINT_VIEW = "sprint-review";
 function isAdoView(key: string): boolean {
-  return ADO_VIEWS.test(key) || isAdoOffice(key);
+  return ADO_VIEWS.test(key) || isAdoOffice(key) || key === SPRINT_VIEW;
 }
 
 /** 可以把 Azure DevOps 的內容送給 AI：只有地端模型、設定打開「可以讀 Azure DevOps 的內容」時。 */
@@ -286,6 +289,7 @@ function adoBlocked(): { message: string; action?: { label: string; run: () => v
 function viewedDoc(): { name: string; text: string } | null {
   const key = issueView.shownKey;
   if (key && isAdoOffice(key)) return adoAllowed() ? adoOfficeText(key) : null;
+  if (key === SPRINT_VIEW) return adoAllowed() ? sprintPageText() : null;
   if (key && ADO_VIEWS.test(key)) {
     const text = issueView.markdown;
     return adoAllowed() && text ? { name: issueView.shownTitle || key, text } : null;

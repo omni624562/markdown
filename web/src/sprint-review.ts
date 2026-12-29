@@ -254,3 +254,43 @@ export function nextSprint(list: readonly AdoTeamIteration[], current: AdoTeamIt
   const i = list.findIndex((s) => s.path === current.path);
   return i >= 0 && i + 1 < list.length ? list[i + 1] : null;
 }
+
+/**
+ * 給助理讀的 Sprint 進度（Markdown）：完成幾件、各狀態幾件、要注意的幾種各幾件，接著照上層分組列出每個工作項目
+ * （編號、類型、標題、狀態、指派給誰、幾天沒更新）。畫面上看得到的才列（只看我、選的區域已經算在 `summary` 裡）。
+ */
+export function sprintMarkdown(sprint: { name: string; start: string | null; finish: string | null }, summary: SprintSummary, now: Date): string {
+  const total = summary.counted.length;
+  const out = [`# Sprint: ${sprint.name}`, ""];
+  const [start, finish] = [sprintDay(sprint.start), sprintDay(sprint.finish)];
+  if (start && finish) out.push(`- Dates: ${start} ~ ${finish}`);
+  const left = workdaysLeft(sprint.finish, now);
+  if (left !== null) out.push(`- Workdays left: ${left}`);
+  out.push(`- Done: ${summary.done} / ${total}${total ? ` (${Math.round((summary.done / total) * 100)}%)` : ""}`);
+  if (summary.states.length) out.push(`- By state: ${summary.states.map(([state, n]) => `${state} ${n}`).join(", ")}`);
+  const w = summary.warnings;
+  const notes: [string, number][] = [
+    ["not done", w.open.length],
+    ["unassigned", w.unassigned.length],
+    ["no description", w.nodesc.length],
+    [`not updated for ${STALE_DAYS}+ days`, w.stale.length],
+    ["parents that can be closed", w.closable.length],
+  ];
+  out.push(`- Needs attention: ${notes.map(([label, n]) => `${label} ${n}`).join(", ")}`, "");
+  const line = (item: AdoWorkItem, indent: string): string => {
+    const stale = isDone(item) ? null : staleDays(item, now);
+    const parts = [item.state, item.assignedTo ?? "unassigned"];
+    if (stale !== null && stale >= STALE_DAYS) parts.push(`not updated for ${stale} days`);
+    if (summary.emptyDescription?.has(item.id)) parts.push("no description");
+    return `${indent}- #${item.id} [${item.kind}] ${item.title} (${parts.join("; ")})`;
+  };
+  for (const g of summary.groups) {
+    if (g.solo && g.parent) {
+      out.push(line(g.parent, ""));
+      continue;
+    }
+    out.push(g.parent ? `${line(g.parent, "")} — done ${g.done}/${g.items.length}` : `- (no parent) — done ${g.done}/${g.items.length}`);
+    for (const item of g.items) out.push(line(item, "  "));
+  }
+  return out.join("\n");
+}
