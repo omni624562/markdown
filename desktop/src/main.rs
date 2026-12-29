@@ -400,6 +400,7 @@ fn main() {
                 settings::read_value(app.handle()).as_ref(),
             ));
             history::maintain(app.handle());
+            offline::maintain(app.handle());
             std::thread::spawn(update::remove_leftovers);
             std::thread::spawn(view_copy::remove_leftovers);
             std::thread::spawn(zip_view::remove_leftovers);
