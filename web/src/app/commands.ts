@@ -18,6 +18,7 @@ import { templatePicker, saveAsTemplate, deleteTemplatePicker, openWelcome, open
 import { aiAppPresent } from "./ai-app-presence.ts";
 import { showShortcuts } from "./shortcuts-dialog.ts";
 import { openGettingStarted } from "./getting-started.ts";
+import { openClearData } from "./local-data.ts";
 import { startScreenTour } from "./screen-tour.ts";
 import { openDailyNote, openNeighborNote } from "./daily-notes.ts";
 import { showDocStats, statsShown } from "./doc-stats.ts";
@@ -488,6 +489,15 @@ export function initCommands(): void {
       group: t("說明"),
       icon: "bug",
       run: () => reportIssue(),
+    },
+    {
+      id: "clear-local-data",
+      title: t("清除這台電腦上的資料…"),
+      group: t("說明"),
+      icon: "trash",
+      keywords: "privacy cache offline 隱私 快取 離線 個資 清空", // i18n-ignore（搜尋用的關鍵字）
+      when: () => !!desktop,
+      run: () => openClearData(),
     },
     {
       id: "about",

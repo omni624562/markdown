@@ -250,6 +250,12 @@ export interface McpInfo {
 }
 
 /** 給 MCP 伺服器的編輯器狀態。 */
+export interface LocalDataSizes {
+  offline: number;
+  attachments: number;
+  history: number;
+}
+
 export interface EditorSnapshot {
   active: {
     path: string | null;
@@ -1388,6 +1394,10 @@ function bridge(core: TauriCore, event: TauriEvent) {
     offlinePut: (key: string, value: string, kept: boolean) => core.invoke<void>("offline_put", { key, value, kept }),
     offlineGet: (key: string) => core.invoke<string | null>("offline_get", { key }),
     offlineRelease: (key: string) => core.invoke<void>("offline_release", { key }),
+    /** 這台電腦上存下的資料各佔多少位元組：離線副本、暫存的附件、文件的歷史。 */
+    localDataSizes: () => core.invoke<LocalDataSizes>("local_data_sizes"),
+    /** 清掉選的幾種；回傳刪不掉、還留著的位元組數。 */
+    localDataClear: (what: { offline: boolean; attachments: boolean; history: boolean }) => core.invoke<LocalDataSizes>("local_data_clear", { what }),
     /** 搜尋 Wiki 內容（`path` 是 Wiki 儲存庫裡的檔案路徑）；伺服器沒有搜尋功能時 `available` 是 false。 */
     adoWikiSearch: (w: AdoWiki, text: string) =>
       core.invoke<{ available: boolean; results: { path: string; snippet: string }[] }>("ado_wiki_search", {
@@ -1631,6 +1641,8 @@ function bridge(core: TauriCore, event: TauriEvent) {
       event.listen<{ path: string; text: string }>("file-changed", (e) => fn(e.payload)),
     /** 又開了一次 exe（例如在檔案總管雙擊另一個檔案）：在原本的視窗開啟。 */
     onOpenTarget: (fn: (t: StartupTarget) => void) => event.listen<StartupTarget>("open-target", (e) => fn(e.payload)),
+    /** 中斷連線、移除金鑰時，存的權杖沒有從系統的認證管理員刪掉（訊息是原生端寫好的）。 */
+    onCredentialLeft: (fn: (message: string) => void) => event.listen<string>("credential-left", (e) => fn(e.payload)),
     onOpenTargetFailed: (fn: (message: string) => void) =>
       event.listen<string>("open-target-failed", (e) => fn(e.payload)),
     onFileRemoved: (fn: (p: { path: string }) => void) =>

@@ -93,7 +93,38 @@ const CONTENT_KEYS: [&str; 9] = [
     "title",
 ];
 
-/// 拿掉回應裡的人名、信箱、標題與內容，伺服器網址換成 `https://tfs.example`；其他結構與欄位名稱照留。
+/// 工作項目的欄位（`fields` 底下）裡照留的：編號、修訂、類型、狀態這些看得出結構的。其他欄位的文字
+/// （區域與反覆項目的路徑、專案、標籤、自訂欄位…）只留長度：不認得的欄位一律當成可能有公司的資料。
+const FIELD_KEEP: [&str; 9] = [
+    "System.Id",
+    "System.Rev",
+    "System.WorkItemType",
+    "System.State",
+    "System.Reason",
+    "System.BoardColumn",
+    "System.CommentCount",
+    "System.Watermark",
+    "System.AreaId",
+];
+
+/// 其他地方的說明、路徑、留言：只留長度（專案與團隊的說明、Wiki 頁面與反覆項目的路徑、附件的說明）。
+const DETAIL_KEYS: [&str; 4] = ["description", "path", "comment", "remoteUrl"];
+
+/// 是人員的物件嗎（名稱加上帳號或識別碼）：不管放在哪個欄位都整個換掉。
+fn is_person(map: &serde_json::Map<String, Value>) -> bool {
+    map.contains_key("displayName")
+        && ["uniqueName", "descriptor", "mailAddress", "imageUrl"]
+            .iter()
+            .any(|k| map.contains_key(*k))
+}
+
+fn removed(value: &Value) -> Value {
+    let n = value.as_str().map_or(0, |s| s.chars().count());
+    Value::String(tr!("（內容已移除，{n} 字）", n = n))
+}
+
+/// 拿掉回應裡的人名、信箱、標題、內容與工作項目欄位的值，伺服器網址換成 `https://tfs.example`；
+/// 結構、欄位名稱、編號、狀態與類型照留。專案、團隊、Wiki 的名稱還在（看得出是哪個請求出問題要靠它們）。
 pub(super) fn anonymize(v: &mut Value, base: &str) {
     let host = base
         .split("://")
@@ -108,11 +139,25 @@ fn scrub(v: &mut Value, host: &str) {
     match v {
         Value::Object(map) => {
             for (key, value) in map.iter_mut() {
-                if PERSON_KEYS.contains(&key.as_str()) {
+                let person = value.as_object().is_some_and(is_person);
+                if PERSON_KEYS.contains(&key.as_str()) || person {
                     *value = Value::String(tr!("（人員）"));
-                } else if CONTENT_KEYS.contains(&key.as_str()) && value.is_string() {
-                    let n = value.as_str().map_or(0, |s| s.chars().count());
-                    *value = Value::String(tr!("（內容已移除，{n} 字）", n = n));
+                } else if (CONTENT_KEYS.contains(&key.as_str())
+                    || DETAIL_KEYS.contains(&key.as_str()))
+                    && value.is_string()
+                {
+                    *value = removed(value);
+                } else if key == "fields" && value.is_object() {
+                    scrub_fields(value, host);
+                } else if key == "attributes" && value.is_object() {
+                    // 關聯的屬性：附件的檔名與說明。
+                    for (k, v) in value.as_object_mut().into_iter().flatten() {
+                        if (k == "name" || k == "comment") && v.is_string() {
+                            *v = removed(v);
+                        } else {
+                            scrub(v, host);
+                        }
+                    }
                 } else {
                     scrub(value, host);
                 }
@@ -124,13 +169,45 @@ fn scrub(v: &mut Value, host: &str) {
     }
 }
 
+/// 工作項目的欄位：人員、內容照原本的規則；照留清單以外的文字只留長度（數字、日期、是非照留）。
+fn scrub_fields(fields: &mut Value, host: &str) {
+    for (key, value) in fields.as_object_mut().into_iter().flatten() {
+        if PERSON_KEYS.contains(&key.as_str()) || value.as_object().is_some_and(is_person) {
+            *value = Value::String(tr!("（人員）"));
+        } else if FIELD_KEEP.contains(&key.as_str()) || key.ends_with("Date") {
+            scrub(value, host);
+        } else if value.is_string() {
+            *value = removed(value);
+        } else {
+            scrub(value, host);
+        }
+    }
+}
+
+/// 把 `text` 裡的 `host`（不分大小寫）換成 `tfs.example`。
+fn replace_host(text: &str, host: &str) -> String {
+    if host.is_empty() {
+        return text.to_string();
+    }
+    // 轉小寫後長度不變（ASCII）才能照位置對回原文；主機名稱有非 ASCII 字元時只做完全相同的比對。
+    if !host.is_ascii() {
+        return text.replace(host, "tfs.example");
+    }
+    let (lower, needle) = (text.to_ascii_lowercase(), host.to_ascii_lowercase());
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    while let Some(i) = lower[at..].find(&needle) {
+        out.push_str(&text[at..at + i]);
+        out.push_str("tfs.example");
+        at += i + needle.len();
+    }
+    out.push_str(&text[at..]);
+    out
+}
+
 /// 字串裡的伺服器名稱、信箱換掉。
 fn scrub_text(s: &str, host: &str) -> String {
-    let mut out = if host.is_empty() {
-        s.to_string()
-    } else {
-        s.replace(host, "tfs.example")
-    };
+    let mut out = replace_host(s, host);
     // 信箱：`名稱@網域` 換成 `user(at)example`（不再含 @，迴圈才會結束）。
     while let Some(at) = out.find('@') {
         let start = out[..at]
@@ -323,7 +400,7 @@ pub async fn ado_diagnostics_save(
         let report = serde_json::json!({
             "app": env!("CARGO_PKG_VERSION"),
             "created": chrono::Local::now().to_rfc3339(),
-            "note": tr!("人名、信箱、標題與內容已經拿掉；寄出前可以先開啟看看。"),
+            "note": tr!("人名、信箱、標題、內容與工作項目欄位的值已經拿掉；專案、團隊、Wiki 的名稱與工作項目編號還在。寄出前請先開啟看看。"),
             "steps": collect(&a.url, &pat),
         });
         let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
