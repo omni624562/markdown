@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { codeBlock, isDataFileName, fenceLanguage, isImageName, isReadableFileName, parseImageLink, parseRepoFileLink, repoFileUrl, resolveRepoPath } from "./repo-links.ts";
+import { codeBlock, looseJson, isDataFileName, fenceLanguage, isImageName, isReadableFileName, parseImageLink, parseRepoFileLink, repoFileUrl, resolveRepoPath } from "./repo-links.ts";
 
 const base = "https://tfs.corp/tfs/DC";
 
@@ -93,6 +93,28 @@ test("codeBlock：文字檔放進程式碼區塊；JSON 重新縮排、跳脫碼
   assert.equal(codeBlock("a.json", "{ // 註解\n}"), "```json\n{ // 註解\n}\n```");
   // 內容裡有 ```：圍欄多一個。
   assert.equal(codeBlock("a.txt", "x ``` y"), "````\nx ``` y\n````");
+});
+
+test("looseJson：不合法但擠成一行的 JSON 照括號重新縮排；字串、註解原樣", () => {
+  assert.equal(looseJson('{"a":1,"b":[1,2,],"c":{},"d":[],}'), '{\n  "a": 1,\n  "b": [\n    1,\n    2,\n    \n  ],\n  "c": {},\n  "d": [],\n  \n}');
+  // 字串裡的括號、逗號、跳脫的引號不動。
+  assert.equal(looseJson('{"a":"x,{y}[z]:\\"q\\"","b":"尾\\\\"}'), '{\n  "a": "x,{y}[z]:\\"q\\"",\n  "b": "尾\\\\"\n}');
+  // 註解留著；沒關的字串、多出來的括號不會出錯。
+  assert.equal(looseJson('{"a":1, // 說明\n"b":/* 值 */2}'), '{\n  "a": 1, // 說明\n  "b": /* 值 */\n  2\n}');
+  assert.equal(looseJson('{"a":"沒關'), '{\n  "a": "沒關');
+  assert.equal(looseJson("]]"), "\n]\n]");
+  // 把空白拿掉後內容一樣（只動了空白）。
+  const src = `{"items":[${Array.from({ length: 20 }, (_, i) => `{"id":"a-${i}","ok":true,"n":-1.5e3}`).join(",")}],,}`;
+  assert.equal(looseJson(src).replace(/\s+/g, ""), src);
+});
+
+test("codeBlock：不合法的 JSON 擠成一行時重新縮排，本來分行的照原樣", () => {
+  const src = `{"items":[${Array.from({ length: 40 }, (_, i) => `{"id":"a-${i}"}`).join(",")}],}`;
+  const block = codeBlock("a.json", src);
+  assert.ok(block.split("\n").length > 80, block.slice(0, 80));
+  assert.equal(block.replace(/^```json\n|\n```$/g, "").replace(/\s+/g, ""), src);
+  const lines = `{\n${Array.from({ length: 60 }, (_, i) => `  "k${i}": ${i}, // 註解`).join("\n")}\n}`;
+  assert.equal(codeBlock("a.json", lines), "```json\n" + lines + "\n```");
 });
 
 test("isDataFileName：資料、設定檔才算；一般頁名裡常見的 .js、.NET 不算", () => {
