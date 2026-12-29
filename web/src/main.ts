@@ -94,6 +94,7 @@ import { saveWikiPage } from "./app/ado-files.ts";
 import { saveAttachmentDoc } from "./app/attachment-edit.ts";
 import { assistantInline } from "./app/assistant-inline.ts";
 import { setupExternalLinkMarks } from "./app/external-links.ts";
+import { dropWikiPage, WIKI_PAGE_DRAG_TYPE } from "./app/wiki-download.ts";
 import { dropIntoTree } from "./app/tree-drop.ts";
 import { knownListing, listAndRemember } from "./app/tree-memory.ts";
 import { followLink } from "./app/follow-link.ts";
@@ -1607,6 +1608,7 @@ const fileTree = desktop
       action: (action, entry) => void treeAction(action, entry).catch(reportError), mark: cometTreeMark,
       remote: () => !!workspaceRoot && isRemote(workspaceRoot.path),
       dropFiles: (dir, files) => void dropIntoTree(dir, files).catch(reportError),
+      dropData: { type: WIKI_PAGE_DRAG_TYPE, drop: (dir, value) => void dropWikiPage(dir, value).catch(reportError) },
       expandedChanged: () => {
         if (workspaceRoot && fileTree) saveProjectView(workspaceRoot.path, { expanded: fileTree.expanded });
       },

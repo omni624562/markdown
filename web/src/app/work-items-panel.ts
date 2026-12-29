@@ -44,7 +44,7 @@ import { app } from "./context.ts";
 import { findItemTab, moveTab } from "./item-tabs.ts";
 import { openWikiRecent } from "./wiki-history.ts";
 import { openWikiBacklinks } from "./wiki-backlinks.ts";
-import { downloadWikiPage } from "./wiki-download.ts";
+import { downloadWikiPage, WIKI_PAGE_DRAG_TYPE } from "./wiki-download.ts";
 import { moveWikiPage } from "./wiki-move.ts";
 import { bulkEditWorkItems } from "./work-item-bulk.ts";
 import { manageMembers } from "./work-item-members.ts";
@@ -1308,7 +1308,8 @@ export function initWorkItemsPanel(): void {
           toggle: (wiki, path) => toggleWikiShortcut(wiki, path),
           labels: [t("放到左側圖示列"), t("從左側圖示列移除")],
         },
-        dragData: (wiki, path) => ({ [SHORTCUT_DRAG_TYPE]: JSON.stringify({ wiki: wiki.id, wikiName: wiki.name, path }) }),
+        // 拖到圖示列是捷徑；拖到檔案樹是下載進專案（見 app/wiki-download.ts）。
+        dragData: (wiki, path) => ({ [SHORTCUT_DRAG_TYPE]: JSON.stringify({ wiki: wiki.id, wikiName: wiki.name, path }), [WIKI_PAGE_DRAG_TYPE]: JSON.stringify({ wiki, path }) }),
         async searchContent(wiki, text) {
           const found = await desktop!.adoWikiSearch(wiki, text);
           const pages = flattenPages(wikiPanel?.pagesOf(wiki.id) ?? []);

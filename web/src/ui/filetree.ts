@@ -21,6 +21,8 @@ export interface FileTreeHandlers {
   remote?(): boolean;
   /** 從電腦拖曳檔案、資料夾到樹上：`dir` 是放下的資料夾（本機的專案是複製進去，遠端資料夾是上傳）。 */
   dropFiles?(dir: string, files: File[]): void;
+  /** 從 oMarker 別的地方拖進來的東西（例如 Wiki 頁面）：`type` 是拖曳資料的類型，放下時把那筆資料交給 `drop`。 */
+  dropData?: { type: string; drop(dir: string, value: string): void };
   /** 檔案（不是資料夾）的選單由外面提供（和原始碼控制共用同一份）：打開了回傳 true，否則用內建的選單。 */
   fileMenu?(entry: Entry, x: number, y: number): boolean;
   /** 右鍵選單最後多加的項目（例如「放到左側圖示列」）；`when` 回傳 false 時不列出。 */
@@ -109,7 +111,10 @@ export class FileTree {
   /** 從電腦拖曳檔案到資料夾（或檔案所在的資料夾、空白處＝最上層）：交給 `dropFiles`（複製進專案，遠端資料夾是上傳）。 */
   #setupDrop(): void {
     const target = (e: DragEvent): HTMLElement | null => {
-      if (!this.#root || !this.#handlers.dropFiles || !e.dataTransfer?.types.includes("Files")) return null;
+      const types = e.dataTransfer?.types ?? [];
+      const files = !!this.#handlers.dropFiles && types.includes("Files");
+      const data = this.#handlers.dropData;
+      if (!this.#root || !(files || (data && types.includes(data.type)))) return null;
       return (e.target as HTMLElement).closest<HTMLElement>(".tree-row") ?? this.#el;
     };
     const dirOf = (el: HTMLElement): string => {
@@ -175,6 +180,9 @@ export class FileTree {
       e.stopPropagation();
       // 視窗層的拖曳開檔也在數 dragenter／dragleave：讓它收起覆蓋層。
       window.dispatchEvent(new DragEvent("dragleave"));
+      const data = this.#handlers.dropData;
+      const value = data ? e.dataTransfer?.getData(data.type) : "";
+      if (data && value) return data.drop(dirOf(el), value);
       const files = [...(e.dataTransfer?.files ?? [])];
       if (files.length) this.#handlers.dropFiles?.(dirOf(el), files);
     });
