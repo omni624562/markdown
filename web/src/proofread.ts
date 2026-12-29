@@ -2,6 +2,7 @@
  * 編輯器裡的兩國用語、錯字與中文標點檢查：畫上波浪底線，滑鼠移上去可以直接換成建議的寫法。
  * 程式碼、網址、HTML、數學公式與文件開頭的 YAML 設定不檢查。
  */
+import { colonMermaid } from "./mermaid-blocks.ts";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { type Action, type Diagnostic, linter } from "@codemirror/lint";
 import { type EditorState, type Extension, StateEffect } from "@codemirror/state";
@@ -30,6 +31,10 @@ export function skipRanges(state: EditorState, from = 0, to = state.doc.length):
       return false;
     },
   });
+  // `::: mermaid` 區塊（語法樹裡只是一般的段落）：流程圖的原始碼不檢查。
+  for (const c of colonMermaid(state.doc)) {
+    if (c.to > from && c.from < to) out.push([Math.max(c.from, from) - from, Math.min(c.to, to) - from]);
+  }
   const text = state.doc.sliceString(from, to);
   // 文件開頭的 YAML 設定（front matter）：「標題: …」的冒號不能改。
   if (from === 0) {
