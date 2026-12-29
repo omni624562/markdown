@@ -1672,6 +1672,8 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 /* ---- 預覽中的 highlight.js 色彩（沿用編輯器語法色） ---- */
 /* 很大的程式碼區塊切成一段一段：畫面外的段落不排版（高度先用行數估），捲到才處理。 */
 .code-chunk { display: block; content-visibility: auto; }
+/* 從很長的一行切出來的段落：自動換行（幾 MB 的一行沒辦法左右捲著看）。 */
+.code-chunk.code-long { white-space: pre-wrap; overflow-wrap: anywhere; }
 .hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-meta .hljs-keyword { color: var(--syn-keyword); }
 .hljs-string, .hljs-regexp, .hljs-attr .hljs-string, .hljs-template-string { color: var(--syn-string); }
 .hljs-number, .hljs-literal, .hljs-variable.constant_, .hljs-attr { color: var(--syn-number); }
