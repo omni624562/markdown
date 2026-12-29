@@ -45,6 +45,11 @@ pub mod secrets {
             let _ = std::fs::remove_file(p);
         }
     }
+
+    /// 桌面版刪不掉時會通知畫面；這裡存的是 App 自己的檔案，刪掉就沒有了。
+    pub fn forget_or_warn(_app: &tauri::AppHandle, service: &str, id: &str, _what: &str) {
+        forget(service, id);
+    }
 }
 
 /// 設定：前端（存在網頁的儲存空間）每次改設定時交一份過來（`save_settings`），助理送出前看開關與每月上限。
