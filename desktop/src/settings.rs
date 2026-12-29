@@ -180,11 +180,13 @@ pub async fn save_settings(
         crate::confirm::confirm(&window, Some(q))
     })
     .await;
-    // 存了地端模型的 API 金鑰時，換伺服器要確認；拒絕時網址維持原本的。
+    // 換地端模型的伺服器（存了金鑰，或新的伺服器看不出來在區域網路裡）、在這樣的伺服器上允許讀 Azure DevOps 的內容
+    // 要確認；拒絕時網址和這個開關維持原本的。
     let old = current.unwrap_or_default();
     let question = crate::local_model::server_question(&old, &value, crate::local_model::has_key());
     if !crate::confirm::confirm(&window, question).await {
         value["localModelUrl"] = old["localModelUrl"].as_str().unwrap_or_default().into();
+        value["localModelAdo"] = (old["localModelAdo"] == true).into();
         accepted = false;
     }
     let json = if accepted {
