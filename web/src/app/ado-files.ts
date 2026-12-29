@@ -1,6 +1,7 @@
 /**
  * Azure DevOps 儲存庫裡的文字檔、工作項目的附件、Wiki 頁面的編輯與儲存：在 oMarker 裡閱讀。
  */
+import { setBounded } from "../bounded.ts";
 import { attachmentKind, attachmentLink } from "../attachments.ts";
 import { desktop, type AdoWiki } from "../desktop.ts";
 import { timeAgo } from "../history-label.ts";
@@ -80,7 +81,7 @@ export function openAttachment(href: string, owner?: { id: number; project: stri
   } else if (officeKind(link.name)) {
     // Word、Excel、PowerPoint：下載後在分頁裡檢視。工作項目的 Excel、Word 附件（.xlsx、.docx）可以修改，存檔時換掉原本的附件。
     const wait = busy(t("正在下載「{name}」…", { name: link.name }));
-    void Promise.all([desktop!.adoAttachmentView(link.url, link.name), owner && /\.(xlsx|docx)$/i.test(link.name) ? import("./attachment-sheet.ts") : null])
+    void Promise.all([attachmentViewPath(link.url, link.name, edit), owner && /\.(xlsx|docx)$/i.test(link.name) ? import("./attachment-sheet.ts") : null])
       .then(([path, saver]) =>
         showOffice(path, {
           label: t("附件"),
@@ -95,8 +96,7 @@ export function openAttachment(href: string, owner?: { id: number; project: stri
   } else if (/\.pdf$/i.test(link.name)) {
     // PDF：下載後在分頁裡檢視；「用預設的程式開啟」重新下載後交給 Windows。
     const wait = busy(t("正在下載「{name}」…", { name: link.name }));
-    void desktop!
-      .adoAttachmentView(link.url, link.name)
+    void attachmentViewPath(link.url, link.name)
       .then((path) =>
         showPdf(path, { label: t("附件"), linkable: false, openExternally: () => desktop!.adoAttachmentOpen(link.url, link.name) }),
       )
@@ -107,6 +107,24 @@ export function openAttachment(href: string, owner?: { id: number; project: stri
     void desktop!.adoAttachmentOpen(link.url, link.name).catch(reportError).finally(wait.dismiss);
   }
   return true;
+}
+
+/** 這次執行下載過的附件（網址 → 暫存檔）：附件的網址是伺服器給的識別碼，內容不會變。 */
+const viewedAttachments = new Map<string, string>();
+
+/**
+ * 附件下載到暫存資料夾後的路徑（給分頁檢視）。這次執行下載過、暫存檔還在的直接用，不再下載一次；
+ * `fresh`（要修改這個附件）時一定重新下載。
+ */
+async function attachmentViewPath(url: string, name: string, fresh = false): Promise<string> {
+  const hit = fresh ? undefined : viewedAttachments.get(url);
+  if (hit) {
+    const there = await desktop!.pathsExist([hit]).catch(() => null);
+    if (there?.[0]) return hit;
+  }
+  const path = await desktop!.adoAttachmentView(url, name);
+  setBounded(viewedAttachments, url, path, 60);
+  return path;
 }
 
 /** 儲存庫裡的 PDF、Office 文件、郵件（例如 Wiki 的附件）：下載後在分頁裡檢視。 */

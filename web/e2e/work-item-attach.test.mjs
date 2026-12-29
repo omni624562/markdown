@@ -214,3 +214,42 @@ test("附件：卡片與清單上都有「刪除附件…」，先確認；取�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("附件：這次下載過、暫存檔還在的不再下載一次；暫存檔不見了才重新下載", async () => {
+  const pdf = "https://ado.test/c/_apis/wit/attachments/p1";
+  const detail = { ...DETAIL, attachments: [{ name: "規格書.pdf", url: pdf, size: 2048, created: "2026-10-29T03:00:00Z", comment: null }] };
+  const { page, context, errors } = await open({
+    desktop: {
+      ...desktop,
+      ado_work_item: detail,
+      ado_attachment_view: "C:\\Users\\me\\AppData\\Local\\Temp\\omarker-attachments\\0a1b\\規格書.pdf",
+      paths_exist: [[true]],
+    },
+  });
+  await openItem(page);
+  const views = async () => (await calls(page)).filter((c) => c.cmd === "ado_attachment_view").length;
+  const checks = (n) => page.waitForFunction((n) => window.__fake.calls.filter((c) => c.cmd === "paths_exist").length === n, n);
+  const tile = page.locator(".ado-att", { hasText: "規格書.pdf" });
+  const back = async () => {
+    await page.locator('.issue-pane button[aria-label^="返回上一頁"]').click();
+    await tile.waitFor();
+  };
+  await tile.click();
+  await page.locator(".pdf-view iframe.pdf-view-frame").waitFor({ state: "attached" });
+  assert.equal(await views(), 1);
+
+  // 再開一次：只確認暫存檔還在，不下載。
+  await back();
+  await tile.click();
+  await checks(1);
+  await page.locator(".pdf-view iframe.pdf-view-frame").waitFor({ state: "attached" });
+  assert.equal(await views(), 1, "不再下載一次");
+
+  // 暫存檔被清掉了：重新下載。
+  await page.evaluate(() => window.__fake.respond("paths_exist", [false]));
+  await back();
+  await tile.click();
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_attachment_view").length === 2);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
