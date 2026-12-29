@@ -148,18 +148,103 @@ export function fenceLanguage(name: string): string {
 /** JSON 超過這個大小就不重新排版（解析、縮排很大的檔案會卡住畫面）。 */
 const PRETTY_JSON_MAX = 32_000_000;
 
+/** 平均一行超過這麼多字，當成「擠成一行」的檔案。 */
+const MINIFIED_LINE = 400;
+
+/**
+ * 不是合法 JSON（多一個逗號、有註解、被截斷）但擠成一行的內容：照括號和逗號重新縮排，
+ * 字串和註解原樣保留。只動空白，不檢查對不對。
+ */
+export function looseJson(text: string): string {
+  const out: string[] = [];
+  let depth = 0;
+  const line = () => out.push("\n", "  ".repeat(depth));
+  const n = text.length;
+  /** 跳過空白後的下一個字的位置。 */
+  const skip = (i: number) => {
+    while (i < n && (text.charCodeAt(i) <= 32 || text[i] === "\ufeff")) i++;
+    return i;
+  };
+  for (let i = skip(0); i < n; ) {
+    const c = text[i];
+    if (c === '"') {
+      // 字串：找到沒被反斜線跳脫的下一個引號。
+      let j = i + 1;
+      for (;;) {
+        j = text.indexOf('"', j);
+        if (j === -1) {
+          j = n - 1;
+          break;
+        }
+        let back = 0;
+        while (text[j - 1 - back] === "\\") back++;
+        if (back % 2 === 0) break;
+        j++;
+      }
+      out.push(text.slice(i, j + 1));
+      i = skip(j + 1);
+    } else if (c === "{" || c === "[") {
+      const close = c === "{" ? "}" : "]";
+      const next = skip(i + 1);
+      if (text[next] === close) {
+        out.push(c, close);
+        i = skip(next + 1);
+      } else {
+        out.push(c);
+        depth++;
+        line();
+        i = next;
+      }
+    } else if (c === "}" || c === "]") {
+      depth = Math.max(0, depth - 1);
+      line();
+      out.push(c);
+      i = skip(i + 1);
+    } else if (c === ",") {
+      out.push(c);
+      i = skip(i + 1);
+      // 逗號後面接註解時，註解留在同一行。
+      if (text[i] !== "/" || (text[i + 1] !== "/" && text[i + 1] !== "*")) line();
+      else out.push(" ");
+    } else if (c === ":") {
+      out.push(": ");
+      i = skip(i + 1);
+    } else if (c === "/" && text[i + 1] === "/") {
+      const end = text.indexOf("\n", i);
+      const j = end === -1 ? n : end;
+      out.push(text.slice(i, j).trimEnd());
+      i = skip(j);
+      if (i < n && text[i] !== "}" && text[i] !== "]") line();
+    } else if (c === "/" && text[i + 1] === "*") {
+      const end = text.indexOf("*/", i + 2);
+      const j = end === -1 ? n : end + 2;
+      out.push(text.slice(i, j));
+      i = skip(j);
+      if (i < n && text[i] !== "}" && text[i] !== "]" && text[i] !== ",") line();
+    } else {
+      // 數字、true／false／null，或看不懂的字：連續的一段原樣留著。
+      let j = i + 1;
+      while (j < n && !'"{}[],:/'.includes(text[j]) && text.charCodeAt(j) > 32) j++;
+      out.push(text.slice(i, j));
+      i = skip(j);
+    }
+  }
+  return out.join("");
+}
+
 /**
  * 文字檔的內容放進程式碼區塊（照副檔名上色；圍欄比內容裡最長的 ` 多一個）。
  * JSON 重新縮排成一行一個欄位，`\uXXXX` 還原成原本的字（常見的是擠成一行、中文寫成跳脫碼的檔案）；
- * 不是合法的 JSON 或太大時照原樣顯示。
+ * 不是合法的 JSON：擠成一行的照括號重新縮排（`looseJson`），其餘照原樣；太大時也照原樣。
  */
 export function codeBlock(name: string, text: string): string {
   let body = text.replace(/\n$/, "");
-  if (/\.json$/i.test(name) && body.length <= PRETTY_JSON_MAX) {
+  if (/\.jsonc?$/i.test(name) && body.length <= PRETTY_JSON_MAX) {
     try {
       body = JSON.stringify(JSON.parse(body), null, 2);
     } catch {
-      // 不是合法的 JSON（有註解、結尾多一個逗號…）：照原樣。
+      // 不是合法的 JSON（有註解、結尾多一個逗號…）：本來就分行的照原樣；擠成一行的照括號重新縮排，不然沒辦法看。
+      if (body.length > MINIFIED_LINE && body.length / (body.split("\n").length || 1) > MINIFIED_LINE) body = looseJson(body);
     }
   }
   const fence = "`".repeat(Math.max(3, ...[...body.matchAll(/`+/g)].map((m) => m[0].length + 1)));
