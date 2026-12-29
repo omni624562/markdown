@@ -2817,13 +2817,53 @@ pub async fn ado_work_item_update(
         if ops.iter().all(|op| op["op"] == "test") {
             return Ok(());
         }
-        patch_item(&a.url, &pat, id, &Value::Array(ops))
+        let saved = patch_item_response(&a.url, &pat, id, &Value::Array(ops))?;
+        // 清掉全部標籤：有些伺服器收到空字串不會動（回應成功、標籤還在）。看回應，還在就改用「移除欄位」再送一次。
+        let clearing = change
+            .tags
+            .as_ref()
+            .is_some_and(|t| tags_value(t).is_empty());
+        if clearing && tags_left(&saved) {
+            let again = patch_item_response(&a.url, &pat, id, &clear_tags_ops(&saved))?;
+            if tags_left(&again) {
+                return Err(tr!("伺服器沒有移除標籤，請到 Azure DevOps 網頁上移除"));
+            }
+        }
+        Ok(())
     })
     .await
 }
 
+/// 更新後的回應裡，工作項目還有沒有標籤。
+pub(super) fn tags_left(saved: &Value) -> bool {
+    saved
+        .get("fields")
+        .and_then(|f| str_of(f, "System.Tags"))
+        .is_some_and(|t| !t.trim().is_empty())
+}
+
+/// 用「移除欄位」清掉標籤的 JSON Patch（`saved` 是剛才更新的回應，帶著最新的修訂版本）。
+pub(super) fn clear_tags_ops(saved: &Value) -> Value {
+    let mut ops = vec![];
+    if let Some(rev) = saved.get("rev").and_then(Value::as_u64) {
+        ops.push(serde_json::json!({ "op": "test", "path": "/rev", "value": rev }));
+    }
+    ops.push(serde_json::json!({ "op": "remove", "path": "/fields/System.Tags" }));
+    Value::Array(ops)
+}
+
 /// 送出一個工作項目的 JSON Patch，錯誤換成看得懂的說明。
 pub(super) fn patch_item(base: &str, pat: &str, id: u64, ops: &Value) -> Result<(), String> {
+    patch_item_response(base, pat, id, ops).map(|_| ())
+}
+
+/// 同 [`patch_item`]，回傳伺服器回應的工作項目（更新後的欄位與修訂版本；讀不出來時是 Null）。
+pub(super) fn patch_item_response(
+    base: &str,
+    pat: &str,
+    id: u64,
+    ops: &Value,
+) -> Result<Value, String> {
     let res = crate::update::agent()
         .patch(&format!(
             "{base}/_apis/wit/workitems/{id}?api-version={API_VERSION}"
@@ -2842,10 +2882,10 @@ pub(super) fn patch_item(base: &str, pat: &str, id: u64, ops: &Value) -> Result<
         )
     })?;
     let code = r.status().as_u16();
-    if code < 400 {
-        return Ok(());
-    }
     let text = r.body_mut().read_to_string().unwrap_or_default();
+    if code < 400 {
+        return Ok(serde_json::from_str(&text).unwrap_or(Value::Null));
+    }
     let message = serde_json::from_str::<Value>(&text)
         .ok()
         .and_then(|v| str_of(&v, "message").map(str::to_string))

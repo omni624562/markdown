@@ -45,6 +45,11 @@ export function takePeeked(id: number): Promise<AdoWorkItemDetail> | null {
   return hit.item;
 }
 
+/** 工作項目剛被改過：丟掉先前讀到的那一份（摘要卡片、重新讀取都不能再用改之前的內容）。 */
+export function forgetPeeked(id: number): void {
+  workItemPeek.delete(id);
+}
+
 export const wikiPagesCache = new Map<string, Promise<AdoWikiPage[]>>();
 
 /** Wiki 的頁面樹（記住讀過的）；`fresh` 時重新讀一次（例如剛新增了頁面，記住的樹裡還沒有）。 */
