@@ -101,7 +101,7 @@ async function showWikiRevision(r: WikiRevisionItem): Promise<void> {
     b.addEventListener("click", run);
     return b;
   };
-  const gpt = chatgptButton(() => text, (label, run) => button(label, run));
+  const gpt = chatgptButton(() => text, (label, run) => button(label, run), true);
   actions.append(
     button(t("複製這一版的內容"), () => {
       void navigator.clipboard.writeText(text).then(() => copied());

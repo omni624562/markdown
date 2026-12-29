@@ -41,11 +41,30 @@ pub fn set(service: &str, id: &str, secret: &str) -> bool {
             .is_ok()
 }
 
-pub fn forget(service: &str, id: &str) {
-    if ready() {
-        if let Ok(e) = keyring_core::Entry::new(service, id) {
-            let _ = e.delete_credential();
-        }
+/// 刪掉存的密碼、權杖；刪完還讀得到（刪除失敗）時回傳 false。
+pub fn forget(service: &str, id: &str) -> bool {
+    if !ready() {
+        return true;
+    }
+    if let Ok(e) = keyring_core::Entry::new(service, id) {
+        let _ = e.delete_credential();
+    }
+    get(service, id).is_none()
+}
+
+/// 刪除失敗時要告訴使用者的話：`what` 是哪一個（「Azure DevOps 的個人存取權杖」）。
+pub fn left_message(what: &str) -> String {
+    tr!(
+        "{what}沒有從這台電腦刪掉（系統的認證管理員拒絕了）。請到 Windows 的「認證管理員」→「Windows 認證」自己移除名稱裡有 oMarker 的項目。",
+        what = what
+    )
+}
+
+/// 刪掉存的密碼、權杖；刪不掉時通知畫面（事件 `credential-left`），不要讓人以為已經刪乾淨了。
+pub fn forget_or_warn(app: &tauri::AppHandle, service: &str, id: &str, what: &str) {
+    use tauri::Emitter;
+    if !forget(service, id) {
+        let _ = app.emit("credential-left", left_message(what));
     }
 }
 

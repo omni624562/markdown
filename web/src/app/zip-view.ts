@@ -14,7 +14,7 @@ import { ENTRY_HREF } from "../folder-list.ts";
 import { t } from "../i18n.ts";
 import { isPdfName } from "../kinds.ts";
 import { basename, dirname, folderLabel } from "../paths.ts";
-import { fenceLanguage, isMarkdownName } from "../repo-links.ts";
+import { codeBlock, isMarkdownName } from "../repo-links.ts";
 import { icon } from "../ui/icons.ts";
 import type { IssueSource } from "../ui/issue-view.ts";
 import type { LightboxItem } from "../ui/lightbox.ts";
@@ -158,9 +158,8 @@ function showText(source: ZipSource, entry: ZipEntry): void {
     load: async () => {
       const text = await withZip(source, (id) => desktop!.zipText(id, index));
       if (markdown) return text;
-      // 其他文字檔放進程式碼區塊（圍欄比內容裡最長的 ` 多一個）。
-      const fence = "`".repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
-      return `${fence}${fenceLanguage(entry.name)}\n${text.replace(/\n$/, "")}\n${fence}`;
+      // 其他文字檔放進程式碼區塊。
+      return codeBlock(entry.name, text);
     },
     insertLink: () => toast(t("壓縮檔裡的檔案不能插入成連結。")),
     // 內容裡的相對連結指不到壓縮檔裡的其他檔案：不處理，也不交給瀏覽器。
