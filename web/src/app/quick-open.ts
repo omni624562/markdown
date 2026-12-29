@@ -239,18 +239,26 @@ export async function workItemIdCompletion(ctx: CompletionContext): Promise<Comp
 
 /** 插入工作項目連結：輸入標題關鍵字或編號搜尋（空白時列出指派給我的）。 */
 let workItemLinkSeq = 0;
+/** 上次列出的「指派給我的」。 */
+let workItemLinkMine: AdoWorkItem[] | null = null;
 export const workItemLinkPicker = new Picker<AdoWorkItem>({
   label: t("插入工作項目連結"),
   placeholder: t("輸入標題關鍵字或編號"),
   empty: t("找不到符合的工作項目"),
-  async query(q) {
+  async query(q, more) {
     if (!desktop) return [];
     const seq = ++workItemLinkSeq;
+    const text = q.trim().replace(/^#/, "");
+    // 還沒輸入（列出指派給我的）：不用等打字停下來；列過的先顯示，讀到新的再換上。
+    if (!text) {
+      const fresh = desktop.adoWorkItems("", DEFAULT_WORK_ITEM_FILTER).then((list) => (workItemLinkMine = list.slice(0, 50)));
+      if (!workItemLinkMine) return fresh;
+      void fresh.then((list) => seq === workItemLinkSeq && more(list)).catch(() => {});
+      return workItemLinkMine;
+    }
     await new Promise((r) => setTimeout(r, 250));
     if (seq !== workItemLinkSeq) return [];
-    const text = q.trim().replace(/^#/, "");
-    const filter = text ? { ...DEFAULT_WORK_ITEM_FILTER, person: "", state: "all" as const } : DEFAULT_WORK_ITEM_FILTER;
-    return (await desktop.adoWorkItems(text, filter)).slice(0, 50);
+    return (await desktop.adoWorkItems(text, { ...DEFAULT_WORK_ITEM_FILTER, person: "", state: "all" as const })).slice(0, 50);
   },
   workItems: true,
   render: (w) => pickRow(w),
@@ -331,60 +339,94 @@ export const quickOpen = new Picker<QuickItem>({
     if (mode !== undefined) return quickModes[mode].available() ? quickModes[mode].query(rest) : [];
     // `#…` 只找工作項目（伺服器已經依相關程度排序）。
     if (prefix === "#") return quickRemoteItems(q, more);
-    app.stash();
-    // 已開啟的分頁優先（工作項目等的分頁也算），目前分頁放最後（按 Enter 不會停在原地）。
-    const current = selectedItemId();
-    const openItems = itemTabs.filter((tab) => tab.id !== current);
-    const opened = t("已開啟");
-    const docWhere = (d: Doc) => (d.path ? displayPath(dirname(d.path)) : "");
-    const items: QuickItem[] = [
-      ...app.docs
-        .filter((d) => d !== app.active || current)
-        .map((d) => ({ title: docName(d), detail: opened, doc: d, group: opened, where: docWhere(d) })),
-      ...openItems.map((tab) => ({ title: tab.name, detail: opened, remote: { icon: tab.icon, open: () => selectItem(tab.id) }, group: opened, where: "" })),
-      ...(current ? [] : [{ title: docName(app.active), detail: t("目前分頁"), doc: app.active, group: opened }]),
-    ];
-    const seen = new Set(app.docs.map((d) => d.path).filter(Boolean));
-    if (desktop) {
-      if (app.workspaceRoot) {
-        app.fileListCache ??= await desktop.listFiles(app.workspaceRoot.path).catch(() => []);
-        for (const f of app.fileListCache) {
-          if (seen.has(f.path)) continue;
-          seen.add(f.path);
-          const dir = f.rel.includes("/") ? f.rel.slice(0, f.rel.lastIndexOf("/")) : "";
-          items.push({ title: basename(f.path), detail: dir || app.workspaceRoot.name, path: f.path, group: app.workspaceRoot.name, where: dir });
-        }
-      }
-      const { files } = await desktop.recent().catch(() => ({ files: [] as string[] }));
-      for (const path of files) {
-        if (seen.has(path)) continue;
-        seen.add(path);
-        const where = displayPath(dirname(path));
-        items.push({ title: basename(path), detail: t("最近開啟 · {dir}", { dir: where }), path, group: t("最近開啟"), where });
-      }
-    }
-    // 還沒輸入：分成已開啟、這個資料夾、最近開啟三區，說明欄只寫所在的資料夾（不用每一行都寫「最近開啟」）。
-    if (!q.trim()) return items.slice(0, 200).map((it) => ({ ...it, section: it.group, detail: it.where ?? it.detail }));
-    // 有輸入時分區：檔案、工作項目、Wiki、最後是「問助理：…」這類項目。
-    // 工作項目要問伺服器、Wiki 頁面清單可能還在讀：先列出檔案與已經讀到的，查到後補上（`more`）。
-    // 輸入的是數字時，檔名要有連在一起的這串數字才算（一般的比對只看順序，檔名裡有長串亂數的都會被當成符合）。
-    const id = adoOn() ? asWorkItemId(q) : null;
-    const candidates = id === null ? items : items.filter((it) => `${it.detail}/${it.title}`.includes(q.trim()));
-    const files = ranked(q, candidates, 200).map((it) => ({ ...it, section: t("檔案") }));
-    const tail = quickModes.filter((m) => m.available() && m.fallback).flatMap((m) => m.fallback!(q));
-    const wikiNow = ranked(q, await quickWikiPages(150), 50);
-    // 工作項目的編號排最前面，按 Enter 就開；像年份、日期的數字（四位以內、八位以上）有符合的檔案時，檔案在前面。
-    const idFirst = id !== null && (!files.length || (id > 9999 && id <= 9999999));
-    const list = (work: QuickItem[], wiki: QuickItem[]) => (idFirst ? [...work, ...files, ...wiki, ...tail] : [...files, ...work, ...wiki, ...tail]);
-    if (adoOn()) {
-      void Promise.all([q.trim().length >= 2 ? searchWorkItems(q.trim()) : Promise.resolve([]), quickWikiPages(5000)]).then(([found, pages]) => {
-        if (found === null) return; // 查詢字串已經改了
-        const section = t("工作項目");
-        more(list(id === null ? found.slice(0, 5).map((w) => workItemRow(w, section)) : workItemsById(id, found, 5, section), ranked(q, pages, 50)));
-      });
-    }
-    return list(id === null ? [] : workItemsById(id, [], 5, t("工作項目")), wikiNow);
+    return quickFiles(q, more);
   },
   render: (it) => ({ title: it.title, detail: it.detail, icon: it.remote?.icon ?? (it.doc ? "file-text" : "file"), keys: it.keys, section: it.section }),
   pick: (it) => (it.remote ? it.remote.open() : it.doc ? app.activate(it.doc) : void openPath(it.path!).catch(reportError)),
 });
+
+/** 這個專案的檔案清單正在讀（同時只讀一次）。 */
+let listing: Promise<void> | null = null;
+/** 上次讀到的「最近開啟」。 */
+let recentKnown: string[] | null = null;
+/** 第幾次查詢：慢的結果只給最新的那一次用。 */
+let quickRun = 0;
+
+/**
+ * 快速開啟的檔案、分頁（有輸入時加上工作項目、Wiki）。專案的檔案清單、最近開啟還沒讀到時不等：
+ * 先列出已開啟的分頁和已經知道的，讀到後補上（`more`）。
+ */
+async function quickFiles(q: string, more: (items: QuickItem[]) => void, complete = false): Promise<QuickItem[]> {
+  const run = ++quickRun;
+  if (desktop && !complete) {
+    const waits: Promise<void>[] = [];
+    const root = app.workspaceRoot?.path;
+    if (root && !app.fileListCache) {
+      listing ??= desktop
+        .listFiles(root)
+        .catch(() => [])
+        .then((list) => {
+          listing = null;
+          if (app.workspaceRoot?.path === root) app.fileListCache ??= list;
+        });
+      waits.push(listing);
+    }
+    const recent = desktop.recent().then(
+      (r) => void (recentKnown = r.files),
+      () => void (recentKnown ??= []),
+    );
+    if (!recentKnown) waits.push(recent);
+    if (waits.length) void Promise.all(waits).then(async () => run === quickRun && more(await quickFiles(q, more, true)));
+  }
+  app.stash();
+  // 已開啟的分頁優先（工作項目等的分頁也算），目前分頁放最後（按 Enter 不會停在原地）。
+  const current = selectedItemId();
+  const openItems = itemTabs.filter((tab) => tab.id !== current);
+  const opened = t("已開啟");
+  const docWhere = (d: Doc) => (d.path ? displayPath(dirname(d.path)) : "");
+  const items: QuickItem[] = [
+    ...app.docs
+      .filter((d) => d !== app.active || current)
+      .map((d) => ({ title: docName(d), detail: opened, doc: d, group: opened, where: docWhere(d) })),
+    ...openItems.map((tab) => ({ title: tab.name, detail: opened, remote: { icon: tab.icon, open: () => selectItem(tab.id) }, group: opened, where: "" })),
+    ...(current ? [] : [{ title: docName(app.active), detail: t("目前分頁"), doc: app.active, group: opened }]),
+  ];
+  const seen = new Set(app.docs.map((d) => d.path).filter(Boolean));
+  if (desktop) {
+    if (app.workspaceRoot) {
+      for (const f of app.fileListCache ?? []) {
+        if (seen.has(f.path)) continue;
+        seen.add(f.path);
+        const dir = f.rel.includes("/") ? f.rel.slice(0, f.rel.lastIndexOf("/")) : "";
+        items.push({ title: basename(f.path), detail: dir || app.workspaceRoot.name, path: f.path, group: app.workspaceRoot.name, where: dir });
+      }
+    }
+    for (const path of recentKnown ?? []) {
+      if (seen.has(path)) continue;
+      seen.add(path);
+      const where = displayPath(dirname(path));
+      items.push({ title: basename(path), detail: t("最近開啟 · {dir}", { dir: where }), path, group: t("最近開啟"), where });
+    }
+  }
+  // 還沒輸入：分成已開啟、這個資料夾、最近開啟三區，說明欄只寫所在的資料夾（不用每一行都寫「最近開啟」）。
+  if (!q.trim()) return items.slice(0, 200).map((it) => ({ ...it, section: it.group, detail: it.where ?? it.detail }));
+  // 有輸入時分區：檔案、工作項目、Wiki、最後是「問助理：…」這類項目。
+  // 工作項目要問伺服器、Wiki 頁面清單可能還在讀：先列出檔案與已經讀到的，查到後補上（`more`）。
+  // 輸入的是數字時，檔名要有連在一起的這串數字才算（一般的比對只看順序，檔名裡有長串亂數的都會被當成符合）。
+  const id = adoOn() ? asWorkItemId(q) : null;
+  const candidates = id === null ? items : items.filter((it) => `${it.detail}/${it.title}`.includes(q.trim()));
+  const files = ranked(q, candidates, 200).map((it) => ({ ...it, section: t("檔案") }));
+  const tail = quickModes.filter((m) => m.available() && m.fallback).flatMap((m) => m.fallback!(q));
+  const wikiNow = ranked(q, await quickWikiPages(150), 50);
+  // 工作項目的編號排最前面，按 Enter 就開；像年份、日期的數字（四位以內、八位以上）有符合的檔案時，檔案在前面。
+  const idFirst = id !== null && (!files.length || (id > 9999 && id <= 9999999));
+  const list = (work: QuickItem[], wiki: QuickItem[]) => (idFirst ? [...work, ...files, ...wiki, ...tail] : [...files, ...work, ...wiki, ...tail]);
+  if (adoOn()) {
+    void Promise.all([q.trim().length >= 2 ? searchWorkItems(q.trim()) : Promise.resolve([]), quickWikiPages(5000)]).then(([found, pages]) => {
+      if (found === null || run !== quickRun) return; // 查詢字串已經改了，或檔案清單讀到後重新算過
+      const section = t("工作項目");
+      more(list(id === null ? found.slice(0, 5).map((w) => workItemRow(w, section)) : workItemsById(id, found, 5, section), ranked(q, pages, 50)));
+    });
+  }
+  return list(id === null ? [] : workItemsById(id, [], 5, t("工作項目")), wikiNow);
+}
