@@ -4946,6 +4946,8 @@ img.capture-size { width: min(var(--pixels) / var(--here-scale, 1), max(var(--ca
 .gh-list:focus-visible .gh-row[aria-selected="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
 .gh-inner { position: relative; }
 .gh-loading { padding: 16px; color: var(--muted); }
+/* 重新讀取時舊的清單留著、變淡，讀到再換上。 */
+.gh-updating { opacity: 0.6; }
 .gh-error { color: var(--danger); }
 .gh-row {
   position: absolute;
