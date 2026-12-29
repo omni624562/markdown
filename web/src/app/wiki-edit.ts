@@ -9,7 +9,7 @@ import { highlightPlugin } from "../plugins/highlight.ts";
 import { mathPlugin } from "../plugins/math.ts";
 import { mermaidPlugin } from "../plugins/mermaid.ts";
 import { tablesPlugin } from "../plugins/tables.ts";
-import { Preview } from "../preview.ts";
+import { Preview, bigCodeBlock } from "../preview.ts";
 import { blockRemoteImages } from "../remote-images.ts";
 import { saveDraft } from "../session.ts";
 import * as storage from "../storage.ts";
@@ -443,7 +443,8 @@ export function showWikiPage(wiki: AdoWiki, path: string): void {
     // 頁名當成內容最上面的大標題（往下捲時標頭帶出頁名）；內文裡的「#編號」換成工作項目連結。
     decorate: (body) => {
       // 沒有內容的頁面（常常只是用來放子頁面的上層）：列出底下的子頁面，不要整頁空白。
-      const empty = !body.textContent?.trim() && !body.querySelector("img, table, pre, hr");
+      // 先看有沒有圖、表格、程式碼（很快），再看文字：幾 MB 的資料檔不用為了這個把整份文字接起來。
+      const empty = !body.querySelector("img, table, pre, hr") && !body.textContent?.trim();
       markPageHero(body, title);
       linkWorkItemRefs(body, { titles: true });
       if (empty) void listChildPages(body, wiki, path);
@@ -525,7 +526,9 @@ export function initWikiEdit(): void {
           },
         },
       ]);
-      const result = issuePreview.update(markdown, "markdown");
+      // 很大的資料檔（整份是一個程式碼區塊）直接顯示，不走 Markdown 的流程。
+      const block = bigCodeBlock(markdown);
+      const result = block ? issuePreview.updateCode(markdown, block) : issuePreview.update(markdown, "markdown");
       // 大綱改列這一頁的標題；捲動內容時標示目前讀到的段落。
       if (app.outlineView) {
         app.outlineView = { ...app.outlineView, headings: result.headings, body: into };
