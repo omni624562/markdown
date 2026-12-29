@@ -150,7 +150,8 @@ test("只選一個專案時出現 Sprint：先顯示讀取中，預設本週；�
   await openList(page);
   await page.waitForFunction(() => /Sprint 47（目前/.test(document.querySelector('#workitems-host .multi-select[aria-label^="Sprint："]')?.textContent ?? ""));
   await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_work_items").some((c) => c.args.filter.iterations?.length));
-  assert.deepEqual((await lists(page)).at(-1).iterations, ["產品\\Sprint 47"]);
+  // 清單（選了「產品」的那一次；背景檢查「指派給我」的不算）照本週的 Sprint 讀。
+  assert.deepEqual((await lists(page)).filter((f) => f.projects.length === 1).at(-1).iterations, ["產品\\Sprint 47"]);
 
   // 選了兩個專案（全部勾等於不限，所以有三個專案）：Sprint 不顯示、不篩選。
   await pick(page, "專案", ["平台"]);

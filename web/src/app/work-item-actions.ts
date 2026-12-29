@@ -21,7 +21,7 @@ import { compareLinkOf, historyMarkdown } from "../work-item-history.ts";
 import { type Iteration, longFields } from "../work-item-fields.ts";
 import { openAttachment, saveAttachment, showIssue } from "./ado-files.ts";
 import { insertIssueLink, takePeeked } from "./ado-links.ts";
-import { forgetListCopies, offlineRefs } from "./offline-copies.ts";
+import { forgetListCopies, offlineImage, offlineRefs } from "./offline-copies.ts";
 import { workItemSeen } from "./work-item-updates.ts";
 import { workItemsPanel, barShortcuts, toggleWorkItemShortcut } from "./work-items-panel.ts";
 import { setAttachTarget, uploadAttachments } from "./work-item-attach.ts";
@@ -237,7 +237,7 @@ export function showWorkItem(item: AdoWorkItem): void {
         remove: (href, name) => void editing.removeAttachment(href, name),
         edit: (href) => void editAttachment(item, href).catch(reportError),
         editable: attachmentEditable,
-        thumb: (href) => desktop!.adoImage(href),
+        thumb: (href) => offlineImage(`ado-img:${href}`, () => desktop!.adoImage(href)),
         items: detail?.attachments,
         prefs: () => app.settings.value,
         setPrefs: (patch) => app.settings.update(patch),
