@@ -6586,3 +6586,16 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
   .issue-body .ado-fact-edit { font-size: 12px; }
   .issue-body .ado-hero-meta { gap: 2px 8px; font-size: 12px; }
 }
+
+/* 「清除這台電腦上的資料…」與中斷連線時的「同時清除」。 */
+.choice.clear-data { width: min(560px, calc(100vw - 32px)); }
+.clear-list { display: flex; flex-direction: column; gap: 2px; margin: 0 -10px 6px; }
+.clear-row { display: grid; grid-template-columns: 20px 1fr auto; align-items: start; gap: 4px 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.clear-row:hover { background: var(--surface); }
+.clear-row input, .clear-also input { margin: 3px 0 0; }
+.clear-row b { font-weight: 600; color: var(--fg); }
+.clear-row small, .clear-also small { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.clear-size { padding-top: 2px; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.clear-sep { height: 1px; margin: 6px 10px; background: var(--border); }
+.choice.clear-data .clear-foot { margin: 10px 0 0; font-size: 12.5px; line-height: 1.6; }
+.clear-also { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
