@@ -126,6 +126,27 @@ test("標籤：滑鼠移上去出現 × 時旁邊的標籤不動；移除之後�
   await context.close();
 });
 
+test("剛加上的唯一一個標籤也移得掉：送出空的標籤清單，重新讀取後畫面上沒有了", async () => {
+  const { page, context, errors } = await openItem({ ado_work_item: { ...ITEM, tags: [] } });
+  await page.locator(".issue-body .ado-tag-add").click();
+  // 加上之後伺服器上有這個標籤。
+  await page.evaluate((item) => window.__fake.respond("ado_work_item", { ...item, tags: ["待確認"], rev: 4 }), ITEM);
+  await page.locator(".issue-body .ado-tag-input").fill("待確認");
+  await page.keyboard.press("Enter");
+  const chip = page.locator('.issue-body .ado-field-tag[data-tag="待確認"]');
+  await chip.waitFor();
+  // 馬上移除（剛加完、同一個畫面）。
+  await page.evaluate((item) => window.__fake.respond("ado_work_item", { ...item, tags: [], rev: 5 }), ITEM);
+  await chip.hover();
+  await chip.locator(".ado-tag-remove").click();
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "ado_work_item_update").length === 2);
+  const changes = (await calls(page)).filter((c) => c.cmd === "ado_work_item_update").map((c) => c.args.change);
+  assert.deepEqual(changes.map((c) => [c.tags, c.rev]), [[["待確認"], 3], [[], 4]]);
+  await chip.waitFor({ state: "detached" });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("相關工作項目的「Resolved」標籤和進度條的「待驗證」同一個色系（不是紫色）", async () => {
   const { page, context } = await openItem();
   const tone = await page.evaluate(() => {

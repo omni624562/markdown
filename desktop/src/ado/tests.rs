@@ -2674,3 +2674,32 @@ fn wiki_download_writes_pages_and_their_attachments() {
     assert!(!stopped.exists());
     let _ = fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn clearing_tags_falls_back_to_removing_the_field() {
+    use super::workitems::{clear_tags_ops, tags_left};
+    // 伺服器回應裡還有標籤：沒有清掉。
+    let still = serde_json::json!({ "rev": 7, "fields": { "System.Tags": "待確認; 前端" } });
+    assert!(tags_left(&still));
+    // 沒有這個欄位、空字串、只有空白、回應讀不出來：都算清掉了（不要多送一次）。
+    for saved in [
+        serde_json::json!({ "rev": 8, "fields": {} }),
+        serde_json::json!({ "rev": 8, "fields": { "System.Tags": "" } }),
+        serde_json::json!({ "rev": 8, "fields": { "System.Tags": "  " } }),
+        Value::Null,
+    ] {
+        assert!(!tags_left(&saved), "{saved}");
+    }
+    // 再送一次用「移除欄位」，帶著剛才回應的修訂版本。
+    assert_eq!(
+        clear_tags_ops(&still),
+        serde_json::json!([
+            { "op": "test", "path": "/rev", "value": 7 },
+            { "op": "remove", "path": "/fields/System.Tags" },
+        ])
+    );
+    assert_eq!(
+        clear_tags_ops(&Value::Null),
+        serde_json::json!([{ "op": "remove", "path": "/fields/System.Tags" }])
+    );
+}
