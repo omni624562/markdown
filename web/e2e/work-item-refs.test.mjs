@@ -110,6 +110,38 @@ test("Wiki 頁面裡的「#編號」也換成工作項目連結（表格、內�
   await context.close();
 });
 
+test("Wiki 頁面：寫在一句話中間的「#編號」只顯示類型、編號和狀態，不展開標題；自己一行的照舊顯示標題", async () => {
+  const WIKI = { id: "w1", name: "Contoso.wiki", project: "Contoso", projectId: "p1", code: false, repositoryId: "r1", mappedPath: "/", version: "wikiMaster", webUrl: "https://ado.test/c/Contoso/_wiki/wikis/Contoso.wiki" };
+  const content = [
+    "# 版本說明",
+    "",
+    "這一頁對應產品 2.0。文件更新依據：#1895964（1.9）、Task #1895969（2.0）；原本的頁面與歷史都保留，不用另外備份。",
+    "",
+    "- #1895969",
+    "",
+    "相關：#1895964",
+  ].join("\n");
+  const { page, context, errors } = await open({
+    desktop: {
+      ado_account: { url: "https://ado.test/c", name: "王小明" },
+      ado_wikis: [[WIKI]],
+      ado_wiki_pages: [[{ path: "/版本說明", id: 1, children: [] }]],
+      ado_wiki_page: { content, webUrl: null, etag: null },
+      ado_work_items_by_ids: [[STORY, TASK]],
+    },
+  });
+  await page.click("#side-tab-wiki");
+  await page.click('#wiki-host .wiki-page[data-path="/版本說明"]');
+  await page.waitForFunction(() => document.querySelectorAll(".issue-body a.wi-ref").length === 4);
+  assert.deepEqual(await refs(page), ["User Story 1895964", "Task 1895969", "Task 1895969：更新需求說明書範圍", "User Story 1895964：會員點數查詢與調整"]);
+  // 句子裡的也有狀態標籤，「Task」不會重複。
+  const sentence = page.locator(".issue-body p").first();
+  assert.equal(await sentence.locator(".wi-chip").count(), 2);
+  assert.match(await sentence.innerText(), /文件更新依據：User Story 1895964\s*Active\s*（1\.9）、Task 1895969\s*New\s*（2\.0）；/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("留言：網頁上提到的工作項目和 #編號 都顯示編號、標題和狀態，點了在 oMarker 開；編輯後存回去還是連結", async () => {
   const url = STORY.webUrl;
   const mention = `<a href="${url}" data-vss-mention="version:1.0">User Story 1895964: 舊的標題</a>`;

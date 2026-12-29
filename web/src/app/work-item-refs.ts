@@ -58,6 +58,30 @@ function showTitle(a: HTMLAnchorElement, item: AdoWorkItem): void {
   a.textContent = t("{label}：{title}", { label: `${item.kind} ${item.id}`, title: item.title });
 }
 
+/** 句子裡其他的字有這麼多（不算編號、連結、標點與空白）就當成寫在句子中間。 */
+const SENTENCE_CHARS = 24;
+
+/**
+ * 編號寫在一句話中間（同一段還有不少別的字）：只顯示「Task 123」和狀態，不展開標題——一句話裡插進兩三個完整的標題
+ * 會讀不下去；標題滑鼠停一下的摘要看得到。自己一行、清單項目或表格格子裡的照舊顯示標題。
+ */
+function inSentence(el: Element | null): boolean {
+  const block = el?.closest("p, li, td, th, dd, blockquote, div");
+  // 裡面還有段落、清單的是外層的容器，不是一句話。
+  if (!block || block.querySelector("p, div, ul, ol, table")) return false;
+  let rest = "";
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (n.parentElement?.closest("a, .wi-chip") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  });
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) rest += n.textContent ?? "";
+  return rest.replace(/#\d+/g, "").replace(/[\s\p{P}\p{S}]/gu, "").length >= SENTENCE_CHARS;
+}
+
+/** 顯示成「Task 123」（寫在句子中間的）。 */
+function showShort(a: HTMLAnchorElement, item: AdoWorkItem): void {
+  a.textContent = `${item.kind} ${item.id}`;
+}
+
 /** 內容裡連到工作項目、文字是編號或「Task 123: 標題」的連結：換成目前的標題。自己取的連結文字不動。 */
 function relabel(body: HTMLElement): number[] {
   const base = app.ado?.account?.url;
@@ -71,7 +95,8 @@ function relabel(body: HTMLElement): number[] {
     const item = lookup(link.id);
     if (item === undefined) unknown.add(link.id);
     if (!item) continue;
-    showTitle(a, item);
+    if (inSentence(a)) showShort(a, item);
+    else showTitle(a, item);
     // 預覽加的狀態標籤可能還沒讀到（藏著）：換成已經知道狀態的。
     if (a.nextElementSibling?.classList.contains("wi-chip")) a.nextElementSibling.remove();
     a.after(workItemChip(item));
@@ -89,6 +114,7 @@ function wrap(body: HTMLElement, titles: boolean): number[] {
   for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n as Text);
   for (const node of nodes) {
     const text = node.data;
+    const short = titles && inSentence(node.parentElement);
     const parts: (string | Node)[] = [];
     let at = 0;
     for (const ref of findWorkItemRefs(text)) {
@@ -100,7 +126,8 @@ function wrap(body: HTMLElement, titles: boolean): number[] {
       if (titles && !titleShown(node.parentElement, item)) {
         // 前面已經寫了「Task」：不要變成「Task Task 123」。
         before = before.slice(0, before.length - kindBefore(before, item.kind));
-        showTitle(link, item);
+        if (short) showShort(link, item);
+        else showTitle(link, item);
       }
       parts.push(before, link);
       if (titles) parts.push(workItemChip(item));
