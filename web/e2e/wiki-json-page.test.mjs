@@ -47,3 +47,33 @@ test("頁名是 .json：放進程式碼區塊、一行一個欄位、跳脫碼�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("很大的 JSON：切成一段一段，只有畫面附近的上色；內容完整、捲到後面才上色那一段", async () => {
+  // 約 1.5 MB、擠成一行的虛構資料。
+  const items = Array.from({ length: 9000 }, (_, i) => ({ id: `a-${i}`, file: `src/app/module${i % 97}.ts`, line: i, severity: ["low", "medium", "high"][i % 3], message: `欄位沒有檢查長度 ${i}`, tags: ["input", "length"] }));
+  const big = JSON.stringify({ count: items.length, items });
+  const { page, context, errors } = await open({
+    desktop: { ...desktop, ado_wiki_page: { content: big, webUrl: null, etag: '"9"' } },
+  });
+  await page.click("#side-tab-wiki");
+  await page.locator('#wiki-host .wiki-page[data-path="/掃描/findings.json"]').click();
+  const code = page.locator(".issue-body pre code.code-big");
+  await code.waitFor();
+  await page.locator(".issue-body .code-chunk .hljs-attr").first().waitFor();
+  const info = await code.evaluate((c) => {
+    const chunks = [...c.querySelectorAll(".code-chunk")];
+    return { text: c.textContent, chunks: chunks.length, painted: chunks.filter((x) => x.querySelector("span")).length, lastPainted: !!chunks.at(-1).querySelector("span"), height: c.getBoundingClientRect().height, lines: c.textContent.split("\n").length };
+  });
+  assert.deepEqual(JSON.parse(info.text), JSON.parse(big), "內容完整");
+  assert.ok(info.chunks > 100, `切成很多段（${info.chunks}）`);
+  assert.ok(info.painted < 40, `只有畫面附近的段落上色（${info.painted}）`);
+  assert.equal(info.lastPainted, false);
+  assert.ok(info.height > info.lines * 10, `還沒排版的段落也佔高度，捲軸長度才對（${info.height} / ${info.lines} 行）`);
+  // 捲到最後：最後一段上色。
+  await page.locator(".issue-body .code-chunk").last().scrollIntoViewIfNeeded();
+  await page.locator(".issue-body .code-chunk:last-child .hljs-punctuation, .issue-body .code-chunk:last-child span").first().waitFor();
+  // 「複製」拿到的是整份內容。
+  assert.equal(await code.evaluate((c) => c.textContent.length), info.text.length);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
