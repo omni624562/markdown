@@ -32,8 +32,8 @@ test("改狀態：不清掉畫面、不跳回最上面，讀到之後狀態換�
       ado_account: { url: "https://ado.test/c", name: "王小明" },
       ado_work_items: [[DETAIL]],
       ado_work_item_states: [["New", "Active", "Resolved", "Closed"]],
-      // 開啟時讀兩次（清單預先讀取、開啟）；改完之後的那一次慢一點：看得出這段時間畫面有沒有被清掉。
-      ado_work_item: [DETAIL, DETAIL, { $delay: 600, value: { ...DETAIL, state: "Resolved", rev: 4 } }],
+      // 改完之後的那一次慢一點：看得出這段時間畫面有沒有被清掉。
+      ado_work_item: [DETAIL, { $delay: 600, value: { ...DETAIL, state: "Resolved", rev: 4 } }],
     },
   });
   await page.keyboard.press("Control+P");

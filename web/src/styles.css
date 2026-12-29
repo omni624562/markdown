@@ -576,6 +576,8 @@ kbd {
 .today-head .icon { flex: none; width: 17px; height: 17px; color: var(--accent); }
 .today-count { min-width: 18px; padding: 0 6px; border-radius: 9px; background: var(--border); color: var(--fg); font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; }
 .today-count:empty, .today-empty-note:empty { display: none; }
+.today-updating { color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.today-updating[hidden] { display: none; }
 .today-empty-note { overflow: hidden; color: var(--muted); font-size: 13px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .today-more { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 400; cursor: pointer; }
 .today-more .icon { width: 14px; height: 14px; color: inherit; }
