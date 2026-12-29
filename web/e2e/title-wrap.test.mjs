@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { open, setText } from "./helpers.mjs";
 
-const TITLE = "12/04 22:00 部署單 #0001-04 MID-LX-01 【小明 Agent】 Gen AI Chatbot agent(業務平台) Phase2 功能上線作業";
-const KEPT = ["【小明 Agent】", "(業務平台)"];
+const TITLE = "12/04 22:00 部署單 #0001-04 PRD-01 【小明 Agent】 Demo Chatbot agent(產品平台) Phase2 功能上線作業";
+const KEPT = ["【小明 Agent】", "(產品平台)"];
 const ITEM = {
   id: 42,
   title: TITLE,

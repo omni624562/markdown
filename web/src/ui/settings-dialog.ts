@@ -216,6 +216,8 @@ export interface ActivityHooks {
   /** 面板圖示（依目前的順序）。`available` 是這台電腦、這個資料夾能不能用。 */
   panels(): { id: string; label: string; icon: string; available: boolean }[];
   command(id: string): { title: string; icon: string } | null;
+  /** 執行一個指令（設定頁上的按鈕和指令面板做同一件事）。 */
+  run?(id: string): void;
   /** 選一個指令釘到標題列。 */
   add(): void;
 }
@@ -524,7 +526,21 @@ export class SettingsDialog {
             ]),
           )
         : []),
-      ...this.#group(t("重設"), [this.#row("reset", t("所有設定"), t("恢復成預設值；明暗、配色與版面配置不受影響"), () => reset)]),
+      ...this.#group(t("重設"), [
+        this.#row("reset", t("所有設定"), t("恢復成預設值；明暗、配色與版面配置不受影響"), () => reset),
+        ...(desktop && activityHooks?.run
+          ? [
+              this.#row("clear-local-data", t("這台電腦上的資料"), t("看過的工作項目與 Wiki 頁面、同事資料、下載的附件、助理的對話；電腦要歸還或轉給別人前請先清除"), () => {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = "btn";
+                b.append(icon("trash"), t("清除…"));
+                b.addEventListener("click", () => activityHooks.run!("clear-local-data"));
+                return b;
+              }),
+            ]
+          : []),
+      ]),
     );
     body.append(general);
 
