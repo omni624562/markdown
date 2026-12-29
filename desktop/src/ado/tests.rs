@@ -1489,6 +1489,76 @@ fn diagnostics_remove_people_titles_and_server_name() {
 }
 
 #[test]
+fn diagnostics_keep_only_known_work_item_fields() {
+    let mut v = serde_json::json!({
+        "value": [{
+            "id": 42,
+            "url": "https://TFS.Corp.Local/tfs/Coll/_apis/wit/workItems/42",
+            "fields": {
+                "System.Id": 42,
+                "System.WorkItemType": "Bug",
+                "System.State": "Active",
+                "System.CreatedDate": "2026-01-02T03:04:05Z",
+                "System.AreaPath": "產品\\前端",
+                "System.IterationPath": "產品\\Sprint 5",
+                "System.TeamProject": "產品",
+                "System.Tags": "客戶回報; 登入",
+                "Microsoft.VSTS.TCM.SystemInfo": "王小明的電腦",
+                "Custom.Customer": "Contoso 銀行",
+                "Custom.Owner": { "displayName": "李大同", "descriptor": "aad.abc" },
+                "Microsoft.VSTS.Common.ClosedBy": { "displayName": "陳美玲", "uniqueName": "corp\\meiling" },
+                "Microsoft.VSTS.Scheduling.RemainingWork": 3.5
+            },
+            "relations": [{
+                "rel": "AttachedFile",
+                "url": "https://tfs.corp.local/tfs/Coll/_apis/wit/attachments/abc",
+                "attributes": { "name": "客戶名單.xlsx", "comment": "張志豪提供", "resourceSize": 1234 }
+            }]
+        }],
+        "teams": [{ "id": "t1", "name": "產品團隊", "description": "負責 Contoso 銀行的專案" }],
+        "pages": [{ "id": 7, "path": "/產品/客戶名單" }],
+        "states": [{ "name": "Active", "category": "InProgress" }]
+    });
+    diagnose::anonymize(&mut v, "https://tfs.corp.local/tfs/Coll");
+    let text = v.to_string();
+    for secret in [
+        "前端",
+        "Sprint 5",
+        "客戶回報",
+        "王小明",
+        "Contoso",
+        "李大同",
+        "陳美玲",
+        "meiling",
+        "客戶名單",
+        "張志豪",
+        "tfs.corp.local",
+        "TFS.Corp.Local",
+    ] {
+        assert!(!text.contains(secret), "還留著「{secret}」：{text}");
+    }
+    let item = &v["value"][0];
+    let fields = &item["fields"];
+    // 看得出結構的照留。
+    assert_eq!(fields["System.Id"], 42);
+    assert_eq!(fields["System.WorkItemType"], "Bug");
+    assert_eq!(fields["System.State"], "Active");
+    assert_eq!(fields["System.CreatedDate"], "2026-01-02T03:04:05Z");
+    assert_eq!(fields["Microsoft.VSTS.Scheduling.RemainingWork"], 3.5);
+    assert_eq!(item["relations"][0]["rel"], "AttachedFile");
+    assert_eq!(item["relations"][0]["attributes"]["resourceSize"], 1234);
+    assert!(item["url"]
+        .as_str()
+        .unwrap()
+        .starts_with("https://tfs.example/"));
+    assert_eq!(
+        v["states"][0]["name"], "Active",
+        "狀態的名稱是結構，不是公司的資料"
+    );
+    assert_eq!(v["teams"][0]["id"], "t1");
+}
+
+#[test]
 fn api_version_maps_to_server_release() {
     assert!(diagnose::server_of("5.0").contains("2019"));
     assert!(diagnose::server_of("6.0").contains("2020"));

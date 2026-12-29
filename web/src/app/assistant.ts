@@ -964,6 +964,8 @@ async function send(question: string, action: AssistantAction | null = null, cou
     const docs = await indexedDocs().catch(() => []);
     tasks = { today: todayLabel(new Date()), list: briefingTasks(docs.map((d) => ({ rel: d.rel, tasks: d.info.tasks }))) };
   }
+  // 上面等專案的筆記時可能切到別的分頁（例如編輯中的 Wiki 頁面）：送出前再確認一次現在這一頁能不能送。
+  if (blocked()) return;
   const draftDoc = draft && !sel.text.trim();
   if (draft && !sel.text.trim() && !(docIncluded() && (viewed?.text ?? app.editor.text).trim())) {
     toast(t("請先選取要轉成工作項目的文字"));

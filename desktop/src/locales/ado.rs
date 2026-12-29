@@ -138,7 +138,7 @@ pub static EN: &[(&str, &str)] = &[
     ("（內容已移除，{n} 字）", "(content removed, {n} characters)"),
     ("無法判斷", "Couldn't tell"),
     ("把診斷資料存檔", "Save diagnostics"),
-    ("人名、信箱、標題與內容已經拿掉；寄出前可以先開啟看看。", "Names, email addresses, titles and content have been removed; you can open the file to check before sending it."),
+    ("人名、信箱、標題、內容與工作項目欄位的值已經拿掉；專案、團隊、Wiki 的名稱與工作項目編號還在。寄出前請先開啟看看。", "Names, email addresses, titles, content and work item field values have been removed. Project, team and wiki names and work item numbers are still there. Open the file and check it before you send it."),
     ("個人存取權杖無效或已過期", "The personal access token is invalid or expired"),
     ("看得到 {n} 個專案", "{n} projects visible"),
     ("可以讀取", "Can read"),
