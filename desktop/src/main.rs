@@ -42,6 +42,7 @@ mod images;
 mod io;
 mod jump_list;
 mod lexical;
+mod local_data;
 mod local_model;
 mod locales;
 mod login;
@@ -512,6 +513,8 @@ fn main() {
             offline::offline_put,
             offline::offline_get,
             offline::offline_release,
+            local_data::local_data_sizes,
+            local_data::local_data_clear,
             ado::ado_wiki_search,
             ado::ado_work_items_by_ids,
             ado::ado_work_item_parents,
