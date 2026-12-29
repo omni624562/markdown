@@ -32,6 +32,9 @@ const watched = new WeakSet<HTMLElement>();
  */
 const SKIP = "a, pre, code, kbd, samp, h1, h2, h3, h4, h5, h6, summary, .ado-hero, .wi-chip, .ado-tags, .ado-file, [contenteditable], textarea, input, button, select";
 
+/** 文字裡有沒有「#數字」。 */
+const HAS_REF = /#\d/;
+
 function lookup(id: number): AdoWorkItem | null | undefined {
   const hit = known.get(id);
   if (!hit || (!hit.item && Date.now() - hit.at > MISSING_TTL)) return undefined;
@@ -108,13 +111,15 @@ function relabel(body: HTMLElement): number[] {
 function wrap(body: HTMLElement, titles: boolean): number[] {
   const unknown = new Set<number>(titles ? relabel(body) : []);
   const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.textContent?.includes("#") && !n.parentElement?.closest(SKIP) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
+    // 先用最便宜的方式篩（大部分的文字沒有「#數字」），再往上找是不是在不該換的地方。
+    acceptNode: (n) => (HAS_REF.test((n as Text).data) && !n.parentElement?.closest(SKIP) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
   });
   const nodes: Text[] = [];
   for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n as Text);
   for (const node of nodes) {
     const text = node.data;
-    const short = titles && inSentence(node.parentElement);
+    // 要換成連結時才看是不是寫在句子中間（很長的頁面有上千個還沒查到的編號，不用每個都算）。
+    let short: boolean | undefined;
     const parts: (string | Node)[] = [];
     let at = 0;
     for (const ref of findWorkItemRefs(text)) {
@@ -126,6 +131,7 @@ function wrap(body: HTMLElement, titles: boolean): number[] {
       if (titles && !titleShown(node.parentElement, item)) {
         // 前面已經寫了「Task」：不要變成「Task Task 123」。
         before = before.slice(0, before.length - kindBefore(before, item.kind));
+        short ??= inSentence(node.parentElement);
         if (short) showShort(link, item);
         else showTitle(link, item);
       }
