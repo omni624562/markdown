@@ -235,7 +235,7 @@ test("查過的信箱記起來：打開選單就先查好，再通知同一個�
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => {} } });
   });
   // 很久以前查過、已經過期的另一個人。
-  await page.evaluate(() => localStorage.setItem("md-editor:teams-mail", JSON.stringify({ 陳美玲: { mail: "meiling@contoso.test", at: Date.now() - 40 * 86_400_000 } })));
+  await page.evaluate(() => localStorage.setItem("md-editor:teams-mail", JSON.stringify({ ...JSON.parse(localStorage.getItem("md-editor:teams-mail") ?? "{}"), 陳美玲: { mail: "meiling@contoso.test", at: Date.now() - 40 * 86_400_000 } })));
   const button = page.locator("button#issue-teams");
   await button.click();
   const menu = page.locator("#issue-teams-popover:popover-open");

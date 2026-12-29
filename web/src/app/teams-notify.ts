@@ -85,6 +85,15 @@ function mailCache(): Record<string, { mail: string; at: number }> {
   }
 }
 
+/** 過期的拿掉：不再用到的同事信箱不會一直留在電腦上。 */
+function pruneMail(): void {
+  const all = Object.entries(mailCache());
+  const fresh = all.filter(([, v]) => typeof v?.at === "number" && Date.now() - v.at < MAIL_DAYS * 86_400_000);
+  if (fresh.length === all.length) return;
+  if (fresh.length) storage.save(MAIL_KEY, JSON.stringify(Object.fromEntries(fresh)));
+  else storage.remove(MAIL_KEY);
+}
+
 /** 找 `name` 的信箱：查過的直接用（不用等伺服器），同一個人同時只查一次；找不到的不記。 */
 function personMail(name: string): Promise<string | null> {
   const hit = mailCache()[name];
@@ -95,11 +104,7 @@ function personMail(name: string): Promise<string | null> {
     .adoPersonMail(name)
     .catch(() => null)
     .then((mail) => {
-      if (mail) {
-        // 順便把過期的拿掉：不再用到的同事信箱不會一直留在電腦上。
-        const fresh = Object.entries(mailCache()).filter(([, v]) => typeof v?.at === "number" && Date.now() - v.at < MAIL_DAYS * 86_400_000);
-        storage.save(MAIL_KEY, JSON.stringify({ ...Object.fromEntries(fresh), [name]: { mail, at: Date.now() } }));
-      }
+      if (mail) storage.save(MAIL_KEY, JSON.stringify({ ...mailCache(), [name]: { mail, at: Date.now() } }));
       return mail;
     })
     .finally(() => pendingMail.delete(name));
@@ -110,6 +115,7 @@ function personMail(name: string): Promise<string | null> {
 /** 先在背景查好信箱（打開「Teams」選單、出現「要在 Teams 告訴對方嗎？」時），按下去就不用等。 */
 export function prefetchMail(names: string[]): void {
   if (!desktop) return;
+  pruneMail();
   for (const n of names) void personMail(n);
 }
 
