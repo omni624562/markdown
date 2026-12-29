@@ -57,3 +57,27 @@ test("沒有結尾的 ::: mermaid、其他的 ::: 區塊：照原樣是文字", 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("即時預覽也畫出 ::: mermaid：游標在裡面時顯示原始碼（下面是圖），裡面的字不檢查拼字", async () => {
+  const { page, context, errors } = await open();
+  await setText(page, `${DOC}\nA speling mistake.\n`.replace('waf["防火牆"]', 'wafx["防火牆"]').replace("apps --> waf -->", "apps --> wafx -->"));
+  await page.click('.statusbar [data-view="live"]');
+  const drawn = page.locator(".cm-content .cm-lp-mermaid .cm-lp-diagram > svg");
+  await page.waitForFunction(() => document.querySelectorAll(".cm-content .cm-lp-mermaid .cm-lp-diagram > svg").length === 2, null, { timeout: 30000 });
+  assert.ok((await drawn.first().textContent()).includes("負載平衡器"));
+  // 圖取代了整個區塊：看不到原始碼，中間的文字還在。
+  const shown = await page.locator(".cm-content").innerText();
+  assert.doesNotMatch(shown, /:::|graph TB|subgraph/);
+  assert.match(shown, /中間的文字/);
+  // 拼字檢查：外面拼錯的字有底線，流程圖裡的名稱沒有。
+  await page.locator(".cm-content .cm-lintRange").first().waitFor({ timeout: 20000 });
+  const marked = await page.locator(".cm-content .cm-lintRange").allInnerTexts();
+  assert.deepEqual(marked, ["speling"]);
+  // 按圖上的「編輯原始碼」：顯示原始碼，圖在下面。
+  await page.locator(".cm-content .cm-lp-mermaid").first().hover();
+  await page.locator(".cm-content .cm-lp-mermaid .cm-lp-diagram-edit").first().click();
+  await page.locator(".cm-content .cm-lp-mermaid-editing .cm-lp-diagram > svg").waitFor({ timeout: 30000 });
+  assert.match(await page.locator(".cm-content").innerText(), /::: mermaid\n\s*graph TB/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
