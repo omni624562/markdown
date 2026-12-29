@@ -144,3 +144,32 @@ export function fenceLanguage(name: string): string {
   const map: Record<string, string> = { yml: "yaml", mjs: "js", cjs: "js", ps1: "powershell", psm1: "powershell", sh: "bash", h: "c", hpp: "cpp", cc: "cpp", htm: "html", txt: "", log: "" };
   return map[ext] ?? ext;
 }
+
+/** JSON 超過這個大小就不重新排版（解析、縮排很大的檔案會卡住畫面）。 */
+const PRETTY_JSON_MAX = 2_000_000;
+
+/**
+ * 文字檔的內容放進程式碼區塊（照副檔名上色；圍欄比內容裡最長的 ` 多一個）。
+ * JSON 重新縮排成一行一個欄位，`\uXXXX` 還原成原本的字（常見的是擠成一行、中文寫成跳脫碼的檔案）；
+ * 不是合法的 JSON 或太大時照原樣顯示。
+ */
+export function codeBlock(name: string, text: string): string {
+  let body = text.replace(/\n$/, "");
+  if (/\.json$/i.test(name) && body.length <= PRETTY_JSON_MAX) {
+    try {
+      body = JSON.stringify(JSON.parse(body), null, 2);
+    } catch {
+      // 不是合法的 JSON（有註解、結尾多一個逗號…）：照原樣。
+    }
+  }
+  const fence = "`".repeat(Math.max(3, ...[...body.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+  return `${fence}${fenceLanguage(name)}\n${body}\n${fence}`;
+}
+
+/**
+ * Wiki 頁面的名稱是資料檔（`findings.json`、`設定.yaml`）：內容不是 Markdown，要照原本的格式顯示。
+ * 只認資料、設定檔的副檔名——`.js`、`.cs`、`.net` 這類常出現在一般頁名裡（「Node.js」「ASP.NET」），不算。
+ */
+export function isDataFileName(name: string): boolean {
+  return /\.(json|jsonc|ya?ml|toml|xml|csv|tsv|ini|properties|sql|log)$/i.test(name);
+}

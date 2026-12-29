@@ -20,6 +20,7 @@ import { announce, copied, toast } from "../ui/toast.ts";
 import { type WikiPageInfo, myChanges } from "../wiki-coedit.ts";
 import { isWikiShortcut } from "../wiki-shortcuts.ts";
 import { pageName, wikiMarkdown, wikiPageLink } from "../wiki-text.ts";
+import { codeBlock, isDataFileName } from "../repo-links.ts";
 import { openDiagram, copyDiagram, openUrl } from "./activity-bar.ts";
 import { createWikiPage, deleteWikiPage, editWikiPage, finishWikiEdit, openRepoFileLink, repoImagesPlugin, showIssue, wikiServerEtag } from "./ado-files.ts";
 import { openRemoteLink, wikiPageTree } from "./ado-links.ts";
@@ -37,7 +38,8 @@ import { moveWikiPage } from "./wiki-move.ts";
 import { workItemOpened } from "./work-item-updates.ts";
 import { barShortcuts, toggleWikiShortcut, wikiPanel, workItemsPanel, markBarShortcuts } from "./work-items-panel.ts";
 import type { Doc } from "../main.ts";
-import { chatgptButton, chatgptIssueHooks } from "./chatgpt.ts";
+import { viewedFile } from "../item-tabs.ts";
+import { chatgptButton, chatgptIssueHooks, setChatgptServerCheck } from "./chatgpt.ts";
 import { app } from "./context.ts";
 import { finishAttachmentEdit } from "./attachment-edit.ts";
 import { setIssueFacts } from "./status-view.ts";
@@ -269,6 +271,7 @@ export function renderWikiMine(): void {
   const gpt = chatgptButton(
     () => mine.text,
     (label, run) => btn(label, "message-square", run),
+    true,
   );
   tools.append(
     btn(t("複製我的完整版本"), "copy", () => copy(mine.text)),
@@ -429,7 +432,8 @@ export function showWikiPage(wiki: AdoWiki, path: string): void {
       const page = await desktop!.adoWikiPage(wiki, path);
       webUrl = page.webUrl ?? webUrl;
       etag = page.etag;
-      return wikiMarkdown(page.content);
+      // 頁名是文字檔（`findings.json`、`設定.yaml`）：內容不是 Markdown，放進程式碼區塊照原本的格式顯示。
+      return isDataFileName(title) ? codeBlock(title, page.content) : wikiMarkdown(page.content);
     },
     // 切換回來時只問版本（ETag，不讀內容）：沒被改過就不用再讀整頁、重畫。
     unchanged: async () => !!etag && (await desktop!.adoWikiPageEtag(wiki, path)) === etag,
@@ -488,6 +492,8 @@ export function initWikiEdit(): void {
   window.addEventListener("focus", () => {
     if (app.active.wiki) void checkWikiNewer(app.active);
   });
+  // 檢視分頁顯示的是伺服器的內容（專案裡的檔案除外）：傳給 ChatGPT 前每次都問。
+  setChatgptServerCheck(() => !!issueView.shownKey && !viewedFile(issueView.shownKey));
   issueView = new IssueView(app.$(".workspace"), {
     decorateFailed: (error) =>
       toast(t("畫面有一部分沒辦法顯示（{error}），內容照常顯示。可以用「{command}」回報。", { error, command: commands.title("copy-error-log") }), {

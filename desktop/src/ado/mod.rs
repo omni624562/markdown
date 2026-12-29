@@ -158,6 +158,13 @@ fn candidates(input: &str) -> Result<Vec<String>, String> {
     if let Some(q) = url.find(['?', '#']) {
         url.truncate(q);
     }
+    // `https://帳號:密碼@主機`：網址會存進設定檔、顯示在畫面上，不能夾帶帳號或密碼。
+    let authority = url.split("://").nth(1).unwrap_or("");
+    if authority.split('/').next().unwrap_or("").contains('@') {
+        return Err(tr!(
+            "網址裡不要放帳號或密碼（@ 前面的部分）；權杖請填在下面的欄位"
+        ));
+    }
     // 不加密的 HTTP 會讓個人存取權杖以明文傳出去：只允許公司內部網路的位址。
     if lower.starts_with("http://") && !crate::dav::is_private_host(&crate::dav::host_of(&url)) {
         return Err(tr!(

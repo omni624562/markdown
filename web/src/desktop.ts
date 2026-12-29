@@ -250,6 +250,12 @@ export interface McpInfo {
 }
 
 /** 給 MCP 伺服器的編輯器狀態。 */
+export interface LocalDataSizes {
+  offline: number;
+  attachments: number;
+  history: number;
+}
+
 export interface EditorSnapshot {
   active: {
     path: string | null;
@@ -1388,6 +1394,10 @@ function bridge(core: TauriCore, event: TauriEvent) {
     offlinePut: (key: string, value: string, kept: boolean) => core.invoke<void>("offline_put", { key, value, kept }),
     offlineGet: (key: string) => core.invoke<string | null>("offline_get", { key }),
     offlineRelease: (key: string) => core.invoke<void>("offline_release", { key }),
+    /** 這台電腦上存下的資料各佔多少位元組：離線副本、暫存的附件、文件的歷史。 */
+    localDataSizes: () => core.invoke<LocalDataSizes>("local_data_sizes"),
+    /** 清掉選的幾種；回傳刪不掉、還留著的位元組數。 */
+    localDataClear: (what: { offline: boolean; attachments: boolean; history: boolean }) => core.invoke<LocalDataSizes>("local_data_clear", { what }),
     /** 搜尋 Wiki 內容（`path` 是 Wiki 儲存庫裡的檔案路徑）；伺服器沒有搜尋功能時 `available` 是 false。 */
     adoWikiSearch: (w: AdoWiki, text: string) =>
       core.invoke<{ available: boolean; results: { path: string; snippet: string }[] }>("ado_wiki_search", {

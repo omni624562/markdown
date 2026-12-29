@@ -6,6 +6,7 @@
 import type { AdoAccount, AdoRepo, Desktop, Folder } from "./desktop.ts";
 import { adoRepoNameFrom, isInsecureUrl } from "./ado-text.ts";
 import { t } from "./i18n.ts";
+import { clearServerData, confirmDisconnect, ownerChanged } from "./app/local-data.ts";
 import { askText, choose } from "./ui/choice.ts";
 import { Picker } from "./ui/picker.ts";
 import { busy, toast, announce } from "./ui/toast.ts";
@@ -60,7 +61,11 @@ export class Ado {
     this.#hooks = hooks;
     this.#loaded = d
       .adoAccount()
-      .then((a) => void (this.#account = a))
+      .then((a) => {
+        this.#account = a;
+        // 上次不是這台伺服器、這個帳號（例如在別的地方換過連線）：清掉上一個連線存下的內容。
+        if (a) void ownerChanged(a).catch(() => {});
+      })
       .catch(() => {})
       .finally(() => (this.#ready = true));
   }
@@ -103,6 +108,8 @@ export class Ado {
       if (!account) return false;
       this.#account = account;
       announce(t("已連線到 Azure DevOps：{name}", { name: account.name }));
+      // 換了伺服器或帳號：先清掉上一個連線存下的內容（清了會重新載入介面）。
+      if (await ownerChanged(account)) return true;
       this.#hooks.changed();
       return true;
     } catch (e) {
@@ -113,19 +120,14 @@ export class Ado {
   }
 
   async disconnect(): Promise<void> {
-    const ok = await choose(
-      t("中斷 Azure DevOps 連線"),
-      t("會從這台電腦刪除個人存取權杖。資料夾和檔案都會留在電腦上；之後要推送或拉取 Azure DevOps 的儲存庫，需要重新連線。"),
-      [
-        { id: "cancel", label: t("取消") },
-        { id: "go", label: t("中斷連線"), danger: true },
-      ],
-    );
-    if (ok !== "go") return;
+    const ok = await confirmDisconnect();
+    if (!ok) return;
     await this.#d.adoDisconnect();
     this.#account = null;
     announce(t("已中斷 Azure DevOps 連線"));
-    this.#hooks.changed();
+    // 一起清掉存下的內容：清完重新載入介面。
+    if (ok.clear) await clearServerData();
+    else this.#hooks.changed();
   }
 
   async #ensure(): Promise<boolean> {
