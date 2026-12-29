@@ -2747,10 +2747,10 @@ fn wiki_download_writes_pages_and_their_attachments() {
 
 #[test]
 fn clearing_tags_falls_back_to_removing_the_field() {
-    use super::workitems::{clear_tags_ops, tags_left};
+    use super::workitems::{clear_tags_ops, tags_match};
     // 伺服器回應裡還有標籤：沒有清掉。
     let still = serde_json::json!({ "rev": 7, "fields": { "System.Tags": "待確認; 前端" } });
-    assert!(tags_left(&still));
+    assert!(!tags_match(&still, &[]));
     // 沒有這個欄位、空字串、只有空白、回應讀不出來：都算清掉了（不要多送一次）。
     for saved in [
         serde_json::json!({ "rev": 8, "fields": {} }),
@@ -2758,7 +2758,7 @@ fn clearing_tags_falls_back_to_removing_the_field() {
         serde_json::json!({ "rev": 8, "fields": { "System.Tags": "  " } }),
         Value::Null,
     ] {
-        assert!(!tags_left(&saved), "{saved}");
+        assert!(tags_match(&saved, &[]), "{saved}");
     }
     // 再送一次用「移除欄位」，帶著剛才回應的修訂版本。
     assert_eq!(
@@ -2772,6 +2772,117 @@ fn clearing_tags_falls_back_to_removing_the_field() {
         clear_tags_ops(&Value::Null),
         serde_json::json!([{ "op": "remove", "path": "/fields/System.Tags" }])
     );
+}
+
+#[test]
+fn tag_changes_are_checked_against_the_response_and_retried() {
+    use super::workitems::{settle_tags, tags_match};
+    use std::cell::RefCell;
+    let tags = |v: &[&str]| v.iter().map(|t| (*t).to_string()).collect::<Vec<_>>();
+    let item =
+        |rev: u64, t: &str| serde_json::json!({ "rev": rev, "fields": { "System.Tags": t } });
+    // 比對不分大小寫、順序、空白；回應讀不出來時當成一樣。
+    assert!(tags_match(&item(1, "前端;  UAT"), &tags(&["uat", "前端"])));
+    assert!(!tags_match(&item(1, "前端; UAT"), &tags(&["前端"])));
+    assert!(tags_match(
+        &serde_json::json!({ "rev": 1, "fields": {} }),
+        &[]
+    ));
+    assert!(tags_match(&Value::Null, &tags(&["前端"])));
+
+    // 伺服器照著改了：不多送。
+    let sent = RefCell::new(vec![]);
+    let record = |ops: &Value, reply: Value| {
+        sent.borrow_mut().push(ops.clone());
+        Ok(reply)
+    };
+    assert_eq!(
+        settle_tags(&tags(&["前端"]), item(5, "前端"), |ops| record(
+            ops,
+            Value::Null
+        )),
+        Ok(())
+    );
+    assert!(sent.borrow().is_empty());
+
+    // 「add」只加不減的伺服器（移除一個沒有效果）：改用 replace 就好了。
+    let done = settle_tags(&tags(&["前端"]), item(5, "待確認; 前端"), |ops| {
+        record(ops, item(6, "前端"))
+    });
+    assert_eq!(done, Ok(()));
+    assert_eq!(
+        *sent.borrow(),
+        vec![serde_json::json!([
+            { "op": "test", "path": "/rev", "value": 5 },
+            { "op": "replace", "path": "/fields/System.Tags", "value": "前端" },
+        ])]
+    );
+
+    // replace 也沒用：先移除整個欄位，再把要留的加回去。
+    sent.borrow_mut().clear();
+    let done = settle_tags(&tags(&["前端"]), item(5, "待確認; 前端"), |ops| {
+        let op = ops.as_array().unwrap().last().unwrap()["op"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        record(
+            ops,
+            match op.as_str() {
+                "replace" => item(6, "待確認; 前端"),
+                "remove" => serde_json::json!({ "rev": 7, "fields": {} }),
+                _ => item(8, "前端"),
+            },
+        )
+    });
+    assert_eq!(done, Ok(()));
+    let ops: Vec<String> = sent
+        .borrow()
+        .iter()
+        .map(|o| {
+            o.as_array().unwrap().last().unwrap()["op"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        })
+        .collect();
+    assert_eq!(ops, ["replace", "remove", "add"]);
+    assert_eq!(
+        sent.borrow()[2][0],
+        serde_json::json!({ "op": "test", "path": "/rev", "value": 7 })
+    );
+
+    // 清空：用「移除欄位」再送一次；還在就回報錯誤。
+    sent.borrow_mut().clear();
+    assert_eq!(
+        settle_tags(&[], item(5, "前端"), |ops| record(
+            ops,
+            serde_json::json!({ "rev": 6, "fields": {} })
+        )),
+        Ok(())
+    );
+    assert_eq!(sent.borrow()[0][1]["op"], "remove");
+    assert!(settle_tags(&[], item(5, "前端"), |ops| record(ops, item(6, "前端"))).is_err());
+    // 怎麼送都不變：回報錯誤，不當成已經改好。
+    assert!(
+        settle_tags(&tags(&["前端"]), item(5, "待確認; 前端"), |ops| {
+            record(ops, item(6, "待確認; 前端"))
+        })
+        .is_err()
+    );
+    // 換寫法時伺服器拒絕 replace：接著試移除再加回去。
+    let done = settle_tags(&tags(&["前端"]), item(5, "待確認; 前端"), |ops| match ops
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()["op"]
+        .as_str()
+        .unwrap()
+    {
+        "replace" => Err("不接受".to_string()),
+        "remove" => Ok(serde_json::json!({ "rev": 6, "fields": {} })),
+        _ => Ok(item(7, "前端")),
+    });
+    assert_eq!(done, Ok(()));
 }
 
 #[test]

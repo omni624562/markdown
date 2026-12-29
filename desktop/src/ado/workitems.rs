@@ -2818,28 +2818,92 @@ pub async fn ado_work_item_update(
             return Ok(());
         }
         let saved = patch_item_response(&a.url, &pat, id, &Value::Array(ops))?;
-        // 清掉全部標籤：有些伺服器收到空字串不會動（回應成功、標籤還在）。看回應，還在就改用「移除欄位」再送一次。
-        let clearing = change
-            .tags
-            .as_ref()
-            .is_some_and(|t| tags_value(t).is_empty());
-        if clearing && tags_left(&saved) {
-            let again = patch_item_response(&a.url, &pat, id, &clear_tags_ops(&saved))?;
-            if tags_left(&again) {
-                return Err(tr!("伺服器沒有移除標籤，請到 Azure DevOps 網頁上移除"));
-            }
+        // 改了標籤：看回應，伺服器上的標籤要和送出去的一樣。有些伺服器收到「add」只會加不會減（移除其中一個
+        // 沒有效果）、收到空字串不會清掉，回應卻是成功——換別的寫法再送，還是不對就照實說，不要當成已經改好了。
+        if let Some(tags) = &change.tags {
+            settle_tags(tags, saved, |ops| {
+                patch_item_response(&a.url, &pat, id, ops)
+            })?;
         }
         Ok(())
     })
     .await
 }
 
-/// 更新後的回應裡，工作項目還有沒有標籤。
-pub(super) fn tags_left(saved: &Value) -> bool {
-    saved
-        .get("fields")
-        .and_then(|f| str_of(f, "System.Tags"))
-        .is_some_and(|t| !t.trim().is_empty())
+/// 回應裡的標籤（小寫、排序過，方便比對）；回應讀不出來時是 None。
+fn tags_in(saved: &Value) -> Option<Vec<String>> {
+    let fields = saved.get("fields")?;
+    let mut tags: Vec<String> = str_of(fields, "System.Tags")
+        .unwrap_or_default()
+        .split(';')
+        .map(|t| t.trim().to_lowercase())
+        .filter(|t| !t.is_empty())
+        .collect();
+    tags.sort();
+    tags.dedup();
+    Some(tags)
+}
+
+/// 回應裡的標籤和想要的一樣（不分大小寫、順序）；回應讀不出來時沒辦法確認，當成一樣。
+pub(super) fn tags_match(saved: &Value, want: &[String]) -> bool {
+    let Some(have) = tags_in(saved) else {
+        return true;
+    };
+    let mut want: Vec<String> = tags_value(want)
+        .split(';')
+        .map(|t| t.trim().to_lowercase())
+        .filter(|t| !t.is_empty())
+        .collect();
+    want.sort();
+    have == want
+}
+
+/// 把標籤設成 `tags` 的 JSON Patch（`op` 是 "add" 或 "replace"；`saved` 是上一次的回應，帶著最新的修訂版本）。
+pub(super) fn set_tags_ops(saved: &Value, tags: &[String], op: &str) -> Value {
+    let mut ops = vec![];
+    if let Some(rev) = saved.get("rev").and_then(Value::as_u64) {
+        ops.push(serde_json::json!({ "op": "test", "path": "/rev", "value": rev }));
+    }
+    ops.push(
+        serde_json::json!({ "op": op, "path": "/fields/System.Tags", "value": tags_value(tags) }),
+    );
+    Value::Array(ops)
+}
+
+/// 送出更新後確認標籤真的變成 `tags`（`saved` 是剛才更新的回應）；不一樣就換寫法再送：
+/// 先用「replace」（要清空時用「移除欄位」），還是不對就先移除整個欄位、再把要留的加回去。
+/// 都試過還是不對才回報錯誤。`send` 送出一個 JSON Patch、回傳伺服器回應的工作項目。
+pub(super) fn settle_tags(
+    tags: &[String],
+    saved: Value,
+    send: impl Fn(&Value) -> Result<Value, String>,
+) -> Result<(), String> {
+    if tags_match(&saved, tags) {
+        return Ok(());
+    }
+    let empty = tags_value(tags).is_empty();
+    let failed = || tr!("伺服器沒有照著更新標籤，請到 Azure DevOps 網頁上修改");
+    // 換寫法的那一次被伺服器拒絕（例如不接受 replace）不算失敗，接著試下一種。
+    let first = if empty {
+        send(&clear_tags_ops(&saved))
+    } else {
+        send(&set_tags_ops(&saved, tags, "replace"))
+    };
+    let after = match first {
+        Ok(v) if tags_match(&v, tags) => return Ok(()),
+        Ok(v) if !v.is_null() => v,
+        _ => saved,
+    };
+    if empty {
+        return Err(failed());
+    }
+    let cleared = send(&clear_tags_ops(&after)).map_err(|_| failed())?;
+    let last = send(&set_tags_ops(&cleared, tags, "add")).map_err(|_| failed())?;
+    if tags_match(&last, tags) {
+        Ok(())
+    } else {
+        Err(failed())
+    }
 }
 
 /// 用「移除欄位」清掉標籤的 JSON Patch（`saved` 是剛才更新的回應，帶著最新的修訂版本）。

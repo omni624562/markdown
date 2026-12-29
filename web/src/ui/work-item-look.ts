@@ -285,7 +285,6 @@ function decorateFields(body: HTMLElement): void {
   for (const tag of text(t("標籤")).split(/[、,]\s*/).filter(Boolean)) {
     const chip = document.createElement("span");
     chip.className = "ado-field-tag";
-    chip.title = t("標籤");
     chip.textContent = tag;
     chip.dataset.tag = tag;
     meta.append(chip);
