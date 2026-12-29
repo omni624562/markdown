@@ -50,6 +50,8 @@ export async function startDesktop(d: NonNullable<typeof desktop>): Promise<void
       } else void setWorkspace(t).then(() => showPanel("files")).catch(reportError);
     }),
     d.onOpenTargetFailed((message) => reportError(new Error(message))),
+    // 權杖沒刪掉：留著不關，直到使用者看到（以為刪乾淨了才是問題）。
+    d.onCredentialLeft((message) => toast(message, { tone: "error", duration: 60_000 })),
   ]);
 
   const target = await d.startupTarget();
