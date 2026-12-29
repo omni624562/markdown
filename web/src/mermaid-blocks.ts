@@ -17,6 +17,41 @@ const FENCE = /^((?:[ \t]*>)*[ \t]*)(`{3,}|~{3,})[ \t]*([^\s`]*)[^`]*$/;
 const COLON_OPEN = /^( {0,3}):::[ \t]*mermaid[ \t]*$/i;
 const COLON_CLOSE = /^ {0,3}:::[ \t]*$/;
 
+export interface ColonMermaid {
+  /** 整個區塊在文件裡的位置（從 `:::` 那一行的開頭到結尾那一行的最後）。 */
+  from: number;
+  to: number;
+  code: string;
+}
+
+const colonCache = new WeakMap<object, ColonMermaid[]>();
+
+/**
+ * 文件裡的 `::: mermaid` 區塊在哪裡（編輯器用：畫成圖、不檢查裡面的字）。
+ * `doc` 是 CodeMirror 的文件（換行一律是 `\n`）；同一份文件只算一次。
+ */
+export function colonMermaid(doc: { toString(): string; length: number }): ColonMermaid[] {
+  const hit = colonCache.get(doc);
+  if (hit) return hit;
+  const text = doc.toString();
+  const out: ColonMermaid[] = [];
+  if (text.includes(":::")) {
+    const lines = text.split("\n");
+    const starts: number[] = [];
+    let at = 0;
+    for (const line of lines) {
+      starts.push(at);
+      at += line.length + 1;
+    }
+    for (const b of mermaidBlocks(text)) {
+      if (!COLON_OPEN.test(lines[b.start])) continue;
+      out.push({ from: starts[b.start], to: starts[b.end] + lines[b.end].length, code: b.code });
+    }
+  }
+  colonCache.set(doc, out);
+  return out;
+}
+
 export function mermaidBlocks(markdown: string): MermaidBlock[] {
   const lines = markdown.split("\n");
   const blocks: MermaidBlock[] = [];
