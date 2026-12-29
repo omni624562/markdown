@@ -146,7 +146,7 @@ export function fenceLanguage(name: string): string {
 }
 
 /** JSON 超過這個大小就不重新排版（解析、縮排很大的檔案會卡住畫面）。 */
-const PRETTY_JSON_MAX = 2_000_000;
+const PRETTY_JSON_MAX = 32_000_000;
 
 /**
  * 文字檔的內容放進程式碼區塊（照副檔名上色；圍欄比內容裡最長的 ` 多一個）。
