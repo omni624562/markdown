@@ -14,6 +14,9 @@ import { logError } from "../error-log.ts";
 /** 內容從哪裡來：標頭用顏色、圖示與文字標示（看得出不是本機的檔案）。 */
 /** 內容區平常的類別；各種檢視（PDF、圖片、Office）自己再加，換檢視時還原成這個。 */
 const BODY_CLASS = "markdown-body issue-body";
+/** 段落數或字數超過這些的頁面，畫面外的段落先不排版。 */
+const BIG_PAGE_BLOCKS = 400;
+const BIG_PAGE_CHARS = 150_000;
 
 /** 沒有別人可以通知時的說明（建立者、被指派的人只有自己）。 */
 const NO_ONE_TO_NOTIFY = (): string => t("沒有其他人可以通知：建立者和被指派的人只有你自己");
@@ -1063,6 +1066,8 @@ export class IssueView {
     // 內容區是共用的：上一個檢視加在上面的類別（PDF 的滿版、圖片的置中、Office 的樣式）要先拿掉，
     // 否則看過 PDF 之後回到工作項目，內容會一直貼著分頁邊緣、佔滿整個寬度。
     this.#body.className = BODY_CLASS;
+    // 很長的頁面（上千個段落）：畫面外的段落先不排版（樣式見 `.big-page`），不然光排版就要好幾秒。
+    this.#body.classList.toggle("big-page", this.#body.childElementCount > BIG_PAGE_BLOCKS || this.#markdown.length > BIG_PAGE_CHARS);
     try {
       this.#source?.decorate?.(this.#body);
       // 讀到內容才知道要通知誰。

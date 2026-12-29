@@ -43,7 +43,7 @@ import { wikiPanel, workItemsPanel } from "./work-items-panel.ts";
 import type { Doc, SidePanel } from "../main.ts";
 import { app } from "./context.ts";
 import { repoNoteEl } from "./repo-sources.ts";
-import { docName } from "./doc-names.ts";
+import { blankDoc, docName } from "./doc-names.ts";
 import { renameFileShortcuts } from "./file-shortcuts.ts";
 import { rightTab, selectRightTab, showBacklinksCount, syncRightTabs } from "./right-tabs.ts";
 import { assistantContextChanged } from "./assistant.ts";
@@ -624,7 +624,7 @@ async function switchTabs(scope: string): Promise<void> {
     const path = app.docPath(d);
     if (!next.some((n) => n.id === d.id || (path && n.path && samePath(n.path, path)))) next.push(d);
   }
-  if (!next.length) next.push(app.makeDoc({ name: t("未命名.md"), kind: "markdown" }));
+  if (!next.length) next.push(app.makeDoc(blankDoc()));
   const target = next.find((d) => d.id === saved?.activeId) ?? (next.includes(app.active) ? app.active : next[0]);
   app.docs = next;
   if (target === app.active) {
@@ -653,7 +653,7 @@ export async function closeProject(quiet = false): Promise<void> {
   app.tabScope = null;
   storage.remove("tab-scope");
   storage.remove("tabs");
-  const blank = app.makeDoc({ name: t("未命名.md"), kind: "markdown" });
+  const blank = app.makeDoc(blankDoc());
   app.docs = [blank];
   app.activate(blank);
   app.persistSession();

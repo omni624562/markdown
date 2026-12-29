@@ -110,3 +110,23 @@ export function partSourcepos(part: string): string | null {
   const open = part.slice(0, part.indexOf(">") + 1);
   return / data-sourcepos="([^"]*)"/.exec(open)?.[1] ?? null;
 }
+
+/** 超過這個長度、整份只有一個程式碼區塊的內容直接顯示（見 `Preview.updateCode`）。 */
+const DIRECT_MIN = 60_000;
+
+/**
+ * 整份內容就是一個很大的程式碼區塊（資料檔放進圍欄：見 repo-links.ts 的 `codeBlock`）時，拆出語言和內容；
+ * 其他情況（比較小、圍欄外還有別的東西、內容裡有一樣長的圍欄）回傳 null，照一般的 Markdown 處理。
+ */
+export function bigCodeBlock(text: string): { lang: string; body: string } | null {
+  if (text.length < DIRECT_MIN) return null;
+  const open = /^(`{3,})([^\n`]*)\n/.exec(text);
+  if (!open) return null;
+  const fence = open[1];
+  const tail = text.endsWith(`\n${fence}\n`) ? fence.length + 2 : text.endsWith(`\n${fence}`) ? fence.length + 1 : 0;
+  if (!tail || text.length - tail < open[0].length) return null;
+  const body = text.slice(open[0].length, text.length - tail);
+  // 內容裡有一樣長的圍欄：可能提早結束，交給 Markdown 判斷。
+  if (body.includes(fence)) return null;
+  return { lang: open[2].trim().split(/\s+/)[0] ?? "", body: `${body}\n` };
+}

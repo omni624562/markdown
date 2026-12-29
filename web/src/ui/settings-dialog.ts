@@ -126,6 +126,10 @@ const SELECT_OPTIONS: Partial<Record<keyof Settings, [string, string][]>> = {
     ["desktop", t("ChatGPT 桌面版")],
     ["web", t("網頁版（chatgpt.com）")],
   ],
+  newDocKind: [
+    ["text", t("純文字（預設）")],
+    ["markdown", "Markdown"],
+  ],
   diagramCurve: [
     ["rounded", t("直角轉彎（預設）")],
     ["basis", t("曲線")],
@@ -328,6 +332,10 @@ let commandTitle = (id: string): string => id;
 
 /** 「編輯」頁。 */
 const EDIT_GROUPS: Group[] = [
+  {
+    title: t("新文件"),
+    fields: [{ key: "newDocKind", label: t("新文件的格式"), hint: t("新增的空白文件用哪一種格式；開啟已經存在的檔案一律照它的副檔名。之後可以從右下角的格式選單改") }],
+  },
   {
     title: t("輸入輔助"),
     fields: [

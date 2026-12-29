@@ -43,7 +43,7 @@ import { foldAll, unfoldAll } from "@codemirror/language";
 import { closeSearchPanel, openSearchPanel, searchPanelOpen } from "@codemirror/search";
 import { openPreviewFind } from "./preview-find.ts";
 import { undoDoc } from "./undo-keys.ts";
-import { docName } from "./doc-names.ts";
+import { blankDoc, docName } from "./doc-names.ts";
 import { exportName } from "./export-target.ts";
 import { reportIssue } from "./version-info.ts";
 import type { Doc } from "../main.ts";
@@ -144,7 +144,7 @@ export function initCommands(): void {
       keys: desktop ? "Mod-n" : "Mod-Alt-n",
       run() {
         // 只剩一份沒顯示的空白文件（一開始、關掉所有文件後留下的）時，addTab 會收掉它。
-        const doc = app.makeDoc({ name: t("未命名{ext}", { ext: KINDS[app.cur.kind].ext }), kind: app.cur.kind });
+        const doc = app.makeDoc(blankDoc());
         saveDraft(doc.id, "");
         app.skipStartPage(doc.id);
         app.addTab(doc);

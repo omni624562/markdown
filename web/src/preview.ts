@@ -1,4 +1,5 @@
 import { type DocKind, type RenderResult, render, renderDocument } from "../pkg/md_wasm.js";
+export { bigCodeBlock } from "./preview-diff.ts";
 import { diffRange, lineDelta, partKey, partSourcepos, shiftSourcepos, splitTopLevel, stripSourcepos } from "./preview-diff.ts";
 import { logError } from "./error-log.ts";
 
@@ -171,6 +172,51 @@ export class Preview {
     }
     // 外掛應該一對一替換節點；數量對不上就不再比對，下次整個重建。
     if (this.#keys && this.#root.childNodes.length !== this.#keys.length) this.#keys = null;
+    this.#nodes = [...this.#root.childNodes];
+    return result;
+  }
+
+  /**
+   * 整份內容是一個很大的程式碼區塊（`bigCodeBlock` 拆出來的）：直接建立元素，不經過 Markdown 轉 HTML、
+   * 再解析 HTML（幾 MB 的資料檔光這兩步就要幾百毫秒，而且結果一樣）。`text` 是原本的整份內容，用來判斷下次有沒有變。
+   */
+  updateCode(text: string, block: { lang: string; body: string }): RenderResult {
+    if (this.#last && text === this.#lastText && this.#lastKind === "markdown" && !this.#stale && this.#keys && this.#untouched([...this.#root.childNodes])) return this.#last;
+    // 大綱、統計都是空的（沒有標題；資料檔不算字數）。
+    const result = { ...render("", { kind: "markdown", skipHtml: true }), html: "" };
+    this.#lastText = text;
+    this.#lastKind = "markdown";
+    this.#last = result;
+    this.#stale = false;
+    const pre = document.createElement("pre");
+    const code = document.createElement("code");
+    if (block.lang) code.className = `language-${block.lang}`;
+    code.textContent = block.body;
+    pre.append(code);
+    const content = document.createDocumentFragment();
+    content.append(pre);
+    for (const plugin of this.#plugins) {
+      try {
+        plugin.prepare?.(content);
+      } catch (e) {
+        previewError(plugin.name, e);
+      }
+    }
+    const added = [...content.childNodes];
+    this.#root.replaceChildren(...added);
+    // 下次換成別的內容時和這一份對不上，整段換掉。
+    this.#keys = added.map(() => "direct\u0000");
+    this.#pos = added.map(() => null);
+    const scope = new Scope(added.filter((n): n is Element => n instanceof Element));
+    for (const plugin of this.#plugins) {
+      try {
+        const ret = plugin.apply(this.#root, scope);
+        if (ret instanceof Promise) ret.catch((e) => previewError(plugin.name, e));
+      } catch (e) {
+        previewError(plugin.name, e);
+      }
+    }
+    if (this.#root.childNodes.length !== this.#keys.length) this.#keys = null;
     this.#nodes = [...this.#root.childNodes];
     return result;
   }

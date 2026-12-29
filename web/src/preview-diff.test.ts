@@ -66,3 +66,15 @@ test("段落的比對鍵不含行號，並取出最外層的 sourcepos", () => {
   assert.equal(partSourcepos("<hr />"), null);
   assert.equal(partSourcepos("\n"), null);
 });
+
+test("bigCodeBlock：整份是一個很大的程式碼區塊才拆；小的、圍欄外有別的、內容裡有圍欄的不拆", async () => {
+  const { bigCodeBlock } = await import("./preview-diff.ts");
+  const body = Array.from({ length: 5000 }, (_, i) => `  "k${i}": "值 ${i}",`).join("\n");
+  assert.deepEqual(bigCodeBlock("```json\n" + body + "\n```"), { lang: "json", body: `${body}\n` });
+  assert.deepEqual(bigCodeBlock("````\n" + body + "\n````\n"), { lang: "", body: `${body}\n` });
+  assert.equal(bigCodeBlock("```json\n{}\n```"), null, "小的照一般流程");
+  assert.equal(bigCodeBlock("# 標題\n\n```json\n" + body + "\n```"), null, "前面有別的內容");
+  assert.equal(bigCodeBlock("```json\n" + body + "\n```\n\n後面還有字"), null, "後面有別的內容");
+  assert.equal(bigCodeBlock("```json\n" + body + "\n```\n" + body + "\n```"), null, "內容裡有一樣長的圍欄");
+  assert.equal(bigCodeBlock(body), null);
+});

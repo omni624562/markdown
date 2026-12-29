@@ -12,7 +12,7 @@ const doc = (name) => Array.from({ length: 40 }, (_, i) => `## ${name} 第 ${i +
 test("大綱收著時：換文件不捲動大綱；打開大綱時才標示目前的段落", async () => {
   const { page, context, errors } = await open();
   // 大綱放在左邊的側邊欄、側邊欄收著（右邊的大綱預設是開著的）。
-  await page.evaluate(() => localStorage.setItem("md-editor:settings", JSON.stringify({ outlineRight: false })));
+  await page.evaluate(() => localStorage.setItem("md-editor:settings", JSON.stringify({ outlineRight: false, newDocKind: "markdown" })));
   await page.reload();
   await page.waitForSelector(".cm-editor .cm-content");
   if (await page.locator("#outline-list").isVisible()) await page.click("#side-tab-outline");
