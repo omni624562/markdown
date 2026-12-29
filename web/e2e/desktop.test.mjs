@@ -65,3 +65,11 @@ test("檔案被外部程式修改：逐段標示差異，可以保留或還原",
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("權杖沒有從認證管理員刪掉：原生端通知時顯示錯誤提示（不會悄悄當成已經刪乾淨）", async () => {
+  const { page, context } = await open({ desktop: {} });
+  await page.locator(".cm-content").waitFor();
+  await page.evaluate(() => window.__fake.emit("credential-left", "Azure DevOps 的個人存取權杖沒有從這台電腦刪掉（系統的認證管理員拒絕了）。"));
+  await page.locator(".toast", { hasText: "沒有從這台電腦刪掉" }).waitFor();
+  await context.close();
+});

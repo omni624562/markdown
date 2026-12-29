@@ -33,6 +33,7 @@ import {
   sprintDay,
   staleDays,
   summarize,
+  sprintMarkdown,
   workdaysLeft,
 } from "../sprint-review.ts";
 import * as storage from "../storage.ts";
@@ -1147,6 +1148,15 @@ function syncOutline(body: HTMLElement, page: HTMLElement): void {
   renderOutline(headings);
 }
 
+/** 畫面上現在的內容（助理讀的，見 `sprintPageText`）。 */
+let shown: { page: HTMLElement; sprint: AdoTeamIteration; summary: SprintSummary } | null = null;
+
+/** 助理可以讀的 Sprint 進度（地端模型、允許讀 Azure DevOps 時，見 app/assistant.ts）；還沒讀到時是 null。 */
+export function sprintPageText(): { name: string; text: string } | null {
+  if (!shown?.page.isConnected) return null;
+  return { name: t("Sprint 進度") + ".md", text: sprintMarkdown(shown.sprint, shown.summary, new Date()) };
+}
+
 function draw(body: HTMLElement): void {
   if (!desktop) return;
   rememberFocus(body.querySelector(".sr-page"));
@@ -1208,6 +1218,7 @@ function draw(body: HTMLElement): void {
         await fetchItems();
       },
     };
+    shown = { page, sprint: loaded.sprint, summary: ctx.summary };
     const sticky = stickyBar(ctx);
     const head = header(ctx, loaded, redraw);
     const summary = summaryCard(ctx);

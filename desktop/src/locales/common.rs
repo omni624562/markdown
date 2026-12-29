@@ -1,6 +1,11 @@
 //! 很多地方共用的訊息，以及前端會比對的英文（不要改動）。
 
 pub static EN: &[(&str, &str)] = &[
+    ("{what}沒有從這台電腦刪掉（系統的認證管理員拒絕了）。請到 Windows 的「認證管理員」→「Windows 認證」自己移除名稱裡有 oMarker 的項目。", "{what} wasn't deleted from this PC (the system's Credential Manager refused). Open Windows Credential Manager → Windows Credentials and remove the entries with oMarker in the name yourself."),
+    ("Azure DevOps 的個人存取權杖", "The Azure DevOps personal access token"),
+    ("GitHub 的登入權杖", "The GitHub sign-in token"),
+    ("Claude API 金鑰", "The Claude API key"),
+    ("地端模型的 API 金鑰", "The local model API key"),
     ("遠端和本機改到了同樣的地方。已經取消拉取，檔案都維持原樣；可以按「逐段處理」決定每一段要用哪一邊。", "The remote and local changes touch the same lines. The pull was canceled and your files are unchanged; click \"Resolve Chunk by Chunk\" to choose which side to keep for each chunk."),
     ("已取消登入", "Sign-in canceled"),
     ("還沒有連線到遠端資料夾", "Not connected to a remote folder."),

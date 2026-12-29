@@ -143,3 +143,62 @@ test("設定：AI 協作頁有「傳給 ChatGPT」，預設關閉；沒偵測到
     await context.close();
   }
 });
+
+test("工作項目的內容：每次都先問（就算一般文件已經確認過不再問）", async () => {
+  const ITEM = {
+    id: 42,
+    title: "客服值班輪值",
+    state: "New",
+    kind: "User Story",
+    project: "產品",
+    assignedTo: null,
+    changed: "2026-12-18T00:00:00Z",
+    priority: 2,
+    webUrl: "https://ado.test/c/產品/_workitems/edit/42",
+    createdBy: "李大同",
+    area: "產品",
+    iteration: "產品\\Sprint 49",
+    tags: [],
+    description: "<p>值班時段內有固定的人看監控。</p>",
+    details: null,
+    rev: 1,
+    relations: [],
+    attachments: [],
+    comments: [],
+  };
+  const { page, context, errors } = await open({
+    desktop: {
+      load_settings: JSON.stringify({ chatgptSend: "web", chatgptAcknowledged: true }),
+      ai_tools: { claude: null, codex: null },
+      ado_account: { url: "https://ado.test/c", name: "王小明" },
+      ado_work_items: [[]],
+      ado_work_items_due: [[]],
+      ado_work_item: { $by: "id", values: { 42: ITEM } },
+    },
+  });
+  await page.keyboard.press("Control+P");
+  await page.locator("dialog[open] input").first().fill("#42");
+  await page.locator("dialog[open] [role=option]").first().waitFor();
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector(".ado-hero h1"));
+  const send = async () => {
+    await page.locator("button#issue-more").click();
+    await page.locator("#issue-more-popover:popover-open").getByRole("menuitem", { name: "傳給 ChatGPT" }).click();
+    const confirm = page.locator("dialog.choice[open]");
+    await confirm.waitFor();
+    assert.match(await confirm.textContent(), /工作項目或 Wiki 的內容.*OpenAI/);
+    return confirm;
+  };
+  // 取消：不送。
+  await (await send()).getByRole("button", { name: "取消" }).click();
+  await page.waitForTimeout(200);
+  assert.deepEqual(await sends(page), []);
+  // 兩次都要問。
+  for (const n of [1, 2]) {
+    await (await send()).getByRole("button", { name: "傳給 ChatGPT" }).click();
+    await page.waitForFunction((n) => window.__fake.calls.filter((c) => c.cmd === "chatgpt_send").length === n, n);
+  }
+  assert.match((await sends(page))[0].text, /客服值班輪值/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

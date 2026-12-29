@@ -216,6 +216,8 @@ export interface ActivityHooks {
   /** 面板圖示（依目前的順序）。`available` 是這台電腦、這個資料夾能不能用。 */
   panels(): { id: string; label: string; icon: string; available: boolean }[];
   command(id: string): { title: string; icon: string } | null;
+  /** 執行一個指令（設定頁上的按鈕和指令面板做同一件事）。 */
+  run?(id: string): void;
   /** 選一個指令釘到標題列。 */
   add(): void;
 }
@@ -524,7 +526,21 @@ export class SettingsDialog {
             ]),
           )
         : []),
-      ...this.#group(t("重設"), [this.#row("reset", t("所有設定"), t("恢復成預設值；明暗、配色與版面配置不受影響"), () => reset)]),
+      ...this.#group(t("重設"), [
+        this.#row("reset", t("所有設定"), t("恢復成預設值；明暗、配色與版面配置不受影響"), () => reset),
+        ...(desktop && activityHooks?.run
+          ? [
+              this.#row("clear-local-data", t("這台電腦上的資料"), t("看過的工作項目與 Wiki 頁面、同事資料、下載的附件、助理的對話；電腦要歸還或轉給別人前請先清除"), () => {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = "btn";
+                b.append(icon("trash"), t("清除…"));
+                b.addEventListener("click", () => activityHooks.run!("clear-local-data"));
+                return b;
+              }),
+            ]
+          : []),
+      ]),
     );
     body.append(general);
 
@@ -744,7 +760,7 @@ export class SettingsDialog {
       this.#row(
         "chatgptSend",
         t("傳給 ChatGPT"),
-        t("在「複製」旁邊多一項「傳給 ChatGPT」，把選取的文字、Wiki 頁面、工作項目等帶進 ChatGPT 的輸入框，由你按送出。內容會送到 OpenAI（公司以外的服務），公司資料請先確認規定允許。桌面版的方式還沒有官方保證，不能用時請改用網頁版。"),
+        t("在「複製」旁邊多一項「傳給 ChatGPT」，把選取的文字、Wiki 頁面、工作項目等帶進 ChatGPT 的輸入框。一按下去內容就會送到 OpenAI（公司以外的服務；網頁版是放在網址裡帶過去，不是等你在 ChatGPT 按送出才送），公司資料請先確認規定允許。桌面版的方式還沒有官方保證，不能用時請改用網頁版。"),
         () => this.#control("chatgptSend"),
       ),
     ]);
@@ -1651,7 +1667,7 @@ export class SettingsDialog {
     const diagnoseRow = this.#row(
       "ado-diagnostics",
       t("診斷資料"),
-      t("把伺服器對常用請求的實際回應存成檔案（人名、信箱、標題與內容會拿掉），回報問題時附上"),
+      t("把伺服器對常用請求的實際回應存成檔案，回報問題時附上。人名、信箱、標題、內容與工作項目欄位的值會拿掉；專案、團隊、Wiki 的名稱還在，寄出前請先開啟看看"),
       () => {
         const b = document.createElement("button");
         b.type = "button";
