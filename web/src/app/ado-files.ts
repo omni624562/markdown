@@ -1,6 +1,7 @@
 /**
  * Azure DevOps 儲存庫裡的文字檔、工作項目的附件、Wiki 頁面的編輯與儲存：在 oMarker 裡閱讀。
  */
+import { setBounded } from "../bounded.ts";
 import { attachmentKind, attachmentLink } from "../attachments.ts";
 import { desktop, type AdoWiki } from "../desktop.ts";
 import { timeAgo } from "../history-label.ts";
@@ -20,7 +21,7 @@ import { attachmentFolder } from "./folder-list.ts";
 import { reportError } from "./git-actions.ts";
 import { insertLinkIntoDoc } from "./insert-link.ts";
 import { anchorItems, closeItemsWhere, itemSlot, openItem, openNextBeside, tabOrder } from "./item-tabs.ts";
-import { forgetListCopies, withOfflineCopy } from "./offline-copies.ts";
+import { forgetListCopies, offlineImage, withOfflineCopy } from "./offline-copies.ts";
 import { adoMe, wikiCheckedAt, wikiNewer, renderWikiBar } from "./wiki-edit.ts";
 import { wikiPanel, barShortcuts, setBarShortcuts, openBarShortcut } from "./work-items-panel.ts";
 import { markSaved } from "./autosave.ts";
@@ -69,7 +70,7 @@ export function openAttachment(href: string, owner?: { id: number; project: stri
   if (kind === "text") {
     void showRepoFile({ kind: "attachment", url: link.url, name: link.name }, owner);
   } else if (kind === "image") {
-    showImage(link.name, desktop!.adoImage(link.url));
+    showImage(link.name, offlineImage(`ado-img:${link.url}`, () => desktop!.adoImage(link.url)));
   } else if (kind === "zip") {
     showAttachmentZip(href, saveAttachment);
   } else if (kind === "save") {
@@ -80,7 +81,7 @@ export function openAttachment(href: string, owner?: { id: number; project: stri
   } else if (officeKind(link.name)) {
     // Word、Excel、PowerPoint：下載後在分頁裡檢視。工作項目的 Excel、Word 附件（.xlsx、.docx）可以修改，存檔時換掉原本的附件。
     const wait = busy(t("正在下載「{name}」…", { name: link.name }));
-    void Promise.all([desktop!.adoAttachmentView(link.url, link.name), owner && /\.(xlsx|docx)$/i.test(link.name) ? import("./attachment-sheet.ts") : null])
+    void Promise.all([attachmentViewPath(link.url, link.name, edit), owner && /\.(xlsx|docx)$/i.test(link.name) ? import("./attachment-sheet.ts") : null])
       .then(([path, saver]) =>
         showOffice(path, {
           label: t("附件"),
@@ -95,8 +96,7 @@ export function openAttachment(href: string, owner?: { id: number; project: stri
   } else if (/\.pdf$/i.test(link.name)) {
     // PDF：下載後在分頁裡檢視；「用預設的程式開啟」重新下載後交給 Windows。
     const wait = busy(t("正在下載「{name}」…", { name: link.name }));
-    void desktop!
-      .adoAttachmentView(link.url, link.name)
+    void attachmentViewPath(link.url, link.name)
       .then((path) =>
         showPdf(path, { label: t("附件"), linkable: false, openExternally: () => desktop!.adoAttachmentOpen(link.url, link.name) }),
       )
@@ -107,6 +107,24 @@ export function openAttachment(href: string, owner?: { id: number; project: stri
     void desktop!.adoAttachmentOpen(link.url, link.name).catch(reportError).finally(wait.dismiss);
   }
   return true;
+}
+
+/** 這次執行下載過的附件（網址 → 暫存檔）：附件的網址是伺服器給的識別碼，內容不會變。 */
+const viewedAttachments = new Map<string, string>();
+
+/**
+ * 附件下載到暫存資料夾後的路徑（給分頁檢視）。這次執行下載過、暫存檔還在的直接用，不再下載一次；
+ * `fresh`（要修改這個附件）時一定重新下載。
+ */
+async function attachmentViewPath(url: string, name: string, fresh = false): Promise<string> {
+  const hit = fresh ? undefined : viewedAttachments.get(url);
+  if (hit) {
+    const there = await desktop!.pathsExist([hit]).catch(() => null);
+    if (there?.[0]) return hit;
+  }
+  const path = await desktop!.adoAttachmentView(url, name);
+  setBounded(viewedAttachments, url, path, 60);
+  return path;
 }
 
 /** 儲存庫裡的 PDF、Office 文件、郵件（例如 Wiki 的附件）：下載後在分頁裡檢視。 */
@@ -143,7 +161,7 @@ export function openRepoFileLink(href: string): boolean {
   const image = parseImageLink(href, base);
   if (image) {
     const d = desktop;
-    const read = (l: RepoFileLink) => () => (l.kind === "attachment" ? d.adoImage(l.url) : d.adoRepoImage(l.project, l.repo, l.path, l.version));
+    const read = (l: RepoFileLink) => () => (l.kind === "attachment" ? offlineImage(`ado-img:${l.url}`, () => d.adoImage(l.url)) : d.adoRepoImage(l.project, l.repo, l.path, l.version));
     // 同一份內容裡連到圖片的連結是一組（例如工作項目的好幾張截圖），可以換上一張、下一張；換到那一張才讀。
     const hrefs = siblingLinks(href).filter((h) => h === href || !!parseImageLink(h, base));
     const items: LightboxItem[] = hrefs.map((h) => {

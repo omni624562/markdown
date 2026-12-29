@@ -1,5 +1,5 @@
 /**
- * 找出 Markdown 裡的 ```mermaid 區塊（匯出 Word 時換成圖片）。
+ * 找出 Markdown 裡的 ```mermaid 區塊（匯出 Word 時換成圖片）；Azure DevOps Wiki 的 `::: mermaid` … `:::` 也算。
  * 只認獨立成段的圍欄：開頭可以有縮排或引言的「>」；寫在其他程式碼區塊裡面的不算。
  */
 
@@ -13,11 +13,25 @@ export interface MermaidBlock {
 }
 
 const FENCE = /^((?:[ \t]*>)*[ \t]*)(`{3,}|~{3,})[ \t]*([^\s`]*)[^`]*$/;
+/** `::: mermaid`（最多縮排三格；和預覽的判斷一樣，見 md-core 的 colon_mermaid）。 */
+const COLON_OPEN = /^( {0,3}):::[ \t]*mermaid[ \t]*$/i;
+const COLON_CLOSE = /^ {0,3}:::[ \t]*$/;
 
 export function mermaidBlocks(markdown: string): MermaidBlock[] {
   const lines = markdown.split("\n");
   const blocks: MermaidBlock[] = [];
   for (let i = 0; i < lines.length; i++) {
+    const colon = COLON_OPEN.exec(lines[i].replace(/\r$/, ""));
+    if (colon) {
+      let end = i + 1;
+      while (end < lines.length && !COLON_CLOSE.test(lines[end].replace(/\r$/, ""))) end++;
+      // 沒有結尾的照原樣留著。
+      if (end >= lines.length) continue;
+      const code = lines.slice(i + 1, end).map((line) => line.replace(/\r$/, ""));
+      blocks.push({ start: i, end, prefix: colon[1], code: code.join("\n") });
+      i = end;
+      continue;
+    }
     const open = FENCE.exec(lines[i].replace(/\r$/, ""));
     if (!open) continue;
     const [, prefix, fence, info] = open;

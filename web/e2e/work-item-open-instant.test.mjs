@@ -81,3 +81,39 @@ test("換了伺服器：別台記下的摘要不算數，照舊先問伺服器",
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("記下的摘要壞了（不是 JSON、格式不對、欄位型別不對）：當成沒看過，照伺服器的開", async () => {
+  const { page, context, errors } = await open({ desktop: { ado_account: ACCOUNT, ado_work_item: DETAIL } });
+  const server = ACCOUNT.url;
+  const broken = [
+    "{不是 JSON",
+    JSON.stringify("字串"),
+    JSON.stringify({ server, items: "x" }),
+    JSON.stringify({ server, items: [null, 3, {}, { id: 42 }] }),
+    JSON.stringify({ server, items: [{ ...SUMMARY, state: null, project: 5, assignedTo: {}, changed: [], priority: "高", area: 7 }] }),
+    JSON.stringify({ server, items: [{ ...SUMMARY, state: undefined, project: undefined }] }),
+  ];
+  for (const value of broken) {
+    await page.evaluate((value) => localStorage.setItem("md-editor:work-items-known", value), value);
+    await page.reload();
+    await page.waitForSelector(".cm-editor .cm-content");
+    await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_account"));
+    await openById(page, 42);
+    await page.locator(".issue-pane").locator("p", { hasText: "伺服器上最新的說明" }).waitFor({ timeout: 8000 }).catch(() => assert.fail(`打不開：${value}`));
+    assert.deepEqual(errors, [], value);
+  }
+  await context.close();
+});
+
+test("記得的工作項目在伺服器上已經刪掉（或沒有權限了）：分頁寫出原因，不會卡住", async () => {
+  const { page, context, errors } = await open({ desktop: { ado_account: ACCOUNT, ado_work_item: { $error: "找不到工作項目 #42" } } });
+  await page.evaluate((item) => localStorage.setItem("md-editor:work-items-known", JSON.stringify({ server: "https://ado.test/c", items: [item] })), SUMMARY);
+  await page.reload();
+  await page.waitForSelector(".cm-editor .cm-content");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_account"));
+  await openById(page, 42);
+  await page.locator(".issue-pane").getByText("找不到工作項目 #42").first().waitFor();
+  assert.equal(await page.locator(".issue-pane").getByText("正在更新").isVisible(), false);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

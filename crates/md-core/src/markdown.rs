@@ -34,8 +34,105 @@ pub(crate) fn comrak_options(opts: &RenderOptions) -> Options<'static> {
     o
 }
 
+/// 一行是不是圍欄的開頭（最多縮排三格的 ``` 或 ~~~）：回傳圍欄的字元與長度。
+fn fence_open(line: &str) -> Option<(u8, usize)> {
+    let rest = line.trim_start_matches(' ');
+    if line.len() - rest.len() > 3 {
+        return None;
+    }
+    let ch = *rest.as_bytes().first()?;
+    if ch != b'`' && ch != b'~' {
+        return None;
+    }
+    let len = rest.bytes().take_while(|&b| b == ch).count();
+    // 反引號的圍欄，後面的說明文字裡不能再有反引號。
+    (len >= 3 && !(ch == b'`' && rest[len..].contains('`'))).then_some((ch, len))
+}
+
+/// `:::` 開頭的那一行（最多縮排三格）後面剩下的字；不是就回傳 None。
+fn colon_line(line: &str) -> Option<&str> {
+    let rest = line.trim_start_matches(' ');
+    (line.len() - rest.len() <= 3)
+        .then(|| rest.strip_prefix(":::"))
+        .flatten()
+        .map(str::trim)
+}
+
+/// Azure DevOps Wiki 的 `::: mermaid` … `:::` 當成 ```mermaid 的程式碼區塊（本機的 Markdown 檔、
+/// 從 Wiki 的儲存庫複製下來的頁面也畫得出圖）。只把三個冒號換成三個反引號（裡面有反引號時用 `~~~`），
+/// 每一行的長度不變，行號與位置都對得上；寫在其他程式碼區塊裡面的、沒有結尾的照原樣。
+pub(crate) fn colon_mermaid(markdown: &str) -> std::borrow::Cow<'_, str> {
+    use std::borrow::Cow;
+    if !markdown.contains(":::") {
+        return Cow::Borrowed(markdown);
+    }
+    let lines: Vec<&str> = markdown.split('\n').collect();
+    // 要換的行：(行號, 換成哪個字元)。
+    let mut swaps: Vec<(usize, char)> = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i].trim_end_matches('\r');
+        if let Some((ch, len)) = fence_open(line) {
+            // 一般的程式碼區塊：跳到結尾（沒有結尾就到文件最後）。
+            i += 1;
+            while i < lines.len() {
+                let rest = lines[i].trim_end_matches('\r').trim_start_matches(' ');
+                let run = rest.bytes().take_while(|&b| b == ch).count();
+                i += 1;
+                if run >= len && rest[run..].trim().is_empty() {
+                    break;
+                }
+            }
+            continue;
+        }
+        if colon_line(line).is_some_and(|rest| rest.eq_ignore_ascii_case("mermaid")) {
+            let close = (i + 1..lines.len())
+                .find(|&j| colon_line(lines[j].trim_end_matches('\r')) == Some(""));
+            if let Some(close) = close {
+                let body = &lines[i + 1..close];
+                let has = |fence: &str| body.iter().any(|l| l.trim_start().starts_with(fence));
+                let ch = if !has("```") {
+                    Some('`')
+                } else if !has("~~~") {
+                    Some('~')
+                } else {
+                    None
+                };
+                if let Some(ch) = ch {
+                    swaps.push((i, ch));
+                    swaps.push((close, ch));
+                }
+                i = close + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    if swaps.is_empty() {
+        return Cow::Borrowed(markdown);
+    }
+    let mut out = String::with_capacity(markdown.len());
+    let mut next = swaps.iter().peekable();
+    for (n, line) in lines.iter().enumerate() {
+        if n > 0 {
+            out.push('\n');
+        }
+        match next.peek() {
+            Some(&&(at, ch)) if at == n => {
+                next.next();
+                let fence: String = std::iter::repeat_n(ch, 3).collect();
+                // 「Mermaid」也寫成小寫：預覽只認 language-mermaid。
+                out.push_str(&line.replacen(":::", &fence, 1).to_ascii_lowercase());
+            }
+            _ => out.push_str(line),
+        }
+    }
+    Cow::Owned(out)
+}
+
 /// 把 Markdown 渲染成 HTML 片段，並附上大綱與統計。
 pub(crate) fn render(markdown: &str, opts: &RenderOptions) -> Rendered {
+    let markdown = &*colon_mermaid(markdown);
     let options = comrak_options(opts);
     let arena = Arena::new();
     let root = parse_document(&arena, markdown, &options);
@@ -69,6 +166,7 @@ pub(crate) fn render(markdown: &str, opts: &RenderOptions) -> Rendered {
 
 /// 解析 Markdown（和渲染相同的設定，含允許的文字格式標籤），把文件的根節點交給 `f`。
 pub fn with_document<R>(markdown: &str, f: impl for<'a> FnOnce(Node<'a>) -> R) -> R {
+    let markdown = &*colon_mermaid(markdown);
     let options = comrak_options(&RenderOptions::default());
     let arena = Arena::new();
     let root = parse_document(&arena, markdown, &options);
@@ -660,7 +758,59 @@ fn plain_text<'a>(root: Node<'a>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::is_img_tag;
+    use super::{colon_mermaid, is_img_tag, render};
+    use crate::RenderOptions;
+
+    #[test]
+    fn colon_mermaid_becomes_a_code_block() {
+        let text = "# 架構\n\n::: mermaid\ngraph TB\n  a[\"前端\"] --> b[\"後端\"]\n\n    subgraph s[\"服務\"]\n    end\n:::\n\n結尾\n";
+        let out = colon_mermaid(text);
+        assert_eq!(out.len(), text.len(), "每一行的長度不變");
+        assert_eq!(out.lines().count(), text.lines().count());
+        assert!(out.contains("``` mermaid\ngraph TB"));
+        let html = render(text, &RenderOptions::default()).html;
+        assert!(html.contains("language-mermaid"), "{html}");
+        assert!(
+            html.contains("subgraph s"),
+            "空行後面縮排的內容還在同一張圖裡：{html}"
+        );
+        assert!(!html.contains(":::"), "{html}");
+        // 大小寫、沒有空格、縮排三格以內、CRLF。
+        for open in [":::mermaid", "::: Mermaid  ", "   ::: mermaid"] {
+            let html = render(
+                &format!("{open}\r\ngraph TB\r\n:::\r\n"),
+                &RenderOptions::default(),
+            )
+            .html;
+            assert!(html.contains("language-mermaid"), "{open}: {html}");
+        }
+    }
+
+    #[test]
+    fn colon_mermaid_leaves_other_text_alone() {
+        // 沒有結尾、寫在程式碼區塊裡面、不是 mermaid 的、縮排四格（本來就是程式碼）的：照原樣。
+        for text in [
+            "::: mermaid\ngraph TB\n",
+            "```\n::: mermaid\ngraph TB\n:::\n```\n",
+            "~~~~md\n::: mermaid\ngraph TB\n:::\n~~~~\n",
+            "::: note\n內容\n:::\n",
+            "    ::: mermaid\n    graph TB\n    :::\n",
+            "時間 12:::30\n",
+        ] {
+            assert_eq!(colon_mermaid(text), text, "{text}");
+        }
+        // 圖裡面有 ``` 的用 ~~~。
+        let out = colon_mermaid("::: mermaid\ngraph TB\n```\n:::\n");
+        assert!(
+            out.starts_with("~~~ mermaid\n") && out.ends_with("~~~\n"),
+            "{out}"
+        );
+        // 中文、表情符號旁邊不會切壞。
+        let text = "前言：：：\n::: mermaid\ngraph TB\n  甲[\"😀 入口\"]\n:::\n";
+        assert!(render(text, &RenderOptions::default())
+            .html
+            .contains("language-mermaid"));
+    }
 
     #[test]
     fn img_tag_check_handles_chinese() {

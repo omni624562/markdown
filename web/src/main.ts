@@ -95,6 +95,7 @@ import { saveAttachmentDoc } from "./app/attachment-edit.ts";
 import { assistantInline } from "./app/assistant-inline.ts";
 import { setupExternalLinkMarks } from "./app/external-links.ts";
 import { dropIntoTree } from "./app/tree-drop.ts";
+import { knownListing, listAndRemember } from "./app/tree-memory.ts";
 import { followLink } from "./app/follow-link.ts";
 import { guidePlugin, isGuide, leftGuide } from "./app/guide.ts";
 import { markdownFiles, openWiki, wikiExists } from "./app/wiki-links.ts";
@@ -1601,7 +1602,7 @@ const DOWNLOAD_URL = "https://github.com/omni624562/markdown/releases/download/l
 
 const fileTree = desktop
   ? new FileTree($("#file-tree"), {
-      list: (dir) => desktop!.listDir(dir),
+      list: listAndRemember, known: knownListing,
       open: (path) => void openPath(path).catch(reportError),
       action: (action, entry) => void treeAction(action, entry).catch(reportError), mark: cometTreeMark,
       remote: () => !!workspaceRoot && isRemote(workspaceRoot.path),
@@ -1756,7 +1757,7 @@ const adoImagesPlugin: PreviewPlugin = {
     for (const img of scope.querySelectorAll<HTMLImageElement>("img[data-ado-src]")) {
       const src = img.dataset.adoSrc!;
       img.dataset.offlineKey = `ado-img:${src}`;
-      void offlineImage(img.dataset.offlineKey, () => desktop!.adoImage(src))
+      void offlineImage(img.dataset.offlineKey, () => desktop!.adoImage(src), (url) => (img.src = url))
         .then((url) => (img.src = url))
         .catch((e) => (img.title = e instanceof Error ? e.message : String(e)));
     }
@@ -1791,8 +1792,8 @@ const wikiImagesPlugin: PreviewPlugin = {
     for (const img of scope.querySelectorAll<HTMLImageElement>("img[data-wiki-src]")) {
       const path = img.dataset.wikiSrc!;
       img.dataset.offlineKey = `wiki-img:${page.wiki.id}:${path}`;
-      void offlineImage(img.dataset.offlineKey, () => desktop!.adoWikiImage(page.wiki, path))
-        .then((url) => (img.src = url))
+      void offlineImage(img.dataset.offlineKey, () => desktop!.adoWikiImage(page.wiki, path), (url) => (img.src = url))
+        .then((url) => img.src !== url && (img.src = url))
         .catch((e) => (img.title = e instanceof Error ? e.message : String(e)));
     }
   },
