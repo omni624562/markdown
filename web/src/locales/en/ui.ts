@@ -215,6 +215,13 @@ export const ui: Record<string, Translation> = {
   "釘選在清單最上面": "Pin to the top of the list",
   "重新指定位置…": "Relocate…",
   "已把「{name}」改到 {path}": "Moved \"{name}\" to {path}.",
+  "重新命名專案…": "Rename Project…",
+  "重新命名專案": "Rename Project",
+  "同時把資料夾改名": "Also rename the folder",
+  "資料夾會改成 {path}": "The folder becomes {path}",
+  "這是目前開著的專案，會先關閉，改好再開回來。": "This project is open; it closes first and reopens when done.",
+  "其他程式（捷徑、終端機、VS Code）記著的舊路徑要自己更新。": "Shortcuts, terminals and other apps that remember the old path need updating by hand.",
+  "只改 oMarker 裡顯示的名稱，資料夾還是 {path}": "Only the name shown in oMarker changes; the folder stays {path}",
   "刪除專案…": "Delete Project…",
   "在 Codex 開啟這個專案": "Open Project in Codex",
   "正在用 Codex 開啟「{name}」。如果 ChatGPT 停在聊天畫面，請按左上角的「ChatGPT」切到「Codex」。":

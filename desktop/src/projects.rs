@@ -226,6 +226,79 @@ pub async fn project_delete(
     Ok(())
 }
 
+/// 專案資料夾改名後的路徑：留在原本的上層資料夾裡，只換最後一段。檢查名稱、不能是系統資料夾、不能和別的撞名
+/// （只改大小寫時，Windows 上「已經存在」的其實是自己）。
+fn renamed_path(from: &Path, name: &str, system: &[PathBuf]) -> Result<PathBuf, String> {
+    let name = crate::workspace::validate_name(name)?;
+    if protected_folder(from, system) {
+        return Err(tr!(
+            "「{name}」是系統或使用者資料夾，不能改名；可以只改顯示名稱",
+            name = display_name(from)
+        ));
+    }
+    let parent = from.parent().ok_or_else(|| tr!("路徑無效"))?;
+    let to = parent.join(name);
+    let same = from.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase();
+    if to == *from {
+        return Ok(to);
+    }
+    if to.exists() && !same {
+        return Err(tr!("「{name}」已經存在", name = display_name(&to)));
+    }
+    Ok(to)
+}
+
+/// 把專案的資料夾改名（留在原本的上層資料夾裡）。專案的名稱、顏色、群組、釘選、信任的路徑和檔案的歷史都跟著新路徑；
+/// 專案另外取的顯示名稱不變（`ProjectChange` 改）。只能改專案清單上的本機資料夾；目前開著的專案要先關閉
+/// （前端會先關、改完再開）。回傳改名後的專案。
+#[tauri::command]
+pub async fn project_rename_folder(
+    app: AppHandle,
+    path: String,
+    name: String,
+) -> Result<ProjectInfo, String> {
+    use tauri::Manager;
+    let from = PathBuf::from(&path);
+    if app.state::<Trust>().project(&from).is_none() {
+        return Err(tr!("這個資料夾不在專案清單中"));
+    }
+    if crate::dav::is_remote_path(&path) {
+        return Err(tr!("遠端資料夾不能在這裡改名"));
+    }
+    let open = app
+        .state::<crate::workspace::Workspace>()
+        .root()
+        .is_some_and(|root| root == from);
+    if open {
+        return Err(tr!("請先關閉這個專案再改資料夾名稱"));
+    }
+    let to = renamed_path(&from, &name, &system_folders(&app))?;
+    if to != from {
+        // 在這個資料夾啟動的終端機先結束，否則 Windows 不讓資料夾改名。
+        app.state::<crate::ai::term::Terminals>().kill_inside(&from);
+        let (f, t) = (from.clone(), to.clone());
+        crate::io::blocking(move || {
+            if !f.is_dir() {
+                return Err(tr!("找不到資料夾「{path}」", path = f.display()));
+            }
+            std::fs::rename(&f, &t).map_err(|e| {
+                crate::io::describe(
+                    &e,
+                    &tr!("無法把資料夾改名，通常是資料夾或裡面的檔案還有程式在使用（例如檔案總管、終端機、VS Code）；關掉後再試一次"),
+                )
+            })
+        })
+        .await?;
+        app.state::<crate::files::KnownFiles>().rename(&from, &to);
+        crate::history::on_rename(&app, &from, &to);
+        app.state::<Trust>().rename(&app, &from, &to);
+    }
+    app.state::<Trust>()
+        .project(&to)
+        .map(ProjectInfo::from)
+        .ok_or_else(|| tr!("這個資料夾不在專案清單中"))
+}
+
 /// 資料夾搬走後重新指定位置：保留名稱、顏色、群組。使用者取消時回傳 None。
 #[tauri::command]
 pub async fn project_relocate(
@@ -367,6 +440,31 @@ mod tests {
             group: Some(group.into()),
             pinned,
         }
+    }
+
+    #[test]
+    fn renames_the_folder_in_place_and_refuses_unsafe_names() {
+        let tmp = std::env::temp_dir().join(format!("md-project-rename-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let from = tmp.join("筆記");
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::create_dir(tmp.join("產品")).unwrap();
+        let system = [tmp.join("me")];
+        assert_eq!(
+            renamed_path(&from, " 工作筆記 ", &system).unwrap(),
+            tmp.join("工作筆記")
+        );
+        // 一樣的名稱：不用動。
+        assert_eq!(renamed_path(&from, "筆記", &system).unwrap(), from);
+        // 不能含路徑、不能撞名。
+        assert!(renamed_path(&from, "..", &system).is_err());
+        assert!(renamed_path(&from, "a/b", &system).is_err());
+        assert!(renamed_path(&from, r"..\\別處", &system).is_err());
+        assert!(renamed_path(&from, "產品", &system).is_err());
+        // 系統資料夾（或它的上層）不能改。
+        assert!(renamed_path(&tmp, "新名稱", &system).is_err());
+        assert!(renamed_path(&system[0], "新名稱", &system).is_err());
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]

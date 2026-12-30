@@ -63,6 +63,19 @@ pub static EN: &[(&str, &str)] = &[
     // new_project.rs
     ("選擇新專案要放在哪個資料夾", "Choose where to put the new project"),
     ("請先關閉這個專案再刪除", "Close this project before deleting it."),
+    (
+        "「{name}」是系統或使用者資料夾，不能改名；可以只改顯示名稱",
+        "\"{name}\" is a system or user folder and can't be renamed; you can change only the display name.",
+    ),
+    ("遠端資料夾不能在這裡改名", "Remote folders can't be renamed here."),
+    (
+        "請先關閉這個專案再改資料夾名稱",
+        "Close this project before renaming its folder.",
+    ),
+    (
+        "無法把資料夾改名，通常是資料夾或裡面的檔案還有程式在使用（例如檔案總管、終端機、VS Code）；關掉後再試一次",
+        "Couldn't rename the folder. Usually another program is still using it or a file inside (File Explorer, a terminal, VS Code); close it and try again.",
+    ),
     // projects.rs：在 Codex／Claude 桌面版開啟專案（{app} 是 Codex 或 Claude）
     ("遠端資料夾不能在 {app} 開啟", "Remote folders can't be opened in {app}."),
     ("無法開啟 {app} 桌面版（請確認已經安裝）：{e}", "Couldn't open the {app} desktop app (make sure it's installed): {e}"),

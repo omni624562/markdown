@@ -198,6 +198,7 @@ mod tests {
         "project_open_claude",
         "ai_apps_installed",
         "project_relocate",
+        "project_rename_folder",
         "project_reveal",
         "list_dir",
         "list_files",

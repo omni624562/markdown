@@ -402,6 +402,14 @@ export function initCommands(): void {
       run: () => openCometProjectSetup(),
     },
     {
+      id: "rename-project",
+      title: t("重新命名專案…"),
+      group: t("資料夾與專案"),
+      icon: "text-cursor-input",
+      when: () => !!desktop && !!app.workspaceRoot && !isRemote(app.workspaceRoot.path),
+      run: () => app.projectUi?.renameCurrent(),
+    },
+    {
       id: "delete-project",
       title: t("刪除專案…"),
       group: t("資料夾與專案"),
