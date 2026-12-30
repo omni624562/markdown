@@ -239,7 +239,7 @@ const REOPEN_KEY = "omarker-reopen-settings";
 /** 整合功能的開關和介面載入時不一樣了（要重新載入介面才會套用）。 */
 function featuresChanged(): boolean {
   const v = app.settings.value;
-  const now = { git: v.gitEnabled, ado: v.adoEnabled, remote: v.remoteEnabled };
+  const now = { github: v.githubEnabled, ado: v.adoEnabled, remote: v.remoteEnabled };
   return !!desktop && (Object.keys(now) as (keyof typeof now)[]).some((k) => now[k] !== app.features[k]);
 }
 
@@ -255,7 +255,7 @@ function reload(page: string | null): void {
 let watching = false;
 
 /**
- * 開關整合功能（Git、Azure DevOps、遠端資料夾）要重新載入介面才會套用。在設定裡切換時不馬上重新載入
+ * 開關整合功能（GitHub、Azure DevOps、遠端資料夾）要重新載入介面才會套用。在設定裡切換時不馬上重新載入
  * （整個視窗會閃一下，設定也會重開）：開關照常切換，等關閉設定時才套用，切回原本的狀態就不用重新載入；
  * 卡片上的開關和那個功能自己那一頁的開關都一樣。剛打開的功能那一頁的內容要載入後才有：那一頁有「現在套用」，
  * 按了才重新載入並回到那一頁。設定沒開著時（指令）照舊馬上套用。

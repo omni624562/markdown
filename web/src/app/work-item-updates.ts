@@ -274,7 +274,7 @@ export function initWorkItemUpdates(): void {
     if (problem === "ado" && app.ado) return { label: t("開啟連線設定"), primary: true, run: () => settingsDialog.open("Azure DevOps") };
     return undefined;
   });
-  gitPanel = desktop && app.fileTree && app.github
+  gitPanel = desktop && app.fileTree
       ? new GitPanel(app.$("#git-host"), app.$("#git-head"), desktop, app.settings, app.fileTree, app.github, {
           root: () => app.workspaceRoot?.path ?? null,
           open: (path) => void openPath(path).catch(reportError),

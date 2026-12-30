@@ -29,7 +29,7 @@ test("設定：左邊分成四組，同一件事在同一頁；舊的分類名�
   const nav = await dialog.locator(".settings-nav").evaluate((el) =>
     [...el.children].filter((c) => c.getClientRects().length).map((c) => (c.classList.contains("settings-nav-heading") ? `# ${c.textContent}` : c.textContent)),
   );
-  assert.deepEqual(nav, ["# 文件", "編輯與輸入", "預覽與圖表", "每日筆記", "# 介面", "外觀", "版面", "語言與啟動", "# 服務", "連線與 AI", "# 系統", "隱私與安全", "更新與關於"]);
+  assert.deepEqual(nav, ["# 文件", "編輯與輸入", "預覽與圖表", "每日筆記", "Git", "# 介面", "外觀", "版面", "語言與啟動", "# 服務", "連線與 AI", "# 系統", "隱私與安全", "更新與關於"]);
 
   const groups = () => dialog.locator("section[data-current] .settings-group-title:visible").allTextContents();
   // 自動存檔和打字、貼上放一起；版面的選項分成幾組，不再是一長串。
@@ -53,7 +53,7 @@ test("設定：左邊分成四組，同一件事在同一頁；舊的分類名�
 
   // 搜尋：服務頁裡的選項也找得到；清掉後回到原本那一頁。
   await dialog.locator(".settings-search").fill("同步頻率");
-  assert.deepEqual(await dialog.locator("section:not([hidden]) h3").allTextContents(), ["Git 與 GitHub"]);
+  assert.deepEqual(await dialog.locator("section:not([hidden]) h3").allTextContents(), ["Git"]);
   assert.equal(await dialog.locator(".settings-up:visible").count(), 0, "搜尋結果裡不放「‹ 連線與 AI」");
   await dialog.locator(".settings-search").fill("");
   assert.equal(await current(dialog), "隱私與安全");
@@ -70,9 +70,9 @@ test("設定 → 連線與 AI：每個服務一張卡片，看得到狀態；「
   const dialog = await settings(page);
   await dialog.locator("[role=tab]", { hasText: "連線與 AI" }).click();
   assert.deepEqual(await dialog.locator("section[data-current] .settings-group-title").allTextContents(), ["連線", "AI"]);
-  assert.deepEqual(await dialog.locator(".service-card strong").allTextContents(), ["Git 與 GitHub", "Azure DevOps", "遠端資料夾", "AI 協作", "Claude API 助理", "地端模型"]);
+  assert.deepEqual(await dialog.locator(".service-card strong").allTextContents(), ["GitHub", "Azure DevOps", "遠端資料夾", "AI 協作", "Claude API 助理", "地端模型"]);
   const status = (name) => card(dialog, name).locator(".service-status").textContent();
-  assert.equal(await status("Git 與 GitHub"), "已登入 wang");
+  assert.equal(await status("GitHub"), "wang");
   assert.equal(await status("Azure DevOps"), "已連線 ado.test");
   assert.equal(await status("遠端資料夾"), "已啟用");
   assert.equal(await status("AI 協作"), "關閉");
@@ -166,16 +166,16 @@ test("設定：在功能自己那一頁開關、或剛打開就按「設定…�
   const dialog = await settings(page);
   await dialog.locator("[role=tab]", { hasText: "連線與 AI" }).click();
   await page.evaluate(() => (window.__before = true));
-  // Git 開著：進它那一頁，在那一頁關掉再打開。畫面不重新載入，關掉時下面的設定收起來。
-  await card(dialog, "Git 與 GitHub").getByRole("button", { name: "設定" }).click();
+  // GitHub 開著：進它那一頁，在那一頁關掉再打開。畫面不重新載入，關掉時下面的設定收起來。
+  await card(dialog, "GitHub").getByRole("button", { name: "設定" }).click();
   const section = dialog.locator("section[data-current]");
   const below = () => section.locator(":scope > .feature-switch ~ *:not(.feature-note)").evaluateAll((list) => list.filter((e) => e.offsetParent).length);
   assert.ok((await below()) > 0, "開著時看得到這一頁的設定");
-  await dialog.locator("#setting-gitEnabled").click();
+  await dialog.locator("#setting-githubEnabled").click();
   await page.waitForTimeout(500);
   assert.equal(await page.evaluate(() => window.__before), true);
   assert.equal(await below(), 0);
-  await dialog.locator("#setting-gitEnabled").click();
+  await dialog.locator("#setting-githubEnabled").click();
   assert.ok((await below()) > 0);
   assert.equal(await section.locator(".feature-note").isVisible(), false);
   // Azure DevOps 原本關著：在卡片上打開再按「設定…」，也不重新載入；那一頁說明一句。

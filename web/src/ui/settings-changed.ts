@@ -8,7 +8,7 @@ import { icon } from "./icons.ts";
 import { toast } from "./toast.ts";
 
 /** 不標示的開關：整個功能的開關（切換會重新載入介面，或開啟時要再確認一次），不適合按一下就改回去。 */
-const SKIP = new Set<keyof Settings>(["gitEnabled", "adoEnabled", "remoteEnabled", "aiEnabled", "claudeApiEnabled", "localModelEnabled"]);
+const SKIP = new Set<keyof Settings>(["githubEnabled", "adoEnabled", "remoteEnabled", "aiEnabled", "claudeApiEnabled", "localModelEnabled"]);
 
 /** 這一列對應的設定（只有一個控制項、預設值是文字、數字或開關的才算）。 */
 function keyOf(row: HTMLElement): keyof Settings | null {
