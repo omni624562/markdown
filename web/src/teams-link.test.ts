@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { teamsAppUrl, teamsChatUrl, teamsPeople } from "./teams-link.ts";
+import { teamsAppUrl, teamsChatUrl, teamsPeople, involvedPeople, mailOf, MAX_INVOLVED } from "./teams-link.ts";
 
 test("開對話的網址：信箱與訊息都編碼（中文、換行、& 都不會斷掉）", () => {
   const url = teamsChatUrl(
@@ -58,4 +58,22 @@ test("可以通知的人：建立者、指派的人；同一個人只列一次�
     [],
   );
   assert.deepEqual(teamsPeople({}, ""), []);
+});
+
+test("留言與修改紀錄裡的人：自己、已經列過的不列；同一個人只列一次；最多列幾位", () => {
+  const d = { comments: [{ author: "張志豪" }, { author: "王小明" }, { author: "李大同" }, { author: " 張志豪 " }] };
+  assert.deepEqual(involvedPeople(d, ["林雅婷", "張志豪", "王小明", "李大同", ""], "王小明", ["李大同"]), [
+    { name: "張志豪", roles: ["commented", "changed"] },
+    { name: "林雅婷", roles: ["changed"] },
+  ]);
+  assert.deepEqual(involvedPeople({}, [], "王小明", []), []);
+  const many = Array.from({ length: 20 }, (_, i) => `同事${i}`);
+  assert.equal(involvedPeople({}, many, "王小明", []).length, MAX_INVOLVED);
+});
+
+test("帳號本身是信箱時直接用；網域\\帳號、只有名字的不是", () => {
+  assert.equal(mailOf(" datong@contoso.test "), "datong@contoso.test");
+  assert.equal(mailOf("contoso\\datong"), null);
+  assert.equal(mailOf("李大同"), null);
+  assert.equal(mailOf(""), null);
 });

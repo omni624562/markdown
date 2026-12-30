@@ -99,7 +99,7 @@ export function assigneeEntries(h: AssignHooks): MenuEntry[] {
     );
   }
   const members = loaded.get(h.project);
-  const tail: MenuEntry[] = [{ label: t("找其他人…"), icon: "search", run: () => void findPerson(assignTo, favorites) }];
+  const tail: MenuEntry[] = [{ label: t("找其他人…"), icon: "search", run: () => void findPerson(t("指派給"), assignTo, favorites) }];
   if (current) tail.push({ label: t("取消指派"), icon: "user-x", run: () => void h.assign({ assignedTo: "" }, t("已取消指派")) });
   const long = (members?.length ?? 0) > LONG_TEAM;
   if (long) {
@@ -120,11 +120,14 @@ export function assigneeEntries(h: AssignHooks): MenuEntry[] {
   return out;
 }
 
-/** 輸入名字或帳號的一部分，用伺服器的身分搜尋找人；找到好幾個時再選一次。常用的人列在輸入框下面，點了直接指派。 */
-async function findPerson(assignTo: (m: Person) => void, favorites: Person[]): Promise<void> {
+/**
+ * 輸入名字或帳號的一部分，用伺服器的身分搜尋找人；找到好幾個時再選一次。常用的人列在輸入框下面，點了直接選。
+ * 指派、在 Teams 通知（app/teams-notify.ts）共用；`title` 是對話框的標題。
+ */
+export async function findPerson(title: string, assignTo: (m: Person) => void, favorites: Person[]): Promise<void> {
   const picks = favorites.map((p) => ({ label: p.name, keys: [p.name, p.unique], run: () => assignTo(p) }));
   const query = await askText(
-    t("指派給"),
+    title,
     picks.length ? t("輸入名字或帳號的一部分，或點下面常用的人。") : t("輸入名字或帳號的一部分。"),
     "",
     t("搜尋"),
@@ -152,7 +155,7 @@ async function findPerson(assignTo: (m: Person) => void, favorites: Person[]): P
   if (found.length === 1) return assignTo(found[0]);
   const list = found.slice(0, MAX_FOUND);
   const id = await choose(
-    t("指派給"),
+    title,
     found.length > MAX_FOUND ? t("找到 {n} 個人，只列出前 {max} 個；沒有要找的人時請打完整一點。", { n: found.length, max: MAX_FOUND }) : t("找到 {n} 個人：", { n: found.length }),
     [...list.map((m, i) => ({ id: String(i), label: m.unique && m.unique !== m.name ? t("{name}（{account}）", { name: m.name, account: m.unique }) : m.name })), { id: "cancel", label: t("取消") }],
   );

@@ -3,7 +3,7 @@
  * - 工作項目完成（或已解決）時，標題下面一條提示列「要在 Teams 告訴對方嗎？」，按了或按「不用」之後這一張不再出現
  *   （之後重新打開、又完成時再出現）。
  * - 人名上：「指派給」的選單裡、「建立者」旁邊的小圖示。
- * - 分頁右上角的「Teams」按鈕：列出建立者與指派的人。
+ * - 分頁右上角的「Teams」按鈕：列出建立者與指派的人、留言與修改紀錄裡的人，還有「其他人…」（用名字或帳號找任何人）。
  * 對方的信箱用伺服器的身分搜尋找（同名又有兩個信箱時不猜）；找不到時把訊息複製起來、打開 Teams，自己選人貼上。
  * 裝了 Teams 時直接用 `msteams:` 開 App，沒裝時開網頁版。Teams 常常不理連結帶的訊息，所以先把訊息複製起來，
  * Windows 上由原生端等 Teams 的視窗到最前面、對話出現後自動按 Ctrl+V 貼進輸入框（不按送出，看過再自己送）。
@@ -11,7 +11,9 @@
  */
 import { type AdoWorkItemDetail, desktop, type TeamsOpened } from "../desktop.ts";
 import { t } from "../i18n.ts";
-import { teamsAppUrl, teamsChatUrl, teamsPeople } from "../teams-link.ts";
+import { involvedPeople, mailOf, teamsAppUrl, teamsChatUrl, teamsPeople } from "../teams-link.ts";
+import { favoritePeople } from "../assign-favorites.ts";
+import { findPerson } from "./work-item-assign.ts";
 import { busy, toast } from "../ui/toast.ts";
 import { icon } from "../ui/icons.ts";
 import * as storage from "../storage.ts";
@@ -129,10 +131,11 @@ async function copyMessage(message: string, html: string): Promise<void> {
   }
 }
 
-/** 打開 Teams 跟 `name` 的對話，訊息先寫好。 */
+/** 打開 Teams 跟 `name` 的對話，訊息先寫好。`mail`：已經知道信箱（找人時帳號就是信箱）就不用再查。 */
 export async function notifyInTeams(
   name: string,
   d: AdoWorkItemDetail,
+  mail0: string | null = null,
 ): Promise<void> {
   const message = teamsMessage(d);
   const html = teamsMessageHtml(d);
@@ -145,7 +148,7 @@ export async function notifyInTeams(
       () => false,
     );
   // 查過或先查好的信箱馬上有；還要等伺服器時才顯示「正在找…」。
-  const looking = personMail(name);
+  const looking = mail0 ? Promise.resolve(mail0) : personMail(name);
   const finding = busy(t("正在找{name}的 Teams 帳號…", { name }), { delay: 300, duration: 60_000 });
   const mail = await looking;
   finding.dismiss();
@@ -202,19 +205,79 @@ export async function notifyInTeams(
 const roleText = (roles: ("created" | "assigned")[]) =>
   roles.map((r) => (r === "created" ? t("建立者") : t("指派給"))).join(t("、"));
 
-/** 「Teams」選單的項目：建立者、指派的人（自己不列）。 */
+
+/** 修改紀錄裡改過這一張的人（新的在前）：同一個修訂版本讀過就不重讀；讀不到時是空的（下次打開再試）。 */
+const changers = new Map<number, { rev: number | null; names: string[] | null }>();
+const loadingChangers = new Set<number>();
+
+/** 讀修改紀錄裡的人（只在滑鼠移到「Teams」或打開選單時讀），讀到之後呼叫 `then`（開著的選單換成完整的項目）。 */
+function loadChangers(d: AdoWorkItemDetail, then: () => void): boolean {
+  const known = changers.get(d.id);
+  if (known?.names && known.rev === d.rev) return false;
+  if (!desktop) return false;
+  if (loadingChangers.has(d.id)) return true;
+  loadingChangers.add(d.id);
+  void desktop
+    .adoWorkItemHistory(d.id)
+    .then(
+      (revs) => changers.set(d.id, { rev: d.rev, names: [...new Set((revs ?? []).map((r) => (r.author ?? "").trim()).filter(Boolean))] }),
+      () => changers.set(d.id, { rev: null, names: [] }),
+    )
+    .finally(() => {
+      loadingChangers.delete(d.id);
+      then();
+    });
+  return true;
+}
+
+const involvedText = (roles: ("commented" | "changed")[]) =>
+  roles.map((r) => (r === "commented" ? t("留言") : t("改過"))).join(t("、"));
+
+/**
+ * 「Teams」選單的項目：建立者與指派的人、留言與修改紀錄裡的人（自己不列），最後是「其他人…」（找任何人）。
+ * 修改紀錄打開選單時才讀：先列已經知道的，小標題標「讀取中…」，讀到之後 `refresh` 讓開著的選單換成完整的。
+ */
 export function teamsEntries(
   d: AdoWorkItemDetail | null,
   me: string,
+  server = "",
+  refresh: () => void = () => {},
 ): MenuEntry[] {
   if (!d) return [];
   const people = teamsPeople(d, me);
   prefetchMail(people.map((p) => p.name));
-  return people.map((p) => ({
+  const out: MenuEntry[] = people.map((p) => ({
     label: t("{name}（{roles}）", { name: p.name, roles: roleText(p.roles) }),
     icon: "message-square",
     run: () => void notifyInTeams(p.name, d),
   }));
+  const loading = loadChangers(d, refresh);
+  const known = changers.get(d.id);
+  const involved = involvedPeople(
+    d,
+    known?.names ?? [],
+    me,
+    people.map((p) => p.name),
+  );
+  if (involved.length || loading) {
+    out.push(
+      { heading: loading ? t("留言與修改紀錄裡的人（讀取中…）") : t("留言與修改紀錄裡的人") },
+      ...involved.map((p) => ({
+        label: t("{name}（{roles}）", { name: p.name, roles: involvedText(p.roles) }),
+        icon: "message-square",
+        run: () => void notifyInTeams(p.name, d),
+      })),
+    );
+  }
+  if (out.length) out.push("-");
+  // 常用的人（指派過的）列在輸入框下面，點了直接開對話。
+  const favorites = favoritePeople(server).filter((p) => p.name !== me);
+  out.push({
+    label: t("其他人…"),
+    icon: "search",
+    run: () => void findPerson(t("在 Teams 通知"), (m) => void notifyInTeams(m.name, d, mailOf(m.unique)), favorites),
+  });
+  return out;
 }
 
 /** 完成時的提示列已經處理過（通知了或按了「不用」）的工作項目；重新打開（不再是完成）時拿掉。 */
