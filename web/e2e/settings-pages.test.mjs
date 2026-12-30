@@ -18,27 +18,27 @@ test("設定：一次只顯示一個分類，捲到底不會接到下一個；�
   const dialog = page.locator("dialog.settings[open]");
   const body = dialog.locator(".settings-body");
   await body.waitFor();
-  assert.equal(await selected(page), "一般");
-  assert.deepEqual(await shownTitles(page), ["一般"]);
+  assert.equal(await selected(page), "編輯與輸入");
+  assert.deepEqual(await shownTitles(page), ["編輯與輸入"]);
 
-  // 用滾輪一直往下捲：還是「一般」，左邊不會換，也看不到別的分類。
+  // 用滾輪一直往下捲：還是「編輯與輸入」，左邊不會換，也看不到別的分類。
   await body.hover();
   for (let i = 0; i < 30; i++) await page.mouse.wheel(0, 400);
-  assert.equal(await selected(page), "一般");
-  assert.deepEqual(await shownTitles(page), ["一般"]);
+  assert.equal(await selected(page), "編輯與輸入");
+  assert.deepEqual(await shownTitles(page), ["編輯與輸入"]);
   const atEnd = await body.evaluate((b) => b.scrollTop + b.clientHeight >= b.scrollHeight - 2);
   assert.ok(atEnd, "捲到這個分類的結尾");
 
   // 點分類：只顯示那個分類，從最上面開始。
-  await dialog.locator("[role=tab]", { hasText: "編輯" }).click();
-  assert.equal(await selected(page), "編輯");
-  assert.deepEqual(await shownTitles(page), ["編輯"]);
+  await dialog.locator("[role=tab]", { hasText: "版面" }).click();
+  assert.equal(await selected(page), "版面");
+  assert.deepEqual(await shownTitles(page), ["版面"]);
   assert.equal(await body.evaluate((b) => b.scrollTop), 0);
 
   // 方向鍵換分類。
   await page.keyboard.press("ArrowDown");
   const next = await selected(page);
-  assert.notEqual(next, "編輯");
+  assert.notEqual(next, "版面");
   assert.deepEqual(await shownTitles(page), [next]);
 
   // 搜尋：列出有結果的分類（可以不只一個）；清掉後回到原本那一個分類。

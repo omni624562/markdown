@@ -110,7 +110,7 @@ test("設定：資料夾可以有好幾層，選自訂範本；寫錯的資料�
   });
   await page.waitForSelector(".cm-content");
   await runCommand(page, "設定");
-  await page.click("dialog[open] [role=tab]:has-text('編輯')");
+  await page.click("dialog[open] [role=tab]:has-text('每日筆記')");
   const folder = page.locator("#setting-dailyFolder");
   assert.equal(await folder.inputValue(), "每日筆記");
   // 跳出開啟的資料夾：不接受，顯示回原本的設定。

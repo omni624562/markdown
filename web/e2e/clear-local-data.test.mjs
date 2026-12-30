@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { calls, open, runCommand, setText } from "./helpers.mjs";
+import { calls, open, runCommand, setText, settingsService } from "./helpers.mjs";
 
 const ACCOUNT = { url: "https://ado.test/c", name: "王小明" };
 const MB = 1024 * 1024;
@@ -100,7 +100,7 @@ test("清除時送給原生端的是選的那幾種；勾了文件的歷史才�
 
 async function disconnect(page) {
   await runCommand(page, "設定");
-  await page.click("dialog[open] [role=tab]:has-text('Azure DevOps')");
+  await settingsService(page, "Azure DevOps");
   await page.click("#setting-ado-connect");
   const dialog = page.locator("dialog.clear-data[open]");
   await dialog.waitFor();

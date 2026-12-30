@@ -40,7 +40,7 @@ export function parseFocus(raw: string | null): Focus | null {
 /** Markdown 連結文字裡的 `[`、`]` 要跳脫。 */
 const linkText = (s: string) => s.replace(/[[\]\\]/g, (c) => `\\${c}`);
 
-/** 每日筆記裡專注紀錄的樣子（設定 → 編輯 → 每日筆記）。 */
+/** 每日筆記裡專注紀錄的樣子（設定 → 每日筆記）。 */
 export type FocusLogStyle = "table" | "timeline" | "checklist" | "grouped" | "callout" | "compact";
 export const FOCUS_LOG_STYLES: readonly FocusLogStyle[] = ["table", "timeline", "checklist", "grouped", "callout", "compact"];
 

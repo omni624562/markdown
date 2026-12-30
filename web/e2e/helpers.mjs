@@ -240,3 +240,15 @@ export async function runCommand(page, query) {
 
 /** 假原生端被呼叫過的指令。 */
 export const calls = (page) => page.evaluate(() => window.__fake.calls);
+
+/**
+ * 設定裡某個服務的頁（Azure DevOps、Git 與 GitHub、AI 協作…）：從「連線與 AI」那張卡片的「設定…」進去。
+ * 左邊直接列著那一頁時（網頁版、手機版面）就直接點。設定要先開著。
+ */
+export async function settingsService(page, name) {
+  const dialog = page.locator("dialog.settings[open]");
+  const tab = dialog.locator("[role=tab]", { hasText: name }).first();
+  if (await tab.isVisible()) return tab.click();
+  await dialog.locator("[role=tab]", { hasText: "連線與 AI" }).click();
+  await dialog.locator(".service-card", { hasText: name }).getByRole("button", { name: "設定" }).click();
+}

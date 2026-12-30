@@ -4,14 +4,14 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { calls, open } from "./helpers.mjs";
+import { calls, open, settingsService } from "./helpers.mjs";
 
 async function adoSettings(page) {
   await page.keyboard.press("Control+Shift+P");
   await page.locator("dialog[open] input").first().fill("設定");
   await page.keyboard.press("Enter");
   await page.locator("dialog[open].settings").waitFor();
-  await page.click("dialog[open] [role=tab]:has-text('Azure DevOps')");
+  await settingsService(page, "Azure DevOps");
 }
 const PAGE = "https://ado.test/tfs/DefaultCollection/_usersSettings/tokens";
 const opened = async (page) => (await calls(page)).filter((c) => JSON.stringify(c.args ?? {}).includes("_usersSettings"));

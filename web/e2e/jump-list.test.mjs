@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { calls, open } from "./helpers.mjs";
+import { calls, open, settingsService } from "./helpers.mjs";
 
 const tabCount = (page) => page.locator("#tab-bar .tab").count();
 
@@ -125,7 +125,7 @@ test("跳躍清單的「通知」：設定成只顯示數字時不送標題", as
   // 設定在 Azure DevOps 的「通知」裡；打開之後馬上送出標題。
   await page.keyboard.press("Control+,");
   await page.locator("dialog[open].settings").waitFor();
-  await page.locator("dialog[open] .settings-nav button, dialog[open] [role=tab]", { hasText: "Azure DevOps" }).first().click();
+  await settingsService(page, "Azure DevOps");
   const box = page.locator("#setting-jumpListTitles");
   assert.equal(await box.isChecked(), false);
   await box.check();

@@ -116,7 +116,8 @@ test("手機：設定先列出分類，點進去是那一頁；「←」與返�
   await dialog.waitFor();
   const visibleTabs = () => dialog.locator("[role=tab]:visible .settings-tab-name").allTextContents();
   const tabs = await visibleTabs();
-  assert.ok(tabs.includes("外觀") && tabs.includes("關於"), tabs.join("、"));
+  assert.ok(tabs.includes("外觀") && tabs.includes("更新與關於"), tabs.join("、"));
+  assert.ok(!tabs.includes("連線與 AI"), "手機不放總覽，各個服務直接列在分類清單裡");
   assert.ok(!tabs.includes("AI 協作"), "Claude Code／Codex 要電腦版，手機不列");
   assert.equal(await dialog.locator(".settings-body").isVisible(), false, "第一層只有分類清單");
   assert.match(await dialog.locator("[role=tab]:has-text('外觀') .settings-tab-desc").textContent(), /明暗|配色/);

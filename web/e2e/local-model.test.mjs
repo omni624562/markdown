@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { calls, open } from "./helpers.mjs";
+import { calls, open, settingsService } from "./helpers.mjs";
 
 const ROOT = "C:\\Users\\me\\Documents\\產品";
 const LOCAL = { localModelEnabled: true, localModelUrl: "http://llm.test:8000/v1", localModelName: "gemma" };
@@ -113,7 +113,7 @@ test("設定：地端模型自成一頁；測試連線列出伺服器上的模�
   await page.locator(".cm-content").focus();
   await page.keyboard.press("Control+,");
   const dialog = page.locator("dialog.settings[open]");
-  await dialog.locator("[role=tab]", { hasText: "地端模型" }).click();
+  await settingsService(page, "地端模型");
   const card = dialog.locator("#local-model-settings");
   await card.waitFor();
   assert.equal(await card.locator('[data-key="localModelEnabled"]').isChecked(), false);
@@ -168,7 +168,7 @@ test("圖示：設定可以改選 Gemma 的標誌或自己的圖片；移除圖�
   await page.locator(".cm-content").focus();
   await page.keyboard.press("Control+,");
   const dialog = page.locator("dialog.settings[open]");
-  await dialog.locator("[role=tab]", { hasText: "地端模型" }).click();
+  await settingsService(page, "地端模型");
   const icons = dialog.locator(".local-model-icons");
   await icons.waitFor();
   assert.equal(await icons.locator('[data-value="auto"]').getAttribute("aria-checked"), "true");
@@ -201,7 +201,7 @@ test("設定：在系統的對話框沒有答應換伺服器時，網址改回�
   await page.locator(".cm-content").focus();
   await page.keyboard.press("Control+,");
   const dialog = page.locator("dialog.settings[open]");
-  await dialog.locator("[role=tab]", { hasText: "地端模型" }).click();
+  await settingsService(page, "地端模型");
   const url = dialog.locator('#local-model-settings [data-key="localModelUrl"]');
   await url.fill("http://other.test/v1");
   await url.press("Tab");
