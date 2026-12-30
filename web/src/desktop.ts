@@ -967,7 +967,7 @@ function bridge(core: TauriCore, event: TauriEvent) {
       ),
     loadSettings: () => core.invoke<string | null>("load_settings"),
     /**
-     * 儲存設定。從關閉改成「啟用 AI 協作」，或重新開啟關掉的整合功能時，原生端會用系統的對話框再確認一次；
+     * 儲存設定。從關閉改成「啟用 AI 協作」「Claude API 助理」時，原生端會用系統的對話框再確認一次；
      * 使用者拒絕時那些開關存成關閉，回傳 false。需要 AI 的指令會等最近一次存檔完成（原生端以設定檔為準）。
      */
     saveSettings: (json: string) => (settingsSaved = core.invoke<boolean>("save_settings", { json })),

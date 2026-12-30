@@ -85,7 +85,7 @@ import { contextMenu, copyCode, copyDiagram, formatBubble, textBubble, textBubbl
 import { initImageActions } from "./app/image-actions.ts";
 import { previewHost } from "./app/preview-host.ts";
 import { showShortcuts } from "./app/shortcuts-dialog.ts";
-import { applySettings, onSimplifiedPaste, settingsDialog, initSettingsUi } from "./app/settings-ui.ts";
+import { applySettings, onSimplifiedPaste, settingsDialog, initSettingsUi, reloadKeepingSettings } from "./app/settings-ui.ts";
 import { type ClosedItem, closeItem, closeItems, docClosing, findItemTab, focusedItem, hideItem, itemTabInfo, itemTabs, reopenItem, selectItem, selectedItemId, setItemPinned, tabOrder } from "./app/item-tabs.ts";
 import { checkWikiNewer, issueSide, renderWikiBar, renderWikiMine, rerenderIssue, wikiCheckedAt, wikiNewer, initWikiEdit } from "./app/wiki-edit.ts";
 import { commands, initCommands } from "./app/commands.ts";
@@ -161,7 +161,7 @@ const features = {
   remote: !!desktop && settings.value.remoteEnabled,
 };
 settings.subscribe((_, changed) => {
-  if (changed.some((k) => k === "gitEnabled" || k === "adoEnabled" || k === "remoteEnabled")) void settings.saved().then(() => location.reload());
+  if (changed.some((k) => k === "gitEnabled" || k === "adoEnabled" || k === "remoteEnabled")) void settings.saved().then(reloadKeepingSettings);
 });
 
 // ---- 給 app/ 模組用的狀態與函式 ---------------------------------------------

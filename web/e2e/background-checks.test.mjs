@@ -21,7 +21,7 @@ test("設定：背景執行（縮到系統匣預設開啟、檢查間隔 10／15
   assert.equal(await page.locator("#setting-closeToTray").isChecked(), true);
   const options = await page.locator("#setting-backgroundCheck option").evaluateAll((list) => list.map((o) => o.value));
   assert.deepEqual(options, ["10", "15", "30", "60"]);
-  assert.equal(await page.locator("#setting-backgroundCheck").inputValue(), "10");
+  assert.equal(await page.locator("#setting-backgroundCheck").inputValue(), "30");
   assert.deepEqual(errors, []);
   await context.close();
 });

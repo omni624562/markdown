@@ -303,7 +303,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   jumpListTitles: true,
   closeToTray: true,
   launchAtLogin: false,
-  backgroundCheck: "10",
+  backgroundCheck: "30",
   updateCheck: "24",
   workItemColors: {},
   adoDefaultProject: "",
@@ -797,7 +797,7 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
 type Listener = (settings: Settings, changed: (keyof Settings)[]) => void;
 
 /** 從關閉改成開啟時，原生端會用系統的對話框再確認一次的開關（使用者拒絕時存成關閉）。 */
-const CONFIRMED_SWITCHES = ["aiEnabled", "claudeApiEnabled", "gitEnabled", "adoEnabled", "remoteEnabled", "officePreviewUnblock"] as const;
+const CONFIRMED_SWITCHES = ["aiEnabled", "claudeApiEnabled", "officePreviewUnblock"] as const;
 
 export class SettingsStore {
   #value: Settings;

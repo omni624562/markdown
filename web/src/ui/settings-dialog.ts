@@ -71,9 +71,9 @@ const SELECT_OPTIONS: Partial<Record<keyof Settings, [string, string][]>> = {
     ["168", t("每週")],
   ],
   backgroundCheck: [
-    ["10", t("每 10 分鐘（預設）")],
+    ["10", t("每 10 分鐘")],
     ["15", t("每 15 分鐘")],
-    ["30", t("每 30 分鐘")],
+    ["30", t("每 30 分鐘（預設）")],
     ["60", t("每小時")],
   ],
   dueNotifyAt: DUE_TIMES.map((v): [string, string] => [v, v === "09:00" ? t("{time}（預設）", { time: v }) : v]),
@@ -584,7 +584,7 @@ export class SettingsDialog {
                 label: t("開機時自動啟動"),
                 hint: t("登入 Windows 時自動開啟 oMarker，縮在右下角的系統匣，在背景檢查工作項目；也可以在工作管理員的「啟動應用程式」停用"),
               },
-              { key: "backgroundCheck", label: t("背景檢查間隔"), hint: t("多久檢查一次你的工作項目（新指派、有更新、到期提醒）；oMarker 的新版本另外在「更新與關於」設定") },
+              { key: "backgroundCheck", label: t("背景檢查間隔"), hint: t("多久檢查一次你的工作項目（新指派、有更新、到期提醒）") },
             ]),
         ),
       );
