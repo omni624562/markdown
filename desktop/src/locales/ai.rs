@@ -65,7 +65,7 @@ pub static EN: &[(&str, &str)] = &[
     ("{server} 看起來不在區域網路裡。之後問地端模型的內容（允許時包含 Azure DevOps 的工作項目與 Wiki）都會送到這台伺服器。請確認它是公司內部的伺服器。要使用嗎？", "{server} doesn't look like it's on your local network. From now on, what you ask the local model (including Azure DevOps work items and wikis, if allowed) will be sent to this server. Make sure it's a server inside your company. Use it?"),
     ("之後問地端模型的內容和存好的 API 金鑰都會送到 {server}。要更換嗎？", "From now on, what you ask the local model and your saved API key will be sent to {server}. Change it?"),
     ("啟用 Claude API 助理", "Turn On Claude API Assistant"),
-    ("啟用後，你在允許 AI 的專案裡送出的內容（目前的文件、選取的文字、你的問題）會送到 Anthropic 的 Claude API，費用算在你的 API 金鑰上。公司的電腦請保持關閉。要啟用嗎？", "Once on, what you send from projects that allow AI (the current document, the selected text, your question) goes to Anthropic's Claude API and is billed to your API key. Keep this off on work computers. Turn it on?"),
+    ("你在允許 AI 的專案裡送出的內容（文件、選取的文字、問題）會傳到 Anthropic 的 Claude API，費用算在你的 API 金鑰上。\n\n公司的電腦請保持關閉。要啟用嗎？", "What you send from projects that allow AI (the document, the selected text, your question) goes to Anthropic's Claude API and is billed to your API key.\n\nKeep this off on work computers. Turn it on?"),
     ("這不是 Claude API 的金鑰（應該以 sk-ant- 開頭）", "This isn't a Claude API key (it should start with sk-ant-)."),
     ("請先在設定開啟「Claude API 助理」", "Turn on \"Claude API Assistant\" in Settings first."),
     ("請先開啟允許 AI 的專案資料夾", "Open a project folder that allows AI first."),

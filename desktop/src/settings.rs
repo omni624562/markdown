@@ -58,7 +58,7 @@ pub fn require_ai(app: &AppHandle) -> Result<(), String> {
 fn ai_question() -> Question {
     Question::new(
         tr!("啟用 AI 協作"),
-        tr!("啟用後，oMarker 可以執行 Claude Code、Codex 等 AI 工具，並讓它們讀取目前的文件。要啟用嗎？"),
+        tr!("oMarker 會執行 Claude Code、Codex 這類 AI 工具，並讓它們讀取目前的文件。\n\n要啟用嗎？"),
     )
 }
 
@@ -66,7 +66,7 @@ fn ai_question() -> Question {
 fn claude_question() -> Question {
     Question::new(
         tr!("啟用 Claude API 助理"),
-        tr!("啟用後，你在允許 AI 的專案裡送出的內容（目前的文件、選取的文字、你的問題）會送到 Anthropic 的 Claude API，費用算在你的 API 金鑰上。公司的電腦請保持關閉。要啟用嗎？"),
+        tr!("你在允許 AI 的專案裡送出的內容（文件、選取的文字、問題）會傳到 Anthropic 的 Claude API，費用算在你的 API 金鑰上。\n\n公司的電腦請保持關閉。要啟用嗎？"),
     )
 }
 
@@ -95,7 +95,7 @@ pub async fn set_auto_unblock(app: &AppHandle) -> Result<(), String> {
 fn unblock_question() -> Question {
     Question::new(
         tr!("自動解除封鎖"),
-        tr!("開啟後，工作項目的附件等從網路下載的檔案不再詢問，直接解除封鎖，Office 不會再用受保護的檢視開啟它們。要開啟嗎？"),
+        tr!("從網路下載的檔案（例如工作項目的附件）不再詢問，直接解除封鎖；Office 不會再用受保護的檢視開啟它們。\n\n要開啟嗎？"),
     )
 }
 

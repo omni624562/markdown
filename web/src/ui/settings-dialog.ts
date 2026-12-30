@@ -23,7 +23,7 @@ import { ACCENTS, DEFAULT_PALETTE, PALETTES, type PaletteId, accentColors, parse
 import { WORK_ITEMS_VAR } from "../daily-notes.ts";
 import { searchWords } from "../search-words.ts";
 import { markChanged } from "./settings-changed.ts";
-import { type Service, type ServiceCards, type ServiceStatus, serviceCards } from "./settings-services.ts";
+import { type Service, type ServiceCards, serviceCards } from "./settings-services.ts";
 
 type ThemePref = "system" | "light" | "dark";
 
@@ -603,7 +603,7 @@ export class SettingsDialog {
     const services: Service[] = [];
     const LINKS = t("連線");
     const state = (key: "githubEnabled" | "adoEnabled" | "remoteEnabled" | "aiEnabled" | "claudeApiEnabled" | "localModelEnabled") => () => store.value[key];
-    const onOff = (key: Parameters<typeof state>[0]) => (): ServiceStatus => (store.value[key] ? { text: t("已啟用"), tone: "on" } : { text: t("關閉"), tone: "off" });
+    // 卡片上的狀態只寫開關說不了的事（帳號、還沒連線、權杖快到期）：開著或關著看開關就知道，不再重複寫「已啟用」「關閉」。
     // 整合功能的開關放在自己那一頁的最上面：關掉的功能不顯示，原生端也拒絕它的指令。
     // 切換後要重新載入介面才套用，但在設定裡不馬上載入（整個視窗會閃一下）：關閉設定時才套用（見 app/settings-ui.ts）。
     // 這一頁先照開關的樣子顯示：關掉就收起下面的設定；剛打開、內容還沒載入時說明一句，要馬上設定可以按「現在套用」。
@@ -646,7 +646,7 @@ export class SettingsDialog {
         toggle: this.#cardSwitch("githubEnabled"),
         enabled: state("githubEnabled"),
         status: () => {
-          if (!store.value.githubEnabled) return { text: t("關閉"), tone: "off" };
+          if (!store.value.githubEnabled) return null;
           // 卡片很窄：已登入時只寫帳號，名稱才顯示得完整一點。
           const a = github?.account();
           return a ? { text: a.login, tone: "on" } : { text: t("還沒登入"), tone: "off" };
@@ -661,7 +661,7 @@ export class SettingsDialog {
         toggle: this.#cardSwitch("adoEnabled"),
         enabled: state("adoEnabled"),
         status: () => {
-          if (!store.value.adoEnabled) return { text: t("關閉"), tone: "off" };
+          if (!store.value.adoEnabled) return null;
           const a = ado?.account();
           if (!a) return { text: t("還沒連線"), tone: "off" };
           // 權杖快到期（或已經到期）最要緊：直接顯示在卡片上。
@@ -694,7 +694,7 @@ export class SettingsDialog {
           ]),
         );
       }
-      services.push({ section: remote, group: LINKS, desc: t("WebDAV、SSH"), toggle: this.#cardSwitch("remoteEnabled"), enabled: state("remoteEnabled"), status: onOff("remoteEnabled") });
+      services.push({ section: remote, group: LINKS, desc: t("WebDAV、SSH"), toggle: this.#cardSwitch("remoteEnabled"), enabled: state("remoteEnabled") });
     } else {
       if (githubPage) add(githubPage.section, SERVICE, true);
       if (adoPage) add(adoPage.section, SERVICE, true);
@@ -712,7 +712,7 @@ export class SettingsDialog {
       section: aiPage,
       group: "AI",
       desc: full ? t("在終端機用你自己登入的 Claude Code、Codex") : t("把內容傳給 ChatGPT"),
-      ...(full ? { toggle: this.#cardSwitch("aiEnabled"), enabled: state("aiEnabled"), status: onOff("aiEnabled") } : {}),
+      ...(full ? { toggle: this.#cardSwitch("aiEnabled"), enabled: state("aiEnabled")} : {}),
     });
     // Claude API 助理自成一頁：和上面的 AI 協作（Claude Code、Codex）是不同的開關，只在私人電腦使用。
     const assistant = this.#ai?.assistant?.();
@@ -725,7 +725,6 @@ export class SettingsDialog {
         desc: t("用你自己的 API 金鑰；只在私人電腦使用"),
         toggle: this.#cardSwitch("claudeApiEnabled"),
         enabled: state("claudeApiEnabled"),
-        status: onOff("claudeApiEnabled"),
       });
     }
     // 地端模型也自成一頁：公司內部的模型伺服器，和 Claude API 助理分開開關。
@@ -739,7 +738,6 @@ export class SettingsDialog {
         desc: t("公司內部的模型伺服器"),
         toggle: this.#cardSwitch("localModelEnabled"),
         enabled: state("localModelEnabled"),
-        status: onOff("localModelEnabled"),
       });
     }
     // 兩個以上的服務才需要總覽；只有一個時（網頁版）那一頁直接列在左邊。

@@ -74,8 +74,9 @@ test("設定 → 連線與 AI：每個服務一張卡片，看得到狀態；「
   const status = (name) => card(dialog, name).locator(".service-status").textContent();
   assert.equal(await status("GitHub"), "wang");
   assert.equal(await status("Azure DevOps"), "已連線 ado.test");
-  assert.equal(await status("遠端資料夾"), "已啟用");
-  assert.equal(await status("AI 協作"), "關閉");
+  // 開著或關著看開關就知道：卡片上不再寫「已啟用」「關閉」，只留開關說不了的事（帳號、伺服器）。
+  assert.equal(await card(dialog, "遠端資料夾").locator(".service-status").isVisible(), false);
+  assert.equal(await card(dialog, "AI 協作").locator(".service-status").isVisible(), false);
   assert.ok(await card(dialog, "AI 協作").evaluate((el) => el.classList.contains("is-off")));
   // 卡片排在視窗裡，不會被切掉。
   const body = await dialog.locator(".settings-body").boundingBox();
@@ -118,14 +119,14 @@ test("設定 → 連線與 AI：卡片上的開關和那一頁的開關是同一
   const sw = card(dialog, "AI 協作").getByRole("switch");
   assert.equal(await sw.isChecked(), false);
   await sw.click();
-  await card(dialog, "AI 協作").locator(".service-status", { hasText: "已啟用" }).waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll(".service-card")].some((c) => c.textContent.includes("AI 協作") && !c.classList.contains("is-off")));
   await card(dialog, "AI 協作").getByRole("button", { name: "設定" }).click();
   assert.equal(await dialog.locator("#setting-aiEnabled").isChecked(), true);
   // 在那一頁關掉，卡片跟著變。
   await dialog.locator("#setting-aiEnabled").click();
   await dialog.locator("section[data-current] .settings-up").click();
   assert.equal(await sw.isChecked(), false);
-  assert.equal(await card(dialog, "AI 協作").locator(".service-status").textContent(), "關閉");
+  assert.ok(await card(dialog, "AI 協作").evaluate((el) => el.classList.contains("is-off")));
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -142,7 +143,7 @@ test("設定 → 連線與 AI：在卡片上開關整合功能不會重新載入
   // 沒有重新載入：頁面上的記號還在，設定還開著，卡片的狀態跟著變。
   assert.equal(await page.evaluate(() => window.__before), true);
   assert.equal(await current(dialog), "連線與 AI");
-  assert.equal(await card(dialog, "遠端資料夾").locator(".service-status").textContent(), was ? "關閉" : "已啟用");
+  assert.equal(await card(dialog, "遠端資料夾").evaluate((el) => el.classList.contains("is-off")), was);
   // 切回原本的：關閉設定也不用重新載入。
   await sw.click();
   await page.keyboard.press("Escape");
