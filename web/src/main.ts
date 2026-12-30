@@ -156,12 +156,12 @@ const [, { store: settings, recovered: settingsRecovered }] = await Promise.all(
  * 開關改了要重新載入介面才套用（開著的分頁和沒存的內容都會保留；在設定裡改的等關閉設定時才載入），不必在各處處理「用到一半被關掉」。
  */
 const features = {
-  git: !!desktop && settings.value.gitEnabled,
+  github: !!desktop && settings.value.githubEnabled,
   ado: !!desktop && settings.value.adoEnabled,
   remote: !!desktop && settings.value.remoteEnabled,
 };
 settings.subscribe((_, changed) => {
-  if (changed.some((k) => k === "gitEnabled" || k === "adoEnabled" || k === "remoteEnabled")) featureSwitched();
+  if (changed.some((k) => k === "githubEnabled" || k === "adoEnabled" || k === "remoteEnabled")) featureSwitched();
 });
 
 // ---- 給 app/ 模組用的狀態與函式 ---------------------------------------------
@@ -1685,7 +1685,7 @@ function renderFolderBranch(status: GitStatus | null): void {
 $("#folder-branch").addEventListener("click", () => void switchBranch().catch(reportError));
 
 /** 用 GitHub 帳號同步（桌面版）：登入、從 GitHub 開啟儲存庫、上傳資料夾。 */
-const github = desktop && features.git
+const github = desktop && features.github
   ? new GitHub(desktop, {
       root: () => workspaceRoot,
       openFolder: async (folder) => {

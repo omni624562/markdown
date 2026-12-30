@@ -155,7 +155,7 @@ const SELECT_OPTIONS: Partial<Record<keyof Settings, [string, string][]>> = {
     ["60", t("每小時")],
   ],
 };
-/** 設定的「Git 與 GitHub」頁：GitHub 帳號（桌面版）。 */
+/** 設定的「GitHub」頁：GitHub 帳號（桌面版）。 */
 export interface GitHubHooks {
   account(): { login: string } | null;
   login(): void;
@@ -552,6 +552,8 @@ export class SettingsDialog {
 
     // 每日筆記存在開啟的資料夾裡：只有桌面版。
     if (desktop) add(this.#section(t("每日筆記"), "calendar", t("今天的筆記放在哪裡、用哪個範本，以及專注紀錄怎麼排")), DOC).append(...this.#group(undefined, this.#rows(DAILY_FIELDS)));
+    // Git 是文件的歷史與同步，內建、一律可以用：和編輯、預覽排在一起，不算外面的服務。
+    if (desktop) add(this.#gitPage(), DOC);
 
     // ── 介面 ──
     const look = add(this.#section(t("外觀"), "palette", t("配色、明暗與字型")), UI);
@@ -600,12 +602,12 @@ export class SettingsDialog {
     // ── 服務：連線與 AI ──（各自一頁，從「連線與 AI」的卡片進去；手機版面直接列在分類清單裡）
     const services: Service[] = [];
     const LINKS = t("連線");
-    const state = (key: "gitEnabled" | "adoEnabled" | "remoteEnabled" | "aiEnabled" | "claudeApiEnabled" | "localModelEnabled") => () => store.value[key];
+    const state = (key: "githubEnabled" | "adoEnabled" | "remoteEnabled" | "aiEnabled" | "claudeApiEnabled" | "localModelEnabled") => () => store.value[key];
     const onOff = (key: Parameters<typeof state>[0]) => (): ServiceStatus => (store.value[key] ? { text: t("已啟用"), tone: "on" } : { text: t("關閉"), tone: "off" });
     // 整合功能的開關放在自己那一頁的最上面：關掉的功能不顯示，原生端也拒絕它的指令。
     // 切換後要重新載入介面才套用，但在設定裡不馬上載入（整個視窗會閃一下）：關閉設定時才套用（見 app/settings-ui.ts）。
     // 這一頁先照開關的樣子顯示：關掉就收起下面的設定；剛打開、內容還沒載入時說明一句，要馬上設定可以按「現在套用」。
-    const enable = (section: HTMLElement, key: "gitEnabled" | "adoEnabled" | "remoteEnabled", label: string, hint: string) => {
+    const enable = (section: HTMLElement, key: "githubEnabled" | "adoEnabled" | "remoteEnabled", label: string, hint: string) => {
       const [card] = this.#group(undefined, this.#rows([{ key, label, hint }]));
       card.classList.add("feature-switch");
       (section.querySelector(".settings-desc") ?? section.querySelector("h3"))!.after(card);
@@ -630,22 +632,24 @@ export class SettingsDialog {
       show();
     };
     // 下載、上傳儲存庫與顯示工作項目是一次性的動作，在 ⋯ 選單、指令面板與 Git 面板：設定裡只放帳號與選項。
-    const gitPage = github ? this.#gitPage(github) : null;
+    const githubPage = github ? this.#githubPage(github) : null;
     const adoPage = ado ? this.#adoPage(ado) : null;
     if (desktop) {
       // 功能關掉時沒有那一頁的內容，還是留一頁放開關，才開得回來。
-      const git = add(gitPage?.section ?? this.#section(t("Git 與 GitHub"), "git-branch", t("自動同步與 GitHub 帳號"), ["Git", "GitHub"]), SERVICE, true);
-      enable(git, "gitEnabled", t("使用 Git 與 GitHub"), t("關掉後不顯示，也不能使用；關閉設定後套用"));
+      // GitHub 是 Git 可以連的其中一個服務：Git 自己的設定在「Git」那一頁（一律可以用，沒有開關）。
+      const hub = add(githubPage?.section ?? this.#section("GitHub", "github", t("登入後可以下載儲存庫、把資料夾上傳到 GitHub")), SERVICE, true);
+      enable(hub, "githubEnabled", t("使用 GitHub"), t("關掉後不顯示登入、下載與上傳，Git 照常可以用；關閉設定後套用"));
       services.push({
-        section: git,
+        section: hub,
         group: LINKS,
-        desc: t("同步資料夾、看改了哪些地方；Git 已經內建"),
-        toggle: this.#cardSwitch("gitEnabled"),
-        enabled: state("gitEnabled"),
+        desc: t("登入後下載、上傳儲存庫"),
+        toggle: this.#cardSwitch("githubEnabled"),
+        enabled: state("githubEnabled"),
         status: () => {
-          if (!store.value.gitEnabled) return { text: t("關閉"), tone: "off" };
+          if (!store.value.githubEnabled) return { text: t("關閉"), tone: "off" };
+          // 卡片很窄：已登入時只寫帳號，名稱才顯示得完整一點。
           const a = github?.account();
-          return a ? { text: t("已登入 {name}", { name: a.login }), tone: "on" } : { text: t("還沒登入"), tone: "off" };
+          return a ? { text: a.login, tone: "on" } : { text: t("還沒登入"), tone: "off" };
         },
       });
       const adoSection = add(adoPage?.section ?? this.#section("Azure DevOps", "briefcase-business", t("公司自架的 Azure DevOps／TFS 或雲端版")), SERVICE, true);
@@ -692,11 +696,11 @@ export class SettingsDialog {
       }
       services.push({ section: remote, group: LINKS, desc: t("WebDAV、SSH"), toggle: this.#cardSwitch("remoteEnabled"), enabled: state("remoteEnabled"), status: onOff("remoteEnabled") });
     } else {
-      if (gitPage) add(gitPage.section, SERVICE, true);
+      if (githubPage) add(githubPage.section, SERVICE, true);
       if (adoPage) add(adoPage.section, SERVICE, true);
     }
     this.#refreshGit = () => {
-      gitPage?.refresh();
+      githubPage?.refresh();
       adoPage?.refresh();
       this.#cards?.refresh();
       this.#hideEmptyGroups();
@@ -1526,7 +1530,7 @@ export class SettingsDialog {
     return this.#group(t("左側圖示列"), [hint]);
   }
 
-  /** `aliases`：舊的分類名稱，`open()` 用它們也找得到這一頁（例如「GitHub」合併到「Git 與 GitHub」）。 */
+  /** `aliases`：舊的分類名稱，`open()` 用它們也找得到這一頁（例如「Git 與 GitHub」現在是「Git」）。 */
   #section(title: string, iconName: string, desc?: string, aliases: string[] = []): HTMLElement {
     const s = document.createElement("section");
     s.dataset.icon = iconName;
@@ -1626,14 +1630,36 @@ export class SettingsDialog {
     return sel;
   }
 
-  /** 「Git 與 GitHub」頁：自動同步與 GitHub 帳號。 */
-  #gitPage(github: GitHubHooks): { section: HTMLElement; refresh(): void } {
+  /** 「Git」頁：自動同步與比較的方式。Git 是內建的，一律可以用，所以這一頁沒有開關，也不在「連線與 AI」裡。 */
+  #gitPage(): HTMLElement {
     const section = this.#section(
-      t("Git 與 GitHub"),
+      "Git",
       "git-branch",
-      t("自動同步與 GitHub 帳號；同步也適用 Azure DevOps 的儲存庫。Git 已經內建，不需要另外安裝"),
-      ["Git", "GitHub"],
+      t("自動同步與比較的方式；GitHub、Azure DevOps 與其他 Git 伺服器的儲存庫都適用。Git 已經內建，不需要另外安裝"),
+      [t("Git 與 GitHub")],
     );
+    section.append(
+      ...this.#group(t("自動同步"), [
+        this.#row("gitAutoSync", t("自動同步"), t("定時提交、拉取、推送；兩邊改到同一個地方時會暫停，不會蓋掉任何內容"), () =>
+          this.#control("gitAutoSync"),
+        ),
+        this.#row("gitSyncMinutes", t("同步頻率"), undefined, () => this.#control("gitSyncMinutes")),
+      ]),
+      ...this.#group(t("看改了哪些地方"), [
+        this.#row(
+          "gitCompareLayout",
+          t("比較的方式"),
+          t("原始碼控制的變更清單、提交歷史與版本紀錄的比較：上下對照是在文件裡標出原本和現在；左右並排是左邊舊的、右邊現在"),
+          () => this.#control("gitCompareLayout"),
+        ),
+      ]),
+    );
+    return section;
+  }
+
+  /** 「GitHub」頁：帳號（開關由呼叫端放在最上面）。 */
+  #githubPage(github: GitHubHooks): { section: HTMLElement; refresh(): void } {
+    const section = this.#section("GitHub", "github", t("登入後可以下載儲存庫、把資料夾上傳到 GitHub"));
     const accountBtn = document.createElement("button");
     accountBtn.type = "button";
     accountBtn.id = "setting-github";
@@ -1652,23 +1678,7 @@ export class SettingsDialog {
     });
     const accountHint = accountRow.querySelector("small")!;
     accountBtn.addEventListener("click", () => (github.account() ? github.logout() : github.login()));
-    section.append(
-      ...this.#group(t("自動同步"), [
-        this.#row("gitAutoSync", t("自動同步"), t("定時提交、拉取、推送；兩邊改到同一個地方時會暫停，不會蓋掉任何內容"), () =>
-          this.#control("gitAutoSync"),
-        ),
-        this.#row("gitSyncMinutes", t("同步頻率"), undefined, () => this.#control("gitSyncMinutes")),
-      ]),
-      ...this.#group(t("看改了哪些地方"), [
-        this.#row(
-          "gitCompareLayout",
-          t("比較的方式"),
-          t("原始碼控制的變更清單、提交歷史與版本紀錄的比較：上下對照是在文件裡標出原本和現在；左右並排是左邊舊的、右邊現在"),
-          () => this.#control("gitCompareLayout"),
-        ),
-      ]),
-      ...this.#group(t("帳號"), [accountRow]),
-    );
+    section.append(...this.#group(t("帳號"), [accountRow]));
     const refresh = () => {
       const a = github.account();
       accountHint.textContent = a ? t("已登入：{name}", { name: a.login }) : t("登入後就能把資料夾同步到 GitHub，在其他電腦也能下載");

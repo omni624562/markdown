@@ -173,10 +173,11 @@ export interface Settings {
   /** 圖表的顏色：跟著配色（強調色、背景、文字），或 Mermaid 原本的紫色與黃色。 */
   diagramColors: "palette" | "classic";
   /**
-   * 整合功能（桌面版）：Git 與 GitHub、Azure DevOps／TFS、遠端資料夾（WebDAV、SSH）。
+   * 整合功能（桌面版）：GitHub、Azure DevOps／TFS、遠端資料夾（WebDAV、SSH）。
    * 關掉時介面不顯示，原生端也拒絕它們的指令（見 desktop/src/features.rs）。
+   * Git 本身是內建的、一律可以用（以前的 `gitEnabled` 不再讀取）。
    */
-  gitEnabled: boolean;
+  githubEnabled: boolean;
   adoEnabled: boolean;
   remoteEnabled: boolean;
   /** AI 協作總開關（桌面版）。預設關閉；關閉時下面的 AI 選項都不會生效。 */
@@ -330,7 +331,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   diagramCurve: "rounded",
   mindmapLayout: "tree",
   diagramColors: "palette",
-  gitEnabled: true,
+  githubEnabled: true,
   adoEnabled: true,
   remoteEnabled: true,
   aiEnabled: false,
@@ -520,7 +521,7 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
   if (input.diagramCurve === "rounded" || input.diagramCurve === "basis") out.diagramCurve = input.diagramCurve;
   if (input.mindmapLayout === "tree" || input.mindmapLayout === "layered") out.mindmapLayout = input.mindmapLayout;
   if (input.diagramColors === "palette" || input.diagramColors === "classic") out.diagramColors = input.diagramColors;
-  bool("gitEnabled");
+  bool("githubEnabled");
   bool("adoEnabled");
   bool("remoteEnabled");
   bool("aiEnabled");

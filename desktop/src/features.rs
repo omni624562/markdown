@@ -1,4 +1,5 @@
-//! 可以整個關掉的整合功能：Git（含 GitHub）、Azure DevOps、遠端資料夾（WebDAV、SSH）。
+//! 可以整個關掉的整合功能：GitHub、Azure DevOps、遠端資料夾（WebDAV、SSH）。
+//! Git 本身是內建的，一律可以用（`git_` 開頭的指令不屬於任何一項；以前的 `gitEnabled` 不再讀取）。
 //!
 //! 在設定裡關掉後，這些功能的原生指令一律拒絕（等於沒有註冊），網頁那一端就算被注入程式碼
 //! 也叫不動它們。開關記在設定檔；啟動時讀一次，之後每次存設定時更新。
@@ -11,18 +12,18 @@ use tauri::{AppHandle, Manager, Runtime};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Feature {
-    Git,
+    GitHub,
     Ado,
     Remote,
 }
 
 impl Feature {
-    const ALL: [Feature; 3] = [Feature::Git, Feature::Ado, Feature::Remote];
+    const ALL: [Feature; 3] = [Feature::GitHub, Feature::Ado, Feature::Remote];
 
     /// 設定檔裡的欄位（沒有這一項時是開啟）。
     fn key(self) -> &'static str {
         match self {
-            Feature::Git => "gitEnabled",
+            Feature::GitHub => "githubEnabled",
             Feature::Ado => "adoEnabled",
             Feature::Remote => "remoteEnabled",
         }
@@ -30,7 +31,7 @@ impl Feature {
 
     fn name(self) -> String {
         match self {
-            Feature::Git => tr!("Git 與 GitHub"),
+            Feature::GitHub => "GitHub".to_string(),
             Feature::Ado => "Azure DevOps".to_string(),
             Feature::Remote => tr!("遠端資料夾（WebDAV、SSH）"),
         }
@@ -38,12 +39,9 @@ impl Feature {
 
     /// 這個原生指令屬於哪一項功能（不屬於任何一項時是 `None`，一律可以用）。
     pub fn of(command: &str) -> Option<Feature> {
-        // create_workflow 在儲存庫裡建立 GitHub Actions 的設定檔，屬於 Git 與 GitHub。
-        if command.starts_with("git_")
-            || command.starts_with("github_")
-            || command == "create_workflow"
-        {
-            Some(Feature::Git)
+        // create_workflow 在儲存庫裡建立 GitHub Actions 的設定檔，屬於 GitHub。
+        if command.starts_with("github_") || command == "create_workflow" {
+            Some(Feature::GitHub)
         } else if command.starts_with("ado_")
             || command == "notify_work_items"
             || command == "notify_due_items"
@@ -281,7 +279,7 @@ mod tests {
         assert!(names.len() > 100, "只找到 {} 個指令", names.len()); // i18n-ignore
         for name in names {
             assert!(
-                Feature::of(name).is_some() || ALWAYS.contains(&name),
+                Feature::of(name).is_some() || name.starts_with("git_") || ALWAYS.contains(&name),
                 "{name} 沒有歸到任何整合功能，也不在 ALWAYS 清單裡" // i18n-ignore
             );
         }
@@ -293,9 +291,10 @@ mod tests {
 
     #[test]
     fn commands_belong_to_their_feature() {
-        assert_eq!(Feature::of("git_status"), Some(Feature::Git));
-        assert_eq!(Feature::of("github_clone"), Some(Feature::Git));
-        assert_eq!(Feature::of("create_workflow"), Some(Feature::Git));
+        // Git 是內建的，沒有開關。
+        assert_eq!(Feature::of("git_status"), None);
+        assert_eq!(Feature::of("github_clone"), Some(Feature::GitHub));
+        assert_eq!(Feature::of("create_workflow"), Some(Feature::GitHub));
         assert_eq!(Feature::of("ado_wiki_save"), Some(Feature::Ado));
         assert_eq!(Feature::of("notify_work_items"), Some(Feature::Ado));
         assert_eq!(Feature::of("dav_read"), Some(Feature::Remote));
@@ -308,16 +307,18 @@ mod tests {
     fn missing_settings_keep_everything_on() {
         let f = Features::load(None);
         assert!(Feature::ALL.iter().all(|&x| f.enabled(x)));
-        let f = Features::load(Some(&serde_json::json!({ "gitEnabled": true })));
+        let f = Features::load(Some(&serde_json::json!({ "githubEnabled": true })));
         assert!(Feature::ALL.iter().all(|&x| f.enabled(x)));
     }
 
     #[test]
     fn turned_off_features_reject_their_commands() {
         let f = Features::load(Some(
-            &serde_json::json!({ "adoEnabled": false, "remoteEnabled": false }),
+            &serde_json::json!({ "adoEnabled": false, "remoteEnabled": false, "gitEnabled": false, "githubEnabled": false }),
         ));
+        // 舊的 gitEnabled 不再有作用：Git 一律可以用；GitHub 關掉只擋 GitHub 的指令。
         assert!(f.check("git_push").is_ok());
+        assert!(f.check("github_account").is_err());
         assert!(f.check("ado_work_items").is_err());
         assert!(f.check("dav_write").is_err());
         assert!(f.check("ssh_connect").is_err());

@@ -363,7 +363,8 @@ export function initGitActions(): void {
         title,
         group: "Git",
         icon: iconName,
-        when: () => !!app.github && when(),
+        // GitHub 的指令只在 GitHub 開著時出現；Git 的一律都在（桌面版）。
+        when: () => (id.startsWith("github-") ? !!app.github : !!desktop) && when(),
         note: id === "github-open" ? githubNote : undefined,
         run: () => void run(),
       }),
@@ -377,8 +378,7 @@ export function initGitActions(): void {
           t("Azure DevOps：把這個資料夾上傳到 Azure DevOps…"),
           "arrow-up-from-line",
           () => publishToAdo(),
-          // 推送要用到 Git 整合（app.github 只在 Git 整合開著時建立）。
-          () => !!app.ado && !!app.github && !!app.workspaceRoot && !isRemote(app.workspaceRoot.path),
+          () => !!app.ado && !!app.workspaceRoot && !isRemote(app.workspaceRoot.path),
         ],
         ["ado-items", t("Azure DevOps：工作項目"), "square-kanban", () => showAdo("workitems"), () => !!app.ado?.account],
         ["ado-wiki", t("Azure DevOps：Wiki"), "book-open-text", () => showAdo("wiki"), () => !!app.ado?.account],

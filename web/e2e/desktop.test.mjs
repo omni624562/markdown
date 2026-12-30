@@ -18,15 +18,25 @@ test("整合功能關掉時，不會呼叫那些功能的原生指令", async ()
   await on.context.close();
 
   const off = await open({
-    desktop: { load_settings: JSON.stringify({ gitEnabled: false, adoEnabled: false, remoteEnabled: false }) },
+    desktop: { load_settings: JSON.stringify({ githubEnabled: false, adoEnabled: false, remoteEnabled: false }) },
   });
   await off.page.waitForTimeout(500);
   const offUsed = (await calls(off.page)).map((c) => c.cmd);
-  for (const cmd of offUsed) assert.doesNotMatch(cmd, /^(git_|github_|ado_|dav_|ssh_)/);
+  // Git 是內建的，一律可以用（沒有開關）：關掉的是 GitHub、Azure DevOps 與遠端資料夾。
+  for (const cmd of offUsed) assert.doesNotMatch(cmd, /^(github_|ado_|dav_|ssh_)/);
   // 指令面板裡也找不到（Ctrl+Shift+P 在起始頁上也能用，不必先點編輯區）。
   await off.page.keyboard.press("Control+Shift+P");
   await off.page.locator("dialog[open] input").first().fill("WebDAV");
   assert.equal(await off.page.locator("dialog[open] [role=option]").count(), 0);
+  await off.page.locator("dialog[open] input").first().fill("GitHub：");
+  assert.equal(await off.page.locator("dialog[open] [role=option]").count(), 0, "GitHub 關掉後沒有 GitHub 的指令");
+  await off.page.keyboard.press("Escape");
+  // 原始碼控制的面板還在，只是不提 GitHub。
+  await off.page.locator('#side-tab-git').click();
+  const setup = off.page.locator("#git-host .git-setup");
+  await setup.waitFor();
+  assert.doesNotMatch(await setup.locator("button").allTextContents().then((l) => l.join("、")), /GitHub/);
+  assert.match(await setup.textContent(), /用 Git 同步你的筆記/);
   assert.deepEqual(off.errors, []);
   await off.context.close();
 });

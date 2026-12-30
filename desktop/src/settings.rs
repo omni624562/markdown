@@ -215,7 +215,8 @@ mod tests {
 
     #[tokio::test]
     async fn nothing_to_confirm_when_nothing_turns_on() {
-        let mut v = serde_json::json!({ "aiEnabled": true, "gitEnabled": false, "theme": "dark" });
+        let mut v =
+            serde_json::json!({ "aiEnabled": true, "githubEnabled": false, "theme": "dark" });
         let before = v.clone();
         let (ok, asked) = run(&mut v, true, &[]).await;
         assert!(ok);
@@ -226,14 +227,14 @@ mod tests {
     #[tokio::test]
     async fn refusing_turns_switches_back_off() {
         let mut v =
-            serde_json::json!({ "aiEnabled": true, "gitEnabled": true, "adoEnabled": true });
+            serde_json::json!({ "aiEnabled": true, "githubEnabled": true, "adoEnabled": true });
         let (ok, asked) = run(&mut v, false, &[false]).await;
         assert!(!ok);
-        // 重新開啟關掉的整合功能（Git、Azure DevOps、遠端資料夾）不問：它們本來就預設開著。
+        // 重新開啟關掉的整合功能（GitHub、Azure DevOps、遠端資料夾）不問：它們本來就預設開著。
         assert_eq!(asked, ["啟用 AI 協作"]);
         assert_eq!(
             v,
-            serde_json::json!({ "aiEnabled": false, "gitEnabled": true, "adoEnabled": true })
+            serde_json::json!({ "aiEnabled": false, "githubEnabled": true, "adoEnabled": true })
         );
     }
 

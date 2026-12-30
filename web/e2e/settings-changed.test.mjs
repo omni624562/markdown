@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { open } from "./helpers.mjs";
 
 test("設定：改過的選項有「恢復預設」，按一下恢復成預設值，可以復原", async () => {
-  const { page, context, errors } = await open({ desktop: { load_settings: JSON.stringify({ uiScale: "110", tabStyle: "line", gitEnabled: false }) }, newDocDefault: true });
+  const { page, context, errors } = await open({ desktop: { load_settings: JSON.stringify({ uiScale: "110", tabStyle: "line", githubEnabled: false }) }, newDocDefault: true });
   await page.keyboard.press("Control+Shift+P");
   await page.locator("dialog[open] input").first().fill("設定");
   await page.keyboard.press("Enter");
@@ -53,10 +53,10 @@ test("設定：改過的選項有「恢復預設」，按一下恢復成預設�
   assert.deepEqual(await dialog.locator(".settings-row:visible label").allTextContents(), ["介面大小", "分頁樣式"]);
   await dialog.locator(".settings-search").fill("");
 
-  // 整個功能的開關不標（關掉 Git 不算「改過的選項」）。
+  // 整個功能的開關不標（關掉 GitHub 不算「改過的選項」）。
   await dialog.locator("[role=tab]", { hasText: "連線與 AI" }).click();
-  await dialog.locator(".service-card", { hasText: "Git 與 GitHub" }).getByRole("button", { name: "設定" }).click();
-  assert.equal(await dialog.locator("#setting-gitEnabled").isChecked(), false);
+  await dialog.locator(".service-card", { hasText: "GitHub" }).getByRole("button", { name: "設定" }).click();
+  assert.equal(await dialog.locator("#setting-githubEnabled").isChecked(), false);
   assert.deepEqual(await marked(), []);
   assert.deepEqual(errors, []);
   await context.close();

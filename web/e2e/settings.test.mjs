@@ -1,5 +1,5 @@
 /**
- * 設定對話框的分類：外觀與版面分開、Git 與 GitHub 合併、Azure DevOps 沒連線時不留空卡片、關於只寫一次版本號
+ * 設定對話框的分類：外觀與版面分開、Git 與 GitHub 各自一頁、Azure DevOps 沒連線時不留空卡片、關於只寫一次版本號
  * （桌面版用假的原生端，見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
  */
 import assert from "node:assert/strict";
@@ -60,13 +60,13 @@ test("設定：外觀只放配色與字型，公式與圖表在「預覽與圖�
   await context.close();
 });
 
-test("設定（桌面版）：Git 與 GitHub 同一頁、Azure DevOps 一行排得下且沒連線時不留空卡片、版本號只寫一次", async () => {
+test("設定（桌面版）：Git 自己一頁（沒有開關）、GitHub 在「連線與 AI」、Azure DevOps 一行排得下且沒連線時不留空卡片、版本號只寫一次", async () => {
   const { page, context, errors } = await open({ desktop: {} });
   await desktopCommand(page, "設定");
   await page.locator("dialog[open].settings").waitFor();
   const names = await tabNames(page);
-  // 服務各自的頁從「連線與 AI」的卡片進去，左邊只列「連線與 AI」。
-  assert.ok(names.includes("連線與 AI") && !names.includes("Git 與 GitHub") && !names.includes("Azure DevOps"), names.join("、"));
+  // 服務各自的頁從「連線與 AI」的卡片進去，左邊只列「連線與 AI」；Git 是內建的，自己一頁。
+  assert.ok(names.includes("連線與 AI") && names.includes("Git") && !names.includes("GitHub") && !names.includes("Azure DevOps"), names.join("、"));
 
   // 每個分類名稱都排在一行（「Azure DevOps／TFS」以前會折成兩行）。
   const lines = await page.$$eval("dialog[open] [role=tab]", (tabs) =>
@@ -79,9 +79,10 @@ test("設定（桌面版）：Git 與 GitHub 同一頁、Azure DevOps 一行排�
   assert.deepEqual(lines.filter(([, n]) => n !== 1), [], JSON.stringify(lines));
 
   // 一次性的動作（下載、上傳儲存庫、顯示工作項目）不放在設定裡；帳號的登入還在。
-  await settingsService(page, "Git 與 GitHub");
-  const git = await visibleLabels(page);
-  assert.deepEqual(git, ["使用 Git 與 GitHub", "自動同步", "同步頻率", "比較的方式", "GitHub 帳號"]);
+  await settingsService(page, "Git");
+  assert.deepEqual(await visibleLabels(page), ["自動同步", "同步頻率", "比較的方式"]);
+  await settingsService(page, "GitHub");
+  assert.deepEqual(await visibleLabels(page), ["使用 GitHub", "GitHub 帳號"]);
   assert.ok(await page.locator("#setting-github").isVisible());
   for (const id of ["github-open", "github-publish", "ado-open", "ado-items"]) assert.equal(await page.locator(`#setting-${id}`).count(), 0, id);
 
@@ -236,9 +237,9 @@ test("設定（手機寬度）：佔滿整個畫面、開關留在右邊不被�
   await dialog.waitFor();
   const box = await dialog.boundingBox();
   assert.ok(box.x <= 1 && box.y <= 1 && box.width >= 411 && box.height >= 914, JSON.stringify(box));
-  // 「Git 與 GitHub」的說明很長：開關仍然和名稱同一行，在右邊。
-  await settingsService(page, "Git 與 GitHub");
-  const row = page.locator("dialog[open] .settings-row", { has: page.locator("label", { hasText: "使用 Git 與 GitHub" }) });
+  // 「使用 GitHub」的說明很長：開關仍然和名稱同一行，在右邊。
+  await settingsService(page, "GitHub");
+  const row = page.locator("dialog[open] .settings-row", { has: page.locator("label", { hasText: "使用 GitHub" }) });
   const label = await row.locator("label").first().boundingBox();
   const sw = await row.locator(".switch").boundingBox();
   assert.ok(sw.y < label.y + label.height, `開關掉到下一行：${JSON.stringify({ label, sw })}`);

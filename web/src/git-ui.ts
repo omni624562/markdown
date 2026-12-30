@@ -124,7 +124,8 @@ export class GitPanel {
   #tree: FileTree;
   #host: HTMLElement;
   #hooks: GitPanelHooks;
-  #github: GitHub;
+  /** GitHub 在設定裡關掉時是 null：面板照常可以用，只是不提 GitHub。 */
+  #github: GitHub | null;
   #status: GitStatus | null = null;
   #busy = false;
   /** 正在拉取或推送：那顆按鈕寫「拉取中…」「推送中…」（不然只看得到按鈕變灰，不知道有沒有在跑）。 */
@@ -151,7 +152,7 @@ export class GitPanel {
   #prButton: HTMLButtonElement;
   #checkButton: HTMLButtonElement;
 
-  constructor(host: HTMLElement, head: HTMLElement, d: Desktop, settings: SettingsStore, tree: FileTree, github: GitHub, hooks: GitPanelHooks) {
+  constructor(host: HTMLElement, head: HTMLElement, d: Desktop, settings: SettingsStore, tree: FileTree, github: GitHub | null, hooks: GitPanelHooks) {
     this.#host = host;
     this.#head = head;
     this.#historyButton = headButton("git-graph", t("Git 歷史（線圖）"), () => hooks.history());
@@ -224,7 +225,7 @@ export class GitPanel {
 
   async refresh(): Promise<void> {
     // 先知道有沒有登入 GitHub，拉取、推送按鈕才不會在啟動時誤停用。
-    await this.#github.ready();
+    await this.#github?.ready();
     if (!this.#hooks.root()) {
       this.#status = null;
     } else {
@@ -570,11 +571,26 @@ export class GitPanel {
     const text = document.createElement("p");
     const actions = document.createElement("div");
     actions.className = "git-setup-actions";
-    const open = this.#button(t("GitHub：下載儲存庫…"), "github", () => this.#github.openRepo());
+    const github = this.#github;
+    const ado = this.#hooks.openAdo;
+    if (!github) {
+      // GitHub 關掉了：不提 GitHub，只留 Azure DevOps 的動作（有連線的話），並說明要到哪裡打開。
+      title.textContent = root ? t("這個資料夾還不是 Git 儲存庫") : t("用 Git 同步你的筆記");
+      text.textContent = root
+        ? t("上傳到伺服器之後，可以在其他電腦下載同一個資料夾，每次的修改都會留下紀錄。要用 GitHub，先到「設定」→「連線與 AI」打開。")
+        : t("先開啟資料夾，或下載一個儲存庫。要用 GitHub，先到「設定」→「連線與 AI」打開。");
+      const toAdo = this.#hooks.publishAdo;
+      if (root && toAdo) actions.append(this.#button(t("上傳到 Azure DevOps…"), "briefcase-business", async () => toAdo()));
+      if (ado) actions.append(this.#button(t("Azure DevOps：下載儲存庫…"), "briefcase-business", async () => ado()));
+      box.append(title, text, actions);
+      this.#host.replaceChildren(box);
+      return;
+    }
+    const open = this.#button(t("GitHub：下載儲存庫…"), "github", () => github.openRepo());
     if (root) {
       title.textContent = t("這個資料夾還沒有同步到 GitHub");
       text.textContent = t("上傳到 GitHub 之後，可以在其他電腦下載同一個資料夾，每次的修改都會留下紀錄，也可以自動同步。不需要安裝 Git。");
-      const publish = this.#button(t("上傳到 GitHub"), "arrow-up-from-line", () => this.#github.publish());
+      const publish = this.#button(t("上傳到 GitHub"), "arrow-up-from-line", () => github.publish());
       publish.classList.add("btn-primary");
       actions.append(publish);
       const toAdo = this.#hooks.publishAdo;
@@ -586,24 +602,23 @@ export class GitPanel {
       open.classList.add("btn-primary");
       actions.append(open);
     }
-    const ado = this.#hooks.openAdo;
     if (ado) actions.append(this.#button(t("Azure DevOps：下載儲存庫…"), "briefcase-business", async () => ado()));
-    box.append(title, text, actions, this.#accountLine());
+    box.append(title, text, actions, this.#accountLine(github));
     this.#host.replaceChildren(box);
   }
 
   /** 目前登入的 GitHub 帳號（或登入按鈕）。 */
-  #accountLine(): HTMLElement {
+  #accountLine(github: GitHub): HTMLElement {
     const line = document.createElement("div");
     line.className = "git-account";
-    const a = this.#github.account;
+    const a = github.account;
     if (a) {
       line.append(Object.assign(document.createElement("span"), { textContent: t("已登入 GitHub：{login}", { login: a.login }) }));
     } else {
       line.append(
         Object.assign(document.createElement("span"), { textContent: t("還沒有登入 GitHub") }),
         this.#button(t("用 GitHub 登入"), "shield-check", async () => {
-          await this.#github.login();
+          await github.login();
           this.#render();
         }),
       );
@@ -613,24 +628,22 @@ export class GitPanel {
 
   /** 已經是儲存庫，但還不能同步時的提示（沒有遠端、還沒登入 GitHub）。 */
   #syncHint(s: GitStatus): HTMLElement | null {
+    const github = this.#github;
     if (!s.remote) {
       const box = document.createElement("div");
       box.className = "git-hint";
       const toAdo = this.#hooks.publishAdo;
-      box.append(
-        Object.assign(document.createElement("span"), {
-          textContent: toAdo ? t("這個儲存庫還沒有連到 GitHub 或 Azure DevOps。") : t("這個儲存庫還沒有連到 GitHub。"),
-        }),
-        this.#button(t("上傳到 GitHub"), "arrow-up-from-line", () => this.#github.publish()),
-      );
+      const where = github ? (toAdo ? t("這個儲存庫還沒有連到 GitHub 或 Azure DevOps。") : t("這個儲存庫還沒有連到 GitHub。")) : t("這個儲存庫還沒有連到伺服器。");
+      box.append(Object.assign(document.createElement("span"), { textContent: where }));
+      if (github) box.append(this.#button(t("上傳到 GitHub"), "arrow-up-from-line", () => github.publish()));
       if (toAdo) box.append(this.#button(t("上傳到 Azure DevOps…"), "briefcase-business", async () => toAdo()));
       return box;
     }
-    if (this.#needsSignIn(s)) {
+    if (github && this.#needsSignIn(s)) {
       const box = document.createElement("div");
       box.className = "git-hint";
       const login = this.#button(t("用 GitHub 登入"), "shield-check", async () => {
-        await this.#github.login();
+        await github.login();
         this.#render();
       });
       login.classList.add("btn-primary");
@@ -640,9 +653,9 @@ export class GitPanel {
     return null;
   }
 
-  /** 遠端在 GitHub、還沒登入：拉取與推送都會失敗。 */
+  /** 遠端在 GitHub、還沒登入：拉取與推送都會失敗（GitHub 關掉時不提醒登入）。 */
   #needsSignIn(s: GitStatus): boolean {
-    return !!s.remote && /^https:\/\/github\.com\//i.test(s.remote) && !this.#github.account;
+    return !!this.#github && !!s.remote && /^https:\/\/github\.com\//i.test(s.remote) && !this.#github.account;
   }
 
   /** 變更清單裡勾選的檔案（這次要提交的）。 */
