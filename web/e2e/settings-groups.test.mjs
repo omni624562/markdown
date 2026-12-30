@@ -130,6 +130,25 @@ test("設定 → 連線與 AI：卡片上的開關和那一頁的開關是同一
   await context.close();
 });
 
+test("設定 → 連線與 AI：開關整合功能要重新載入介面，載入後回到設定的同一頁（不會被丟回文件）", async () => {
+  const { page, context, errors } = await open({ desktop: {} });
+  const dialog = await settings(page);
+  await dialog.locator("[role=tab]", { hasText: "連線與 AI" }).click();
+  await page.evaluate(() => (window.__before = true));
+  await card(dialog, "遠端資料夾").getByRole("switch").click();
+  // 介面重新載入了（頁面上的記號不見），設定自己開回「連線與 AI」。
+  await page.waitForFunction(() => !window.__before);
+  await page.locator("dialog.settings[open] .service-cards").first().waitFor();
+  assert.equal(await current(page.locator("dialog.settings[open]")), "連線與 AI");
+  // 只回來這一次：之後重新載入不會再自己打開設定。
+  await page.reload();
+  await page.locator(".cm-content").first().waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator("dialog.settings[open]").count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("設定（網頁版）：只有一個服務時不放總覽，「AI 協作」直接列在左邊", async () => {
   const { page, context, errors } = await open();
   await page.locator(".cm-content").focus();

@@ -233,6 +233,36 @@ export const settingsDialog = {
   },
 };
 
+/** 重新載入介面前記下設定開在哪一頁（只留到這個視窗關掉）。 */
+const REOPEN_KEY = "omarker-reopen-settings";
+
+/**
+ * 在設定裡開關整合功能（Git、Azure DevOps、遠端資料夾）要重新載入介面：載入後回到設定的同一頁，
+ * 不然每切一個開關設定就關掉、回到文件，要再打開設定、再找回那一頁。
+ */
+export function reloadKeepingSettings(): void {
+  const open = document.querySelector("dialog.settings[open]");
+  const page = open?.querySelector('.settings-nav [role="tab"][aria-selected="true"]')?.textContent?.trim();
+  try {
+    if (open) sessionStorage.setItem(REOPEN_KEY, page ?? "");
+  } catch {
+    // 存不了就照原本的：重新載入後不開設定。
+  }
+  location.reload();
+}
+
+/** 剛才是在設定裡重新載入的：回到那一頁。 */
+function reopenSettings(): void {
+  let page: string | null = null;
+  try {
+    page = sessionStorage.getItem(REOPEN_KEY);
+    sessionStorage.removeItem(REOPEN_KEY);
+  } catch {
+    return;
+  }
+  if (page !== null) settingsDialog.open(page || undefined);
+}
+
 function createSettingsDialog(SettingsDialog: typeof import("../ui/settings-dialog.ts").SettingsDialog): SettingsDialog {
   return new SettingsDialog(
     app.settings,
@@ -332,6 +362,7 @@ export function initSettingsUi(): void {
   });
   app.settings.subscribe((_s, changed) => changed.includes("imageScale") && resizeImages());
   app.settings.subscribe(applySettings);
+  reopenSettings();
   void app.ado?.ready().then(() => {
     renderAdoTab();
     settingsDialog.refresh();

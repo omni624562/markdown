@@ -6633,6 +6633,12 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .file-type-bar-text { flex: 1 1 220px; }
 .file-type-bar .btn:not(.btn-primary) { background: var(--bg); }
 .settings-row.ft-page { display: block; min-height: 0; padding: 0; }
+/* 放在設定的一組裡：外面已經是卡片，清單不再自己畫一個框（卡片裡又一張卡片），按鈕與位置留和各列一樣的內距。 */
+.ft-page .ft-list { margin-top: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.ft-page .ft-banner { margin: 12px 16px 4px; }
+.ft-page .ft-actions { margin-top: 0; padding: 12px 16px; border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent); }
+.ft-page .ft-where { margin: 0; padding: 0 16px 12px; color: var(--muted); font-size: 12px; }
+.ft-page .ft-where:empty { display: none; }
 .settings-row.ft-page + .settings-row { border-top: 0; }
 /* 工作項目排在文件右邊（或視窗很窄）時的緊湊排法（容器在 .issue-scroll）。 */
 @container wi-pane (max-width: 520px) {
