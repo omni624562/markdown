@@ -227,6 +227,23 @@ fn reads_work_item_parents() {
 }
 
 #[test]
+fn finds_parents_with_a_link_query() {
+    let q = parents_wiql(&[7, 9]);
+    assert!(q.contains("[Source].[System.Id] IN (7, 9)"), "{q}");
+    assert!(q.contains("'System.LinkTypes.Hierarchy-Reverse'"), "{q}");
+    assert!(q.ends_with("MODE (MustContain)"), "{q}");
+    // 第一層的列（只有 target）是項目本身；別種連結不算。
+    let res = serde_json::json!({ "workItemRelations": [
+        { "rel": null, "source": null, "target": { "id": 7 } },
+        { "rel": "System.LinkTypes.Hierarchy-Reverse", "source": { "id": 7 }, "target": { "id": 4 } },
+        { "rel": "System.LinkTypes.Related", "source": { "id": 9 }, "target": { "id": 3 } },
+        { "rel": "System.LinkTypes.Hierarchy-Reverse", "source": { "id": 9 }, "target": { "id": 4 } }
+    ] });
+    assert_eq!(parent_link_rows(&res), vec![(7, 4), (9, 4)]);
+    assert_eq!(parent_link_rows(&serde_json::json!({})), vec![]);
+}
+
+#[test]
 fn names_wiki_attachments_safely() {
     assert_eq!(attachment_name("截圖 1", "png", 42), "1-42.png");
     assert_eq!(attachment_name("", "jpg", 7), "image-7.jpg");

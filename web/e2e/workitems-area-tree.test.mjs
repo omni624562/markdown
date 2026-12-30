@@ -206,3 +206,41 @@ test("依區域＋上層項目分組：區域一組，組裡排成樹；上層�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("上層讀不到（伺服器太慢）：先照區域列出、說明讀不到；清單重新讀取時再試一次，讀到就排成樹", async () => {
+  const links = [
+    [TASK_2048.id, STORY_2048.id],
+    [TASK_IRIS.id, STORY_IRIS.id],
+    [TASK_COBALT.id, STORY_COBALT.id],
+    [TASK_API.id, STORY_COBALT.id],
+    [TASK_CROSS.id, STORY_IRIS.id],
+    [STORY_IRIS.id, FEATURE.id],
+    [STORY_COBALT.id, FEATURE.id],
+  ];
+  const { page, context, errors } = await open({
+    desktop: {
+      ado_account: { url: "https://ado.test/c", name: "王小明" },
+      ado_work_item_filters: { projects: [P], kinds: ["Feature", "User Story", "Task"] },
+      ado_work_item_scope: { areas: AREAS, people: ["王小明"] },
+      ado_work_items: [LISTED],
+      ado_work_item_parents: [{ $error: "讀取上層項目失敗：逾時" }, { links, parents: [STORY_2048, STORY_IRIS, STORY_COBALT, FEATURE] }, { links: [], parents: [] }],
+      ado_work_item_children: { links: [], items: [] },
+    },
+  });
+  await page.evaluate((filter) => {
+    localStorage.setItem("md-editor:workitem-filter", JSON.stringify(filter));
+    localStorage.setItem("md-editor:workitem-arrange", "area-parent");
+  }, FILTER);
+  await page.reload();
+  await page.locator("#side-tab-workitems").click();
+  await page.locator(".toast", { hasText: "讀取上層項目失敗" }).waitFor();
+  // 讀不到：沒有任何一列是淡色的上層，也沒有縮排；不會一直重試。
+  assert.ok((await rows(page)).every((r) => typeof r === "string" || (!r[1] && r[2] === 0)));
+  await page.waitForTimeout(600);
+  assert.equal((await calls(page)).filter((c) => c.cmd === "ado_work_item_parents").length, 1);
+  // 清單重新讀取（這裡用搜尋框按 Enter）：再讀一次上層，讀到就排成樹。
+  await page.locator("#workitems-host .workitems-search").press("Enter");
+  await expectRows(page, rows, TREES);
+  assert.deepEqual(errors, ["讀取上層項目失敗：逾時"]);
+  await context.close();
+});

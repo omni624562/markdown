@@ -847,29 +847,100 @@ pub async fn ado_work_item_parents(
     .await
 }
 
+/// 伺服器沒有 `System.Parent` 欄位（舊版）：記下來，之後不再先試一次會失敗的。
+static NO_PARENT_FIELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 子項目 → 上層的連結類型。
+const PARENT_LINK: &str = "System.LinkTypes.Hierarchy-Reverse";
+
+/// 舊版伺服器連同關聯一次讀幾個工作項目：關聯要連所有欄位一起帶回來，一次讀太多回應太大、也太慢。
+const RELATION_CHUNK: usize = 25;
+
+/// 用連結查詢找這些工作項目的上層（只回傳編號，一次查完、回應很小）。
+pub(super) fn parents_wiql(ids: &[u64]) -> String {
+    let list = ids
+        .iter()
+        .map(u64::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "SELECT [System.Id] FROM WorkItemLinks WHERE [Source].[System.Id] IN ({list}) \
+         AND [System.Links.LinkType] = '{PARENT_LINK}' MODE (MustContain)"
+    )
+}
+
+/// 連結查詢的結果：(項目, 上層)。只有 target、沒有 source 的列是項目本身，略過。
+pub(super) fn parent_link_rows(res: &Value) -> Vec<(u64, u64)> {
+    res.get("workItemRelations")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter(|r| r.get("rel").and_then(Value::as_str) == Some(PARENT_LINK))
+                .filter_map(|r| {
+                    let child = r.get("source")?.get("id")?.as_u64()?;
+                    let parent = r.get("target")?.get("id")?.as_u64()?;
+                    Some((child, parent))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// 這些工作項目（最多 200 個）各自的上層：(項目, 上層)。
+///
+/// 新版伺服器直接讀 `System.Parent` 欄位。沒有這個欄位的舊版改用連結查詢（只回傳編號）；
+/// 連結查詢也不行時才連同關聯讀回來，而且分批讀：一次讀一百個，每一個都帶所有欄位，回應太大會讀不完，
+/// 清單就排不成樹。
 fn parent_links(base: &str, pat: &str, ids: &[u64]) -> Result<Vec<(u64, u64)>, String> {
-    let list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+    use std::sync::atomic::Ordering;
     let what = tr!("讀取上層項目");
-    match get(
-        base,
-        pat,
-        &format!("/_apis/wit/workitems?ids={list}&fields=System.Id,System.Parent&errorPolicy=omit"),
-        &what,
-    ) {
-        Ok(res) => Ok(values(&res).iter().filter_map(parent_field).collect()),
-        Err(e) if e.contains("401") || e.contains("403") => Err(e),
-        // 沒有 System.Parent 欄位的伺服器：改讀關聯（會帶回所有欄位，比較慢）。
-        Err(_) => {
-            let res = get(
-                base,
-                pat,
-                &format!("/_apis/wit/workitems?ids={list}&$expand=relations&errorPolicy=omit"),
-                &what,
-            )?;
-            Ok(values(&res).iter().filter_map(parent_relation).collect())
+    let denied = |e: &str| e.contains("401") || e.contains("403");
+    if !NO_PARENT_FIELD.load(Ordering::Relaxed) {
+        let list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+        match get(
+            base,
+            pat,
+            &format!(
+                "/_apis/wit/workitems?ids={list}&fields=System.Id,System.Parent&errorPolicy=omit"
+            ),
+            &what,
+        ) {
+            Ok(res) => return Ok(values(&res).iter().filter_map(parent_field).collect()),
+            Err(e) if denied(&e) => return Err(e),
+            Err(_) => {}
         }
     }
+    match post(
+        base,
+        pat,
+        "/_apis/wit/wiql",
+        &serde_json::json!({ "query": parents_wiql(ids) }),
+        &what,
+    ) {
+        Ok(res) => {
+            NO_PARENT_FIELD.store(true, Ordering::Relaxed);
+            return Ok(parent_link_rows(&res));
+        }
+        Err(e) if denied(&e) => return Err(e),
+        Err(_) => {}
+    }
+    let mut links = vec![];
+    for chunk in ids.chunks(RELATION_CHUNK) {
+        let list = chunk
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        let res = get(
+            base,
+            pat,
+            &format!("/_apis/wit/workitems?ids={list}&$expand=relations&errorPolicy=omit"),
+            &what,
+        )?;
+        links.extend(values(&res).iter().filter_map(parent_relation));
+    }
+    NO_PARENT_FIELD.store(true, Ordering::Relaxed);
+    Ok(links)
 }
 
 /// Sprint 進度最多讀幾個工作項目（一個團隊一個 Sprint 很少超過）。

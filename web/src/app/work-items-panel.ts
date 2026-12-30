@@ -574,6 +574,11 @@ const workItemParentOf = new Map<number, number | null>();
 let workItemListed = new Set<number>();
 const workItemParentItems = new Map<number, AdoWorkItem & IssueSummary>();
 let workItemParentsLoading = false;
+/**
+ * 這次沒讀到上層的項目（伺服器太慢、斷線）：先當成沒有上層，清單照樣顯示、不一直重試；
+ * 清單重新讀取（重新整理、換篩選）時再試一次，不會一次失敗就整段時間都排不成樹。
+ */
+const workItemParentsFailed = new Set<number>();
 
 /** 清單最多幾個工作項目（後端只取最近更新的這麼多個，見 ado_work_items）。 */
 const WORK_ITEM_LIMIT = 100;
@@ -593,6 +598,7 @@ function resetWorkItemChildren(scope: { search: string; filter: AdoWorkItemFilte
   workItemChildScope = scope;
   workItemChildGen++;
   workItemChildren.clear();
+  workItemParentsFailed.clear();
 }
 
 /** 組裡要補上的子項目（不在清單上的）；還沒讀過的上層在背景讀，讀到後重畫。 */
@@ -650,8 +656,8 @@ function loadWorkItemParents(ids: number[]): void {
       for (const p of parents) setBounded(workItemParentItems, p.id, workItemRow(p), app.CACHE_MAX);
     })
     .catch((e) => {
-      // 讀不到就當成都沒有上層（不要一直重試）。
-      for (const id of ids) workItemParentOf.set(id, null);
+      // 讀不到：這一次先當成都沒有上層（不要一直重試），清單重新讀取時再試。
+      for (const id of ids) workItemParentsFailed.add(id);
       reportError(e);
     })
     .finally(() => {
@@ -662,7 +668,7 @@ function loadWorkItemParents(ids: number[]): void {
 
 /** 清單上的項目都讀過上層了沒有；還沒讀的在背景讀（讀到後重畫），先照原本的方式顯示。 */
 function parentsKnown(items: (AdoWorkItem & IssueSummary)[]): boolean {
-  const missing = items.map((w) => w.id).filter((id) => !workItemParentOf.has(id));
+  const missing = items.map((w) => w.id).filter((id) => !workItemParentOf.has(id) && !workItemParentsFailed.has(id));
   loadWorkItemParents(missing);
   return !missing.length;
 }
@@ -676,7 +682,7 @@ function loadAncestors(all: (AdoWorkItem & IssueSummary)[]): void {
     for (let p = workItemParentOf.get(w.id); p != null && !seen.has(p) && (ids.has(p) || workItemParentItems.has(p)); p = workItemParentOf.get(p)) {
       seen.add(p);
       if (!workItemParentOf.has(p)) {
-        ancestors.add(p);
+        if (!workItemParentsFailed.has(p)) ancestors.add(p);
         break;
       }
     }
