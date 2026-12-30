@@ -7,7 +7,7 @@ import { icon } from "./icons.ts";
 
 export interface ServiceStatus {
   text: string;
-  /** `on`：正常使用中；`off`：關閉或還沒設定；`warn`：要處理。 */
+  /** `on`：正常使用中（帳號、伺服器）；`off`：還沒設定；`warn`：要處理。開著或關著不用寫，看開關就知道。 */
   tone: "on" | "off" | "warn";
 }
 

@@ -1852,7 +1852,6 @@ export const ui: Record<string, Translation> = {
   "語言": "Language",
   "介面語言、背景執行，以及哪些檔案用 oMarker 開啟": "Interface language, running in the background, and which files open with oMarker",
   "多久檢查一次你的工作項目（新指派、有更新、到期提醒）": "How often to check your work items (new assignments, updates, due reminders)",
-  "已啟用": "On",
   "登入後可以下載儲存庫、把資料夾上傳到 GitHub": "Sign in to download repositories and upload folders to GitHub",
   "使用 GitHub": "Use GitHub",
   "關掉後不顯示登入、下載與上傳，Git 照常可以用；關閉設定後套用": "When off, sign-in, download and upload are hidden; Git keeps working. Applied when you close Settings.",
