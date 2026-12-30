@@ -1871,4 +1871,7 @@ export const ui: Record<string, Translation> = {
   "使用{name}": "Use {name}",
   "設定…": "Settings…",
   "{name}的設定…": "{name} settings…",
+  "已修改": "Changed",
+  "已修改，恢復成預設值": "Changed. Reset to default",
+  "「{name}」已恢復成預設值": "“{name}” reset to default",
 };

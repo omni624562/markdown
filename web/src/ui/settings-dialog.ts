@@ -22,6 +22,7 @@ import { COMMON_KINDS, isCustomKind, kindColor, kindKey } from "../work-item-col
 import { ACCENTS, DEFAULT_PALETTE, PALETTES, type PaletteId, accentColors, parseAccent } from "../palette.ts";
 import { WORK_ITEMS_VAR } from "../daily-notes.ts";
 import { searchWords } from "../search-words.ts";
+import { markChanged } from "./settings-changed.ts";
 import { type Service, type ServiceCards, type ServiceStatus, serviceCards } from "./settings-services.ts";
 
 type ThemePref = "system" | "light" | "dark";
@@ -2182,6 +2183,7 @@ export class SettingsDialog {
     for (const el of this.#dialog.querySelectorAll<HTMLElement>("[data-ai-group]")) el.classList.toggle("is-off", !v.aiEnabled);
     // 正在輸入時不要重畫，避免游標跳走。
     if (!this.#actions?.contains(document.activeElement)) this.#renderActions();
+    markChanged(this.#dialog, this.#store);
     this.#hideEmptyGroups();
   }
 }
