@@ -602,10 +602,32 @@ export class SettingsDialog {
     const LINKS = t("連線");
     const state = (key: "gitEnabled" | "adoEnabled" | "remoteEnabled" | "aiEnabled" | "claudeApiEnabled" | "localModelEnabled") => () => store.value[key];
     const onOff = (key: Parameters<typeof state>[0]) => (): ServiceStatus => (store.value[key] ? { text: t("已啟用"), tone: "on" } : { text: t("關閉"), tone: "off" });
-    // 整合功能的開關放在自己那一頁的最上面：關掉的功能不顯示，原生端也拒絕它的指令。切換後重新載入介面（見 main.ts）。
+    // 整合功能的開關放在自己那一頁的最上面：關掉的功能不顯示，原生端也拒絕它的指令。
+    // 切換後要重新載入介面才套用，但在設定裡不馬上載入（整個視窗會閃一下）：關閉設定時才套用（見 app/settings-ui.ts）。
+    // 這一頁先照開關的樣子顯示：關掉就收起下面的設定；剛打開、內容還沒載入時說明一句，要馬上設定可以按「現在套用」。
     const enable = (section: HTMLElement, key: "gitEnabled" | "adoEnabled" | "remoteEnabled", label: string, hint: string) => {
       const [card] = this.#group(undefined, this.#rows([{ key, label, hint }]));
+      card.classList.add("feature-switch");
       (section.querySelector(".settings-desc") ?? section.querySelector("h3"))!.after(card);
+      // 介面載入時這項功能是不是開著（這一頁的內容那時候才建立）。
+      const loaded = store.value[key];
+      const note = document.createElement("p");
+      note.className = "settings-note feature-note";
+      const apply = document.createElement("button");
+      apply.type = "button";
+      apply.className = "btn btn-small";
+      apply.textContent = t("現在套用");
+      apply.addEventListener("click", () => d.dispatchEvent(new CustomEvent("apply-features")));
+      const text = document.createElement("span");
+      text.textContent = t("已經打開，關閉設定後就能使用。要馬上設定這一頁，可以現在套用（介面會重新載入一次）。");
+      note.append(text, apply);
+      card.after(note);
+      const show = () => {
+        section.classList.toggle("feature-off", !store.value[key]);
+        note.hidden = !(store.value[key] && !loaded);
+      };
+      store.subscribe(show);
+      show();
     };
     // 下載、上傳儲存庫與顯示工作項目是一次性的動作，在 ⋯ 選單、指令面板與 Git 面板：設定裡只放帳號與選項。
     const gitPage = github ? this.#gitPage(github) : null;
