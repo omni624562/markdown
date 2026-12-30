@@ -403,6 +403,8 @@ export const ui: Record<string, Translation> = {
     "Auto sync and your GitHub account; syncing also works for Azure DevOps/TFS repositories. Git is built in; nothing else to install.",
   "整合功能": "Integrations",
   "Git 與 GitHub": "Git and GitHub",
+  "現在套用": "Apply Now",
+  "已經打開，關閉設定後就能使用。要馬上設定這一頁，可以現在套用（介面會重新載入一次）。": "Turned on; available once you close Settings. To set up this page right away, apply now (the window reloads once).",
   "關掉後不顯示，也不能使用；關閉設定後套用": "When off, it's hidden and can't be used. Applied when you close Settings.",
   "工作項目、Wiki 與儲存庫": "Work items, wikis and repositories",
   "遠端資料夾（WebDAV、SSH）": "Remote folders (WebDAV, SSH)",

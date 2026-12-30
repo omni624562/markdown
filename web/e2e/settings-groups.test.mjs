@@ -161,16 +161,38 @@ test("設定 → 連線與 AI：在卡片上開關整合功能不會重新載入
   await context.close();
 });
 
-test("設定 → 連線與 AI：剛打開的功能按「設定…」會先套用，載入後回到那一頁", async () => {
+test("設定：在功能自己那一頁開關、或剛打開就按「設定…」，都不會重新載入；按「現在套用」才載入並回到那一頁", async () => {
   const { page, context, errors } = await open({ desktop: { load_settings: JSON.stringify({ adoEnabled: false }) } });
   const dialog = await settings(page);
   await dialog.locator("[role=tab]", { hasText: "連線與 AI" }).click();
   await page.evaluate(() => (window.__before = true));
+  // Git 開著：進它那一頁，在那一頁關掉再打開。畫面不重新載入，關掉時下面的設定收起來。
+  await card(dialog, "Git 與 GitHub").getByRole("button", { name: "設定" }).click();
+  const section = dialog.locator("section[data-current]");
+  const below = () => section.locator(":scope > .feature-switch ~ *:not(.feature-note)").evaluateAll((list) => list.filter((e) => e.offsetParent).length);
+  assert.ok((await below()) > 0, "開著時看得到這一頁的設定");
+  await dialog.locator("#setting-gitEnabled").click();
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => window.__before), true);
+  assert.equal(await below(), 0);
+  await dialog.locator("#setting-gitEnabled").click();
+  assert.ok((await below()) > 0);
+  assert.equal(await section.locator(".feature-note").isVisible(), false);
+  // Azure DevOps 原本關著：在卡片上打開再按「設定…」，也不重新載入；那一頁說明一句。
+  await section.locator(".settings-up").click();
   await card(dialog, "Azure DevOps").getByRole("switch").click();
   await card(dialog, "Azure DevOps").getByRole("button", { name: "設定" }).click();
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => window.__before), true);
+  assert.equal(await current(dialog), "Azure DevOps");
+  const note = dialog.locator("section[data-current] .feature-note");
+  assert.match(await note.innerText(), /關閉設定後就能使用/);
+  // 「現在套用」：重新載入，回到這一頁，說明不見了。
+  await note.getByRole("button", { name: "現在套用" }).click();
   await page.waitForFunction(() => !window.__before);
   await page.locator("dialog.settings[open] section[data-current]").waitFor();
   assert.equal(await current(page.locator("dialog.settings[open]")), "Azure DevOps");
+  assert.equal(await page.locator("dialog.settings[open] section[data-current] .feature-note").isVisible(), false);
   assert.deepEqual(errors, []);
   await context.close();
 });
