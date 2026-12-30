@@ -1,5 +1,5 @@
 /**
- * 設定裡改過的選項（ui/settings-changed.ts）：控制項左邊標「已修改」，按一下把這一項恢復成預設值，通知上可以復原；
+ * 設定裡改過的選項（ui/settings-changed.ts）：控制項左邊有「恢復預設」，按一下把這一項恢復成預設值，通知上可以復原；
  * 沒改過的不標，整個功能的開關（Git、Azure DevOps…）也不標。搜尋「已修改」列出所有改過的選項。
  * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
  */
@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { open } from "./helpers.mjs";
 
-test("設定：改過的選項標「已修改」，按一下恢復成預設值，可以復原", async () => {
+test("設定：改過的選項有「恢復預設」，按一下恢復成預設值，可以復原", async () => {
   const { page, context, errors } = await open({ desktop: { load_settings: JSON.stringify({ uiScale: "110", tabStyle: "line", gitEnabled: false }) }, newDocDefault: true });
   await page.keyboard.press("Control+Shift+P");
   await page.locator("dialog[open] input").first().fill("設定");
@@ -26,6 +26,10 @@ test("設定：改過的選項標「已修改」，按一下恢復成預設值�
   const control = await row.locator("#setting-uiScale").boundingBox();
   assert.ok(mark.x + mark.width <= control.x && Math.abs(mark.y + mark.height / 2 - (control.y + control.height / 2)) < 6, JSON.stringify({ mark, control }));
   assert.equal(await row.locator(".settings-changed").getAttribute("title"), null, "不放滑鼠提示");
+  assert.equal((await row.locator(".settings-changed").innerText()).split("\n")[0], "恢復預設", "按鈕寫它會做什麼");
+  // 右邊的欄位一樣寬：左邊對齊成一條線（下拉選單、數字都一樣）。
+  const lefts = await dialog.locator("section[data-current] .settings-row > select").evaluateAll((list) => [...new Set(list.map((el) => Math.round(el.getBoundingClientRect().left)))]);
+  assert.equal(lefts.length, 1, JSON.stringify(lefts));
 
   // 按一下：這一項回到預設值，標記消失，焦點留在這一項上；其他改過的不動。
   await row.locator(".settings-changed").click();
