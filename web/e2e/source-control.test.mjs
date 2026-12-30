@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { calls, open } from "./helpers.mjs";
+import { calls, open, settingsService } from "./helpers.mjs";
 
 const ROOT = { kind: "folder", path: "/notes", name: "notes" };
 const STATUS = {
@@ -415,7 +415,7 @@ test("比較中改「比較的方式」：馬上換成新的方式（左右並�
   await page.locator(".review-side").waitFor();
   // 打開設定改成上下對照：左右並排收起來，文件裡直接標出紅綠。
   await page.keyboard.press("Control+,");
-  await page.locator("dialog[open].settings [role=tab]", { hasText: "Git 與 GitHub" }).click();
+  await settingsService(page, "Git 與 GitHub");
   await page.locator("#setting-gitCompareLayout").selectOption("stacked");
   await page.locator(".review-side").waitFor({ state: "detached" });
   await page.keyboard.press("Escape");
@@ -423,7 +423,7 @@ test("比較中改「比較的方式」：馬上換成新的方式（左右並�
   await page.waitForFunction(() => document.querySelectorAll(".cm-deletedChunk").length > 0);
   // 再改回左右並排：又是兩欄。
   await page.keyboard.press("Control+,");
-  await page.locator("dialog[open].settings [role=tab]", { hasText: "Git 與 GitHub" }).click();
+  await settingsService(page, "Git 與 GitHub");
   await page.locator("#setting-gitCompareLayout").selectOption("side");
   await page.locator(".review-side").waitFor();
   assert.equal(await page.locator("#editor").isVisible(), false);

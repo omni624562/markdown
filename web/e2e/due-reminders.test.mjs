@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { calls, open, setNow } from "./helpers.mjs";
+import { calls, open, setNow, settingsService } from "./helpers.mjs";
 
 const TZ = "Asia/Taipei";
 /** 台灣時間 2026-12-03 的幾點幾分。 */
@@ -291,7 +291,7 @@ test("設定的時刻改晚：還沒到就不發，改了馬上生效", async ()
   await page.keyboard.press("Control+,");
   const dialog = page.locator("dialog[open].settings");
   await dialog.waitFor();
-  await dialog.getByRole("tab", { name: /Azure DevOps/ }).click();
+  await settingsService(page, "Azure DevOps");
   await dialog.locator("#setting-dueNotifyAt").selectOption("09:30");
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "notify_due_items"));
   assert.equal((await dueQueries(page)).length, 1, "改時刻不必再問伺服器");
@@ -323,7 +323,7 @@ test("舊版存下的「提前幾個工作天」「到期前多久」「閃工�
   assert.equal((await dueNotices(page)).length, 1, "到期前不再另外發");
   await page.keyboard.press("Control+,");
   const dialog = page.locator("dialog[open].settings");
-  await dialog.getByRole("tab", { name: /Azure DevOps/ }).click();
+  await settingsService(page, "Azure DevOps");
   await dialog.locator("#setting-dueNotifyAt").waitFor();
   for (const key of ["dueNotifyLead", "dueNotifySoon", "dueNotifyFlash"]) assert.equal(await dialog.locator(`#setting-${key}`).count(), 0, key);
   assert.deepEqual(errors, []);
@@ -428,7 +428,7 @@ test("沒有連線、提醒關掉：不呼叫原生端；提醒打開、關掉�
   assert.deepEqual(await badges(), []);
   await page.keyboard.press("Control+,");
   const dialog = page.locator("dialog[open].settings");
-  await dialog.getByRole("tab", { name: /Azure DevOps/ }).click();
+  await settingsService(page, "Azure DevOps");
   await dialog.locator("#setting-dueNotify").click();
   await badge(page).getByText("3").waitFor();
   await dialog.locator("#setting-dueNotify").click();

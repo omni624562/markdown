@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { calls, open, runCommand, setText } from "./helpers.mjs";
+import { calls, open, runCommand, setText, settingsService } from "./helpers.mjs";
 
 const ROOT = "C:\\Users\\me\\Documents\\個人筆記";
 const project = { path: ROOT, label: "個人筆記", name: null, color: "green", group: null, pinned: false, lastOpened: 0 };
@@ -218,9 +218,9 @@ test("設定：Claude API 助理自成一頁，不在 AI 協作那一頁", async
   await page.locator(".cm-content").focus();
   await page.keyboard.press("Control+,");
   const dialog = page.locator("dialog.settings[open]");
-  await dialog.locator("[role=tab]", { hasText: "AI 協作" }).click();
+  await settingsService(page, "AI 協作");
   assert.equal(await dialog.locator("section[data-current] #assistant-settings").count(), 0);
-  await dialog.locator("[role=tab]", { hasText: "Claude API 助理" }).click();
+  await settingsService(page, "Claude API 助理");
   const card = dialog.locator("#assistant-settings");
   await card.waitFor();
   assert.ok(await card.isVisible());

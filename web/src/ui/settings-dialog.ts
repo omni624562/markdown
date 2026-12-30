@@ -22,6 +22,7 @@ import { COMMON_KINDS, isCustomKind, kindColor, kindKey } from "../work-item-col
 import { ACCENTS, DEFAULT_PALETTE, PALETTES, type PaletteId, accentColors, parseAccent } from "../palette.ts";
 import { WORK_ITEMS_VAR } from "../daily-notes.ts";
 import { searchWords } from "../search-words.ts";
+import { type Service, type ServiceCards, type ServiceStatus, serviceCards } from "./settings-services.ts";
 
 type ThemePref = "system" | "light" | "dark";
 
@@ -245,7 +246,7 @@ interface Group {
   fields: Field[];
 }
 
-/** 「外觀」頁。 */
+/** 「外觀」頁（另外還有配色）。 */
 const LOOK_GROUPS: Group[] = [
   {
     title: t("字型"),
@@ -260,21 +261,39 @@ const LOOK_GROUPS: Group[] = [
       { key: "editorFontSize", label: t("字級"), hint: t("也可以按 Ctrl+= 或 Ctrl+- 調整") },
     ],
   },
+];
+
+/** 「預覽與圖表」頁。 */
+const PREVIEW_GROUPS: Group[] = [
   {
-    title: t("文件內容"),
+    title: t("公式與圖表"),
     fields: [
       { key: "math", label: t("顯示數學公式"), hint: t("$…$ 與 $$…$$，使用 KaTeX") },
       { key: "mermaid", label: t("顯示流程圖"), hint: t("```mermaid 程式碼區塊") },
       { key: "diagramCurve", label: t("流程圖的連線"), hint: t("流程圖、狀態圖這類圖的連線；圖裡自己指定的照圖裡的") },
       { key: "diagramColors", label: t("圖表的顏色"), hint: t("方塊與框線用配色的強調色；圖裡自己指定的照圖裡的") },
       { key: "mindmapLayout", label: t("心智圖的方向"), hint: t("圖裡自己指定的照圖裡的") },
-      { key: "blockRemoteImages", label: t("封鎖遠端圖片"), hint: t("不載入網路上的圖片，避免別人得知你何時開啟文件") },
+    ],
+  },
+  {
+    title: t("Office 檔案"),
+    fields: [
       {
         key: "officePreview",
         label: t("用 Office 預覽"),
         hint: t("Windows 有安裝 Office 時，Word、PowerPoint 檔用 Office 的預覽顯示，版面、格式與圖表和在 Office 裡一樣；檢視時也可以按「改用內建檢視」切換。Excel 檔先用內建檢視（切分頁比較順，也可以直接修改），要看 Office 的預覽時按「改用 Office 預覽」"),
         desktopOnly: true,
       },
+    ],
+  },
+];
+
+/** 「隱私與安全」頁：從外面進來的內容。 */
+const PRIVACY_GROUPS: Group[] = [
+  {
+    title: t("從外面進來的內容"),
+    fields: [
+      { key: "blockRemoteImages", label: t("封鎖遠端圖片"), hint: t("不載入網路上的圖片，避免別人得知你何時開啟文件") },
       {
         key: "officePreviewUnblock",
         label: t("從網路下載的檔案自動解除封鎖"),
@@ -288,7 +307,7 @@ const LOOK_GROUPS: Group[] = [
 /** 「版面」頁（另外還有左側圖示列）。 */
 const LAYOUT_GROUPS: Group[] = [
   {
-    // 分頁的標題就是「版面」，卡片上方不再重複一次。
+    title: t("大小與間距"),
     fields: [
       {
         key: "uiScale",
@@ -298,6 +317,11 @@ const LAYOUT_GROUPS: Group[] = [
       },
       { key: "docLineHeight", label: t("行距") },
       { key: "previewWidth", label: t("文字欄寬"), hint: t("預覽與匯出的版面寬度") },
+    ],
+  },
+  {
+    title: t("工作項目與 Wiki"),
+    fields: [
       { key: "itemWidth", label: t("工作項目與 Wiki 的寬度"), hint: t("在 oMarker 裡看工作項目、Wiki 頁面時的內容寬度；頁面上方的「內容寬度」按鈕也能切換") },
       {
         key: "imageScale",
@@ -305,6 +329,11 @@ const LAYOUT_GROUPS: Group[] = [
         hint: t("截圖照哪個螢幕的縮放比例顯示成截圖當時的大小。同事在 100% 的螢幕截的圖太小時，改成「依目前的螢幕」"),
         desktopOnly: true,
       },
+    ],
+  },
+  {
+    title: t("視窗與工具列"),
+    fields: [
       {
         key: "tabStyle",
         label: t("分頁樣式"),
@@ -330,7 +359,7 @@ const LAYOUT_GROUPS: Group[] = [
 /** 指令的名稱（說明文字提到指令時用）：建立設定對話框時從指令中心取，指令改名時跟著變。 */
 let commandTitle = (id: string): string => id;
 
-/** 「編輯」頁。 */
+/** 「編輯與輸入」頁（另外還有自動存檔）。 */
 const EDIT_GROUPS: Group[] = [
   {
     title: t("新文件"),
@@ -361,38 +390,32 @@ const EDIT_GROUPS: Group[] = [
       { key: "imageCompress", label: t("壓縮貼上的大圖片"), hint: t("超過 2000 像素的圖片自動縮小，大照片改存成 JPEG") },
     ],
   },
-  // 每日筆記存在開啟的資料夾裡：只有桌面版。
-  ...(desktop
-    ? [
-        {
-          title: t("每日筆記"),
-          fields: [
-            {
-              key: "dailyFolder" as const,
-              label: t("放在哪個資料夾"),
-              hint: t("開啟的資料夾裡的子資料夾，例如「每日筆記」或「筆記/每日」；留空就放在最上層。檔名是日期，例如 2026-11-02.md"),
-            },
-            {
-              key: "dailyTemplate" as const,
-              label: t("範本"),
-              // 提到的指令名稱從指令中心取（開設定時才算），指令改名時跟著變。
-              get hint() {
-                return t("建立今天的筆記時用的範本；自訂範本可以用「☰」→「{menu}」→「{command}」新增。範本裡單獨一行寫 {name}，會換成指派給你、還沒結束的工作項目（待辦清單）", {
-                  menu: t("編輯與工具"),
-                  command: commandTitle("save-as-template"),
-                  name: WORK_ITEMS_VAR,
-                });
-              },
-            },
-            {
-              key: "focusLogStyle" as const,
-              label: t("專注紀錄的樣式"),
-              hint: t("專注在一個工作項目、結束時寫進今天筆記的「專注紀錄」段落要怎麼排：表格、時間軸、勾選清單、依工作項目彙總、提示框或精簡；每次結束會依這個樣式重排整段"),
-            },
-          ],
-        },
-      ]
-    : []),
+];
+
+/** 「每日筆記」頁（存在開啟的資料夾裡：只有桌面版）。 */
+const DAILY_FIELDS: Field[] = [
+  {
+    key: "dailyFolder",
+    label: t("放在哪個資料夾"),
+    hint: t("開啟的資料夾裡的子資料夾，例如「每日筆記」或「筆記/每日」；留空就放在最上層。檔名是日期，例如 2026-11-02.md"),
+  },
+  {
+    key: "dailyTemplate",
+    label: t("範本"),
+    // 提到的指令名稱從指令中心取（開設定時才算），指令改名時跟著變。
+    get hint() {
+      return t("建立今天的筆記時用的範本；自訂範本可以用「☰」→「{menu}」→「{command}」新增。範本裡單獨一行寫 {name}，會換成指派給你、還沒結束的工作項目（待辦清單）", {
+        menu: t("編輯與工具"),
+        command: commandTitle("save-as-template"),
+        name: WORK_ITEMS_VAR,
+      });
+    },
+  },
+  {
+    key: "focusLogStyle",
+    label: t("專注紀錄的樣式"),
+    hint: t("專注在一個工作項目、結束時寫進今天筆記的「專注紀錄」段落要怎麼排：表格、時間軸、勾選清單、依工作項目彙總、提示框或精簡；每次結束會依這個樣式重排整段"),
+  },
 ];
 
 /**
@@ -414,6 +437,12 @@ export class SettingsDialog {
   #filter: (query: string) => void = () => {};
   /** 每一頁的舊名稱（見 #section）。 */
   #aliases = new Map<HTMLElement, string[]>();
+  /** 併進別頁的舊分類名稱 → 那一頁裡的小標題（`open()` 會捲到那裡）。 */
+  #anchors = new Map<string, HTMLElement>();
+  /** 「連線與 AI」的服務卡片（只有一個服務時沒有這一頁）。 */
+  #cards: ServiceCards | null = null;
+  /** 顯示某一頁（卡片的「設定…」、頁面上方的「‹ 連線與 AI」）。 */
+  #show: (section: HTMLElement) => void = () => {};
 
   constructor(
     store: SettingsStore,
@@ -500,26 +529,50 @@ export class SettingsDialog {
       this.#sync();
       toast(t("已恢復預設值"), { tone: "success" });
     });
-    const general = this.#section(t("一般"), "settings", t("語言與存檔"));
-    general.append(
-      ...this.#group(t("介面"), [langRow]),
-      ...this.#group(t("存檔"), this.#rows([{ key: "autoSave", label: t("自動存檔"), hint: t("已經存過的檔案，停止打字後自動存回磁碟") }])),
-      // 整合功能：關掉的功能不顯示，原生端也拒絕它的指令。切換後重新載入介面（見 main.ts）。
-      ...(desktop
-        ? this.#group(
-            t("整合功能"),
-            this.#rows([
-              { key: "gitEnabled", label: t("Git 與 GitHub"), hint: t("關掉後不顯示，也不能使用；切換後會重新載入介面") },
-              { key: "adoEnabled", label: "Azure DevOps", hint: t("工作項目、Wiki 與儲存庫") },
-              { key: "remoteEnabled", label: t("遠端資料夾（WebDAV、SSH）") },
-            ]),
-          )
-        : []),
-      // 常駐與背景檢查（桌面版）：關閉視窗後仍在系統匣檢查工作項目與新版本（app/background-checks.ts）。
-      ...(desktop
-        ? this.#group(
-            t("背景執行"),
-            this.#rows([
+    // 分類分成四組，左邊各有一個小標題（見 #buildNav）：同一件事放在同一頁。
+    const DOC = t("文件");
+    const UI = t("介面");
+    const SERVICE = t("服務");
+    const SYSTEM = t("系統");
+    const add = (section: HTMLElement, group: string, sub = false): HTMLElement => {
+      section.dataset.navGroup = group;
+      if (sub) section.dataset.sub = "1";
+      body.append(section);
+      return section;
+    };
+
+    // ── 文件 ──
+    const edit = add(this.#section(t("編輯與輸入"), "pen-line", t("打字、貼上與存檔時 oMarker 幫你做的事"), [t("編輯")]), DOC);
+    for (const g of EDIT_GROUPS) edit.append(...this.#group(g.title, this.#rows(g.fields)));
+    edit.append(...this.#group(t("存檔"), this.#rows([{ key: "autoSave", label: t("自動存檔"), hint: t("已經存過的檔案，停止打字後自動存回磁碟") }])));
+
+    const preview = add(this.#section(t("預覽與圖表"), "eye", t("數學公式、流程圖與 Office 檔案怎麼顯示")), DOC);
+    for (const g of PREVIEW_GROUPS) preview.append(...this.#group(g.title, this.#rows(g.fields)));
+
+    // 每日筆記存在開啟的資料夾裡：只有桌面版。
+    if (desktop) add(this.#section(t("每日筆記"), "calendar", t("今天的筆記放在哪裡、用哪個範本，以及專注紀錄怎麼排")), DOC).append(...this.#group(undefined, this.#rows(DAILY_FIELDS)));
+
+    // ── 介面 ──
+    const look = add(this.#section(t("外觀"), "palette", t("配色、明暗與字型")), UI);
+    look.append(...this.#paletteGroup(lookHooks, d));
+    for (const g of LOOK_GROUPS) look.append(...this.#group(g.title, this.#rows(g.fields)));
+
+    const layoutPage = add(this.#section(t("版面"), "layout-panel-left", t("介面大小、分頁樣式、行距與左側圖示列")), UI);
+    for (const g of LAYOUT_GROUPS) layoutPage.append(...this.#group(g.title, this.#rows(g.fields)));
+    if (activityHooks) layoutPage.append(...this.#activityGroup(activityHooks));
+
+    // 語言與啟動：以前的「一般」只留下語言與背景執行；「檔案類型」（檔案總管按兩下用 oMarker 開啟哪些副檔名）也併進來。
+    const startup = add(
+      this.#section(desktop ? t("語言與啟動") : t("語言"), "languages", desktop ? t("介面語言、背景執行，以及哪些檔案用 oMarker 開啟") : undefined, [t("一般")]),
+      UI,
+    );
+    startup.append(...this.#group(desktop ? t("語言") : undefined, [langRow]));
+    // 常駐與背景檢查（桌面版）：關閉視窗後仍在系統匣檢查工作項目與新版本（app/background-checks.ts）。
+    if (desktop) {
+      startup.append(
+        ...this.#group(
+          t("背景執行"),
+          this.#rows([
               {
                 key: "closeToTray",
                 label: t("關閉視窗時縮到系統匣"),
@@ -530,77 +583,180 @@ export class SettingsDialog {
                 label: t("開機時自動啟動"),
                 hint: t("登入 Windows 時自動開啟 oMarker，縮在右下角的系統匣，在背景檢查工作項目；也可以在工作管理員的「啟動應用程式」停用"),
               },
-              { key: "backgroundCheck", label: t("背景檢查間隔"), hint: t("多久檢查一次你的工作項目（新指派、有更新、到期提醒）；oMarker 的新版本另外在「關於 → 更新」設定") },
+              { key: "backgroundCheck", label: t("背景檢查間隔"), hint: t("多久檢查一次你的工作項目（新指派、有更新、到期提醒）；oMarker 的新版本另外在「更新與關於」設定") },
             ]),
-          )
-        : []),
-      ...this.#group(t("重設"), [
-        this.#row("reset", t("所有設定"), t("恢復成預設值；明暗、配色與版面配置不受影響"), () => reset),
-        ...(desktop && activityHooks?.run
-          ? [
-              this.#row("clear-local-data", t("這台電腦上的資料"), t("看過的工作項目與 Wiki 頁面、同事資料、下載的附件、助理的對話；電腦要歸還或轉給別人前請先清除"), () => {
-                const b = document.createElement("button");
-                b.type = "button";
-                b.className = "btn";
-                b.append(icon("trash"), t("清除…"));
-                b.addEventListener("click", () => activityHooks.run!("clear-local-data"));
-                return b;
-              }),
-            ]
-          : []),
-      ]),
-    );
-    body.append(general);
-
-    // 檔案類型：檔案總管按兩下用 oMarker 開啟哪些副檔名（Windows）。
-    if (fileTypes) {
-      const page = this.#section(t("檔案類型"), "file-type", fileTypes.desc, [t("預設開啟"), t("預設應用程式")]);
-      page.append(...fileTypes.content);
-      body.append(page);
+        ),
+      );
     }
-    const look = this.#section(t("外觀"), "palette", t("配色、明暗、字型與文件內容的顯示方式"));
-    look.append(...this.#paletteGroup(lookHooks, d));
-    for (const g of LOOK_GROUPS) look.append(...this.#group(g.title, this.#rows(g.fields)));
-    body.append(look);
+    if (fileTypes) {
+      const [title, card] = this.#group(t("檔案類型"), fileTypes.content);
+      const hint = Object.assign(document.createElement("p"), { className: "settings-group-hint", textContent: fileTypes.desc });
+      startup.append(title, hint, card);
+      // 用舊的分類名稱開啟時（`open("檔案類型")`）捲到這一組。
+      for (const name of [t("檔案類型"), t("預設開啟"), t("預設應用程式")]) this.#anchors.set(name, title);
+    }
 
-    const layoutPage = this.#section(t("版面"), "layout-panel-left", t("介面大小、分頁樣式、行距與左側圖示列"));
-    for (const g of LAYOUT_GROUPS) layoutPage.append(...this.#group(g.title, this.#rows(g.fields)));
-    if (activityHooks) layoutPage.append(...this.#activityGroup(activityHooks));
-    body.append(layoutPage);
+    // ── 服務：連線與 AI ──（各自一頁，從「連線與 AI」的卡片進去；手機版面直接列在分類清單裡）
+    const services: Service[] = [];
+    const LINKS = t("連線");
+    const state = (key: "gitEnabled" | "adoEnabled" | "remoteEnabled" | "aiEnabled" | "claudeApiEnabled" | "localModelEnabled") => () => store.value[key];
+    const onOff = (key: Parameters<typeof state>[0]) => (): ServiceStatus => (store.value[key] ? { text: t("已啟用"), tone: "on" } : { text: t("關閉"), tone: "off" });
+    // 整合功能的開關放在自己那一頁的最上面：關掉的功能不顯示，原生端也拒絕它的指令。切換後重新載入介面（見 main.ts）。
+    const enable = (section: HTMLElement, key: "gitEnabled" | "adoEnabled" | "remoteEnabled", label: string, hint: string) => {
+      const [card] = this.#group(undefined, this.#rows([{ key, label, hint }]));
+      (section.querySelector(".settings-desc") ?? section.querySelector("h3"))!.after(card);
+    };
+    // 下載、上傳儲存庫與顯示工作項目是一次性的動作，在 ⋯ 選單、指令面板與 Git 面板：設定裡只放帳號與選項。
+    const gitPage = github ? this.#gitPage(github) : null;
+    const adoPage = ado ? this.#adoPage(ado) : null;
+    if (desktop) {
+      // 功能關掉時沒有那一頁的內容，還是留一頁放開關，才開得回來。
+      const git = add(gitPage?.section ?? this.#section(t("Git 與 GitHub"), "git-branch", t("自動同步與 GitHub 帳號"), ["Git", "GitHub"]), SERVICE, true);
+      enable(git, "gitEnabled", t("使用 Git 與 GitHub"), t("關掉後不顯示，也不能使用；切換後會重新載入介面"));
+      services.push({
+        section: git,
+        group: LINKS,
+        desc: t("同步資料夾、看改了哪些地方；Git 已經內建"),
+        toggle: this.#cardSwitch("gitEnabled"),
+        enabled: state("gitEnabled"),
+        status: () => {
+          if (!store.value.gitEnabled) return { text: t("關閉"), tone: "off" };
+          const a = github?.account();
+          return a ? { text: t("已登入 {name}", { name: a.login }), tone: "on" } : { text: t("還沒登入"), tone: "off" };
+        },
+      });
+      const adoSection = add(adoPage?.section ?? this.#section("Azure DevOps", "briefcase-business", t("公司自架的 Azure DevOps／TFS 或雲端版")), SERVICE, true);
+      enable(adoSection, "adoEnabled", t("使用 Azure DevOps"), t("工作項目、Wiki 與儲存庫；關掉後不顯示，也不能使用，切換後會重新載入介面"));
+      services.push({
+        section: adoSection,
+        group: LINKS,
+        desc: t("工作項目、Wiki 與儲存庫"),
+        toggle: this.#cardSwitch("adoEnabled"),
+        enabled: state("adoEnabled"),
+        status: () => {
+          if (!store.value.adoEnabled) return { text: t("關閉"), tone: "off" };
+          const a = ado?.account();
+          if (!a) return { text: t("還沒連線"), tone: "off" };
+          // 權杖快到期（或已經到期）最要緊：直接顯示在卡片上。
+          const days = patDaysLeft(ado!.patExpiry(), new Date());
+          if (days !== null && days <= PAT_LEAD) return { text: patLabel(days), tone: "warn" };
+          return { text: t("已連線 {name}", { name: hostOf(a.url) }), tone: "on" };
+        },
+      });
+      const remote = add(this.#section(t("遠端資料夾"), "cloud", t("直接開啟、編輯 WebDAV 或 SSH 伺服器上的資料夾")), SERVICE, true);
+      enable(remote, "remoteEnabled", t("使用遠端資料夾"), t("關掉後不顯示，也不能使用；切換後會重新載入介面"));
+      // 連線是一次性的動作：這裡的按鈕和指令面板的指令做同一件事（關掉功能時不能按）。
+      const connect = (id: string, command: string, label: string, hint: string) =>
+        this.#row(id, label, hint, () => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "btn";
+          b.dataset.needs = "remoteEnabled";
+          b.append(icon("plug"), t("連線…"));
+          b.addEventListener("click", () => {
+            d.close();
+            activityHooks?.run?.(command);
+          });
+          return b;
+        });
+      if (activityHooks?.run) {
+        remote.append(
+          ...this.#group(t("連線"), [
+            connect("remote-webdav", "connect-webdav", "WebDAV", t("Nextcloud、NAS 這類支援 WebDAV 的伺服器")),
+            connect("remote-ssh", "connect-ssh", "SSH", t("用 SSH 連到 Linux 主機上的資料夾")),
+          ]),
+        );
+      }
+      services.push({ section: remote, group: LINKS, desc: t("WebDAV、SSH"), toggle: this.#cardSwitch("remoteEnabled"), enabled: state("remoteEnabled"), status: onOff("remoteEnabled") });
+    } else {
+      if (gitPage) add(gitPage.section, SERVICE, true);
+      if (adoPage) add(adoPage.section, SERVICE, true);
+    }
+    this.#refreshGit = () => {
+      gitPage?.refresh();
+      adoPage?.refresh();
+      this.#cards?.refresh();
+      this.#hideEmptyGroups();
+    };
 
-    const edit = this.#section(t("編輯"), "pen-line", t("輸入輔助與貼上"));
-    for (const g of EDIT_GROUPS) edit.append(...this.#group(g.title, this.#rows(g.fields)));
-    body.append(edit);
-
-    body.append(this.#aiSection());
+    const full = !!this.#ai && !this.#ai.assistantOnly;
+    const aiPage = add(this.#aiSection(), SERVICE, true);
+    services.push({
+      section: aiPage,
+      group: "AI",
+      desc: full ? t("在終端機用你自己登入的 Claude Code、Codex") : t("把內容傳給 ChatGPT"),
+      ...(full ? { toggle: this.#cardSwitch("aiEnabled"), enabled: state("aiEnabled"), status: onOff("aiEnabled") } : {}),
+    });
     // Claude API 助理自成一頁：和上面的 AI 協作（Claude Code、Codex）是不同的開關，只在私人電腦使用。
     const assistant = this.#ai?.assistant?.();
     if (assistant) {
-      const page = this.#section(t("Claude API 助理"), "message-square", assistant.desc, ["Claude API"]);
+      const page = add(this.#section(t("Claude API 助理"), "message-square", assistant.desc, ["Claude API"]), SERVICE, true);
       page.append(...assistant.content);
-      body.append(page);
+      services.push({
+        section: page,
+        group: "AI",
+        desc: t("用你自己的 API 金鑰；只在私人電腦使用"),
+        toggle: this.#cardSwitch("claudeApiEnabled"),
+        enabled: state("claudeApiEnabled"),
+        status: onOff("claudeApiEnabled"),
+      });
     }
     // 地端模型也自成一頁：公司內部的模型伺服器，和 Claude API 助理分開開關。
     const local = this.#ai?.localModel?.();
     if (local) {
-      const page = this.#section(t("地端模型"), "server", local.desc);
+      const page = add(this.#section(t("地端模型"), "server", local.desc), SERVICE, true);
       page.append(...local.content);
-      body.append(page);
+      services.push({
+        section: page,
+        group: "AI",
+        desc: t("公司內部的模型伺服器"),
+        toggle: this.#cardSwitch("localModelEnabled"),
+        enabled: state("localModelEnabled"),
+        status: onOff("localModelEnabled"),
+      });
     }
-    // 下載、上傳儲存庫與顯示工作項目是一次性的動作，在 ⋯ 選單、指令面板與 Git 面板：設定裡只放帳號與選項。
-    const gitPage = github ? this.#gitPage(github) : null;
-    const adoPage = ado ? this.#adoPage(ado) : null;
-    if (gitPage) body.append(gitPage.section);
-    if (adoPage) body.append(adoPage.section);
-    this.#refreshGit = () => {
-      gitPage?.refresh();
-      adoPage?.refresh();
-      this.#hideEmptyGroups();
-    };
+    // 兩個以上的服務才需要總覽；只有一個時（網頁版）那一頁直接列在左邊。
+    if (services.length > 1) {
+      const hub = this.#section(t("連線與 AI"), "plug", t("要用的打開，不用的關掉；關掉的功能不會出現在選單裡"));
+      hub.dataset.navGroup = SERVICE;
+      hub.dataset.hub = "1";
+      // 手機版面不放總覽：各個服務直接列在分類清單裡。
+      hub.classList.add("phone-hide");
+      this.#cards = serviceCards(services, (section) => this.#show(section));
+      hub.append(...this.#cards.content);
+      services[0].section.before(hub);
+      for (const s of services) {
+        const up = document.createElement("button");
+        up.type = "button";
+        up.className = "settings-up";
+        up.append(icon("chevron-left"), t("連線與 AI"));
+        up.addEventListener("click", () => this.#show(hub));
+        s.section.prepend(up);
+      }
+    } else for (const s of services) delete s.section.dataset.sub;
     this.#refreshGit();
     d.addEventListener("toggle", () => this.#refreshGit());
 
-    body.append(this.#aboutSection(update, about, d));
+    // ── 系統 ──
+    const privacy = add(this.#section(t("隱私與安全"), "shield-check", t("從外面進來的內容怎麼處理，以及留在這台電腦上的資料")), SYSTEM);
+    for (const g of PRIVACY_GROUPS) privacy.append(...this.#group(g.title, this.#rows(g.fields)));
+    if (desktop && activityHooks?.run) {
+      privacy.append(
+        ...this.#group(t("這台電腦上的資料"), [
+          this.#row("clear-local-data", t("這台電腦上的資料"), t("看過的工作項目與 Wiki 頁面、同事資料、下載的附件、助理的對話；電腦要歸還或轉給別人前請先清除"), () => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "btn";
+            b.append(icon("trash"), t("清除…"));
+            b.addEventListener("click", () => activityHooks.run!("clear-local-data"));
+            return b;
+          }),
+        ]),
+      );
+    }
+
+    const aboutPage = add(this.#aboutSection(update, about, d), SYSTEM);
+    aboutPage.append(...this.#group(t("重設"), [this.#row("reset", t("所有設定"), t("恢復成預設值；明暗、配色與版面配置不受影響"), () => reset)]));
     const { tabs, sections } = this.#buildNav(nav, body);
     this.#phone = new PhoneSettings({ dialog: d, title: h, back, search, tabs, sections, shown });
 
@@ -633,17 +789,20 @@ export class SettingsDialog {
         const section = this.#dialog.querySelector<HTMLElement>(`#${b.getAttribute("aria-controls")}`);
         return [b.querySelector(".settings-tab-name")?.textContent ?? "", ...(section ? (this.#aliases.get(section) ?? []) : [])].some((n) => names.includes(n));
       });
-      if (tab) {
-        tab.click();
-        // 焦點跟著移到這個分類（不然焦點框還留在原本的「一般」上，看起來像選了兩個）。
-        tab.focus();
-      }
+      // 併進別頁的舊分類（例如「檔案類型」）：開那一頁，捲到那一組。
+      const anchor = names.map((n) => this.#anchors.get(n)).find(Boolean);
+      const section = anchor?.closest<HTMLElement>("section") ?? (tab ? this.#dialog.querySelector<HTMLElement>(`#${tab.getAttribute("aria-controls")}`) : null);
+      // 焦點跟著移到這個分類（不然焦點框還留在原本的分類上，看起來像選了兩個）。
+      if (section) this.#show(section);
+      anchor?.scrollIntoView?.({ block: "start" });
     }
   }
 
   /** 每個 section 成為左邊的一個分類；方向鍵上下切換。 */
   #buildNav(nav: HTMLElement, body: HTMLElement): { tabs: HTMLButtonElement[]; sections: HTMLElement[] } {
     const sections = [...body.querySelectorAll<HTMLElement>(":scope > section")];
+    const hub = sections.findIndex((s) => s.dataset.hub);
+    const visible = (el: HTMLElement | undefined): boolean => !!el && el.getClientRects().length > 0;
     const tabs = sections.map((section, i) => {
       const id = `settings-page-${i}`;
       section.id = id;
@@ -659,6 +818,8 @@ export class SettingsDialog {
       name.textContent = section.querySelector("h3")?.textContent ?? "";
       tab.append(icon(section.dataset.icon ?? "settings"), name);
       if (section.classList.contains("phone-hide")) tab.classList.add("phone-hide");
+      // 服務各自的頁從「連線與 AI」的卡片進去：左邊不列（手機版面的分類清單才列，見 styles.css）。
+      if (section.dataset.sub) tab.classList.add("settings-subtab");
       tab.addEventListener("click", () => {
         show(i);
         this.#phone?.entered();
@@ -673,6 +834,10 @@ export class SettingsDialog {
         t.tabIndex = j === i ? 0 : -1;
       });
       sections.forEach((s, j) => s.toggleAttribute("data-current", j === i));
+      // 在某個服務的頁時，左邊標在「連線與 AI」上。
+      if (hub >= 0) tabs[hub].classList.toggle("has-current", !!sections[i]?.dataset.sub);
+      // 回到總覽時重畫卡片（在服務的頁改了帳號、權杖到期日）。
+      if (i === hub) this.#cards?.refresh();
       // 分類排成一列（窄視窗、手機）可以左右捲：選到的那個捲進畫面裡。
       tabs[i]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     };
@@ -683,14 +848,38 @@ export class SettingsDialog {
       select(i);
       body.scrollTop = 0;
     };
+    this.#show = (section) => {
+      const i = sections.indexOf(section);
+      if (i < 0) return;
+      show(i);
+      this.#phone?.entered();
+      (visible(tabs[i]) ? tabs[i] : tabs[hub])?.focus();
+    };
     nav.addEventListener("keydown", (e) => {
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
       e.preventDefault();
-      const next = (this.#page + (e.key === "ArrowDown" ? 1 : -1) + tabs.length) % tabs.length;
+      // 只在左邊看得到的分類之間移動（服務各自的頁不在左邊）；目前在服務的頁時從「連線與 AI」算起。
+      const list = tabs.map((_, i) => i).filter((i) => visible(tabs[i]));
+      const at = list.indexOf(visible(tabs[this.#page]) ? this.#page : hub);
+      const next = list[(at + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length];
+      if (next === undefined) return;
       show(next);
       tabs[next].focus();
     });
-    nav.append(...tabs);
+    // 分類分組：每一組第一個分類的上面放小標題。
+    let group = "";
+    for (const [i, tab] of tabs.entries()) {
+      const g = sections[i].dataset.navGroup ?? "";
+      if (g && g !== group) {
+        const h = document.createElement("div");
+        h.className = "settings-nav-heading";
+        h.role = "presentation";
+        h.textContent = g;
+        nav.append(h);
+      }
+      group = g;
+      nav.append(tab);
+    }
     show(0);
     // 搜尋不到任何設定時的說明（不然右邊一片空白）。
     const none = Object.assign(document.createElement("p"), { className: "settings-none", hidden: true });
@@ -903,7 +1092,7 @@ export class SettingsDialog {
   /** 一個分類頁：標題、一句說明，左邊的分類列會用 `iconName` 的圖示。 */
   /** 「關於」頁：版本與更新、說明文件、原始碼與問題回報、授權。 */
   #aboutSection(update: UpdateHooks | null, about: AboutHooks | null, d: HTMLDialogElement): HTMLElement {
-    const section = this.#section(t("關於"), "info");
+    const section = this.#section(t("更新與關於"), "info", undefined, [t("關於")]);
     const hero = document.createElement("div");
     hero.className = "settings-about";
     const logo = document.createElement("img");
@@ -1336,6 +1525,17 @@ export class SettingsDialog {
     h.className = "settings-group-title";
     h.textContent = title;
     return [h, card];
+  }
+
+  /** 「連線與 AI」卡片上的開關：和那一頁最上面的開關是同一個設定（`#sync` 一起更新）。 */
+  #cardSwitch(key: keyof Settings): HTMLInputElement {
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.role = "switch";
+    input.className = "switch";
+    input.dataset.cardKey = key;
+    input.addEventListener("change", () => this.#store.update({ [key]: input.checked }));
+    return input;
   }
 
   #rows(fields: Field[]): HTMLElement[] {
@@ -1970,6 +2170,9 @@ export class SettingsDialog {
       } else el.value = String(value);
       if (AI_DEPENDENT.includes(el.dataset.key as keyof Settings)) el.disabled = !v.aiEnabled;
     }
+    for (const el of this.#dialog.querySelectorAll<HTMLInputElement>("[data-card-key]")) el.checked = v[el.dataset.cardKey as keyof Settings] as boolean;
+    this.#cards?.refresh();
+    for (const el of this.#dialog.querySelectorAll<HTMLButtonElement>("[data-needs]")) el.disabled = !v[el.dataset.needs as keyof Settings];
     // 選的範本被刪掉了：用的是內建的範本。
     if (daily && daily.selectedIndex < 0) daily.value = "";
     const customFont = this.#dialog.querySelector('[data-key="docFontCustom"]')?.closest<HTMLElement>(".settings-row");
@@ -1980,6 +2183,15 @@ export class SettingsDialog {
     // 正在輸入時不要重畫，避免游標跳走。
     if (!this.#actions?.contains(document.activeElement)) this.#renderActions();
     this.#hideEmptyGroups();
+  }
+}
+
+/** 網址的主機名稱（卡片上只顯示這一段）。 */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host || url;
+  } catch {
+    return url;
   }
 }
 

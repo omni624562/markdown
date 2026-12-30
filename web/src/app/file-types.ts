@@ -202,7 +202,7 @@ function showBar(): void {
   yes.id = "file-type-bar-yes";
   const no = button(t("不用了"), "", () => {
     closeBar();
-    announce(t("之後可以到設定的「檔案類型」改"));
+    announce(t("之後可以到設定的「語言與啟動」改"));
   });
   no.id = "file-type-bar-no";
   bar.append(icon("file-type"), el("span", "file-type-bar-text", t(".md 檔在檔案總管按兩下還不是用 oMarker 開啟")), yes, no);

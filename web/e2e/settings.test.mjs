@@ -4,10 +4,10 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { open, runCommand } from "./helpers.mjs";
+import { open, runCommand, settingsService } from "./helpers.mjs";
 
 /** 左邊分類的名稱。 */
-const tabNames = (page) => page.locator("dialog[open] [role=tab]").allTextContents();
+const tabNames = (page) => page.locator("dialog[open] [role=tab]:visible").allTextContents();
 
 /** 目前這一頁看得到的選項名稱。 */
 const visibleLabels = (page) =>
@@ -24,7 +24,7 @@ async function desktopCommand(page, query) {
   await page.keyboard.press("Enter");
 }
 
-test("設定：外觀只放配色、字型與文件內容，分頁樣式與左側圖示列在「版面」；搜尋找得到搬過去的選項", async () => {
+test("設定：外觀只放配色與字型，公式與圖表在「預覽與圖表」，分頁樣式與左側圖示列在「版面」；搜尋找得到搬過去的選項", async () => {
   const { page, context, errors } = await open();
   await runCommand(page, "設定");
   // 設定對話框第一次打開時才載入：等它出現。
@@ -34,8 +34,14 @@ test("設定：外觀只放配色、字型與文件內容，分頁樣式與左�
 
   await page.click("dialog[open] [role=tab]:has-text('外觀')");
   const look = await visibleLabels(page);
-  for (const label of ["配色風格", "明暗", "內文字型", "顯示數學公式"]) assert.ok(look.includes(label), `外觀少了「${label}」：${look}`);
-  for (const label of ["分頁樣式", "行距", "圖示與順序"]) assert.ok(!look.includes(label), `外觀不該有「${label}」`);
+  for (const label of ["配色風格", "明暗", "內文字型"]) assert.ok(look.includes(label), `外觀少了「${label}」：${look}`);
+  for (const label of ["分頁樣式", "行距", "圖示與順序", "顯示數學公式", "封鎖遠端圖片"]) assert.ok(!look.includes(label), `外觀不該有「${label}」`);
+
+  await page.click("dialog[open] [role=tab]:has-text('預覽與圖表')");
+  assert.ok((await visibleLabels(page)).includes("顯示數學公式"));
+  // 安全相關的選項不再藏在「外觀」裡。
+  await page.click("dialog[open] [role=tab]:has-text('隱私與安全')");
+  assert.ok((await visibleLabels(page)).includes("封鎖遠端圖片"));
 
   await page.click("dialog[open] [role=tab]:has-text('版面')");
   const layout = await visibleLabels(page);
@@ -59,13 +65,12 @@ test("設定（桌面版）：Git 與 GitHub 同一頁、Azure DevOps 一行排�
   await desktopCommand(page, "設定");
   await page.locator("dialog[open].settings").waitFor();
   const names = await tabNames(page);
-  assert.ok(names.includes("Git 與 GitHub"), names.join("、"));
-  assert.ok(!names.includes("Git") && !names.includes("GitHub"), names.join("、"));
-  assert.ok(names.includes("Azure DevOps"), names.join("、"));
+  // 服務各自的頁從「連線與 AI」的卡片進去，左邊只列「連線與 AI」。
+  assert.ok(names.includes("連線與 AI") && !names.includes("Git 與 GitHub") && !names.includes("Azure DevOps"), names.join("、"));
 
   // 每個分類名稱都排在一行（「Azure DevOps／TFS」以前會折成兩行）。
   const lines = await page.$$eval("dialog[open] [role=tab]", (tabs) =>
-    tabs.map((b) => {
+    tabs.filter((b) => b.offsetParent).map((b) => {
       const range = document.createRange();
       range.selectNodeContents(b.lastChild);
       return [b.textContent, new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size];
@@ -74,18 +79,18 @@ test("設定（桌面版）：Git 與 GitHub 同一頁、Azure DevOps 一行排�
   assert.deepEqual(lines.filter(([, n]) => n !== 1), [], JSON.stringify(lines));
 
   // 一次性的動作（下載、上傳儲存庫、顯示工作項目）不放在設定裡；帳號的登入還在。
-  await page.click("dialog[open] [role=tab]:has-text('Git 與 GitHub')");
+  await settingsService(page, "Git 與 GitHub");
   const git = await visibleLabels(page);
-  assert.deepEqual(git, ["自動同步", "同步頻率", "比較的方式", "GitHub 帳號"]);
+  assert.deepEqual(git, ["使用 Git 與 GitHub", "自動同步", "同步頻率", "比較的方式", "GitHub 帳號"]);
   assert.ok(await page.locator("#setting-github").isVisible());
   for (const id of ["github-open", "github-publish", "ado-open", "ado-items"]) assert.equal(await page.locator(`#setting-${id}`).count(), 0, id);
 
   // 還沒連線：只有連線的欄位，「工作項目」那一組連小標題一起藏起來，不留一張空卡片。
-  await page.click("dialog[open] [role=tab]:has-text('Azure DevOps')");
-  assert.deepEqual(await visibleLabels(page), ["伺服器網址", "個人存取權杖（PAT）", "權杖到期日", "連線"]);
+  await settingsService(page, "Azure DevOps");
+  assert.deepEqual(await visibleLabels(page), ["使用 Azure DevOps", "伺服器網址", "個人存取權杖（PAT）", "權杖到期日", "連線"]);
   const section = page.locator("dialog[open] section[data-current]");
   assert.equal(await section.locator(".settings-group-title:visible").allTextContents().then((t) => t.join()), "連線");
-  assert.equal(await section.locator(".settings-group:visible").count(), 1);
+  assert.equal(await section.locator(".settings-group:visible").count(), 2, "開關一張、連線一張");
 
   // 關於：版本號只出現一次（在「更新」那一列，旁邊是「檢查更新」）。
   await page.click("dialog[open] [role=tab]:has-text('關於')");
@@ -96,7 +101,9 @@ test("設定（桌面版）：Git 與 GitHub 同一頁、Azure DevOps 一行排�
   // 指令「Azure DevOps：連線設定…」（和工作項目面板的「開啟連線設定」一樣）到 Azure DevOps 頁。
   await page.keyboard.press("Escape");
   await desktopCommand(page, "Azure DevOps：連線設定");
-  await page.locator("dialog[open] [role=tab][aria-selected=true]", { hasText: "Azure DevOps" }).waitFor();
+  await page.locator("dialog[open] section[data-current] h3", { hasText: "Azure DevOps" }).waitFor();
+  // 左邊標在「連線與 AI」上。
+  assert.match(await page.locator("dialog[open] [role=tab].has-current").textContent(), /連線與 AI/);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -110,7 +117,7 @@ test("設定（桌面版）：Azure DevOps 的預設專案與團隊（建立工�
     },
   });
   await desktopCommand(page, "設定");
-  await page.click("dialog[open] [role=tab]:has-text('Azure DevOps')");
+  await settingsService(page, "Azure DevOps");
   const section = page.locator("dialog[open] section[data-current]");
   await section.locator(".settings-group-title", { hasText: "預設專案與團隊" }).waitFor();
   const project = page.locator("#setting-ado-default-project");
@@ -151,7 +158,7 @@ test("設定（桌面版）：存的預設團隊剛好是專案的預設團隊�
     },
   });
   await desktopCommand(page, "設定");
-  await page.click("dialog[open] [role=tab]:has-text('Azure DevOps')");
+  await settingsService(page, "Azure DevOps");
   const team = page.locator("#setting-ado-default-team");
   await page.waitForFunction(() => document.querySelector("#setting-ado-default-team option")?.textContent === "產品團隊（預設）");
   assert.deepEqual(await team.locator("option").allTextContents(), ["產品團隊（預設）", "平台組"]);
@@ -165,7 +172,7 @@ test("設定（桌面版）：在設定連上 Azure DevOps 後，才出現工作
     desktop: { ado_connect: { url: "https://ado.test/c", name: "王小明" } },
   });
   await desktopCommand(page, "設定");
-  await page.click("dialog[open] [role=tab]:has-text('Azure DevOps')");
+  await settingsService(page, "Azure DevOps");
   const section = page.locator("dialog[open] section[data-current]");
   assert.equal(await section.locator(".settings-group-title:visible", { hasText: "工作項目" }).count(), 0);
   await page.fill("#setting-ado-url", "https://ado.test/c");
@@ -187,7 +194,7 @@ test("設定（桌面版）：換 Azure DevOps 伺服器時在系統的確認對
   // 假的原生端回傳 null：使用者選了「否」，原本的連線不變。
   const { page, context, errors } = await open({ desktop: { ado_connect: null } });
   await desktopCommand(page, "設定");
-  await page.click("dialog[open] [role=tab]:has-text('Azure DevOps')");
+  await settingsService(page, "Azure DevOps");
   await page.fill("#setting-ado-url", "https://ado.test/c");
   await page.fill("#setting-ado-pat", "token");
   await page.click("#setting-ado-connect");
@@ -206,7 +213,7 @@ test("設定（桌面版）：在系統的確認對話框拒絕開啟 AI 協作�
     desktop: { save_settings: false, load_settings: [null, JSON.stringify({ aiEnabled: false })] },
   });
   await desktopCommand(page, "設定");
-  await page.click("dialog[open] [role=tab]:has-text('AI 協作')");
+  await settingsService(page, "AI 協作");
   await page.locator("dialog[open] input[data-key=aiEnabled]").click();
   await page.waitForFunction(() =>
     window.__fake.calls.some((c) => c.cmd === "save_settings" && JSON.parse(c.args.json).aiEnabled === true),
@@ -230,13 +237,14 @@ test("設定（手機寬度）：佔滿整個畫面、開關留在右邊不被�
   const box = await dialog.boundingBox();
   assert.ok(box.x <= 1 && box.y <= 1 && box.width >= 411 && box.height >= 914, JSON.stringify(box));
   // 「Git 與 GitHub」的說明很長：開關仍然和名稱同一行，在右邊。
-  const row = page.locator("dialog[open] .settings-row", { has: page.locator("label", { hasText: "Git 與 GitHub" }) });
+  await settingsService(page, "Git 與 GitHub");
+  const row = page.locator("dialog[open] .settings-row", { has: page.locator("label", { hasText: "使用 Git 與 GitHub" }) });
   const label = await row.locator("label").first().boundingBox();
   const sw = await row.locator(".switch").boundingBox();
   assert.ok(sw.y < label.y + label.height, `開關掉到下一行：${JSON.stringify({ label, sw })}`);
   assert.ok(sw.x > box.width / 2, `開關不在右邊：${JSON.stringify(sw)}`);
   // 分類排成一列可以左右捲：點最後一個，它整個在畫面裡。
-  const last = page.locator("dialog[open] [role=tab]").last();
+  const last = page.locator("dialog[open] [role=tab]:visible").last();
   await last.click();
   const tab = await last.boundingBox();
   assert.ok(tab.x >= 0 && tab.x + tab.width <= 412 + 1, JSON.stringify(tab));
@@ -272,6 +280,7 @@ test("設定：「恢復預設值…」先問並列出會清掉的自訂內容�
   const saved = () => page.evaluate(() => window.__fake.calls.filter((c) => c.cmd === "save_settings").map((c) => JSON.parse(c.args.json)));
   const before = (await saved()).length;
   // 這一列的按鈕以列的名稱（「所有設定」）當無障礙名稱，所以用按鈕上的字找。
+  await dialog.locator("[role=tab]", { hasText: "更新與關於" }).click();
   const reset = dialog.locator("button", { hasText: "恢復預設值…" });
   await reset.scrollIntoViewIfNeeded();
   await reset.click();

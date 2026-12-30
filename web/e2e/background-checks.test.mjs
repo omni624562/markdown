@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { calls, open } from "./helpers.mjs";
+import { calls, open, settingsService } from "./helpers.mjs";
 
 const LATEST = { build: 900, version: "9.9.0", commit: "", date: "", notes: "", changes: "", url: "", sha256: "", signature: "" };
 const desktop = {
@@ -89,7 +89,7 @@ test("開著的 Wiki 頁面被別人改了：背景檢查不問、不通知（Wi
   });
   await page.keyboard.press("Control+,");
   await page.locator("dialog[open].settings").waitFor();
-  await page.locator("dialog[open] .settings-nav button, dialog[open] [role=tab]", { hasText: "Azure DevOps" }).first().click();
+  await settingsService(page, "Azure DevOps");
   await page.locator("#setting-adoNotify").waitFor();
   assert.equal(await page.locator("#setting-wikiNotify").count(), 0);
   assert.deepEqual(errors, []);
@@ -100,6 +100,7 @@ test("設定：開機時自動啟動（預設關閉），打開就寫進 Windows
   const { page, context, errors } = await open({ desktop });
   await page.keyboard.press("Control+,");
   await page.locator("dialog[open].settings").waitFor();
+  await page.click("dialog[open] [role=tab]:has-text('語言與啟動')");
   const toggle = page.locator("#setting-launchAtLogin");
   assert.equal(await toggle.isChecked(), false);
   await toggle.click();

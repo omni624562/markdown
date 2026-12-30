@@ -17,13 +17,13 @@ async function command(page, query) {
 const externals = async (page) => (await calls(page)).filter((c) => c.cmd === "open_external").map((c) => c.args.url);
 const issueBody = (url) => decodeURIComponent(url.slice(url.indexOf("body=") + 5));
 
-test("關於：焦點在「關於」、新的標語、回報時帶著版本資訊", async () => {
+test("關於：焦點在「更新與關於」、新的標語、回報時帶著版本資訊", async () => {
   const { page, context, errors } = await open({ desktop: {} });
   await command(page, "關於 oMarker");
   const selected = page.locator("dialog[open] [role=tab][aria-selected=true]");
   await selected.filter({ hasText: "關於" }).waitFor();
-  // 焦點跟著到「關於」，不會留在第一個分類「一般」上（看起來像選了兩個）。
-  assert.equal(await page.evaluate(() => document.activeElement?.textContent), "關於");
+  // 焦點跟著到「更新與關於」，不會留在第一個分類上（看起來像選了兩個）。
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), "更新與關於");
 
   const section = page.locator("dialog[open] section[data-current]");
   assert.equal(await section.locator(".settings-about p").textContent(), "給中文寫作與團隊協作的 Markdown 編輯器：專案、Git、Azure DevOps 與 AI");

@@ -1,6 +1,6 @@
 /**
  * 每日筆記：「今天的筆記」打開開啟的資料夾裡的 `每日筆記/2026-11-02.md`，還沒有就用範本建立並存檔；
- * 「前一天／後一天的筆記」跳到最近一份有寫的筆記。資料夾與範本在設定 → 編輯 → 每日筆記。
+ * 「前一天／後一天的筆記」跳到最近一份有寫的筆記。資料夾與範本在設定 → 每日筆記。
  * 範本裡單獨一行的 `{{工作項目}}` 換成指派給你、還沒結束的工作項目（待辦清單）；連上 Azure DevOps 時內建範本也有這一段。
  */
 import { dailyName, dailyTemplate, dateOfDaily, fillWorkItems, folderSegments, hasWorkItemsVar, neighborNote, withCursor, workItemChecklist } from "../daily-notes.ts";
@@ -42,7 +42,7 @@ async function notesDir(root: string, create: boolean): Promise<string | null> {
   for (const name of parts) {
     const found = named(await desktop!.listDir(dir), name);
     if (found && !found.isDir) {
-      throw new Error(t("「{name}」是檔案，不是資料夾。請到設定 → 編輯 → 每日筆記換一個資料夾。", { name }));
+      throw new Error(t("「{name}」是檔案，不是資料夾。請到設定 → 每日筆記換一個資料夾。", { name }));
     }
     if (found) dir = found.path;
     else if (!create) return null;

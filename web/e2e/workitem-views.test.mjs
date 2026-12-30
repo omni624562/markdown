@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { calls, open } from "./helpers.mjs";
+import { calls, open, settingsService } from "./helpers.mjs";
 
 const item = (id, title) => ({
   id,
@@ -227,7 +227,7 @@ test("設定「正在看的那一組顯示完整名稱」：正在看的變成�
   await page.keyboard.press("Control+Shift+P");
   await page.locator("dialog[open] input").first().fill("設定");
   await page.keyboard.press("Enter");
-  await page.click("dialog[open] [role=tab]:has-text('Azure DevOps')");
+  await settingsService(page, "Azure DevOps");
   const toggle = page.locator("dialog[open] input[data-key=viewShortcutNames]");
   assert.equal(await toggle.isChecked(), false, "預設關閉");
   assert.match(await page.locator("dialog[open] .settings-row:has(input[data-key=viewShortcutNames])").textContent(), /標題列上的篩選捷徑：正在看的那一組顯示完整名稱.*方塊/s);
@@ -258,7 +258,7 @@ test("設定「正在看的那一組顯示完整名稱」：正在看的變成�
   await page.keyboard.press("Control+Shift+P");
   await page.locator("dialog[open] input").first().fill("設定");
   await page.keyboard.press("Enter");
-  await page.click("dialog[open] [role=tab]:has-text('Azure DevOps')");
+  await settingsService(page, "Azure DevOps");
   await toggle.click();
   await page.waitForFunction(() => !document.querySelector("#title-pins .title-view-name")?.getClientRects().length && [...document.querySelectorAll("#title-pins .title-view-name")].every((n) => !n.getClientRects().length));
   assert.deepEqual(await widths(), square);

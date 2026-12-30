@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { open } from "./helpers.mjs";
+import { open, settingsService } from "./helpers.mjs";
 
 const TEAMS = [
   { id: "t0", name: "產品團隊", default: true },
@@ -27,7 +27,7 @@ async function openTeamSelect(height) {
   await page.keyboard.press("Control+Shift+P");
   await page.locator("dialog[open] input").first().fill("設定");
   await page.keyboard.press("Enter");
-  await page.click("dialog[open] [role=tab]:has-text('Azure DevOps')");
+  await settingsService(page, "Azure DevOps");
   const select = page.locator("#setting-ado-default-team");
   await page.waitForFunction(() => document.querySelectorAll("#setting-ado-default-team option").length > 30);
   await select.scrollIntoViewIfNeeded();
