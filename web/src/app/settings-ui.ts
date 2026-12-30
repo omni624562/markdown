@@ -236,19 +236,44 @@ export const settingsDialog = {
 /** 重新載入介面前記下設定開在哪一頁（只留到這個視窗關掉）。 */
 const REOPEN_KEY = "omarker-reopen-settings";
 
-/**
- * 在設定裡開關整合功能（Git、Azure DevOps、遠端資料夾）要重新載入介面：載入後回到設定的同一頁，
- * 不然每切一個開關設定就關掉、回到文件，要再打開設定、再找回那一頁。
- */
-export function reloadKeepingSettings(): void {
-  const open = document.querySelector("dialog.settings[open]");
-  const page = open?.querySelector('.settings-nav [role="tab"][aria-selected="true"]')?.textContent?.trim();
+/** 整合功能的開關和介面載入時不一樣了（要重新載入介面才會套用）。 */
+function featuresChanged(): boolean {
+  const v = app.settings.value;
+  const now = { git: v.gitEnabled, ado: v.adoEnabled, remote: v.remoteEnabled };
+  return !!desktop && (Object.keys(now) as (keyof typeof now)[]).some((k) => now[k] !== app.features[k]);
+}
+
+function reload(page: string | null): void {
   try {
-    if (open) sessionStorage.setItem(REOPEN_KEY, page ?? "");
+    if (page !== null) sessionStorage.setItem(REOPEN_KEY, page);
   } catch {
     // 存不了就照原本的：重新載入後不開設定。
   }
-  location.reload();
+  void app.settings.saved().then(() => location.reload());
+}
+
+let watching = false;
+
+/**
+ * 開關整合功能（Git、Azure DevOps、遠端資料夾）要重新載入介面才會套用。在設定裡切換時不馬上重新載入
+ * （整個視窗會閃一下，設定也會重開）：開關照常切換，等關閉設定時才套用，切回原本的狀態就不用重新載入；
+ * 剛打開的功能要進它那一頁設定時也先套用（那一頁的內容要載入後才有），載入後回到那一頁。
+ * 「連線與 AI」的卡片以外（那個功能自己的頁面、指令）照舊馬上套用。
+ */
+export function featureSwitched(): void {
+  const dialog = document.querySelector<HTMLDialogElement>("dialog.settings[open]");
+  if (!dialog) return featuresChanged() ? reload(null) : undefined;
+  // 在那個功能自己的頁面切換：那一頁的內容跟著開關有或沒有，馬上套用並回到這一頁。
+  const current = dialog.querySelector<HTMLElement>("section[data-current]");
+  if (current && !current.dataset.hub) return reload(current.querySelector("h3")?.textContent?.trim() ?? "");
+  if (watching) return;
+  watching = true;
+  dialog.addEventListener("close", () => featuresChanged() && reload(null));
+  dialog.addEventListener("click", (e) => {
+    if (!(e.target as Element).closest?.(".service-card .service-foot button") || !featuresChanged()) return;
+    // 這時設定已經換到那一頁了（卡片自己的處理先執行）。
+    reload(dialog.querySelector("section[data-current] h3")?.textContent?.trim() ?? "");
+  });
 }
 
 /** 剛才是在設定裡重新載入的：回到那一頁。 */
