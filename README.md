@@ -20,7 +20,7 @@
 
 ## 說明文件
 
-- [圖文使用說明](docs/user-guide.html)（[下載](https://github.com/omni624562/markdown/raw/main/docs/user-guide.html)，單一 HTML 檔，用瀏覽器開）：給新同事的快速上手，含連線、工作項目、Sprint、Wiki、匯出與重新命名專案
+- [圖文使用說明](https://omni624562.github.io/markdown/user-guide.html)（直接在瀏覽器看；原始檔在 [docs/user-guide.html](docs/user-guide.html)，單一 HTML 檔）：給新同事的快速上手，含連線、工作項目、Sprint、Wiki、匯出與重新命名專案
 - [功能與快速鍵](docs/features.md)：寫作、整理筆記、檔案與存檔、匯出、介面與設定
 - [桌面版](docs/desktop.md)：專案、Git、Azure DevOps、遠端資料夾、AI 協作、Claude API 助理、COMET
 - [更新紀錄](CHANGELOG.md)
