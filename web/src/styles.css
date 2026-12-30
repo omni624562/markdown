@@ -1955,11 +1955,21 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 }
 .settings-row select:hover, .settings-row input[type="number"]:hover, .settings-row .font-input:hover { border-color: var(--subtle); }
 .settings-row select:focus-visible, .settings-row input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.settings-row input[type="number"] { width: 84px; min-width: 0; padding: 0 8px 0 12px; background-image: none; cursor: text; }
-.settings-row .font-input { width: 200px; min-width: 0; padding: 0 12px; background-image: none; cursor: text; }
-.settings-row .ado-input { width: 260px; }
+.settings-row input[type="number"] { min-width: 0; padding: 0 8px 0 12px; background-image: none; cursor: text; }
+.settings-row .font-input { min-width: 0; padding: 0 12px; background-image: none; cursor: text; }
+/*
+ * 右邊的欄位（下拉選單、文字、數字）一樣寬，左右兩邊各對齊成一條線：以前寬度跟著內容，
+ * 每一列的左邊都不在同一個位置。選項太長時截斷加「…」，打開選單看得到完整的。
+ */
+.settings { --settings-control: 240px; }
+.settings-row select, .settings-row input[type="number"], .settings-row .font-input, .settings-row .ado-input, .settings-row .local-model-text {
+  box-sizing: border-box;
+  width: var(--settings-control);
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
 /* 權杖的欄位和網址一樣寬，「建立權杖」接在下面靠右，不擠到左邊的說明。 */
-.ado-pat-box { width: 260px; }
+.ado-pat-box { width: var(--settings-control); }
 .ado-pat-box .btn[aria-disabled="true"] { opacity: 0.5; }
 .settings-row .btn { height: 32px; border-color: var(--border-strong); white-space: nowrap; }
 .btn.btn-small { min-height: 30px; padding: 0 12px; font-size: 13px; }
@@ -1976,6 +1986,8 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
   .settings-body { padding: 18px 16px 24px; }
   /* 分類排成一列時不放小標題。 */
   .settings-nav-heading { display: none; }
+  /* 窄視窗：欄位照內容的寬度（固定寬度會擠掉說明）。 */
+  .settings { --settings-control: auto; }
   .settings-row { flex-wrap: wrap; }
   /* 開關固定在右邊，說明文字自己換行（不要被擠到開關下面）。 */
   .settings-row:has(> .switch:last-child) { flex-wrap: nowrap; gap: 14px; }
@@ -5833,13 +5845,13 @@ img.capture-size { width: min(var(--pixels) / var(--here-scale, 1), max(var(--ca
 .settings-row .settings-status.ok { color: var(--accent); font-weight: 600; }
 .settings-row .settings-status.ok::before { content: "✓ "; }
 /* 金額：單位和數字在同一個框裡。 */
-.settings-money { display: inline-flex; align-items: center; height: 32px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); }
+.settings-money { display: inline-flex; box-sizing: border-box; width: var(--settings-control); align-items: center; height: 32px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg); }
 .settings-money > span { padding: 0 2px 0 10px; color: var(--muted); font-size: 13px; }
-.settings-row .settings-money input[type="number"] { width: 64px; height: 30px; padding: 0 8px 0 2px; border: 0; background: none; text-align: right; }
+.settings-row .settings-money input[type="number"] { flex: 1; width: 64px; height: 30px; padding: 0 8px 0 2px; border: 0; background: none; text-align: right; }
 .settings-row .settings-money input[type="number"]:focus-visible { outline: none; }
 .settings-money:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* 助理設定裡的下拉選單一樣寬，右邊對齊成一條線。 */
-.assistant-dependents .settings-row > select { width: 200px; }
+.assistant-dependents .settings-row > select { width: var(--settings-control); }
 /* 自訂動作：名稱、回答怎麼用、刪除一列，下面是提示詞。 */
 .assistant-actions-list { margin: 0 12px 8px; }
 .assistant-actions-list .quick-action { grid-template-columns: 1fr auto auto; align-items: start; }
@@ -6145,6 +6157,7 @@ body.phone .settings-row { min-height: 56px; padding: 12px 18px; }
 body.phone .settings-row + .settings-row { border-top: 0; }
 body.phone .settings-row label { font-size: 16px; font-weight: 400; }
 body.phone .settings-row small { font-size: 13px; }
+body.phone .settings { --settings-control: auto; }
 body.phone .settings-row select { height: 40px; font-size: 15px; }
 body.phone .settings[data-phone-view="search"] section > h3 { display: block; margin: 18px 18px 0; font-size: 15px; }
 
@@ -6491,7 +6504,7 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .status-focus span { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 設定 →「地端模型」（app/local-model-settings.ts）。 */
-.settings-row .local-model-text { width: 260px; }
+.settings-row .local-model-text { width: var(--settings-control); }
 .local-model-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .local-model-picks:empty { display: none; }
 .settings-row.local-model-wide { flex-direction: column; align-items: stretch; gap: 8px; }
