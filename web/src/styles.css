@@ -1938,6 +1938,10 @@ body:has(.workspace.start-open:not(.issue-open)) :is(.view-switch, #status-curso
 .settings-row label { color: var(--fg); font-size: 14px; font-weight: 500; }
 .settings-row small { max-width: 46ch; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
 .settings-row > :last-child:not(div) { flex: none; }
+/* 改過的選項：控制項左邊標「已修改」，按一下恢復成預設值。 */
+.settings-row > .settings-changed { display: inline-flex; flex: none; gap: 4px; align-items: center; margin: 0 -8px 0 auto; padding: 1px 9px 1px 7px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 20px; background: transparent; color: var(--accent); font: 600 11.5px/1.7 var(--font-ui); white-space: nowrap; cursor: pointer; }
+.settings-row > .settings-changed:hover { background: var(--accent-soft); }
+.settings-row > .settings-changed .icon { width: 12px; height: 12px; }
 .settings-row select, .settings-row input[type="number"], .settings-row .font-input {
   min-width: 120px;
   height: 32px;
