@@ -9,6 +9,7 @@ import { choose } from "./choice.ts";
 import { cometBadge } from "./comet-badge.ts";
 import { icon } from "./icons.ts";
 import { Picker } from "./picker.ts";
+import { renameProject } from "./project-rename.ts";
 import { t } from "../i18n.ts";
 import { toast, announce } from "./toast.ts";
 
@@ -49,7 +50,7 @@ export interface RepoSource {
 type SwitchItem =
   | { kind: "project"; project: Project; section: string }
   | { kind: "remote"; remote: DavConnection }
-  | { kind: "action"; id: "new-project" | "open-folder" | "overview" | "edit" | AiApp | "close"; title: string; icon: string }
+  | { kind: "action"; id: "new-project" | "open-folder" | "overview" | "rename" | "edit" | AiApp | "close"; title: string; icon: string }
   | { kind: "repo"; source: RepoSource };
 
 /** 路徑最後一層的資料夾名稱。 */
@@ -141,6 +142,7 @@ export class ProjectUi {
         else if (item.id === "open-folder") this.#h.openFolder();
         else if (item.id === "overview") void this.openOverview();
         else if (item.id === "close") this.#h.close();
+        else if (item.id === "rename") void this.renameCurrent();
         else if (item.id === "codex" || item.id === "claude") void this.openInApp(item.id);
         else {
           const p = this.current;
@@ -187,6 +189,7 @@ export class ProjectUi {
       { kind: "action", id: "open-folder", title: t("開啟資料夾…"), icon: "folder-open" },
       { kind: "action", id: "overview", title: t("專案總覽"), icon: "layout-dashboard" },
     ];
+    if (this.current && !isRemote(this.current.path)) actions.push({ kind: "action", id: "rename", title: t("重新命名專案…"), icon: "text-cursor-input" });
     if (this.current) actions.push({ kind: "action", id: "edit", title: t("目前專案的設定…"), icon: "pencil" });
     if (this.current && !isRemote(this.current.path)) {
       for (const app of AI_APPS) if (this.#h.aiAppInstalled(app)) actions.push({ kind: "action", id: app, title: openInTitle(app), icon: AI_ICONS[app] });
@@ -330,6 +333,7 @@ export class ProjectUi {
     actions.className = "po-actions";
     actions.append(
       button(p.pinned ? t("取消釘選") : t("釘選"), p.pinned ? "pin-off" : "pin", () => void this.#save(p, { ...this.#changeOf(p), pinned: !p.pinned })),
+      ...(isRemote(p.path) ? [] : [button(t("重新命名專案…"), "text-cursor-input", () => this.rename(p))]),
       button(t("專案設定…"), "pencil", () => void this.edit(p)),
       button(t("在檔案總管中顯示"), "folder-open", () => void this.#d.projectReveal(p.path).catch((e) => toast(message(e), { tone: "error" }))),
     );
@@ -391,6 +395,28 @@ export class ProjectUi {
     } catch (e) {
       toast(message(e), { tone: "error", duration: 10000 });
     }
+  }
+
+  /** 重新命名目前開著的專案（「☰」→「專案」→「重新命名專案…」）。 */
+  async renameCurrent(): Promise<void> {
+    await this.refresh();
+    const p = this.current;
+    if (p) this.rename(p);
+    else toast(t("目前開著的資料夾不在專案清單中"), { tone: "error" });
+  }
+
+  /** 重新命名專案：改顯示名稱，也可以連資料夾一起改名（見 project-rename.ts）。 */
+  rename(p: Project): void {
+    renameProject(this.#d, p, {
+      here: this.#isCurrent(p),
+      closeAndWait: () => this.#h.closeAndWait(),
+      open: (path) => Promise.resolve(this.#h.open(path)),
+      done: async () => {
+        await this.refresh();
+        this.#renderOverview();
+        this.#h.changed();
+      },
+    });
   }
 
   /** 刪除目前開著的專案（「☰」→「專案」→「刪除專案…」）。 */

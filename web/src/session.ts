@@ -206,6 +206,32 @@ export function dropOrphanDrafts(): number {
 /** 分頁附帶的資料：Wiki 開始編輯時的內容、載入最新版前保留的自己的修改。 */
 const WIKI_PREFIXES = ["wiki-base:", "wiki-mine:"];
 
+/** 路徑在 `from` 資料夾裡（或就是它）時換到 `to`；其他的原樣回傳。Windows 的路徑不分大小寫，兩種分隔字元都認。 */
+export function movedPath(path: string, from: string, to: string): string {
+  const norm = (s: string) => s.replace(/\//g, "\\").toLowerCase();
+  const base = from.replace(/[\\/]+$/, "");
+  if (norm(path) === norm(base)) return to;
+  const head = path.slice(0, base.length + 1);
+  return norm(head) === `${norm(base)}\\` ? to + path.slice(base.length) : path;
+}
+
+/**
+ * 專案的資料夾改名後，把它記住的分頁與檔案樹展開狀態搬到新路徑（分頁裡的檔案路徑一起改），
+ * 還沒存的草稿跟著分頁的 id，不用動。
+ */
+export function moveProjectSession(from: string, to: string): void {
+  const session = peekSession(from);
+  if (session) {
+    saveSession({ ...session, docs: session.docs.map((d) => (d.path ? { ...d, path: movedPath(d.path, from, to) } : d)) }, to);
+    storage.remove(sessionKey(from));
+  }
+  const view = storage.load(`view@${from}`);
+  if (view !== null) {
+    saveProjectView(to, { expanded: loadProjectView(from).expanded.map((p) => movedPath(p, from, to)) });
+    storage.remove(`view@${from}`);
+  }
+}
+
 /** 忘掉專案記住的分頁（含還沒存的草稿）與檔案樹展開狀態（專案的資料夾刪掉時）。 */
 export function forgetProjectSession(scope: string): void {
   for (const d of peekSession(scope)?.docs ?? []) dropDraft(d.id);

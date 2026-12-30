@@ -622,6 +622,7 @@ fn main() {
             chatgpt::chatgpt_send,
             ai_apps::ai_apps_installed,
             projects::project_relocate,
+            projects::project_rename_folder,
             projects::project_reveal,
             workspace::list_dir,
             workspace::list_files,

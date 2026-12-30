@@ -1012,6 +1012,11 @@ function bridge(core: TauriCore, event: TauriEvent) {
     setLanguage: (lang: string) => core.invoke<void>("set_language", { lang }),
     projects: () => core.invoke<Project[]>("projects_list"),
     projectUpdate: (path: string, change: ProjectChange) => core.invoke<Project>("project_update", { path, change }),
+    /**
+     * 把專案的資料夾改名（留在原本的上層資料夾裡）；專案的設定、信任的路徑、檔案的歷史跟著新路徑。
+     * 目前開著的專案要先關閉。回傳改名後的專案。
+     */
+    projectRenameFolder: (path: string, name: string) => core.invoke<Project>("project_rename_folder", { path, name }),
     projectForget: (path: string) => core.invoke<void>("project_forget", { path }),
     /**
      * 刪除專案：從清單移除；`trashFolder` 時把資料夾移到資源回收筒，原生端會先用系統的對話框再確認一次，

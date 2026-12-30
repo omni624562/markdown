@@ -35,6 +35,7 @@ export function initMainMenu(): void {
         "connect-webdav",
         "connect-ssh",
         "-",
+        "rename-project",
         "delete-project",
       ],
     },
