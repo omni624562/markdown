@@ -130,21 +130,47 @@ test("設定 → 連線與 AI：卡片上的開關和那一頁的開關是同一
   await context.close();
 });
 
-test("設定 → 連線與 AI：開關整合功能要重新載入介面，載入後回到設定的同一頁（不會被丟回文件）", async () => {
+test("設定 → 連線與 AI：在卡片上開關整合功能不會重新載入（畫面不閃），關閉設定時才套用；切回原本的就不用", async () => {
   const { page, context, errors } = await open({ desktop: {} });
   const dialog = await settings(page);
   await dialog.locator("[role=tab]", { hasText: "連線與 AI" }).click();
   await page.evaluate(() => (window.__before = true));
-  await card(dialog, "遠端資料夾").getByRole("switch").click();
-  // 介面重新載入了（頁面上的記號不見），設定自己開回「連線與 AI」。
+  const sw = card(dialog, "遠端資料夾").getByRole("switch");
+  const was = await sw.isChecked();
+  await sw.click();
+  await page.waitForTimeout(600);
+  // 沒有重新載入：頁面上的記號還在，設定還開著，卡片的狀態跟著變。
+  assert.equal(await page.evaluate(() => window.__before), true);
+  assert.equal(await current(dialog), "連線與 AI");
+  assert.equal(await card(dialog, "遠端資料夾").locator(".service-status").textContent(), was ? "關閉" : "已啟用");
+  // 切回原本的：關閉設定也不用重新載入。
+  await sw.click();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => window.__before), true);
+  // 改了之後關閉設定：這時才重新載入，載入後不會自己再打開設定。
+  const again = await settings(page);
+  await again.locator("[role=tab]", { hasText: "連線與 AI" }).click();
+  await card(again, "遠端資料夾").getByRole("switch").click();
+  await page.keyboard.press("Escape");
   await page.waitForFunction(() => !window.__before);
-  await page.locator("dialog.settings[open] .service-cards").first().waitFor();
-  assert.equal(await current(page.locator("dialog.settings[open]")), "連線與 AI");
-  // 只回來這一次：之後重新載入不會再自己打開設定。
-  await page.reload();
   await page.locator(".cm-content").first().waitFor();
   await page.waitForTimeout(500);
   assert.equal(await page.locator("dialog.settings[open]").count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("設定 → 連線與 AI：剛打開的功能按「設定…」會先套用，載入後回到那一頁", async () => {
+  const { page, context, errors } = await open({ desktop: { load_settings: JSON.stringify({ adoEnabled: false }) } });
+  const dialog = await settings(page);
+  await dialog.locator("[role=tab]", { hasText: "連線與 AI" }).click();
+  await page.evaluate(() => (window.__before = true));
+  await card(dialog, "Azure DevOps").getByRole("switch").click();
+  await card(dialog, "Azure DevOps").getByRole("button", { name: "設定" }).click();
+  await page.waitForFunction(() => !window.__before);
+  await page.locator("dialog.settings[open] section[data-current]").waitFor();
+  assert.equal(await current(page.locator("dialog.settings[open]")), "Azure DevOps");
   assert.deepEqual(errors, []);
   await context.close();
 });

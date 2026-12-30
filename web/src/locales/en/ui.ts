@@ -396,7 +396,7 @@ export const ui: Record<string, Translation> = {
     "Auto sync and your GitHub account; syncing also works for Azure DevOps/TFS repositories. Git is built in; nothing else to install.",
   "整合功能": "Integrations",
   "Git 與 GitHub": "Git and GitHub",
-  "關掉後不顯示，也不能使用；切換後會重新載入介面": "When off, it's hidden and can't be used. The window reloads after switching.",
+  "關掉後不顯示，也不能使用；關閉設定後套用": "When off, it's hidden and can't be used. Applied when you close Settings.",
   "工作項目、Wiki 與儲存庫": "Work items, wikis and repositories",
   "遠端資料夾（WebDAV、SSH）": "Remote folders (WebDAV, SSH)",
   "公司自架的 Azure DevOps／TFS 或雲端版：連線、通知與工作項目類型的顏色":
@@ -1851,7 +1851,7 @@ export const ui: Record<string, Translation> = {
   "已登入 {name}": "Signed in as {name}",
   "公司自架的 Azure DevOps／TFS 或雲端版": "Your company's Azure DevOps Server / TFS, or the cloud service",
   "使用 Azure DevOps": "Use Azure DevOps",
-  "工作項目、Wiki 與儲存庫；關掉後不顯示，也不能使用，切換後會重新載入介面": "Work items, wikis and repositories. When off, it is hidden and can't be used; switching reloads the interface.",
+  "工作項目、Wiki 與儲存庫；關掉後不顯示，也不能使用，關閉設定後套用": "Work items, wikis and repositories. When off, it is hidden and can't be used. Applied when you close Settings.",
   "已連線 {name}": "Connected to {name}",
   "直接開啟、編輯 WebDAV 或 SSH 伺服器上的資料夾": "Open and edit folders on a WebDAV or SSH server directly",
   "使用遠端資料夾": "Use remote folders",

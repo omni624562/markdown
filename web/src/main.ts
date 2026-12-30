@@ -85,7 +85,7 @@ import { contextMenu, copyCode, copyDiagram, formatBubble, textBubble, textBubbl
 import { initImageActions } from "./app/image-actions.ts";
 import { previewHost } from "./app/preview-host.ts";
 import { showShortcuts } from "./app/shortcuts-dialog.ts";
-import { applySettings, onSimplifiedPaste, settingsDialog, initSettingsUi, reloadKeepingSettings } from "./app/settings-ui.ts";
+import { applySettings, onSimplifiedPaste, settingsDialog, initSettingsUi, featureSwitched } from "./app/settings-ui.ts";
 import { type ClosedItem, closeItem, closeItems, docClosing, findItemTab, focusedItem, hideItem, itemTabInfo, itemTabs, reopenItem, selectItem, selectedItemId, setItemPinned, tabOrder } from "./app/item-tabs.ts";
 import { checkWikiNewer, issueSide, renderWikiBar, renderWikiMine, rerenderIssue, wikiCheckedAt, wikiNewer, initWikiEdit } from "./app/wiki-edit.ts";
 import { commands, initCommands } from "./app/commands.ts";
@@ -153,7 +153,7 @@ const [, { store: settings, recovered: settingsRecovered }] = await Promise.all(
 
 /**
  * 在設定開啟的整合功能（桌面版）。關掉的功能不建立、不顯示；原生端也會拒絕它的指令（desktop/src/features.rs）。
- * 開關改了就重新載入介面（開著的分頁和沒存的內容都會保留），不必在各處處理「用到一半被關掉」。
+ * 開關改了要重新載入介面才套用（開著的分頁和沒存的內容都會保留；在設定裡改的等關閉設定時才載入），不必在各處處理「用到一半被關掉」。
  */
 const features = {
   git: !!desktop && settings.value.gitEnabled,
@@ -161,7 +161,7 @@ const features = {
   remote: !!desktop && settings.value.remoteEnabled,
 };
 settings.subscribe((_, changed) => {
-  if (changed.some((k) => k === "gitEnabled" || k === "adoEnabled" || k === "remoteEnabled")) void settings.saved().then(reloadKeepingSettings);
+  if (changed.some((k) => k === "gitEnabled" || k === "adoEnabled" || k === "remoteEnabled")) featureSwitched();
 });
 
 // ---- 給 app/ 模組用的狀態與函式 ---------------------------------------------

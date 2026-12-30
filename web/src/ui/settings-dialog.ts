@@ -613,7 +613,7 @@ export class SettingsDialog {
     if (desktop) {
       // 功能關掉時沒有那一頁的內容，還是留一頁放開關，才開得回來。
       const git = add(gitPage?.section ?? this.#section(t("Git 與 GitHub"), "git-branch", t("自動同步與 GitHub 帳號"), ["Git", "GitHub"]), SERVICE, true);
-      enable(git, "gitEnabled", t("使用 Git 與 GitHub"), t("關掉後不顯示，也不能使用；切換後會重新載入介面"));
+      enable(git, "gitEnabled", t("使用 Git 與 GitHub"), t("關掉後不顯示，也不能使用；關閉設定後套用"));
       services.push({
         section: git,
         group: LINKS,
@@ -627,7 +627,7 @@ export class SettingsDialog {
         },
       });
       const adoSection = add(adoPage?.section ?? this.#section("Azure DevOps", "briefcase-business", t("公司自架的 Azure DevOps／TFS 或雲端版")), SERVICE, true);
-      enable(adoSection, "adoEnabled", t("使用 Azure DevOps"), t("工作項目、Wiki 與儲存庫；關掉後不顯示，也不能使用，切換後會重新載入介面"));
+      enable(adoSection, "adoEnabled", t("使用 Azure DevOps"), t("工作項目、Wiki 與儲存庫；關掉後不顯示，也不能使用，關閉設定後套用"));
       services.push({
         section: adoSection,
         group: LINKS,
@@ -645,7 +645,7 @@ export class SettingsDialog {
         },
       });
       const remote = add(this.#section(t("遠端資料夾"), "cloud", t("直接開啟、編輯 WebDAV 或 SSH 伺服器上的資料夾")), SERVICE, true);
-      enable(remote, "remoteEnabled", t("使用遠端資料夾"), t("關掉後不顯示，也不能使用；切換後會重新載入介面"));
+      enable(remote, "remoteEnabled", t("使用遠端資料夾"), t("關掉後不顯示，也不能使用；關閉設定後套用"));
       // 連線是一次性的動作：這裡的按鈕和指令面板的指令做同一件事（關掉功能時不能按）。
       const connect = (id: string, command: string, label: string, hint: string) =>
         this.#row(id, label, hint, () => {
