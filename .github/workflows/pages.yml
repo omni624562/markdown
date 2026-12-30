@@ -61,6 +61,8 @@ jobs:
           echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - run: npm run wasm
       - run: npm run build
+      # 圖文使用說明一起放上去：GitHub 把儲存庫裡的 HTML 檔當成純文字給（看到的是原始碼），放在 Pages 才會顯示成網頁。
+      - run: cp ../docs/user-guide.html dist/user-guide.html
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: web/dist
