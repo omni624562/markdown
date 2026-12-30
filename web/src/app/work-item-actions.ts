@@ -282,7 +282,10 @@ export function showWorkItem(item: AdoWorkItem): void {
     restored: resumeAttachments,
     insertLink: () => insertIssueLink(item),
     history: () => showWorkItemHistory(item),
-    teams: () => teamsEntries(detail, app.ado?.account?.name ?? ""),
+    teams: () =>
+      teamsEntries(detail, app.ado?.account?.name ?? "", app.ado?.account?.url ?? "", () =>
+        document.querySelector<HTMLElement>("button#issue-teams")?.dispatchEvent(new Event("ado-refresh-menu")),
+      ),
     deleteItem: () => void deleteWorkItem(item, detail).catch(reportError),
     focus: {
       has: () => focused()?.id === item.id,

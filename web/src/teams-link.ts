@@ -40,3 +40,37 @@ export function teamsPeople(
   add(d.assignedTo, "assigned");
   return list;
 }
+
+/** 留言或改過這一張的人最多列幾位（再多的用「其他人…」找）。 */
+export const MAX_INVOLVED = 8;
+
+/**
+ * 參與過這一張的其他人：留言的人、修改紀錄裡改過的人（`changedBy`，新的在前）。
+ * 自己、已經列過的（建立者、指派的人）不列；同一個人只列一次，留言的排前面。
+ */
+export function involvedPeople(
+  d: { comments?: { author: string }[] },
+  changedBy: string[],
+  me: string,
+  listed: string[],
+): { name: string; roles: ("commented" | "changed")[] }[] {
+  const skip = new Set([me.trim(), ...listed.map((n) => n.trim())]);
+  const list: { name: string; roles: ("commented" | "changed")[] }[] = [];
+  const add = (name: string | null | undefined, role: "commented" | "changed") => {
+    const n = name?.trim();
+    if (!n || skip.has(n)) return;
+    const found = list.find((p) => p.name === n);
+    if (found) {
+      if (!found.roles.includes(role)) found.roles.push(role);
+    } else list.push({ name: n, roles: [role] });
+  };
+  for (const c of d.comments ?? []) add(c.author, "commented");
+  for (const n of changedBy) add(n, "changed");
+  return list.slice(0, MAX_INVOLVED);
+}
+
+/** 帳號本身就是信箱時直接用（雲端的帳號）；`網域\\帳號` 這種不是。 */
+export function mailOf(account: string): string | null {
+  const a = account.trim();
+  return /^[^\s@\\]+@[^\s@\\]+\.[^\s@\\]+$/.test(a) ? a : null;
+}

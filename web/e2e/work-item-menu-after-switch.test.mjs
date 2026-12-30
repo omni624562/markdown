@@ -81,7 +81,7 @@ test("切回前一個工作項目的分頁（沒有改過、換回留著的畫�
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_item_rev"));
   await teams.waitFor({ state: "visible", timeout: 5000 });
   await teams.click();
-  assert.deepEqual(await page.locator("#issue-teams-popover:popover-open button").allTextContents(), ["李大同（建立者）"]);
+  assert.deepEqual(await page.locator("#issue-teams-popover:popover-open button").allTextContents(), ["李大同（建立者）", "其他人…"]);
   assert.deepEqual(errors, []);
   await context.close();
 });

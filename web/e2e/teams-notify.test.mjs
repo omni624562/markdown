@@ -2,7 +2,8 @@
  * 在 Teams 通知對方（app/teams-notify.ts）：分頁右上角的「Teams」列出建立者與指派的人（自己不列），
  * 選了就用 Teams 的連結打開對話、訊息已經寫好；完成時標題下面出現「要在 Teams 告訴對方嗎？」，處理過就不再出現；
  * 入口只有右上角這一個（人名上不另外放）；找不到對方的信箱時把訊息複製起來，提示自己在 Teams 找人貼上。
- * 都是自己的工作項目：「Teams」照樣在同一個位置但變灰，點開說明沒有其他人可以通知；不出現完成時的提示列。
+ * 選單裡還有留言與修改紀錄裡的人（修改紀錄打開時才讀），最後是「其他人…」：用名字或帳號找任何人。
+ * 都是自己的工作項目：「Teams」照樣在同一個位置，還是可以找其他人；不出現完成時的提示列。
  * 用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
  */
 import assert from "node:assert/strict";
@@ -41,6 +42,7 @@ const desktop = (more = {}) => ({
   ado_work_item_states: [["New", "Active", "Closed"]],
   ado_work_item_update: null,
   ado_person_mail: "datong@contoso.test",
+  ado_work_item_history: [[]],
   open_external: null,
   ado_open_teams_chat: { how: "app", pasted: null },
   ...more,
@@ -96,7 +98,8 @@ test("右上角的「Teams」列出建立者（自己不列），選了打開 Te
   await button.click();
   const menu = page.locator("#issue-teams-popover:popover-open");
   await menu.waitFor();
-  assert.deepEqual(await menu.locator("button").allTextContents(), ["李大同（建立者）"]);
+  assert.deepEqual(await menu.locator("button").allTextContents(), ["李大同（建立者）", "其他人…"]);
+  assert.equal(await button.getAttribute("title"), null, "不放滑鼠提示");
   await menu.locator("button", { hasText: "李大同" }).click();
   const { web: url, app, paste, name } = await chatUrl(page);
   // 對方的名字一起給原生端：Teams 本來就停在跟對方的對話時（標題是這個名字）不用等。
@@ -200,7 +203,7 @@ test("Teams 只有右上角一個入口：人名上（「指派給」的選單�
   // 右上角：兩個人都列出；找不到信箱時提示自己找人。
   await page.locator("button#issue-teams").click();
   const list = page.locator("#issue-teams-popover:popover-open");
-  assert.deepEqual(await list.locator("button").allTextContents(), ["李大同（建立者）", "陳美玲（指派給）"]);
+  assert.deepEqual(await list.locator("button").allTextContents(), ["李大同（建立者）", "陳美玲（指派給）", "其他人…"]);
   await list.locator("button", { hasText: "陳美玲" }).click();
   const hint = page.locator(".toast", { hasText: "找不到陳美玲的信箱" });
   await hint.waitFor();
@@ -210,21 +213,85 @@ test("Teams 只有右上角一個入口：人名上（「指派給」的選單�
   await context.close();
 });
 
-test("建立者、指派的人都是自己：「Teams」照樣在、變灰，點開說明沒有其他人可以通知；完成了也沒有提示列", async () => {
+const rev = (n, author) => ({ rev: n, author, date: "2026-12-01T02:00:00Z", fields: [], comment: null, added: [], removed: [] });
+
+test("留言與修改紀錄裡的人也可以通知：先列已經知道的、標「讀取中…」，讀到修改紀錄後補上；自己和已經列過的不重複", async () => {
+  const { page, context, errors } = await openItem({
+    ado_work_item: detail({
+      assignedTo: "陳美玲",
+      comments: [
+        { id: 1, author: "張志豪", created: "2026-12-02T02:00:00Z", text: "<p>看過了</p>" },
+        { id: 2, author: "王小明", created: "2026-12-02T03:00:00Z", text: "<p>好</p>" },
+        { id: 3, author: "李大同", created: "2026-12-02T04:00:00Z", text: "<p>收到</p>" },
+      ],
+    }),
+    ado_person_mail: "zhihao@contoso.test",
+    // 修改紀錄讀得慢：選單先列留言的人，小標題標「讀取中…」。
+    ado_work_item_history: [{ $delay: 1500, value: [rev(5, "林雅婷"), rev(4, "張志豪"), rev(3, "王小明"), rev(1, "李大同")] }],
+  });
+  const button = page.locator("button#issue-teams");
+  await button.waitFor();
+  assert.equal((await calls(page)).filter((c) => c.cmd === "ado_work_item_history").length, 0, "還沒打開選單：不讀修改紀錄");
+  await button.click();
+  const menu = page.locator("#issue-teams-popover:popover-open");
+  await menu.waitFor();
+  assert.deepEqual(await menu.locator("button").allTextContents(), ["李大同（建立者）", "陳美玲（指派給）", "張志豪（留言）", "其他人…"]);
+  assert.match(await menu.textContent(), /留言與修改紀錄裡的人（讀取中…）/);
+  // 讀到了：開著的選單補上修改紀錄裡的人，「讀取中…」拿掉。
+  await page.waitForFunction(() => document.querySelector("#issue-teams-popover:popover-open")?.textContent.includes("林雅婷"));
+  assert.deepEqual(await menu.locator("button").allTextContents(), [
+    "李大同（建立者）",
+    "陳美玲（指派給）",
+    "張志豪（留言、改過）",
+    "林雅婷（改過）",
+    "其他人…",
+  ]);
+  assert.doesNotMatch(await menu.textContent(), /讀取中/);
+  await menu.locator("button", { hasText: "張志豪" }).click();
+  const url = await chatUrl(page);
+  assert.equal(url.web.searchParams.get("users"), "zhihao@contoso.test");
+  assert.equal(url.name, "張志豪");
+  // 再打開：同一個修訂版本不重讀。
+  await button.click();
+  await menu.waitFor();
+  assert.equal((await calls(page)).filter((c) => c.cmd === "ado_work_item_history").length, 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("「其他人…」：用名字或帳號找任何人；帳號就是信箱時不用再查；建立者、指派的人都是自己時也能找；完成了沒有提示列", async () => {
   const { page, context, errors } = await openItem({
     ado_work_item: detail({ createdBy: "王小明", state: "Closed" }),
+    ado_search_people: [[{ name: "外部顧問", unique: "consultant@fabrikam.test", id: "" }], [{ name: "張志明", unique: "contoso\\zhiming", id: "" }]],
+    ado_person_mail: "zhiming@contoso.test",
   });
   await page.locator("button#wi-edit-state").waitFor();
   const button = page.locator("button#issue-teams");
   await button.waitFor();
-  assert.equal(await button.evaluate((b) => b.classList.contains("is-empty")), true);
-  assert.equal(await button.getAttribute("title"), "沒有其他人可以通知：建立者和被指派的人只有你自己");
+  assert.equal(await banner(page).count(), 0);
   await button.click();
   const menu = page.locator("#issue-teams-popover:popover-open");
   await menu.waitFor();
-  assert.equal(await menu.locator("button").count(), 0, "沒有可以選的人");
-  assert.match(await menu.textContent(), /沒有其他人可以通知/);
-  assert.equal(await banner(page).count(), 0);
+  assert.deepEqual(await menu.locator("button").allTextContents(), ["其他人…"]);
+  await menu.locator("button", { hasText: "其他人…" }).click();
+  const ask = page.locator("dialog[open]");
+  assert.match(await ask.textContent(), /在 Teams 通知/);
+  await ask.locator("input").fill("顧問");
+  await page.keyboard.press("Enter");
+  const first = await chatUrl(page);
+  assert.equal(first.web.searchParams.get("users"), "consultant@fabrikam.test");
+  assert.equal(first.name, "外部顧問");
+  assert.equal((await calls(page)).find((c) => c.cmd === "ado_search_people").args.query, "顧問");
+  assert.equal((await calls(page)).filter((c) => c.cmd === "ado_person_mail").length, 0, "帳號就是信箱：不用再查");
+
+  // 帳號是「網域\\帳號」：照名字查信箱。
+  await button.click();
+  await menu.locator("button", { hasText: "其他人…" }).click();
+  await page.locator("dialog[open] input").fill("志明");
+  await page.keyboard.press("Enter");
+  const second = await chatUrl(page, 2);
+  assert.equal(second.web.searchParams.get("users"), "zhiming@contoso.test");
+  assert.equal((await calls(page)).find((c) => c.cmd === "ado_person_mail").args.name, "張志明");
   assert.deepEqual(errors, []);
   await context.close();
 });

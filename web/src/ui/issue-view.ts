@@ -19,7 +19,6 @@ const BIG_PAGE_BLOCKS = 400;
 const BIG_PAGE_CHARS = 150_000;
 
 /** 沒有別人可以通知時的說明（建立者、被指派的人只有自己）。 */
-const NO_ONE_TO_NOTIFY = (): string => t("沒有其他人可以通知：建立者和被指派的人只有你自己");
 
 export interface IssueOrigin {
   kind: "ado" | "wiki" | "repo" | "image" | "pdf" | "office" | "today" | "sprint";
@@ -74,7 +73,7 @@ export interface IssueSource {
   external?: { label: string; icon: string; run(): void };
   /** 「刪除工作項目」（Azure DevOps 工作項目）：放在選單最後面，紅字。 */
   deleteItem?(): void;
-  /** 右上角的「Teams」：要通知的人（工作項目的建立者、指派的人）；沒有人時不顯示按鈕。 */
+  /** 右上角的「Teams」選單的項目（建立者、指派的人、留言與修改紀錄裡的人、「其他人…」）；沒有這個函式時不顯示按鈕。 */
   teams?(): MenuEntry[];
   /** 「哪些頁面連到這一頁」（Wiki 頁面）。 */
   backlinks?(): void;
@@ -354,7 +353,6 @@ export class IssueView {
     this.#teamsBtn.type = "button";
     this.#teamsBtn.id = "issue-teams";
     this.#teamsBtn.className = "btn btn-small issue-teams";
-    this.#teamsBtn.title = t("在 Teams 跟對方開對話，訊息已經寫好");
     this.#teamsBtn.append(icon("message-square"), "Teams");
     this.#teamsBtn.hidden = true;
     // 「專注」：選定現在在做的工作項目（狀態列計時，結束時寫進每日筆記，見 app/focus.ts）。
@@ -365,11 +363,22 @@ export class IssueView {
     this.#focusBtn.hidden = true;
     this.#focusBtn.addEventListener("click", () => this.#source?.focus?.toggle());
     const teamsList: MenuEntry[] = [];
-    setupMenu(this.#teamsBtn, null, teamsList);
-    this.#teamsBtn.addEventListener("click", () => {
+    const teamsMenu = setupMenu(this.#teamsBtn, null, teamsList);
+    // 打開的那一刻才產生項目（內容還沒讀到時說「讀取中…」，不是什麼都沒有）。
+    const fillTeams = () => {
       const people = this.#source?.teams?.() ?? [];
-      // 沒有別人可以通知（建立者、被指派的人只有自己）：選單裡說明為什麼，不是什麼都沒有。
-      teamsList.splice(0, teamsList.length, ...(people.length ? people : [{ heading: NO_ONE_TO_NOTIFY() }]));
+      teamsList.splice(0, teamsList.length, ...(people.length ? people : [{ heading: t("讀取中…") }]));
+    };
+    this.#teamsBtn.addEventListener("click", fillTeams);
+    // 滑鼠移上來（或鍵盤停在上面）就先讀修改紀錄裡的人，按下去時多半已經有了。
+    this.#teamsBtn.addEventListener("pointerenter", () => void this.#source?.teams?.());
+    this.#teamsBtn.addEventListener("focus", () => void this.#source?.teams?.());
+    // 修改紀錄讀到了：選單開著就重新打開一次，換成完整的項目。
+    this.#teamsBtn.addEventListener("ado-refresh-menu", () => {
+      if (!teamsMenu.matches(":popover-open")) return;
+      fillTeams();
+      teamsMenu.hidePopover();
+      teamsMenu.showPopover();
     });
     // 插入連結、新增子頁面、放到左側圖示列、複製成 Markdown、刪除、保留離線：標頭的「更多」選單，
     // 分頁的右鍵選單也有同樣的項目（右鍵只是捷徑）；有 `id` 的也登記到指令面板（app/wiki-edit.ts）。
@@ -839,16 +848,9 @@ export class IssueView {
    * 向伺服器重新讀取內容。`quiet`：看過的內容先顯示出來，背景讀取，有變動才重畫（捲動位置不變）；
    * 否則先清掉、顯示「讀取中…」（按「重新整理」時）。`reuse`：開啟（切換分頁回來）時，同一個來源剛剛讀過就不再讀。
    */
-  /**
-   * 「Teams」按鈕：工作項目一律顯示在同一個位置（不會這個有、那個沒有）；
-   * 沒有別人可以通知時變灰，滑鼠移上去、點開都說明為什麼。
-   */
+  /** 「Teams」按鈕：工作項目一律顯示在同一個位置（不會這個有、那個沒有）；要通知誰打開選單時才列。 */
   #updateTeams(): void {
-    const people = this.#source?.teams?.();
-    this.#teamsBtn.hidden = !people;
-    const none = !!people && !people.length;
-    this.#teamsBtn.classList.toggle("is-empty", none);
-    this.#teamsBtn.title = none ? NO_ONE_TO_NOTIFY() : t("在 Teams 跟對方開對話，訊息已經寫好");
+    this.#teamsBtn.hidden = !this.#source?.teams;
   }
 
   /** 「專注」按鈕跟著專注狀態換：專注中的那一項顯示「專注中」（按了結束）。 */
