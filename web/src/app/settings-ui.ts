@@ -257,23 +257,17 @@ let watching = false;
 /**
  * 開關整合功能（Git、Azure DevOps、遠端資料夾）要重新載入介面才會套用。在設定裡切換時不馬上重新載入
  * （整個視窗會閃一下，設定也會重開）：開關照常切換，等關閉設定時才套用，切回原本的狀態就不用重新載入；
- * 剛打開的功能要進它那一頁設定時也先套用（那一頁的內容要載入後才有），載入後回到那一頁。
- * 「連線與 AI」的卡片以外（那個功能自己的頁面、指令）照舊馬上套用。
+ * 卡片上的開關和那個功能自己那一頁的開關都一樣。剛打開的功能那一頁的內容要載入後才有：那一頁有「現在套用」，
+ * 按了才重新載入並回到那一頁。設定沒開著時（指令）照舊馬上套用。
  */
 export function featureSwitched(): void {
   const dialog = document.querySelector<HTMLDialogElement>("dialog.settings[open]");
   if (!dialog) return featuresChanged() ? reload(null) : undefined;
-  // 在那個功能自己的頁面切換：那一頁的內容跟著開關有或沒有，馬上套用並回到這一頁。
-  const current = dialog.querySelector<HTMLElement>("section[data-current]");
-  if (current && !current.dataset.hub) return reload(current.querySelector("h3")?.textContent?.trim() ?? "");
   if (watching) return;
   watching = true;
   dialog.addEventListener("close", () => featuresChanged() && reload(null));
-  dialog.addEventListener("click", (e) => {
-    if (!(e.target as Element).closest?.(".service-card .service-foot button") || !featuresChanged()) return;
-    // 這時設定已經換到那一頁了（卡片自己的處理先執行）。
-    reload(dialog.querySelector("section[data-current] h3")?.textContent?.trim() ?? "");
-  });
+  // 「現在套用」（剛打開的功能那一頁）：使用者自己要的，載入後回到這一頁。
+  dialog.addEventListener("apply-features", () => reload(dialog.querySelector("section[data-current] h3")?.textContent?.trim() ?? ""));
 }
 
 /** 剛才是在設定裡重新載入的：回到那一頁。 */
