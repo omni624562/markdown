@@ -5,7 +5,7 @@
  * 專案以外的路徑不讀；讀檔都走原生端的 `read_docs`（只讀專案資料夾裡的文字檔，`.git` 不讀）。
  */
 import { type Mentioned, type ProjectFile, dirListing, mentionedPaths, searchTerms } from "../assistant-files.ts";
-import { queryTerms } from "../assistant-text.ts";
+import { pickNotes, queryTerms } from "../assistant-text.ts";
 import { desktop, isRemote } from "../desktop.ts";
 import { app } from "./context.ts";
 
@@ -24,9 +24,17 @@ export interface NamedFiles {
   dirs: string[];
   /** 問題裡專案以外的路徑有幾個（沒有讀）。 */
   outside: number;
+  /** 指名的資料夾裡還有幾個檔案沒有讀（一次最多讀 `MAX_DIR_FILES` 個）。 */
+  more: number;
 }
 
-const NONE: NamedFiles = { docs: [], files: [], dirs: [], outside: 0 };
+const NONE: NamedFiles = { docs: [], files: [], dirs: [], outside: 0, more: 0 };
+
+/** 指名資料夾時，一次最多讀裡面幾個檔案。 */
+const MAX_DIR_FILES = 40;
+
+/** 檔案在不在這個資料夾裡（含子資料夾；空字串是整個專案）。 */
+export const inDir = (rel: string, dir: string): boolean => !dir || rel.toLowerCase().startsWith(`${dir.toLowerCase()}/`);
 
 /** 開啟的本機專案的資料夾（遠端資料夾、沒有專案時是 null）。 */
 export function localRoot(): string | null {
@@ -42,8 +50,9 @@ const listingName = (dir: string): string => `${dir || "專案"} 的檔案清單
 
 /**
  * 讀問題裡指名的檔案與資料夾。`skip` 是不用再附的檔案（目前的文件已經送了）。
+ * 資料夾：附上檔案清單，再附上裡面檔案的內容（和問題最相關的在前，每個最多 `perFile` 個字）。
  */
-export async function namedFiles(question: string, skip: string | null): Promise<NamedFiles> {
+export async function namedFiles(question: string, skip: string | null, perFile: number): Promise<NamedFiles> {
   const root = localRoot();
   if (!root || !looksLikePath(question)) return NONE;
   const all: ProjectFile[] = await desktop!.listFiles(root).catch(() => []);
@@ -61,7 +70,30 @@ export async function namedFiles(question: string, skip: string | null): Promise
   });
   // 清單放在檔案後面：內容比清單重要，放不下時先保住內容。
   for (const dir of found.dirs) docs.push({ name: listingName(dir), text: dirListing(dir, all).text, list: true });
-  return { docs, files, dirs: found.dirs, outside: found.outside };
+  let more = 0;
+  if (found.dirs.length) {
+    const terms = queryTerms(question);
+    const rank = (f: ProjectFile): number => {
+      const name = f.rel.slice(f.rel.lastIndexOf("/") + 1).toLowerCase();
+      return (terms.some((x) => x.length > 1 && name.includes(x)) ? 0 : 1000) + f.rel.split("/").length;
+    };
+    const inside = all
+      .filter((f) => f.path !== skip && !files.includes(f.rel) && found.dirs.some((d) => inDir(f.rel, d)))
+      .sort((a, b) => rank(a) - rank(b) || a.rel.localeCompare(b.rel, "en"));
+    const pick = inside.slice(0, MAX_DIR_FILES);
+    more = inside.length - pick.length;
+    const read = pick.length ? await desktop!.readDocs(pick.map((f) => f.path)).catch(() => []) : [];
+    const ranked = pickNotes(
+      pick.map((f, i) => ({ rel: f.rel, text: read[i] ?? "" })).filter((n) => n.text.trim()),
+      question,
+      { total: Number.MAX_SAFE_INTEGER, perNote: perFile },
+    );
+    for (const n of ranked) {
+      docs.push({ name: n.rel, text: n.text });
+      files.push(n.rel);
+    }
+  }
+  return { docs, files, dirs: found.dirs, outside: found.outside, more };
 }
 
 /** 問整個專案時最多再讀幾個筆記以外的檔案。 */

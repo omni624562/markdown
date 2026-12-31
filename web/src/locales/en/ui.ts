@@ -1536,6 +1536,7 @@ export const ui: Record<string, Translation> = {
   "根據專案裡 {n} 個檔案": "Based on {n} files in the project",
   "附上專案裡 {n} 個檔案的內容": "Attached the contents of {n} project files",
   "附上 {n} 個資料夾的檔案清單": "Attached the file list of {n} folders",
+  "資料夾裡還有 {n} 個檔案沒有讀（可以寫出檔名指定）": "{n} more files in the folder were not read (name a file to include it)",
   "專案以外的路徑不會讀取": "Paths outside the project are not read",
   "內容太長，只附上一部分": "Too long: only part of it is attached",
   "內容太長：地端模型讀不下專案裡的檔案。請拿掉目前的文件、開新的對話，或在設定調高上下文長度":

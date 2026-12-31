@@ -33,6 +33,7 @@ import {
   conversation,
   customActions,
   type NoteText,
+  PROJECT_LIMITS,
   pickNotes,
   type ProjectIndex,
   projectIndex,
@@ -85,7 +86,7 @@ import { COMPARE_LIMIT, type CompareSide, compareAllowed, compareContent, compar
 import { openCompare } from "./assistant-compare.ts";
 import { initViewSelectionBar } from "./view-selection-bar.ts";
 import { workItemDraftCard } from "./assistant-workitem.ts";
-import { type FileDoc, localRoot, namedFiles, relatedFiles } from "./assistant-files.ts";
+import { type FileDoc, inDir, localRoot, namedFiles, relatedFiles } from "./assistant-files.ts";
 import { estimateTokens, fitToTokens } from "../assistant-files.ts";
 import { putButton, trackAnswerDrag } from "./assistant-put.ts";
 
@@ -189,7 +190,7 @@ let askProject = false;
 /** 這段對話裡指名過的專案檔案：接著問時一起附上（對話紀錄只留文字，不附的話助理就看不到了）。開新對話時清掉。 */
 let keptFiles: FileDoc[] = [];
 /** 指名的檔案最多留幾個、Claude 一題最多附多少（大約的 token 數）；地端模型依它的上下文長度算。 */
-const KEPT_FILES = 12;
+const KEPT_FILES = 40;
 const CLAUDE_FILE_TOKENS = 60_000;
 /** 地端模型問整個專案：每個檔案最多送幾個字（總量再依上下文長度裁）。 */
 const LOCAL_PROJECT_LIMITS = { total: 400_000, perNote: 6_000 } as const;
@@ -962,26 +963,28 @@ async function send(question: string, action: AssistantAction | null = null, cou
   const local = currentProvider() === "local";
   const project = askProject && mode === "answer" && !solo;
   const curPath = app.cur.fileHandle?.path ?? null;
+  // 問題裡指名的專案檔案與資料夾（一般問答才讀）；這段對話裡指名過的接著附上。
+  const plain = mode === "answer" && !solo;
+  const named = plain ? await namedFiles(question, curPath, (local ? LOCAL_PROJECT_LIMITS : PROJECT_LIMITS).perNote).catch(() => null) : null;
+  // 問整個專案時指名了資料夾：只在那幾個資料夾裡找。
+  const within = (rel: string): boolean => !named?.dirs.length || named.dirs.some((d) => inDir(rel, d));
   if (project) {
-    const docs = (await indexedDocs().catch(() => [])).filter((d) => d.path !== curPath);
+    const docs = (await indexedDocs().catch(() => [])).filter((d) => d.path !== curPath && within(d.rel));
     const texts = await indexedTexts(docs).catch(() => []);
     // 筆記以外的檔案（程式碼、設定檔）：用問題裡的詞在專案裡搜尋。
     const known = new Set(docs.flatMap((d) => (d.path ? [d.path] : [])));
     if (curPath) known.add(curPath);
-    const code = await relatedFiles(question, known);
+    const code = (await relatedFiles(question, known)).filter((f) => within(f.rel));
     notes = pickNotes(
       [...docs.map((d, i) => ({ rel: d.rel, text: texts[i] ?? "" })).filter((n) => n.text.trim()), ...code],
       question,
       local ? LOCAL_PROJECT_LIMITS : undefined,
     );
-    if (!notes.length) {
+    if (!notes.length && !named?.docs.length) {
       toast(t("專案裡沒有可以讀的檔案"));
       return;
     }
   }
-  // 問題裡指名的專案檔案與資料夾（一般問答才讀）；這段對話裡指名過的接著附上。
-  const plain = mode === "answer" && !solo;
-  const named = plain ? await namedFiles(question, curPath).catch(() => null) : null;
   let fileDocs: FileDoc[] = plain ? [...(named?.docs ?? []), ...keptFiles.filter((k) => !named?.docs.some((d) => d.name === k.name))] : [];
   fileDocs = fileDocs.filter((d) => !notes?.some((n) => n.rel === d.name));
   let filesCut = false;
@@ -1111,9 +1114,10 @@ async function send(question: string, action: AssistantAction | null = null, cou
     const contents = sentFiles.filter((d) => !d.list);
     if (contents.length) scope(t("附上專案裡 {n} 個檔案的內容", { n: contents.length }), contents.map((d) => d.name).join("\n"));
     if (lists.length) scope(t("附上 {n} 個資料夾的檔案清單", { n: lists.length }), lists.map((d) => d.name).join("\n"));
+    if (named?.more) scope(t("資料夾裡還有 {n} 個檔案沒有讀（可以寫出檔名指定）", { n: named.more }));
     if (named?.outside) scope(t("專案以外的路徑不會讀取"));
   }
-  if (notes) {
+  if (notes?.length) {
     const onlyNotes = sentProject.every((n) => /\.(md|markdown)$/i.test(n.rel));
     scope(onlyNotes ? t("根據專案裡 {n} 篇筆記", { n: sentProject.length }) : t("根據專案裡 {n} 個檔案", { n: sentProject.length }), sentProject.map((n) => n.name).join("\n"));
   }

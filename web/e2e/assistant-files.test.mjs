@@ -21,7 +21,7 @@ const desktop = (settings) => ({
   assistant_usage: { month: "2026-12", usd: 1.5, limit: 10 },
   local_model_key_status: false,
   list_files: [FILES],
-  read_docs: { $by: "paths", values: { [SERVICE]: [JAVA], [CONTROLLER]: ["class OrderController {}"], [`${SERVICE},${CONTROLLER}`]: [JAVA, "class OrderController {}"] } },
+  read_docs: { $by: "paths", values: { [SERVICE]: [JAVA], [CONTROLLER]: ["class OrderController {}"], [`${SERVICE},${CONTROLLER}`]: [JAVA, "class OrderController {}"], [`${CONTROLLER},${SERVICE}`]: ["class OrderController {}", JAVA] } },
 });
 const ask = async (page, text, cmd, n) => {
   await page.locator("#assistant-panel textarea").fill(text);
@@ -41,39 +41,60 @@ const openAssistant = async (page) => {
 };
 const scopes = (page) => page.locator("#assistant-panel .assistant-user").last().locator(".assistant-scope").allTextContents();
 
-test("地端模型：問題裡寫了專案的資料夾就附上檔案清單，寫了類別名稱就附上那個檔案；接著問時還在", async () => {
+test("地端模型：問題裡寫了專案的資料夾就附上檔案清單和裡面檔案的內容；接著問時還在；專案以外的不讀", async () => {
   const { page, context, errors } = await open({ desktop: desktop(LOCAL) });
   await openAssistant(page);
+  const names = ["src 的檔案清單", "src/main/java/app/OrderController.java", "src/main/java/app/OrderService.java"];
 
   let req = await ask(page, `請看 ${ROOT}\\src 裡有哪些程式`, "local_model_send", 1);
   let notes = req.messages.at(-1).notes;
-  assert.deepEqual(notes.map((n) => n.name), ["src 的檔案清單"]);
+  assert.deepEqual(notes.map((n) => n.name), names);
   assert.equal(notes[0].text, "src/main/java/app/OrderController.java\nsrc/main/java/app/OrderService.java");
+  assert.equal(notes[2].text, JAVA);
   // 助理知道自己看得到什麼，不會再說「基於安全考量」。
   assert.match(req.system, /oMarker 會自動附上那個檔案的內容/);
-  assert.deepEqual(await scopes(page), ["附上 1 個資料夾的檔案清單"]);
-  assert.equal((await calls(page)).filter((c) => c.cmd === "read_docs").length, 0, "只列清單，不讀檔案");
+  assert.deepEqual(await scopes(page), ["附上專案裡 2 個檔案的內容", "附上 1 個資料夾的檔案清單"]);
 
-  req = await ask(page, "OrderService 的 save 做了什麼？", "local_model_send", 2);
-  notes = req.messages.at(-1).notes;
-  assert.deepEqual(notes.map((n) => n.name), ["src/main/java/app/OrderService.java", "src 的檔案清單"]);
-  assert.equal(notes[0].text, JAVA);
-  assert.deepEqual(await scopes(page), ["附上專案裡 1 個檔案的內容", "附上 1 個資料夾的檔案清單"]);
-
-  // 接著問（沒有再寫檔名）：剛才的檔案還附著。
-  req = await ask(page, "可以怎麼改善？", "local_model_send", 3);
-  assert.deepEqual(req.messages.at(-1).notes.map((n) => n.name), ["src/main/java/app/OrderService.java", "src 的檔案清單"]);
+  // 接著問（沒有再寫路徑）：剛才的資料夾還附著。
+  req = await ask(page, "可以怎麼改善？", "local_model_send", 2);
+  assert.deepEqual(req.messages.at(-1).notes.map((n) => n.name), names);
 
   // 專案以外的路徑不讀，並且說清楚。
-  await ask(page, "C:\\Users\\me\\Desktop\\密碼.txt 寫了什麼", "local_model_send", 4);
+  await ask(page, "C:\\Users\\me\\Desktop\\密碼.txt 寫了什麼", "local_model_send", 3);
   assert.ok((await scopes(page)).includes("專案以外的路徑不會讀取"));
   const read = (await calls(page)).filter((c) => c.cmd === "read_docs").flatMap((c) => c.args.paths);
-  assert.deepEqual([...new Set(read)], [SERVICE]);
+  assert.deepEqual([...new Set(read)].sort(), [CONTROLLER, SERVICE].sort());
 
   // 開新對話：不再附。
   await page.locator("#assistant-panel").getByRole("button", { name: "新對話" }).click();
-  req = await ask(page, "你好", "local_model_send", 5);
+  req = await ask(page, "你好", "local_model_send", 4);
   assert.equal(req.messages.at(-1).notes, undefined);
+
+  // 只寫類別名稱：附上那一個檔案。
+  req = await ask(page, "OrderService 的 save 做了什麼？", "local_model_send", 5);
+  assert.deepEqual(req.messages.at(-1).notes, [{ name: "src/main/java/app/OrderService.java", text: JAVA }]);
+  assert.deepEqual(await scopes(page), ["附上專案裡 1 個檔案的內容"]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("問整個專案時指名了資料夾：只在那個資料夾裡找", async () => {
+  const d = desktop(LOCAL);
+  const docs = [
+    { path: `${ROOT}\\docs\\規格.md`, rel: "docs/規格.md", mtime: 1, info: { tasks: [], tags: [], links: [] } },
+    { path: `${ROOT}\\README.md`, rel: "README.md", mtime: 1, info: { tasks: [], tags: [], links: [] } },
+  ];
+  d.scan_docs = [docs];
+  d.read_docs = { $by: "paths", values: { [docs[0].path]: ["# 規格\n\n訂單要先驗證。"] } };
+  const { page, context, errors } = await open({ desktop: d });
+  await openAssistant(page);
+  await page.locator("#assistant-plus").click();
+  await page.locator("#assistant-plus-popover").getByRole("menuitemcheckbox", { name: "問整個專案" }).click();
+  await page.locator("#assistant-panel .assistant-chip", { hasText: "整個專案" }).waitFor();
+  const req = await ask(page, "docs/ 裡訂單的規則是什麼？", "local_model_send", 1);
+  const names = req.messages.at(-1).notes.map((n) => n.name);
+  assert.ok(names.includes("docs/規格.md"), names.join());
+  assert.ok(!names.includes("README.md"), names.join());
   assert.deepEqual(errors, []);
   await context.close();
 });
