@@ -1,6 +1,6 @@
 /**
  * 助理的幾個小地方（app/assistant.ts）：沒有回答時可以重試或把問題拿回來改；插入之後有看得到的確認、不會連按插兩次；
- * 「新對話」可以復原；還沒開啟助理時 Ctrl+Shift+L 會打開設定；已經到上限時直接寫出來。
+ * 「新對話」把原本的對話收進對話紀錄；還沒開啟助理時 Ctrl+Shift+L 會打開設定；已經到上限時直接寫出來。
  * 差異檢視（ui/review.ts）有上一處、下一處差異。用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
  */
 import assert from "node:assert/strict";
@@ -88,7 +88,7 @@ test("插入：通知寫出插到哪裡、附「復原」；按鈕短暫變成�
   await context.close();
 });
 
-test("新對話：通知附「復原」，按了原本的對話回來（還可以存成筆記）", async () => {
+test("新對話：原本的對話收進「對話紀錄」（不跳通知），從那裡打開就回來（還可以存成筆記）", async () => {
   const { page, context, errors } = await open({ desktop: desktop() });
   await ask(page, "第一天怎麼去？");
   await sent(page, 1);
@@ -97,14 +97,12 @@ test("新對話：通知附「復原」，按了原本的對話回來（還可�
   await panel.locator(".assistant-redo").waitFor();
   await panel.getByRole("button", { name: "新對話" }).click();
   assert.equal(await panel.locator(".assistant-msg").count(), 0);
-  await page.locator(".toast", { hasText: "已開始新對話" }).getByRole("button", { name: "復原" }).click();
+  assert.equal(await page.locator(".toast", { hasText: "已開始新對話" }).count(), 0);
+  await panel.getByRole("button", { name: "對話紀錄" }).click();
+  await page.locator(".chat-list .chat-list-open", { hasText: "第一天怎麼去？" }).click();
   assert.equal(await panel.locator(".assistant-user").count(), 1);
   assert.match(await panel.locator(".assistant-assistant").textContent(), /搭地鐵。/);
   assert.equal(await panel.getByRole("button", { name: "存成筆記" }).isDisabled(), false);
-  // 空的對話按「新對話」不用通知。
-  await panel.getByRole("button", { name: "新對話" }).click();
-  await page.locator(".toast", { hasText: "已開始新對話" }).last().waitFor();
-  await panel.getByRole("button", { name: "新對話" }).click();
   assert.deepEqual(errors, []);
   await context.close();
 });

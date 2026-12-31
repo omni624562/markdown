@@ -34,7 +34,7 @@ const SERVER_KEYS = [
   "item-tabs",
 ];
 const SERVER_PREFIXES = ["known:", "ado-wiki-pages:", "scope:", "wi-create-", "wi-child-kind:", "wiki-template:"];
-const CHAT_KEYS = ["assistant-chats"];
+const CHAT_KEYS = ["assistant-chats", "assistant-chat-archive"];
 /** 上次連線的伺服器與帳號：換了就清掉上一個留下的內容。 */
 const OWNER = "data-owner";
 

@@ -10,7 +10,8 @@
 import { undo } from "@codemirror/commands";
 import { renderMathIn } from "../plugins/math.ts";
 import { claudeOn, currentProvider, localModelIcon, localModelLabel, localOn, providerChanged, providerIcon, providerIconChanged } from "./assistant-provider.ts";
-import { loadChat, saveChat } from "../assistant-chat-store.ts";
+import { type SavedChat, archiveChat, chatTime, loadChat, saveChat, takeArchived } from "../assistant-chat-store.ts";
+import { chatListButton } from "./assistant-chats.ts";
 import { initAssistantBatch, initBatchButton } from "./assistant-batch.ts";
 import { initUsagePanel } from "./assistant-usage.ts";
 import { type ComposerParts, type ComposerToggle, initComposer } from "./assistant-composer.ts";
@@ -1393,32 +1394,61 @@ function syncChat(): void {
   newPdfs = 0;
   log.replaceChildren();
   const saved = root ? loadChat(root) : null;
-  if (saved) {
-    // 以前存的對話沒有記是問誰的：設定過地端模型就當成問地端模型的，不送給 Claude。
-    const local = saved.untagged && !!app.settings.value.localModelUrl;
-    history = local ? saved.history.map((m) => ({ ...m, local: true })) : saved.history;
-    transcript = saved.transcript;
-    const note = document.createElement("small");
-    note.className = "assistant-restored";
-    note.textContent = t("上次在這個專案的對話（按「新對話」重新開始）");
-    log.append(note);
-    for (const item of transcript) {
-      bubble("user", item.question);
-      const answer = bubble("assistant");
-      // 以前存的對話也一樣拿掉整份回答的外框。
-      const text = unwrapMarkdown(item.answer);
-      showAnswer(answer, text);
-      answerActions(answer, text);
-    }
-    log.scrollTop = log.scrollHeight;
-  }
+  if (saved) showSaved(saved, t("上次在這個專案的對話（按「新對話」重新開始）"));
   saveBtn.disabled = !transcript.length;
   renderChips();
 }
 
+/** 把存下來的一段對話放回畫面（重開之後、從對話紀錄打開），可以接著問。 */
+function showSaved(saved: SavedChat, label: string): void {
+  // 以前存的對話沒有記是問誰的：設定過地端模型就當成問地端模型的，不送給 Claude。
+  const local = saved.untagged && !!app.settings.value.localModelUrl;
+  history = local ? saved.history.map((m) => ({ ...m, local: true })) : saved.history;
+  transcript = saved.transcript;
+  const note = document.createElement("small");
+  note.className = "assistant-restored";
+  note.textContent = label;
+  log.replaceChildren(note);
+  for (const item of transcript) {
+    bubble("user", item.question);
+    const answer = bubble("assistant");
+    // 以前存的對話也一樣拿掉整份回答的外框。
+    const text = unwrapMarkdown(item.answer);
+    showAnswer(answer, text);
+    answerActions(answer, text);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+/** 目前的對話收進對話紀錄（按「新對話」、打開之前的對話時）。 */
+function archiveCurrent(): void {
+  if (chatRoot && transcript.length) archiveChat(chatRoot, { history, transcript }, chatTime(chatRoot) ?? Date.now());
+}
+
+/** 從對話紀錄打開一段之前的對話：目前的那一段收進紀錄，換成它接著問。 */
+function openArchived(id: string): void {
+  if (pending) return void toast(t("助理還在回答，等它答完（或按停止）再換對話。"));
+  if (!chatRoot) return;
+  const chosen = takeArchived(chatRoot, id);
+  if (!chosen) return;
+  archiveCurrent();
+  keptFiles = [];
+  last = null;
+  pdfs = [];
+  newPdfs = 0;
+  showSaved(chosen, t("之前的對話，可以接著問"));
+  persistChat();
+  saveBtn.disabled = false;
+  renderChips();
+  input.focus();
+}
+
 function newChat(): void {
   if (pending) stop();
-  // 原本的對話先留著：按錯了可以從通知的「復原」拿回來（還沒開始問新的之前）。
+  // 原本的對話收進「對話紀錄」，之後可以再打開接著問。
+  const kept = !!chatRoot && transcript.length > 0;
+  archiveCurrent();
+  // 沒有開專案時對話不會留下來：按錯了可以從通知的「復原」拿回來（還沒開始問新的之前）。
   const old = { history, transcript, last, pdfs, newPdfs, nodes: [...log.childNodes] };
   history = [];
   keptFiles = [];
@@ -1431,7 +1461,7 @@ function newChat(): void {
   saveBtn.disabled = true;
   log.replaceChildren();
   input.focus();
-  if (!old.transcript.length) return;
+  if (kept || !old.transcript.length) return;
   toast(t("已開始新對話"), {
     duration: 8000,
     action: {
@@ -1440,7 +1470,6 @@ function newChat(): void {
         if (pending || transcript.length || log.childElementCount) return void toast(t("已經開始新的對話，原本的對話拿不回來了。"));
         ({ history, transcript, last, pdfs, newPdfs } = old);
         log.replaceChildren(...old.nodes);
-        persistChat();
         renderChips();
         saveBtn.disabled = false;
         log.scrollTop = log.scrollHeight;
@@ -1584,6 +1613,11 @@ function build(): HTMLElement {
     headButton(t("縮小助理的字（Ctrl+-）"), "a-arrow-down", () => changeAssistantFont(-1), "assistant-font"),
     headButton(t("放大助理的字（Ctrl+=）"), "a-arrow-up", () => changeAssistantFont(1), "assistant-font"),
     saveBtn,
+    chatListButton({
+      root: () => chatRoot,
+      current: () => ({ transcript, at: chatRoot ? chatTime(chatRoot) : null }),
+      open: openArchived,
+    }),
     headButton(t("新對話"), "message-square-plus", newChat),
   );
 
