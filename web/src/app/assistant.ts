@@ -85,6 +85,8 @@ import { COMPARE_LIMIT, type CompareSide, compareAllowed, compareContent, compar
 import { openCompare } from "./assistant-compare.ts";
 import { initViewSelectionBar } from "./view-selection-bar.ts";
 import { workItemDraftCard } from "./assistant-workitem.ts";
+import { type FileDoc, localRoot, namedFiles, relatedFiles } from "./assistant-files.ts";
+import { estimateTokens, fitToTokens } from "../assistant-files.ts";
 import { putButton, trackAnswerDrag } from "./assistant-put.ts";
 
 
@@ -182,8 +184,15 @@ let nextId = 1;
 let leftOut: string | null = null;
 const docIncluded = (): boolean => leftOut !== docName();
 const includeDocument = (on: boolean): void => void (leftOut = on ? null : docName());
-/** 問整個專案：送出前從專案裡挑出相關的筆記一起送，回答標出處。 */
+/** 問整個專案：送出前從專案裡挑出相關的筆記與檔案一起送，回答標出處。 */
 let askProject = false;
+/** 這段對話裡指名過的專案檔案：接著問時一起附上（對話紀錄只留文字，不附的話助理就看不到了）。開新對話時清掉。 */
+let keptFiles: FileDoc[] = [];
+/** 指名的檔案最多留幾個、Claude 一題最多附多少（大約的 token 數）；地端模型依它的上下文長度算。 */
+const KEPT_FILES = 12;
+const CLAUDE_FILE_TOKENS = 60_000;
+/** 地端模型問整個專案：每個檔案最多送幾個字（總量再依上下文長度裁）。 */
+const LOCAL_PROJECT_LIMITS = { total: 400_000, perNote: 6_000 } as const;
 /** 這一題上網查資料（設定裡允許時才出現這個選項）。 */
 let webSearch = false;
 /** 深入思考：開著時每一題都想得比較仔細（比較慢、比較貴），按 × 關掉。 */
@@ -433,7 +442,7 @@ function renderChips(): void {
     items.push(add);
   }
   // 問整個專案、深入思考：地端模型沒有（內容太多、模型沒有思考模式），不顯示。
-  if (askProject && app.workspaceRoot && claude) chip(t("整個專案"), "folder-open", () => ((askProject = false), renderChips()));
+  if (askProject && app.workspaceRoot) chip(t("整個專案"), "folder-open", () => ((askProject = false), renderChips()));
   // 深入思考：難題時打開，想得比較仔細；平常關著（快、便宜）。
   if (deepThinking && claude) {
     chip(t("深入思考"), "brain", () => ((deepThinking = false), renderChips()));
@@ -949,19 +958,34 @@ async function send(question: string, action: AssistantAction | null = null, cou
   const draft = !!action?.workItem;
   // 比較兩份文件也一樣只送那兩份。
   const solo = draft || !!compare;
-  const project = askProject && currentProvider() !== "local" && mode === "answer" && !solo;
+  // 地端模型：不計費、不上網，內容留在公司裡（不用問要不要送到 Anthropic）。
+  const local = currentProvider() === "local";
+  const project = askProject && mode === "answer" && !solo;
+  const curPath = app.cur.fileHandle?.path ?? null;
   if (project) {
-    const docs = (await indexedDocs().catch(() => [])).filter((d) => d.path !== app.cur.fileHandle?.path);
+    const docs = (await indexedDocs().catch(() => [])).filter((d) => d.path !== curPath);
     const texts = await indexedTexts(docs).catch(() => []);
+    // 筆記以外的檔案（程式碼、設定檔）：用問題裡的詞在專案裡搜尋。
+    const known = new Set(docs.flatMap((d) => (d.path ? [d.path] : [])));
+    if (curPath) known.add(curPath);
+    const code = await relatedFiles(question, known);
     notes = pickNotes(
-      docs.map((d, i) => ({ rel: d.rel, text: texts[i] ?? "" })).filter((n) => n.text.trim()),
+      [...docs.map((d, i) => ({ rel: d.rel, text: texts[i] ?? "" })).filter((n) => n.text.trim()), ...code],
       question,
+      local ? LOCAL_PROJECT_LIMITS : undefined,
     );
     if (!notes.length) {
-      toast(t("專案裡沒有可以讀的筆記"));
+      toast(t("專案裡沒有可以讀的檔案"));
       return;
     }
   }
+  // 問題裡指名的專案檔案與資料夾（一般問答才讀）；這段對話裡指名過的接著附上。
+  const plain = mode === "answer" && !solo;
+  const named = plain ? await namedFiles(question, curPath).catch(() => null) : null;
+  let fileDocs: FileDoc[] = plain ? [...(named?.docs ?? []), ...keptFiles.filter((k) => !named?.docs.some((d) => d.name === k.name))] : [];
+  fileDocs = fileDocs.filter((d) => !notes?.some((n) => n.rel === d.name));
+  let filesCut = false;
+  if (!local) ({ notes: fileDocs, cut: filesCut } = fitToTokens(fileDocs, CLAUDE_FILE_TOKENS));
   // 今日簡報：整個專案還沒完成的待辦（不送目前的文件）。
   let tasks: { today: string; list: string } | undefined;
   if (action?.needsTasks) {
@@ -986,10 +1010,8 @@ async function send(question: string, action: AssistantAction | null = null, cou
   const citeDoc = mode === "answer" && !draft && ctx.doc?.text.trim() ? ctx.doc : null;
   // 問整個專案：筆記也送成可以標出處的區塊（一篇一個），按出處就能打開那篇、跳到那一段。
   const content = compare ? compareContent(compare.old, compare.next, question) : userContent(question, { ...ctx, doc: citeDoc ? null : ctx.doc, notes: undefined });
-  const system = systemPrompt(mode, project);
+  const system = systemPrompt(mode, project, plain && !!localRoot());
   const model = app.settings.value.claudeModel;
-  // 地端模型：不計費、不上網，內容留在公司裡（不用問要不要送到 Anthropic）。
-  const local = currentProvider() === "local";
   if (local && countOnly) {
     toast(t("地端模型不計費，不用估算。"));
     return;
@@ -1000,25 +1022,36 @@ async function send(question: string, action: AssistantAction | null = null, cou
   const images = sendImages.map(({ mediaType, data }) => ({ mediaType, data }));
   const documents = sendPdfs.map(({ mediaType, data }) => ({ mediaType, data }));
   const pdfChars = sendPdfs.reduce((n, p) => n + p.pages * PDF_PAGE_CHARS, 0);
-  const noteChars = notes?.reduce((n, x) => n + x.text.length, 0) ?? 0;
+  const noteChars = (notes?.reduce((n, x) => n + x.text.length, 0) ?? 0) + fileDocs.reduce((n, x) => n + x.text.length, 0);
   const sent = compare ? t("「{old}」和「{new}」兩份文件", { old: compare.old.name, new: compare.next.name }) : undefined;
   if (!local && !(await confirmFirst(content.length + (citeDoc?.text.length ?? 0) + noteChars + system.length + images.length * IMAGE_CHARS + pdfChars, model, draft ? draftDoc : docIncluded(), sent))) return;
   // 會改文件的動作、工作項目草稿、比較兩份文件不接續之前的對話（只看這一次的內容）。
   const messages = conversation(mode === "answer" && !solo ? sendableHistory(history, local) : [], content);
   if (images.length) messages[messages.length - 1] = { ...messages[messages.length - 1], images };
   if (citeDoc) messages[messages.length - 1] = { ...messages[messages.length - 1], doc: citeDoc };
-  if (notes?.length) {
-    messages[messages.length - 1] = { ...messages[messages.length - 1], notes: notes.map((n) => ({ name: n.rel, text: n.text })) };
-    rememberNotes(notes.map((n) => n.rel));
-  }
   // PDF 附在這次對話的第一則訊息：之後接著問時前面的內容一樣，可以從快取讀取（比較便宜）。
   // 地端模型：問題裡提到的工作項目先讀出來，和問題一起送。
   const itemIds = local && adoAllowed() && mode === "answer" && !solo && !skipItems ? typedItems(question) : [];
   const itemDocs = itemIds.length ? await readItems(itemIds) : [];
-  if (itemDocs.length) {
-    const last = messages[messages.length - 1];
-    messages[messages.length - 1] = { ...last, notes: [...(last.notes ?? []), ...itemDocs] };
+  // 指名的檔案在前、專案裡找到的在後；地端模型一次讀不了太多，裁到它的上下文放得下（放不下的只附前面一段）。
+  let attachedDocs = [...fileDocs.map(({ name, text }) => ({ name, text })), ...(notes ?? []).map((n) => ({ name: n.rel, text: n.text }))];
+  if (local && attachedDocs.length) {
+    const s = app.settings.value;
+    const fixed = [system, s.localModelInstructions, ...messages.map((m) => m.content), citeDoc?.text ?? "", ...itemDocs.flatMap((d) => [d.name, d.text])];
+    const used = fixed.reduce((n, x) => n + estimateTokens(x), 0);
+    const fit = fitToTokens(attachedDocs, s.localModelContext - s.localModelMaxTokens - used - 400);
+    attachedDocs = fit.notes;
+    filesCut = fit.cut;
+    if (!attachedDocs.length) {
+      toast(t("內容太長：地端模型讀不下專案裡的檔案。請拿掉目前的文件、開新的對話，或在設定調高上下文長度"));
+      return;
+    }
   }
+  if (attachedDocs.length || itemDocs.length) {
+    messages[messages.length - 1] = { ...messages[messages.length - 1], notes: [...attachedDocs, ...itemDocs] };
+    rememberNotes(attachedDocs.map((n) => n.name));
+  }
+  const sentProject = notes?.filter((n) => attachedDocs.some((d) => d.name === n.rel)) ?? [];
   if (documents.length) messages[0] = { ...messages[0], images: [...documents, ...(messages[0].images ?? [])] };
   // 上網查只用在一般問答，而且設定裡要允許。
   const web = !local && webSearch && mode === "answer" && !solo && app.settings.value.claudeWebSearch;
@@ -1063,13 +1096,28 @@ async function send(question: string, action: AssistantAction | null = null, cou
   const sentImages = sendImages;
   if (!solo) attached = [];
   renderChips();
-  if (notes) {
+  const scope = (text: string, title = ""): void => {
     const s = document.createElement("small");
     s.className = "assistant-scope";
-    s.textContent = t("根據專案裡 {n} 篇筆記", { n: notes.length });
-    s.title = notes.map((n) => n.name).join("\n");
+    s.textContent = text;
+    if (title) s.title = title;
     userBubble.append(s);
+  };
+  if (plain) {
+    // 這段對話指名過的檔案留著，接著問時一起附上。
+    keptFiles = fileDocs.slice(0, KEPT_FILES);
+    const sentFiles = fileDocs.filter((f) => attachedDocs.some((d) => d.name === f.name));
+    const lists = sentFiles.filter((d) => d.list);
+    const contents = sentFiles.filter((d) => !d.list);
+    if (contents.length) scope(t("附上專案裡 {n} 個檔案的內容", { n: contents.length }), contents.map((d) => d.name).join("\n"));
+    if (lists.length) scope(t("附上 {n} 個資料夾的檔案清單", { n: lists.length }), lists.map((d) => d.name).join("\n"));
+    if (named?.outside) scope(t("專案以外的路徑不會讀取"));
   }
+  if (notes) {
+    const onlyNotes = sentProject.every((n) => /\.(md|markdown)$/i.test(n.rel));
+    scope(onlyNotes ? t("根據專案裡 {n} 篇筆記", { n: sentProject.length }) : t("根據專案裡 {n} 個檔案", { n: sentProject.length }), sentProject.map((n) => n.name).join("\n"));
+  }
+  if (filesCut) scope(t("內容太長，只附上一部分"));
   const answer = bubble("assistant");
   answer.classList.add("loading");
   answer.textContent = t("思考中…");
@@ -1334,6 +1382,7 @@ function syncChat(): void {
   if (root === chatRoot || pending) return;
   chatRoot = root;
   history = [];
+  keptFiles = [];
   transcript = [];
   last = null;
   pdfs = [];
@@ -1368,6 +1417,7 @@ function newChat(): void {
   // 原本的對話先留著：按錯了可以從通知的「復原」拿回來（還沒開始問新的之前）。
   const old = { history, transcript, last, pdfs, newPdfs, nodes: [...log.childNodes] };
   history = [];
+  keptFiles = [];
   transcript = [];
   persistChat();
   last = null;
@@ -1487,9 +1537,11 @@ function composerToggles(): ComposerToggle[] {
   }
   // 上網查是 Claude 才有的：用地端模型時不列出（內容不出公司）。
   if (currentProvider() !== "local") list.push(web);
-  // 問整個專案、深入思考：地端模型不列出（一次送很多篇筆記容易超過上下文；模型沒有思考模式）。
-  if (currentProvider() === "local") return list;
-  if (app.workspaceRoot) list.push(toggle(t("問整個專案"), t("從專案裡找相關的筆記一起送出，回答會標出處"), "folder-open", askProject, (v) => (askProject = v)));
+  const local = currentProvider() === "local";
+  if (app.workspaceRoot)
+    list.push(toggle(t("問整個專案"), local ? t("從專案裡找相關的檔案一起送出") : t("從專案裡找相關的筆記與檔案一起送出，回答會標出處"), "folder-open", askProject, (v) => (askProject = v)));
+  // 深入思考：地端模型不列出（模型沒有思考模式）。
+  if (local) return list;
   list.push(toggle(t("深入思考"), t("想得比較仔細，回答比較慢，費用也比較高"), "brain", deepThinking, (v) => (deepThinking = v)));
   return list;
 }
