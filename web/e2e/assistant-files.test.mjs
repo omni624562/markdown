@@ -115,6 +115,20 @@ test("地端模型：上下文放不下時只附前面一段，並且說明", as
   await context.close();
 });
 
+test("地端模型：上下文連一個檔案都放不下時，問題照樣送出，只是不附檔案並且說明", async () => {
+  const d = desktop({ ...LOCAL, localModelContext: 1024, localModelMaxTokens: 512 });
+  d.read_docs = { $by: "paths", values: { [SERVICE]: ["class OrderService {}"] } };
+  const { page, context, errors } = await open({ desktop: d });
+  await openAssistant(page);
+  const req = await ask(page, "OrderService.java 有什麼問題？", "local_model_send", 1);
+  assert.equal(req.messages.at(-1).notes, undefined);
+  assert.match(req.messages.at(-1).content, /OrderService\.java 有什麼問題/);
+  assert.deepEqual(await scopes(page), ["內容太長，沒有附上專案裡的檔案"]);
+  assert.equal(await page.locator(".toast").count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("地端模型也能問整個專案：筆記以外，程式碼裡和問題相關的檔案也一起送", async () => {
   const d = desktop(LOCAL);
   d.scan_docs = [[]];
