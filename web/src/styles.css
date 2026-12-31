@@ -2653,23 +2653,48 @@ button.git-info:disabled { cursor: default; }
 .git-changes-head .git-file-check { margin-left: 6px; }
 .git-changes-more { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; margin-left: auto; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
 .git-changes-more:hover { background: var(--active-line); color: var(--fg); }
-/* 排除名單的對話框（app/git-exclude.ts）。 */
-.exclude-dialog p { margin-bottom: 12px; }
-.exclude-list { max-height: min(220px, 34vh); margin: 0 0 12px; padding: 6px 10px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; list-style: none; font-size: 12.5px; line-height: 1.75; overflow-wrap: anywhere; }
-.exclude-note { margin-left: 6px; color: var(--muted); }
-.exclude-dialog .exclude-skipped { font-size: 12.5px; }
-.exclude-scope { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0; font-size: 13px; cursor: pointer; }
-.exclude-scope input { margin-top: 3px; accent-color: var(--accent); }
-.exclude-scope span { display: flex; flex-direction: column; gap: 1px; }
-.exclude-scope small { color: var(--muted); font-size: 12.5px; }
-.exclude-group { margin: 4px 0; color: var(--muted); font-size: 11.5px; font-weight: 600; }
-.exclude-rules { padding: 0; font-size: 13px; }
-.exclude-rules li { display: flex; align-items: center; gap: 8px; padding: 5px 10px; }
-.exclude-rules li + li { border-top: 1px solid var(--border-soft); }
-.exclude-rules li span, .exclude-shared span { flex: 1; min-width: 0; }
-.exclude-rules .btn, .exclude-shared .btn { flex: none; padding: 2px 10px; font-size: 12px; }
-.exclude-shared { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
-.exclude-dialog .exclude-empty { margin: 0 0 12px; font-size: 13px; }
+/* 排除檔案、排除名單的對話框（app/git-exclude.ts）。 */
+.choice.exclude-dialog { width: min(560px, calc(100vw - 32px)); }
+.choice.exclude-dialog[open] { display: flex; flex-direction: column; max-height: calc(100dvh - 24px); }
+.exclude-dialog > * { flex: none; }
+.exclude-dialog p { margin-bottom: 14px; }
+.exclude-tools { display: flex; align-items: center; gap: 10px; margin: 0 2px 8px; }
+.exclude-all { display: flex; flex: none; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.exclude-all .git-file-check, .exclude-row .git-file-check { margin: 0; }
+.exclude-tools .exclude-filter { flex: 1; min-width: 0; margin: 0; padding: 5px 10px; font-size: 13px; }
+.exclude-dialog .exclude-pick, .exclude-dialog > div:has(> .exclude-pick) { flex: 0 1 auto; min-height: 64px; }
+.exclude-pick { max-height: min(320px, 40vh); margin: 0 0 14px; padding: 4px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); list-style: none; }
+.exclude-row { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 3px 8px; border-radius: 6px; font-size: 13px; }
+label.exclude-row { cursor: pointer; }
+.exclude-row:hover { background: var(--active-line); }
+.exclude-row > .icon { flex: none; width: 15px; height: 15px; color: var(--muted); }
+.exclude-dir { font-weight: 600; }
+.exclude-child { padding-left: 30px; }
+.exclude-name { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exclude-in { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.exclude-count { flex: none; padding: 0 7px; border-radius: 999px; background: var(--active-line); color: var(--muted); font-size: 11.5px; font-weight: 600; line-height: 18px; }
+.exclude-dir .exclude-count { margin-left: auto; }
+.exclude-scopes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.exclude-scope { display: flex; align-items: flex-start; gap: 8px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; cursor: pointer; }
+.exclude-scope:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.exclude-scope input { position: absolute; opacity: 0; pointer-events: none; }
+.exclude-scope:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.exclude-scope > .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--muted); }
+.exclude-scope:has(input:checked) > .icon { color: var(--accent); }
+.exclude-scope span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.exclude-scope small { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.exclude-group { display: flex; align-items: center; gap: 6px; margin: 0 2px 6px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.exclude-group > .icon { width: 14px; height: 14px; }
+.exclude-link { margin-left: auto; padding: 2px 4px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 400; cursor: pointer; }
+.exclude-link:hover { text-decoration: underline; }
+.exclude-rules .exclude-name { font-weight: 500; }
+.exclude-remove { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 26px; height: 26px; margin-left: auto; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.exclude-remove:hover { background: var(--bg); color: var(--accent); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.exclude-shared { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
+.exclude-shared > .icon { flex: none; width: 15px; height: 15px; color: var(--muted); }
+.exclude-shared .btn { flex: none; padding: 3px 12px; font-size: 12.5px; }
+.exclude-dialog .exclude-empty { margin: 0 0 14px; padding: 14px; border: 1px dashed var(--border); border-radius: 10px; font-size: 13px; text-align: center; }
+@media (max-width: 480px) { .exclude-scopes { grid-template-columns: 1fr; } }
 .git-files :is(.git-file-diff, .git-file-more) { flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; color: var(--muted); }
 .git-files :is(.git-file-diff, .git-file-more):hover { color: var(--fg); }
 .git-files :is(.git-file-diff, .git-file-more) .icon { width: 14px; height: 14px; }
@@ -2766,7 +2791,12 @@ button.git-info:disabled { cursor: default; }
 .cm-lp-strike { text-decoration: line-through; }
 .cm-lp-code { padding: 0.1em 0.3em; border-radius: 4px; background: color-mix(in srgb, var(--fg) 8%, transparent); font-family: var(--font-mono); font-size: 0.9em; }
 .cm-lp-link, .cm-lp-link * { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 0.2em; }
-.cm-lp-bullet { display: inline-block; min-width: 0.9em; color: var(--muted); }
+.cm-lp-bullet { display: inline-block; width: 1.2em; color: var(--muted); }
+/* 清單項目：後續行和折行的部分對齊項目的文字（寬度由 live-preview.ts 的 listIndent 算）。 */
+.cm-editor.cm-lp .cm-line.cm-lp-li { padding-left: calc(var(--lp-pad) + var(--lp-li)); text-indent: calc(var(--lp-li) * -1); }
+.cm-editor.cm-lp .cm-line.cm-lp-li.cm-lp-li-flat { text-indent: 0; }
+.cm-editor.cm-lp .cm-line.cm-lp-li * { text-indent: 0; }
+.cm-lp-li-pre { display: inline-block; }
 .cm-lp-checkbox { width: 1em; height: 1em; margin: 0 0.4em 0 0; vertical-align: -0.12em; accent-color: var(--accent); cursor: pointer; }
 .cm-lp-done { color: var(--muted); text-decoration: line-through; }
 .cm-editor.cm-lp .cm-line.cm-lp-quote { padding-left: calc(var(--lp-pad) + 16px); background: linear-gradient(var(--border), var(--border)) var(--lp-pad) 0 / 4px 100% no-repeat; color: var(--muted); }
