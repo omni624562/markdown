@@ -33,6 +33,7 @@ mod git;
 mod git_clone;
 mod git_files;
 mod git_flow;
+mod git_ignore;
 mod git_log;
 mod git_paths;
 mod github;
@@ -668,6 +669,9 @@ fn main() {
             git::git_status_file,
             git::git_unpushed,
             git::git_restore,
+            git_ignore::git_exclude,
+            git_ignore::git_excluded,
+            git_ignore::git_exclude_remove,
             git::git_commit,
             git::git_pull,
             git::git_fetch,

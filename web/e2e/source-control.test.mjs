@@ -390,7 +390,7 @@ test("變更清單每一列的「⋯」（右鍵同一份）：依檔案狀態�
   const modified = ["開啟", "看改了哪些地方", "歷史（存檔版本、提交）…", "在檔案面板中顯示", "在檔案總管中顯示", "複製路徑", "插入連結到目前的文件", "捨棄修改", "移到資源回收筒…"];
   assert.deepEqual(await menu("a.md"), modified);
   assert.deepEqual(await menu("a.md", "right"), modified, "右鍵和「⋯」同一份");
-  assert.deepEqual(await menu("new.md"), ["開啟", "歷史（存檔版本、提交）…", "在檔案面板中顯示", "在檔案總管中顯示", "複製路徑", "插入連結到目前的文件", "移到資源回收筒…"]);
+  assert.deepEqual(await menu("new.md"), ["開啟", "歷史（存檔版本、提交）…", "在檔案面板中顯示", "在檔案總管中顯示", "複製路徑", "插入連結到目前的文件", "不要追蹤（只有這台電腦）", "加到 .gitignore…", "移到資源回收筒…"]);
   assert.deepEqual(await menu("old.md"), ["複製路徑", "復原這個檔案（拿回上次提交的版本）"]);
   // 刪除的檔案：復原。
   await li("old.md").locator(".git-file-more").click({ force: true });

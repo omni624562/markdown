@@ -2651,6 +2651,25 @@ button.git-info:disabled { cursor: default; }
 .git-file-check { flex: none; width: 15px; height: 15px; margin: 0 2px 0 6px; accent-color: var(--accent); cursor: pointer; }
 .git-changes-head { display: flex; align-items: center; gap: 4px; }
 .git-changes-head .git-file-check { margin-left: 6px; }
+.git-changes-more { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; margin-left: auto; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.git-changes-more:hover { background: var(--active-line); color: var(--fg); }
+/* 排除名單的對話框（app/git-exclude.ts）。 */
+.exclude-dialog p { margin-bottom: 12px; }
+.exclude-list { max-height: min(220px, 34vh); margin: 0 0 12px; padding: 6px 10px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; list-style: none; font-size: 12.5px; line-height: 1.75; overflow-wrap: anywhere; }
+.exclude-note { margin-left: 6px; color: var(--muted); }
+.exclude-dialog .exclude-skipped { font-size: 12.5px; }
+.exclude-scope { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0; font-size: 13px; cursor: pointer; }
+.exclude-scope input { margin-top: 3px; accent-color: var(--accent); }
+.exclude-scope span { display: flex; flex-direction: column; gap: 1px; }
+.exclude-scope small { color: var(--muted); font-size: 12.5px; }
+.exclude-group { margin: 4px 0; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.exclude-rules { padding: 0; font-size: 13px; }
+.exclude-rules li { display: flex; align-items: center; gap: 8px; padding: 5px 10px; }
+.exclude-rules li + li { border-top: 1px solid var(--border-soft); }
+.exclude-rules li span, .exclude-shared span { flex: 1; min-width: 0; }
+.exclude-rules .btn, .exclude-shared .btn { flex: none; padding: 2px 10px; font-size: 12px; }
+.exclude-shared { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.exclude-dialog .exclude-empty { margin: 0 0 12px; font-size: 13px; }
 .git-files :is(.git-file-diff, .git-file-more) { flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; color: var(--muted); }
 .git-files :is(.git-file-diff, .git-file-more):hover { color: var(--fg); }
 .git-files :is(.git-file-diff, .git-file-more) .icon { width: 14px; height: 14px; }

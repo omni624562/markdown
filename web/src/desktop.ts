@@ -1594,6 +1594,11 @@ function bridge(core: TauriCore, event: TauriEvent) {
     gitUnpushed: () => core.invoke<GitChange[]>("git_unpushed"),
     /** 刪除（或改過）的檔案換回上次提交時的內容。 */
     gitRestore: (path: string) => core.invoke<void>("git_restore", { path }),
+    /** 把還沒追蹤的檔案、資料夾加進排除名單（`shared`：寫進 .gitignore；否則只有這台電腦）。回傳新增了幾條規則。 */
+    gitExclude: (entries: { path: string; kind: "file" | "dir" | "ext" }[], shared: boolean) => core.invoke<number>("git_exclude", { entries, shared }),
+    /** 排除名單：只有這台電腦的規則、.gitignore 有幾條規則與它的路徑。 */
+    gitExcluded: () => core.invoke<{ local: string[]; shared: number; gitignore: string | null }>("git_excluded"),
+    gitExcludeRemove: (rule: string) => core.invoke<void>("git_exclude_remove", { rule }),
     gitStatusFile: (path: string) => core.invoke<GitChange | null>("git_status_file", { path }),
     gitPush: () => core.invoke<string>("git_push"),
     historyList: (path: string) => core.invoke<FileVersion[]>("history_list", { path }),

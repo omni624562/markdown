@@ -82,6 +82,8 @@ export interface GitPanelHooks {
   compareRemote(path: string, upstream: string): void;
   /** 每一列的「⋯」／右鍵：打開檔案的選單（和檔案面板共用，見 app/file-menu.ts）。 */
   fileMenu(path: string, x: number, y: number): void;
+  /** 「變更」旁的「⋯」：排除沒有勾選的檔案、管理排除名單。`unchecked` 是沒有勾選的檔案。 */
+  changesMenu(unchecked: string[], x: number, y: number): void;
   /** 切換或建立分支。 */
   switchBranch(): void;
   /** 建立 Pull Request。 */
@@ -413,6 +415,24 @@ export class GitPanel {
         this.#rerenderKeeping(null);
       });
       head.prepend(all);
+    }
+    // 「⋯」：排除沒有勾選的檔案、管理排除名單（沒有變更時也在：要能把排除的放回來）。
+    if (!s.merging) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "git-changes-more";
+      more.title = t("排除檔案");
+      more.setAttribute("aria-label", t("排除檔案"));
+      more.append(icon("ellipsis"));
+      more.addEventListener("click", () => {
+        const r = more.getBoundingClientRect();
+        this.#hooks.changesMenu(
+          changes.filter((c) => this.#unchecked.has(c.path)).map((c) => c.path),
+          r.left,
+          r.bottom + 2,
+        );
+      });
+      head.append(more);
     }
     const list = document.createElement("ul");
     list.className = "git-files";
