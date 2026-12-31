@@ -57,3 +57,14 @@ test("資料夾拖到另一個資料夾；拖到原本所在的地方、自己�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("檔案面板：檔案與資料夾不放路徑的滑鼠提示（位置在樹狀目錄裡已經看得出來）", async () => {
+  const { page, context, errors } = await open({ desktop });
+  await row(page, "/notes/筆記.md").waitFor();
+  for (const path of ["/notes/筆記.md", "/notes/旅行"]) assert.equal(await row(page, path).getAttribute("title"), null, path);
+  await row(page, "/notes/旅行").hover();
+  await page.waitForTimeout(700);
+  assert.equal(await page.locator(".app-tip:visible").count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -1,7 +1,7 @@
 /**
  * 工作區的檔案樹：延遲載入子資料夾、鍵盤操作（WAI-ARIA tree 模式）、右鍵選單、原地改名。
  */
-import { displayPath, type Entry } from "../desktop.ts";
+import { type Entry } from "../desktop.ts";
 import { t } from "../i18n.ts";
 import { dirname, isInside } from "../paths.ts";
 import { containWheel } from "./contain-wheel.ts";
@@ -412,7 +412,8 @@ export class FileTree {
     row.tabIndex = -1;
     row.dataset.path = entry.path;
     row.dataset.dir = entry.isDir ? "1" : "";
-    row.title = entry.detail ? `${displayPath(entry.path)}\n${entry.detail}` : displayPath(entry.path);
+    // 不放路徑的滑鼠提示：檔案在哪裡，樹狀目錄本身已經看得出來。只有額外的說明（例如 COMET 的標記）才提示。
+    if (entry.detail) row.title = entry.detail;
     row.style.setProperty("--level", String(level));
     row.draggable = this.#movable() || !!this.#handlers.dragData?.(entry);
     if (entry.isDir) {
@@ -431,7 +432,7 @@ export class FileTree {
       abbr.textContent = mark.text;
       abbr.title = mark.title;
       row.append(abbr);
-      row.title += `\n${mark.title}`;
+      row.title = row.title ? `${row.title}\n${mark.title}` : mark.title;
     }
     // 看得到的選單入口（右鍵是捷徑）：滑鼠移到列上或選取時出現「⋯」，點了打開同一份選單。
     const more = document.createElement("button");
