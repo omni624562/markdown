@@ -1061,6 +1061,15 @@ kbd {
   user-select: none;
 }
 .tree-row[hidden] { display: none; }
+/* 合併成一列的連續資料夾（src/main/java）：分隔的斜線淡一點。 */
+.tree-row .tree-chain { display: flex; min-width: 0; }
+.tree-row .tree-chain > i { flex: none; margin: 0 2px; color: var(--subtle); font-style: normal; }
+/* 放不下時先縮前面幾段（各自變成「…」），最後那個資料夾的名稱盡量完整。 */
+.tree-row .tree-seg { flex: 0 1000 auto; min-width: 1.6ch; }
+.tree-row .tree-seg:last-child { flex: 0 1 auto; min-width: 0; }
+/* 層次的引導線：在展開的資料夾箭頭正下方。 */
+.tree [role="group"] { position: relative; }
+.tree [role="group"]::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(13px + (var(--level, 1) - 1) * 14px); width: 1px; background: var(--border); pointer-events: none; }
 .tree-row span { overflow: hidden; text-overflow: ellipsis; }
 .tree-row .icon { width: 16px; height: 16px; color: var(--muted); }
 .tree-row:not([data-dir="1"]) { padding-left: calc(26px + var(--level, 0) * 14px); }

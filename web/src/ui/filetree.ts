@@ -64,6 +64,8 @@ export class FileTree {
   #dragging: Entry | null = null;
   /** 已經畫出內容的專案（照記得的或實際列出的）。 */
   #shown: string | null = null;
+  /** 合併成一列的連續資料夾（`src/main/java`）：那一列 → 最前面那個資料夾。 */
+  #chainStart = new WeakMap<HTMLElement, Entry>();
 
   constructor(el: HTMLElement, handlers: FileTreeHandlers) {
     this.#el = el;
@@ -226,7 +228,8 @@ export class FileTree {
       if (!this.#expanded.has(dir)) continue;
       const group = this.#el.querySelector<HTMLElement>(`[role=group][data-dir="${CSS.escape(dir)}"]`);
       if (group) await this.#fill(group, dir, Number(group.dataset.level));
-      else if (dir === this.#root.path) await this.#renderAll();
+      // 最上層，或合併在別的列裡的資料夾（沒有自己的內容區）：整個重畫，合併的方式可能變了。
+      else return this.#renderAll();
     }
     this.#markActive();
   }
@@ -315,19 +318,24 @@ export class FileTree {
       let targetRow: HTMLElement | null = null;
       if (kind === "rename" && target) {
         targetRow = this.#el.querySelector<HTMLElement>(`.tree-row[data-path="${CSS.escape(target)}"]`);
-        row.style.setProperty("--level", targetRow?.style.getPropertyValue("--level") || "0");
-        row.append(icon(targetRow?.dataset.dir === "1" ? "folder" : "file-text"), input);
-        targetRow?.after(row);
+        // 合併在別的列裡的資料夾（`src/main` 的 `src`）：輸入框放在那一列下面，那一列留著。
+        const merged = targetRow ? null : (this.#el.querySelector<HTMLElement>(`.tree-seg[data-path="${CSS.escape(target)}"]`)?.closest<HTMLElement>(".tree-row") ?? null);
+        row.style.setProperty("--level", (targetRow ?? merged)?.style.getPropertyValue("--level") || "0");
+        row.append(icon(merged || targetRow?.dataset.dir === "1" ? "folder" : "file-text"), input);
+        (targetRow ?? merged)?.after(row);
         if (targetRow) targetRow.hidden = true;
       } else {
         const group =
           dir === this.#root?.path
             ? this.#el
             : this.#el.querySelector<HTMLElement>(`[role=group][data-dir="${CSS.escape(dir)}"]`);
-        const level = group === this.#el ? 0 : Number(group?.dataset.level ?? 0);
+        // 合併在別的列裡的資料夾（`src/main` 的 `src`）沒有自己的內容區：輸入框放在那一列下面。
+        const merged = group ? null : (this.#el.querySelector<HTMLElement>(`.tree-seg[data-path="${CSS.escape(dir)}"]`)?.closest<HTMLElement>(".tree-row") ?? null);
+        const level = merged ? Number(merged.style.getPropertyValue("--level")) + 1 : group === this.#el ? 0 : Number(group?.dataset.level ?? 0);
         row.style.setProperty("--level", String(level));
         row.append(icon(kind === "folder" ? "folder" : "file-text"), input);
-        (group ?? this.#el).prepend(row);
+        if (merged) merged.after(row);
+        else (group ?? this.#el).prepend(row);
       }
       input.focus();
       // 預設只選取檔名，不含副檔名。
@@ -359,10 +367,16 @@ export class FileTree {
   }
 
   /** 列出 `dir` 放進 `container`；展開的子資料夾一起列（同時送出，不一個等一個），都到了才換上。 */
-  async #fill(container: HTMLElement, dir: string, level: number, list: (dir: string) => Promise<Entry[]> = this.#handlers.list): Promise<void> {
+  async #fill(
+    container: HTMLElement,
+    dir: string,
+    level: number,
+    list: (dir: string) => Promise<Entry[]> = this.#handlers.list,
+    loaded?: Entry[],
+  ): Promise<void> {
     let entries: Entry[];
     try {
-      entries = await list(dir);
+      entries = loaded ?? (await list(dir));
     } catch (e) {
       const err = document.createElement("p");
       err.className = "tree-empty";
@@ -370,21 +384,7 @@ export class FileTree {
       container.replaceChildren(err);
       return;
     }
-    const items: HTMLElement[] = [];
-    const inner: Promise<void>[] = [];
-    for (const entry of entries) {
-      const item = document.createElement("div");
-      item.role = "none";
-      const row = this.#row(entry, level);
-      item.append(row);
-      if (entry.isDir && this.#expanded.has(entry.path)) {
-        const group = this.#group(entry.path, level + 1);
-        item.append(group);
-        inner.push(this.#fill(group, entry.path, level + 1, list));
-      }
-      items.push(item);
-    }
-    await Promise.all(inner);
+    const items: HTMLElement[] = await Promise.all(entries.map((entry) => this.#item(entry, level, list)));
     if (!entries.length) {
       const empty = document.createElement("p");
       const root = container === this.#el;
@@ -397,21 +397,66 @@ export class FileTree {
     container.replaceChildren(...items);
   }
 
+  /**
+   * 一個項目（一列，展開的資料夾加上它的內容）。展開的資料夾裡如果只有一個資料夾，就和它合併成一列（`src/main/java`），
+   * 一路合併下去：少佔幾列、少縮排幾層。這一列代表最後那個資料夾（展開、收合、新增檔案都是它）。
+   * `auto`：使用者剛展開時，合併進來的資料夾也一起展開（不然按了只是名稱變長，看不到內容）。
+   */
+  async #item(first: Entry, level: number, list: (dir: string) => Promise<Entry[]> = this.#handlers.list, auto = false): Promise<HTMLElement> {
+    const chain = [first];
+    let children: Entry[] | undefined;
+    while (first.isDir && this.#expanded.has(chain[chain.length - 1].path)) {
+      try {
+        children = await list(chain[chain.length - 1].path);
+      } catch {
+        // 讀不到：照一般展開的資料夾處理（下面再列一次，顯示錯誤）。
+        children = undefined;
+        break;
+      }
+      if (children.length !== 1 || !children[0].isDir) break;
+      chain.push(children[0]);
+      if (auto) this.#expanded.add(children[0].path);
+      children = undefined;
+    }
+    const last = chain[chain.length - 1];
+    const item = document.createElement("div");
+    item.role = "none";
+    const row = this.#row(last, level, chain);
+    this.#chainStart.set(row, first);
+    item.append(row);
+    if (last.isDir && this.#expanded.has(last.path)) {
+      const group = this.#group(last.path, level + 1);
+      item.append(group);
+      await this.#fill(group, last.path, level + 1, list, children);
+    }
+    return item;
+  }
+
   #group(dir: string, level: number): HTMLElement {
     const g = document.createElement("div");
     g.role = "group";
     g.dataset.dir = dir;
     g.dataset.level = String(level);
+    g.style.setProperty("--level", String(level));
     return g;
   }
 
-  #row(entry: Entry, level: number): HTMLElement {
+  /** 右鍵選單：Linux 等系統在按下右鍵時就觸發 contextmenu，放開時會被當成點在選單外而立刻關閉，所以等放開後再顯示。 */
+  #context(e: MouseEvent, entry: Entry): void {
+    e.preventDefault();
+    const show = () => this.#showMenu(entry, e.clientX, e.clientY);
+    if (e.buttons & 2) window.addEventListener("pointerup", () => setTimeout(show), { once: true });
+    else show();
+  }
+
+  #row(entry: Entry, level: number, chain: Entry[] = [entry]): HTMLElement {
     const row = document.createElement("div");
     row.className = "tree-row";
     row.role = "treeitem";
     row.tabIndex = -1;
     row.dataset.path = entry.path;
     row.dataset.dir = entry.isDir ? "1" : "";
+    row.dataset.name = entry.name;
     // 不放路徑的滑鼠提示：檔案在哪裡，樹狀目錄本身已經看得出來。只有額外的說明（例如 COMET 的標記）才提示。
     if (entry.detail) row.title = entry.detail;
     row.style.setProperty("--level", String(level));
@@ -423,7 +468,25 @@ export class FileTree {
       row.append(icon("file-text"));
     }
     const name = document.createElement("span");
-    name.textContent = entry.name;
+    if (chain.length > 1) {
+      // 合併的資料夾：每一段可以各自按右鍵（重新命名、新增檔案…）；點一下一樣是展開、收合最後那個。
+      name.className = "tree-chain";
+      chain.forEach((part, i) => {
+        if (i) name.append(Object.assign(document.createElement("i"), { textContent: "/" }));
+        const seg = document.createElement("span");
+        seg.className = "tree-seg";
+        seg.dataset.path = part.path;
+        seg.textContent = part.name;
+        if (i < chain.length - 1) {
+          seg.addEventListener("contextmenu", (e) => {
+            e.stopPropagation();
+            this.#focus(row);
+            this.#context(e, part);
+          });
+        }
+        name.append(seg);
+      });
+    } else name.textContent = entry.name;
     row.append(name);
     const mark = this.#handlers.mark?.(entry);
     if (mark) {
@@ -456,12 +519,8 @@ export class FileTree {
       else this.#handlers.open(entry.path);
     });
     row.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
       this.#focus(row);
-      const show = () => this.#showMenu(entry, e.clientX, e.clientY);
-      // Linux 等系統在按下右鍵時就觸發 contextmenu，放開時會被當成點在選單外而立刻關閉，所以等放開後再顯示。
-      if (e.buttons & 2) window.addEventListener("pointerup", () => setTimeout(show), { once: true });
-      else show();
+      this.#context(e, entry);
     });
     return row;
   }
@@ -471,12 +530,19 @@ export class FileTree {
     const item = row.parentElement!;
     if (open) {
       this.#expanded.add(entry.path);
-      const level = Number(row.style.getPropertyValue("--level")) + 1;
-      const group = this.#group(entry.path, level);
-      item.querySelector(":scope > [role=group]")?.remove();
-      item.append(group);
-      await this.#fill(group, entry.path, level);
+      // 整個項目重畫：裡面只有一個資料夾時會合併成一列（從這一列最前面的資料夾算起）。
+      const next = await this.#item(this.#chainStart.get(row) ?? entry, Number(row.style.getPropertyValue("--level")), this.#handlers.list, true);
+      if (!item.isConnected) return;
+      const focused = row === document.activeElement;
+      item.replaceWith(next);
       this.#markActive();
+      const nextRow = next.querySelector<HTMLElement>(":scope > .tree-row")!;
+      if (focused || row.tabIndex === 0) {
+        nextRow.tabIndex = 0;
+        if (focused) nextRow.focus();
+      }
+      this.#handlers.expandedChanged?.();
+      return;
     } else {
       this.#expanded.delete(entry.path);
       item.querySelector(":scope > [role=group]")?.remove();
@@ -486,7 +552,7 @@ export class FileTree {
   }
 
   #entryOf(row: HTMLElement): Entry {
-    return { path: row.dataset.path!, name: row.querySelector("span:not(.git-badge)")!.textContent!, isDir: row.dataset.dir === "1" };
+    return { path: row.dataset.path!, name: row.dataset.name ?? "", isDir: row.dataset.dir === "1" };
   }
 
   #focus(row: HTMLElement): void {
