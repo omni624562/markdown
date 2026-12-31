@@ -15,6 +15,7 @@ import { Picker } from "../ui/picker.ts";
 import { announce, busy, toast } from "../ui/toast.ts";
 import { compareWithOld } from "./compare-old.ts";
 import { openGitHistory } from "./git-history.ts";
+import { manageExcluded } from "./git-exclude.ts";
 import { openWorkItemDraft } from "./work-item-draft.ts";
 import { createWorkItemFromSelection, copySelection, pasteFromClipboard } from "./new-work-item.ts";
 import { keptPicker, keptPages } from "./offline-copies.ts";
@@ -429,6 +430,14 @@ export function initGitActions(): void {
       keys: "Mod-Alt-h",
       when: () => !!desktop && !!gitPanel?.status?.repo,
       run: () => openGitHistory(),
+    },
+    {
+      id: "git-excluded",
+      title: t("Git：管理排除名單…"),
+      group: t("Git"),
+      icon: "eye-off",
+      when: () => !!desktop && !!gitPanel?.status?.repo && !!app.workspaceRoot && !isRemote(app.workspaceRoot.path),
+      run: () => void manageExcluded().catch(reportError),
     },
     {
       id: "git-file-history",

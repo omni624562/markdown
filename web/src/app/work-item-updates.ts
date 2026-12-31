@@ -21,6 +21,7 @@ import { workItemsPanel, wikiPanel, renderUnseenLine } from "./work-items-panel.
 import { app } from "./context.ts";
 import { openPath, panelAvailable, setWikiRight, showPanel, wikiRightWanted } from "./workspace-ui.ts";
 import { showFileMenu } from "./file-menu.ts";
+import { showChangesMenu } from "./git-exclude.ts";
 import { initOfflineBanner } from "./offline-banner.ts";
 import { commands } from "./commands.ts";
 import { compareWithHead, createPullRequest, reportError, resolveMergeConflict, switchBranch } from "./git-actions.ts";
@@ -282,6 +283,7 @@ export function initWorkItemUpdates(): void {
           compare: (path) => void compareWithHead(path).catch(reportError),
           compareRemote: (path, upstream) => void compareWithHead(path, upstream).catch(reportError),
           fileMenu: (path, x, y) => showFileMenu(path, "scm", x, y),
+          changesMenu: (unchecked, x, y) => showChangesMenu(unchecked, x, y),
           switchBranch: () => void switchBranch().catch(reportError),
           createPr: () => void createPullRequest().catch(reportError),
           history: () => void openGitHistory().catch(reportError),

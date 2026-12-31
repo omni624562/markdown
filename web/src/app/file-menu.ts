@@ -16,6 +16,7 @@ import { type MenuEntry, setupMenu } from "../ui/menu.ts";
 import { comparableFile, openCompare } from "./assistant-compare.ts";
 import { app } from "./context.ts";
 import { compareWithHead, discardChanges, reportError } from "./git-actions.ts";
+import { addToGitignore, excludeLocally } from "./git-exclude.ts";
 import { menuEntries as shortcutEntries } from "./file-shortcuts.ts";
 import { showHistoryOf } from "./history-panel.ts";
 import { gitPanel } from "./work-item-updates.ts";
@@ -81,7 +82,14 @@ export function fileMenuEntries(path: string, place: FileMenuPlace): MenuEntry[]
       : []),
   ];
   const remove: MenuEntry[] = deleted ? [] : [{ label: t("移到資源回收筒…"), icon: "trash", danger: true, run: act("trash") }];
-  const groups = [look, find, change, remove].filter((g) => g.length);
+  // Git 還沒追蹤的檔案：可以排除（之後不再出現在「變更」裡）。
+  const exclude: MenuEntry[] = status === "untracked" && desktop && !remote
+    ? [
+        { label: t("不要追蹤（只有這台電腦）"), icon: "eye-off", run: () => void excludeLocally(path).catch(reportError) },
+        { label: t("加到 .gitignore…"), icon: "eye-off", run: () => void addToGitignore(path).catch(reportError) },
+      ]
+    : [];
+  const groups = [look, find, change, exclude, remove].filter((g) => g.length);
   return groups.flatMap((g, i) => (i ? ["-" as const, ...g] : g));
 }
 
