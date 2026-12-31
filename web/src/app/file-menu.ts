@@ -86,7 +86,7 @@ export function fileMenuEntries(path: string, place: FileMenuPlace): MenuEntry[]
   const exclude: MenuEntry[] = status === "untracked" && desktop && !remote
     ? [
         { label: t("不要追蹤（只有這台電腦）"), icon: "eye-off", run: () => void excludeLocally(path).catch(reportError) },
-        { label: t("加到 .gitignore…"), icon: "eye-off", run: () => void addToGitignore(path).catch(reportError) },
+        { label: t("加到 .gitignore…"), icon: "users", run: () => void addToGitignore(path).catch(reportError) },
       ]
     : [];
   const groups = [look, find, change, exclude, remove].filter((g) => g.length);
