@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { CHAT_LIMITS, loadChat, saveChat } from "./assistant-chat-store.ts";
+import { ARCHIVE_LIMITS, CHAT_LIMITS, archiveChat, chatMatches, chatTime, chatTitle, listArchived, loadChat, saveChat, takeArchived } from "./assistant-chat-store.ts";
 import { sendableHistory } from "./assistant-text.ts";
 
 const data = new Map<string, string>();
@@ -77,4 +77,42 @@ test("問地端模型的那幾輪記得住，送到 Claude 時不帶；以前存
   for (const chat of Object.values(old) as { untagged?: boolean }[]) delete chat.untagged;
   data.set([...data.keys()][0], JSON.stringify(old));
   assert.equal(loadChat(ROOT)?.untagged, true);
+});
+
+test("對話紀錄：收進去、依時間列出、拿出來；每個專案各自分開", () => {
+  const a = archiveChat(ROOT, chat("第一天怎麼去？", "搭地鐵。"), 1000)!;
+  const b = archiveChat(ROOT, chat("第二天呢？", "走路。"), 2000)!;
+  archiveChat("C:\\Users\\me\\Documents\\工作", chat("週報呢？", "還沒寫。"), 3000);
+  assert.deepEqual(listArchived("c:/users/me/documents/旅遊/").map((c) => c.id), [b, a]);
+  assert.equal(archiveChat(ROOT, { history: [], transcript: [] }), null);
+  const taken = takeArchived(ROOT, a)!;
+  assert.deepEqual(taken.transcript, [{ question: "第一天怎麼去？", answer: "搭地鐵。" }]);
+  assert.deepEqual(listArchived(ROOT).map((c) => c.id), [b]);
+  assert.equal(takeArchived(ROOT, a), null);
+  assert.equal(listArchived("C:\\Users\\me\\Documents\\工作").length, 1);
+});
+
+test("對話紀錄：每個專案最多留 30 段，太大時丟掉最舊的", () => {
+  for (let i = 0; i < ARCHIVE_LIMITS.perProject + 5; i++) archiveChat(ROOT, chat(`問題 ${i}`, "答"), 1000 + i);
+  const list = listArchived(ROOT);
+  assert.equal(list.length, ARCHIVE_LIMITS.perProject);
+  assert.equal(list[0].transcript[0].question, `問題 ${ARCHIVE_LIMITS.perProject + 4}`);
+  assert.equal(list.at(-1)!.transcript[0].question, "問題 5");
+  const big = "字".repeat(ARCHIVE_LIMITS.chars / 4);
+  for (let i = 0; i < 4; i++) archiveChat("C:\\Users\\me\\大", chat(`大 ${i}`, big), 9000 + i);
+  // 舊的那 30 段被擠掉了，最新的一定留著。
+  assert.equal(listArchived("C:\\Users\\me\\大")[0].transcript[0].question, "大 3");
+  assert.ok(listArchived(ROOT).length < ARCHIVE_LIMITS.perProject);
+});
+
+test("對話紀錄：壞掉的資料不會讓清單出錯；標題與搜尋", () => {
+  data.set("md-editor:assistant-chat-archive", "{壞掉");
+  assert.deepEqual(listArchived(ROOT), []);
+  assert.equal(chatTitle(chat("  整理訂單流程\n第二行  ", "好")), "整理訂單流程");
+  assert.equal(chatMatches(chat("整理訂單流程", "分成三段：建立、付款、出貨"), "訂單 出貨"), true);
+  assert.equal(chatMatches(chat("整理訂單流程", "分成三段"), "退貨"), false);
+  assert.equal(chatMatches(chat("Order Flow", "ok"), "order"), true);
+  saveChat(ROOT, chat("現在的", "好"), 4321);
+  assert.equal(chatTime(ROOT), 4321);
+  assert.equal(chatTime("C:\\Users\\me\\沒有"), null);
 });
