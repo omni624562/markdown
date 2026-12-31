@@ -988,6 +988,7 @@ async function send(question: string, action: AssistantAction | null = null, cou
   let fileDocs: FileDoc[] = plain ? [...(named?.docs ?? []), ...keptFiles.filter((k) => !named?.docs.some((d) => d.name === k.name))] : [];
   fileDocs = fileDocs.filter((d) => !notes?.some((n) => n.rel === d.name));
   let filesCut = false;
+  let filesDropped = false;
   if (!local) ({ notes: fileDocs, cut: filesCut } = fitToTokens(fileDocs, CLAUDE_FILE_TOKENS));
   // 今日簡報：整個專案還沒完成的待辦（不送目前的文件）。
   let tasks: { today: string; list: string } | undefined;
@@ -1045,10 +1046,8 @@ async function send(question: string, action: AssistantAction | null = null, cou
     const fit = fitToTokens(attachedDocs, s.localModelContext - s.localModelMaxTokens - used - 400);
     attachedDocs = fit.notes;
     filesCut = fit.cut;
-    if (!attachedDocs.length) {
-      toast(t("內容太長：地端模型讀不下專案裡的檔案。請拿掉目前的文件、開新的對話，或在設定調高上下文長度"));
-      return;
-    }
+    // 一個都放不下：問題照樣送出（目前的文件、選取的文字還在），只是不附專案的檔案，並且在問題下面說明。
+    filesDropped = !attachedDocs.length;
   }
   if (attachedDocs.length || itemDocs.length) {
     messages[messages.length - 1] = { ...messages[messages.length - 1], notes: [...attachedDocs, ...itemDocs] };
@@ -1121,7 +1120,8 @@ async function send(question: string, action: AssistantAction | null = null, cou
     const onlyNotes = sentProject.every((n) => /\.(md|markdown)$/i.test(n.rel));
     scope(onlyNotes ? t("根據專案裡 {n} 篇筆記", { n: sentProject.length }) : t("根據專案裡 {n} 個檔案", { n: sentProject.length }), sentProject.map((n) => n.name).join("\n"));
   }
-  if (filesCut) scope(t("內容太長，只附上一部分"));
+  if (filesDropped) scope(t("內容太長，沒有附上專案裡的檔案"), t("目前的文件和對話已經佔滿地端模型的上下文。可以開新的對話、拿掉目前的文件，或在設定調高上下文長度"));
+  else if (filesCut) scope(t("內容太長，只附上一部分"));
   const answer = bubble("assistant");
   answer.classList.add("loading");
   answer.textContent = t("思考中…");
