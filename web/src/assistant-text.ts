@@ -24,6 +24,8 @@ export interface AssistantAction {
   needsSelection: boolean;
   mode: ActionMode;
   group: "main" | "write" | "custom";
+  /** 自訂動作固定用的模型（Claude API 或地端模型）；沒有就跟著目前選的。 */
+  provider?: "claude" | "local";
   /** 選單裡的分區：改文字、整理、產出（自訂動作沒有，排在「自訂動作」底下）。 */
   section?: ActionSection;
   /** 選單裡的圖示（自訂動作用 wand-sparkles）。 */
@@ -429,6 +431,7 @@ export function customActions(list: readonly AssistantCustomAction[]): Assistant
     needsSelection: a.mode === "replace",
     mode: a.mode,
     group: "custom",
+    ...(a.provider && { provider: a.provider }),
   }));
 }
 

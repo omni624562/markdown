@@ -36,6 +36,8 @@ export interface AssistantCustomAction {
   name: string;
   prompt: string;
   mode: "answer" | "replace" | "insert";
+  /** 這個動作固定用哪一個模型；沒有就跟著助理標題列目前選的。 */
+  provider?: "claude" | "local";
 }
 
 export const ASSISTANT_ACTION_LIMITS = { count: 20, name: 30, prompt: 2000 } as const;
@@ -607,7 +609,12 @@ export function sanitize(raw: unknown): { settings: Settings; problems: number }
           (a): a is AssistantCustomAction =>
             !!a && typeof a === "object" && typeof a.name === "string" && typeof a.prompt === "string" && ["answer", "replace", "insert"].includes(a.mode),
         )
-        .map((a) => ({ name: a.name.trim().slice(0, L.name), prompt: a.prompt.trim().slice(0, L.prompt), mode: a.mode }))
+        .map((a) => ({
+          name: a.name.trim().slice(0, L.name),
+          prompt: a.prompt.trim().slice(0, L.prompt),
+          mode: a.mode,
+          ...((a.provider === "claude" || a.provider === "local") && { provider: a.provider }),
+        }))
         .filter((a) => a.name && a.prompt)
         .slice(0, L.count);
       if (out.assistantActions.length !== list.length) problems++;

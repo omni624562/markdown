@@ -5941,7 +5941,7 @@ img.capture-size { width: min(var(--pixels) / var(--here-scale, 1), max(var(--ca
 .assistant-dependents .settings-row > select { width: var(--settings-control); }
 /* 自訂動作：名稱、回答怎麼用、刪除一列，下面是提示詞。 */
 .assistant-actions-list { margin: 0 12px 8px; }
-.assistant-actions-list .quick-action { grid-template-columns: 1fr auto auto; align-items: start; }
+.assistant-actions-list .quick-action { grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: start; }
 .assistant-action-mode {
   height: 26px; margin-top: 7px; padding: 0 26px 0 10px;
   border: 1px solid var(--border); border-radius: 7px;

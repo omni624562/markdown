@@ -930,6 +930,18 @@ async function confirmFirst(chars: number, model: ClaudeModel, withDoc = docIncl
  */
 async function send(question: string, action: AssistantAction | null = null, countOnly = false, compare?: Compare): Promise<void> {
   if (!native || pending) return;
+  // 這個自訂動作固定用某一個模型：先把助理換過去（標題列跟著換），之後的檢查與送出都照那一個。
+  if (action?.provider && action.provider !== currentProvider()) {
+    const on = action.provider === "local" ? localOn() : claudeOn();
+    if (!on) {
+      const which = action.provider === "local" ? t("地端模型") : t("Claude API 助理");
+      return void toast(t("「{name}」指定用{which}，但它還沒開啟。", { name: action.label(), which }), {
+        tone: "error",
+        action: { label: t("打開設定"), run: () => settingsDialog.open(which) },
+      });
+    }
+    app.settings.update({ assistantProvider: action.provider });
+  }
   // 還沒問過有沒有金鑰（面板剛建立）：先問清楚再決定能不能送。
   if (hasKey === null) await refreshStatus();
   if (pending || blocked()) return;
