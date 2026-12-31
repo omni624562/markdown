@@ -22,6 +22,10 @@ test("只有目前的文件和允許 AI 的專案資料夾裡的檔案可以送"
   assert.equal(compareAllowed({ path: null, current: true }, ROOT), true);
   // 其他分頁裡還沒存檔的、專案外面的、名稱只是開頭一樣的資料夾：都不行。
   assert.equal(compareAllowed({ path: null, current: false }, ROOT), false);
+  // Azure DevOps 的內容：只有地端模型允許讀時可以，和在不在專案資料夾無關。
+  assert.equal(compareAllowed({ path: null, current: false, ado: true }, ROOT), false);
+  assert.equal(compareAllowed({ path: null, current: false, ado: true }, ROOT, true), true);
+  assert.equal(compareAllowed({ path: null, current: true, ado: true }, ROOT), false);
   assert.equal(compareAllowed({ path: "C:\\Users\\me\\Downloads\\合約.md", current: false }, ROOT), false);
   assert.equal(compareAllowed({ path: `${ROOT}-機密\\合約.md`, current: false }, ROOT), false);
   assert.equal(compareAllowed({ path: `${ROOT}\\規格 v1.md`, current: false }, null), false);

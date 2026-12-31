@@ -1232,7 +1232,7 @@ export const ui: Record<string, Translation> = {
   "找不到符合的語言": "No matching language",
   "API 金鑰": "API Key",
   "Claude API 助理": "Claude API Assistant",
-  "Claude API 助理還沒開啟。": "The Claude API Assistant isn't turned on.",
+  "助理還沒開啟。": "The assistant isn't turned on.",
   "Claude API 金鑰": "Claude API Key",
   "Claude 沒有回答這個要求。": "Claude declined to answer this request.",
   "Haiku 5.5（最便宜）": "Haiku 5.5 (cheapest)",
