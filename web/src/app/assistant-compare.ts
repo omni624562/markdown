@@ -25,7 +25,7 @@ import { icon } from "../ui/icons.ts";
 import { Picker } from "../ui/picker.ts";
 import { toast } from "../ui/toast.ts";
 import { currentProvider } from "./assistant-provider.ts";
-import { assistantBlocked, assistantDoc, assistantEnabled, sendCompare } from "./assistant.ts";
+import { adoAllowed, adoBlocked, assistantBlocked, assistantDoc, assistantEnabled, sendCompare } from "./assistant.ts";
 import { app } from "./context.ts";
 import { docName } from "./doc-names.ts";
 import { itemTabs } from "./item-tabs.ts";
@@ -41,6 +41,8 @@ interface Source {
   where: string;
   group: "current" | "open" | "project";
   path: string | null;
+  /** Azure DevOps 的內容（開著的 Wiki 頁面、附件分頁）。 */
+  ado?: boolean;
   load(): Promise<string>;
 }
 
@@ -176,7 +178,7 @@ interface Side {
  * 就是目前的文件時和沒有指定一樣）。不能用助理、那一份不能送時說明原因，不開對話框。
  */
 export async function openCompare(preset?: { path?: string; tab?: Doc }): Promise<void> {
-  if (!assistantEnabled()) return void toast(t("Claude API 助理還沒開啟。"), { tone: "error" });
+  if (!assistantEnabled()) return void toast(t("助理還沒開啟。"), { tone: "error" });
   const b = await assistantBlocked();
   if (b) return void toast(b.message, { tone: "error", action: b.action });
   const root = projectRoot();
@@ -187,8 +189,14 @@ export async function openCompare(preset?: { path?: string; tab?: Doc }): Promis
   let other: Source | null = null;
   const tab = preset?.tab;
   const path = tab ? (tab === app.active ? null : tab.path) : (preset?.path ?? null);
-  if (tab && tab !== app.active && (tab.wiki || tab.attachment)) return void toast(t("這裡是 Azure DevOps／GitHub 的內容，不會送給 AI。"), { tone: "error" });
-  if ((tab && tab !== app.active) || preset?.path) {
+  if (tab && tab !== app.active && (tab.wiki || tab.attachment)) {
+    // 編輯中的 Wiki 頁面、附件：和助理面板同一個規則，只有地端模型允許讀 Azure DevOps 時可以比。
+    if (!adoAllowed()) {
+      const why = adoBlocked();
+      return void toast(why.message, { tone: "error", action: why.action });
+    }
+    other = { key: `tab:${tab.id}`, name: docName(tab), where: "Azure DevOps", group: "open", path: null, ado: true, load: async () => tab.state?.doc.toString() ?? loadDraft(tab.id) ?? "" };
+  } else if ((tab && tab !== app.active) || preset?.path) {
     const name = tab ? docName(tab) : basename(path!);
     if (!compareAllowed({ path, current: false }, root)) {
       return void toast(t("「{name}」不是允許 AI 的專案資料夾裡的檔案，不會送給 AI。", { name }), { tone: "error" });
@@ -323,7 +331,7 @@ export async function openCompare(preset?: { path?: string; tab?: Doc }): Promis
     e.preventDefault();
     const { old, next } = sides;
     if (send.disabled || !old.source || !next.source || old.text === undefined || next.text === undefined) return;
-    const side = (s: Side): CompareSide => ({ name: s.source!.name, text: s.text!, path: s.source!.path, current: s.source!.key === "current" });
+    const side = (s: Side): CompareSide => ({ name: s.source!.name, text: s.text!, path: s.source!.path, current: s.source!.key === "current", ...(s.source!.ado && { ado: true }) });
     dialog.close();
     void sendCompare({ old: side(old), next: side(next) });
   });

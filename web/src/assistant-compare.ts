@@ -23,13 +23,16 @@ export interface CompareSide {
   path: string | null;
   /** 目前編輯區（或正在看的專案 Office 文件）裡的那一份。 */
   current: boolean;
+  /** Azure DevOps 的內容（開著的 Wiki 頁面、附件分頁）：只有地端模型允許讀 Azure DevOps 時可以送。 */
+  ado?: boolean;
 }
 
 /**
  * 這一份可以送給助理嗎：目前編輯區裡的文件，或允許 AI 的專案資料夾（`root`）裡的檔案。
  * 其他分頁裡還沒存檔的文件、專案外面的檔案、Azure DevOps／GitHub 的頁面都不行。
  */
-export function compareAllowed(side: Pick<CompareSide, "path" | "current">, root: string | null): boolean {
+export function compareAllowed(side: Pick<CompareSide, "path" | "current" | "ado">, root: string | null, adoOk = false): boolean {
+  if (side.ado) return adoOk;
   return side.current || (!!side.path && !!root && isInside(side.path, root));
 }
 
