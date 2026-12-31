@@ -18,7 +18,8 @@ import { placeMenu } from "../ui/menu-place.ts";
 import { wasOpenOnPress } from "../ui/popover-toggle.ts";
 import { toast } from "../ui/toast.ts";
 import { app } from "./context.ts";
-import { assistantEnabled, assistantKeyChanged, toggleAssistant } from "./assistant.ts";
+import { assistantKeyChanged, toggleAssistant } from "./assistant.ts";
+import { claudeOn } from "./assistant-provider.ts";
 import { indexedDocs, indexedTexts, openPath } from "./workspace-ui.ts";
 
 /** 還在處理的批次多久問一次狀態。 */
@@ -35,10 +36,11 @@ const baseName = (path: string) => path.replace(/[\\/]+$/, "").replace(/^.*[\\/]
 
 // ---- 能不能用 ----
 
-/** 這個資料夾可以整批送給助理嗎？（助理開著、專案允許 AI、不是遠端資料夾） */
+/** 這個資料夾可以整批送給助理嗎？（Claude API 助理開著、專案允許 AI、不是遠端資料夾） */
 function allowed(): boolean {
   const root = app.workspaceRoot?.path;
-  return !!desktop && assistantEnabled() && !!root && !isRemote(root) && listed(app.settings.value.assistantProjects, root);
+  // 批次走 Claude 的 Batch API（地端模型沒有）：只開地端模型時不出現，免得點了才失敗。
+  return !!desktop && claudeOn() && !!root && !isRemote(root) && listed(app.settings.value.assistantProjects, root);
 }
 
 /** 檔案樹資料夾右鍵選單的項目。 */

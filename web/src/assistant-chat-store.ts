@@ -1,6 +1,7 @@
 /**
- * 助理的對話紀錄：每個專案留最近一次的對話，重開程式、切回這個專案時接著問。
- * 存在這台電腦的瀏覽器儲存空間（和草稿一樣），不會送到別的地方；按「新對話」就清掉。
+ * 助理的對話紀錄：每個專案留目前的對話（重開程式、切回這個專案時接著問），
+ * 按「新對話」時原本的那一段收進「對話紀錄」（每個專案最多 30 段，可以再打開接著問、刪除）。
+ * 存在這台電腦的瀏覽器儲存空間（和草稿一樣），不會送到別的地方。
  * 這裡只管存取與大小的上限；畫面在 app/assistant.ts。
  */
 import type { ChatTurn, TranscriptItem } from "./assistant-text.ts";
@@ -71,4 +72,109 @@ export function saveChat(root: string, chat: SavedChat, now = Date.now()): void 
     // 存不下（空間滿了）：只留目前這個專案再試一次。
     storage.save(KEY, JSON.stringify(key in store ? { [key]: store[key] } : {}));
   }
+}
+
+// ---- 對話紀錄：之前的對話 ----
+
+const ARCHIVE_KEY = "assistant-chat-archive";
+/** 每個專案最多留幾段之前的對話、全部專案加起來最多幾個字（超過就丟掉最舊的）。 */
+export const ARCHIVE_LIMITS = { perProject: 30, chars: 800_000 } as const;
+
+export interface ArchivedChat extends SavedChat {
+  id: string;
+  /** 最後一次問答的時間。 */
+  at: number;
+}
+
+type Archive = Record<string, ArchivedChat[]>;
+
+function readArchive(): Archive {
+  try {
+    const v: unknown = JSON.parse(storage.load(ARCHIVE_KEY) ?? "{}");
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    const out: Archive = {};
+    for (const [key, list] of Object.entries(v as Record<string, unknown>)) {
+      if (!Array.isArray(list)) continue;
+      const chats = list.flatMap((c: unknown): ArchivedChat[] => {
+        const saved = clean(c);
+        const raw = c as Partial<ArchivedChat> | null;
+        return saved && raw && text(raw.id) && typeof raw.at === "number" ? [{ ...saved, id: raw.id, at: raw.at }] : [];
+      });
+      if (chats.length) out[key] = chats;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeArchive(archive: Archive): void {
+  const all = () => Object.entries(archive).flatMap(([key, list]) => list.map((chat) => ({ key, chat })));
+  const drop = (key: string, chat: ArchivedChat) => {
+    archive[key] = archive[key].filter((c) => c !== chat);
+    if (!archive[key].length) delete archive[key];
+  };
+  for (const [key, list] of Object.entries(archive)) {
+    archive[key] = [...list].sort((a, b) => b.at - a.at).slice(0, ARCHIVE_LIMITS.perProject);
+  }
+  // 全部加起來太大：從最舊的開始丟（最新的那一段一定留著）。
+  const oldestFirst = all().sort((a, b) => a.chat.at - b.chat.at);
+  let total = oldestFirst.reduce((n, e) => n + size(e.chat), 0);
+  while (total > ARCHIVE_LIMITS.chars && oldestFirst.length > 1) {
+    const e = oldestFirst.shift()!;
+    total -= size(e.chat);
+    drop(e.key, e.chat);
+  }
+  // 存不下（空間滿了）：再丟掉比較舊的一半，試到存得下或沒有東西為止。
+  while (!storage.save(ARCHIVE_KEY, JSON.stringify(archive)) && oldestFirst.length > 0) {
+    for (const e of oldestFirst.splice(0, Math.ceil(oldestFirst.length / 2))) drop(e.key, e.chat);
+  }
+}
+
+/** 目前這段對話最後一次存下來的時間；沒有對話時是 null。 */
+export function chatTime(root: string): number | null {
+  const c = read()[norm(root)];
+  return clean(c) ? (c.at ?? null) : null;
+}
+
+/** 這個專案之前的對話，新的在前。 */
+export function listArchived(root: string): ArchivedChat[] {
+  return [...(readArchive()[norm(root)] ?? [])].sort((a, b) => b.at - a.at);
+}
+
+/** 把一段對話收進對話紀錄；空的對話不收。回傳它的編號。 */
+export function archiveChat(root: string, chat: SavedChat, at = Date.now(), id = `${at.toString(36)}-${Math.random().toString(36).slice(2, 8)}`): string | null {
+  if (!chat.transcript.length) return null;
+  const archive = readArchive();
+  const key = norm(root);
+  const entry: ArchivedChat = { history: chat.history.map(turn), transcript: chat.transcript.slice(-CHAT_LIMITS.items), untagged: false, id, at };
+  archive[key] = [entry, ...(archive[key] ?? []).filter((c) => c.id !== id)];
+  writeArchive(archive);
+  return id;
+}
+
+/** 從對話紀錄拿掉一段，回傳它（打開接著問、刪除都用這個）；找不到是 null。 */
+export function takeArchived(root: string, id: string): ArchivedChat | null {
+  const archive = readArchive();
+  const key = norm(root);
+  const found = archive[key]?.find((c) => c.id === id) ?? null;
+  if (!found) return null;
+  archive[key] = archive[key].filter((c) => c.id !== id);
+  if (!archive[key].length) delete archive[key];
+  writeArchive(archive);
+  return found;
+}
+
+/** 對話在清單裡的標題：第一個問題的第一行。 */
+export function chatTitle(chat: Pick<SavedChat, "transcript">): string {
+  const first = chat.transcript[0]?.question ?? "";
+  return first.trim().split(/\r?\n/)[0].replace(/\s+/g, " ").slice(0, 80);
+}
+
+/** 搜尋：每個字詞都要出現在問題或回答裡（不分大小寫）。 */
+export function chatMatches(chat: Pick<SavedChat, "transcript">, query: string): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = chat.transcript.map((i) => `${i.question}\n${i.answer}`).join("\n").toLowerCase();
+  return words.every((w) => hay.includes(w));
 }
