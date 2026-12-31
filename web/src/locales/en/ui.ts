@@ -1539,8 +1539,9 @@ export const ui: Record<string, Translation> = {
   "資料夾裡還有 {n} 個檔案沒有讀（可以寫出檔名指定）": "{n} more files in the folder were not read (name a file to include it)",
   "專案以外的路徑不會讀取": "Paths outside the project are not read",
   "內容太長，只附上一部分": "Too long: only part of it is attached",
-  "內容太長：地端模型讀不下專案裡的檔案。請拿掉目前的文件、開新的對話，或在設定調高上下文長度":
-    "Too long: the local model has no room for the project files. Remove the current document, start a new chat, or raise the context length in Settings",
+  "內容太長，沒有附上專案裡的檔案": "Too long: no project files are attached",
+  "目前的文件和對話已經佔滿地端模型的上下文。可以開新的對話、拿掉目前的文件，或在設定調高上下文長度":
+    "The current document and the conversation already fill the local model's context. Start a new chat, remove the current document, or raise the context length in Settings",
   "根據專案裡 {n} 篇筆記": "Based on {n} notes in the project",
   "找不到這份筆記": "Couldn't find this note",
   "附上圖片（也可以直接貼上）": "Attach images (or paste them)",
