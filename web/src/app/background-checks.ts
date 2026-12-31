@@ -27,6 +27,12 @@ function checkAll(now: boolean): void {
   void app.updater?.backgroundCheck(now);
 }
 
+/** 通知清單的「立刻檢查」：只查工作項目（指派給你的、到期的），查完才回來；不檢查 oMarker 的新版本。 */
+export async function checkWorkNow(): Promise<void> {
+  forgetListCopies("wi-");
+  await Promise.all([pollWorkItems(), checkDue()]);
+}
+
 /** 系統匣與工作列跳躍清單的「立即檢查」。 */
 export function checkNow(): void {
   checkAll(true);

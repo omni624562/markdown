@@ -268,6 +268,10 @@ kbd {
 .menu.notif-popover { width: min(380px, calc(100vw - 16px)); max-width: none; padding: 0; }
 .notif-head { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 8px 6px 14px; border-bottom: 1px solid var(--border); background: var(--surface-raised); }
 .notif-popover .notif-all { width: auto; min-height: 28px; padding: 0 8px; color: var(--accent); font-size: 12.5px; }
+.notif-head .notif-checked { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.notif-popover .notif-check { display: inline-flex; flex: none; gap: 5px; align-items: center; }
+.notif-popover .notif-check .icon { width: 14px; height: 14px; color: inherit; }
+.notif-popover .notif-check:disabled .icon { animation: git-spin 0.9s linear infinite; }
 .notif-popover .notif-all:disabled { color: var(--muted); cursor: default; background: transparent; }
 .notif-body { padding: 4px; }
 .notif-status, .notif-empty { padding: 10px 14px; color: var(--muted); font-size: 12.5px; }
@@ -302,7 +306,11 @@ kbd {
 .notif-popover .notif-more span { flex: none; }
 .notif-popover .notif-more .icon { width: 14px; height: 14px; color: inherit; }
 .notif-foot { position: sticky; bottom: 0; display: flex; gap: 2px; padding: 4px; border-top: 1px solid var(--border); background: var(--surface-raised); }
-.notif-foot > button { flex: 1 1 0; min-width: 0; }
+/* 兩個連結左右各一個，字和圖示小一點，不搶清單的注意力。 */
+.notif-foot { justify-content: space-between; padding: 4px 6px; }
+.notif-popover .notif-foot > button { flex: none; width: auto; min-width: 0; min-height: 30px; padding: 0 10px; gap: 6px; color: var(--muted); font-size: 12.5px; }
+.notif-popover .notif-foot > button:hover { color: var(--fg); }
+.notif-popover .notif-foot > button .icon { width: 14px; height: 14px; }
 /* 「今天」總覽（app/today.ts）：日期、一排各區的數量（按了捲過去），下面一區接一區往下排；沒有內容的區塊縮成一行、排到最後。 */
 /* ---- Sprint 進度（app/sprint-review.ts） ---- */
 .sr-page { padding: 4px 0 40px; font-family: var(--font-ui); }
