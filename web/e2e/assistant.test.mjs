@@ -341,7 +341,9 @@ test("自訂動作：設定頁新增，出現在「更多」選單的「自訂�
   await list.first().waitFor();
   assert.equal(await list.count(), 1);
   assert.equal(await list.first().locator("input").inputValue(), "整理成會議紀錄");
-  assert.equal(await list.first().locator("select").inputValue(), "insert");
+  assert.equal(await list.first().locator("select.assistant-action-mode").inputValue(), "insert");
+  // 每個動作可以選模型，預設跟著目前選的。
+  assert.equal(await list.first().locator("select.assistant-action-provider").inputValue(), "");
   await dialog.locator("#assistant-settings .quick-action-add").click();
   assert.equal(await list.count(), 2);
   await list.nth(1).locator("input").fill("改成英文");
@@ -824,4 +826,52 @@ test("寫作選單：還沒選取文字時，要選取的動作變淡並說明�
   assert.equal((await sends(page)).length, 0);
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+test("自訂動作指定模型：固定用地端模型的動作送到地端模型（標題列跟著換）；指定的模型沒開時說明，不送出", async () => {
+  const LOCAL = { localModelEnabled: true, localModelUrl: "http://llm.test:8000/v1", localModelName: "gemma" };
+  const actions = [
+    { name: "內部摘要", prompt: "請摘要這份內部文件。", mode: "answer", provider: "local" },
+    { name: "潤稿", prompt: "請潤稿。", mode: "answer", provider: "claude" },
+  ];
+  const run = async (page, name) => {
+    const panel = page.locator("#assistant-panel");
+    await panel.locator("#assistant-write").click();
+    await page.locator("#assistant-write-popover").getByRole("menuitem", { name }).click();
+  };
+  const start = async (settings) => {
+    const opened = await open({ desktop: { ...desktop({ assistantProjects: [ROOT], assistantConfirmed: [ROOT], assistantActions: actions, ...settings }), local_model_key_status: false } });
+    const { page } = opened;
+    await openProject(page);
+    await page.keyboard.press("Control+N");
+    await page.locator(".cm-content").waitFor({ state: "visible" });
+    await setText(page, "週一和王小明討論備份。");
+    await page.locator(".cm-content").focus();
+    await page.keyboard.press("Control+Shift+L");
+    await page.locator("#assistant-panel").waitFor();
+    return opened;
+  };
+  // 兩個都開、目前選 Claude：固定用地端模型的動作送到地端模型，不送給 Claude。
+  {
+    const { page, context, errors } = await start({ claudeApiEnabled: true, ...LOCAL, assistantProvider: "claude" });
+    await run(page, "內部摘要");
+    await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "local_model_send"));
+    assert.equal((await sends(page)).length, 0);
+    assert.match(await page.locator("#assistant-model").textContent(), /gemma/);
+    const saved = (await calls(page)).filter((c) => c.cmd === "save_settings").map((c) => JSON.parse(c.args.json));
+    assert.equal(saved.at(-1).assistantProvider, "local");
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+  // 只開地端模型：指定用 Claude 的動作不送，說明原因。
+  {
+    const { page, context, errors } = await start(LOCAL);
+    await run(page, "潤稿");
+    await page.locator(".toast", { hasText: "「潤稿」指定用Claude API 助理，但它還沒開啟。" }).waitFor();
+    assert.equal((await calls(page)).filter((c) => /_send$/.test(c.cmd)).length, 0);
+    // 設定頁：每個動作可以選模型，預設跟著目前選的。
+    await page.locator(".toast").getByRole("button", { name: "打開設定" }).click().catch(() => {});
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });

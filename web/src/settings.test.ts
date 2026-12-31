@@ -207,6 +207,16 @@ test("助理的自訂動作：名稱、提示詞不能空白，回答怎麼用�
   assert.deepEqual(settings.assistantActions, [{ name: "會議紀錄", prompt: "整理成會議紀錄", mode: "insert" }]);
   assert.ok(problems > 0);
   assert.deepEqual(sanitize({}).settings.assistantActions, []);
+  // 指定的模型只能是 Claude 或地端模型；其他的當成沒指定（跟著目前選的）。
+  const pinned = sanitize({
+    assistantActions: [
+      { name: "內部摘要", prompt: "摘要", mode: "answer", provider: "local" },
+      { name: "潤稿", prompt: "潤稿", mode: "replace", provider: "claude" },
+      { name: "亂填", prompt: "做點事", mode: "answer", provider: "gpt" },
+    ],
+  }).settings.assistantActions;
+  assert.deepEqual(pinned.map((a) => a.provider), ["local", "claude", undefined]);
+  assert.equal("provider" in pinned[2], false);
 });
 
 test("預設值：文字欄寬寬、大綱在右邊、檢視切換只顯示圖示、不顯示行號", () => {

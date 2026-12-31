@@ -59,6 +59,8 @@ const MODES: { value: AssistantCustomAction["mode"]; label: () => string }[] = [
   { value: "insert", label: () => t("插在後面") },
 ];
 
+const providerOf = (value: string): Pick<AssistantCustomAction, "provider"> => (value === "claude" || value === "local" ? { provider: value } : {});
+
 /** 自訂動作：每個一張卡片（名稱、回答怎麼用、提示詞），和 AI 快速動作同樣的樣子。 */
 function customActionsEditor(): { box: HTMLElement; render: () => void } {
   const L = ASSISTANT_ACTION_LIMITS;
@@ -81,7 +83,8 @@ function customActionsEditor(): { box: HTMLElement; render: () => void } {
       assistantActions: rows.map((r) => ({
         name: r.querySelector("input")!.value,
         prompt: r.querySelector("textarea")!.value,
-        mode: r.querySelector("select")!.value as AssistantCustomAction["mode"],
+        mode: r.querySelector<HTMLSelectElement>(".assistant-action-mode")!.value as AssistantCustomAction["mode"],
+        ...providerOf(r.querySelector<HTMLSelectElement>(".assistant-action-provider")!.value),
       })),
     });
   };
@@ -110,6 +113,12 @@ function customActionsEditor(): { box: HTMLElement; render: () => void } {
         mode.setAttribute("aria-label", t("「{name}」的回答怎麼用", { name: a.name }));
         for (const m of MODES) mode.append(new Option(m.label(), m.value));
         mode.value = a.mode;
+        // 用哪一個模型：預設跟著助理標題列選的；處理內部資料的動作可以固定用地端模型。
+        const provider = document.createElement("select");
+        provider.className = "assistant-action-provider";
+        provider.setAttribute("aria-label", t("「{name}」用哪一個模型", { name: a.name }));
+        provider.append(new Option(t("跟著目前選的模型"), ""), new Option("Claude", "claude"), new Option(t("地端模型"), "local"));
+        provider.value = a.provider ?? "";
         const del = document.createElement("button");
         del.type = "button";
         del.className = "quick-action-delete";
@@ -127,8 +136,8 @@ function customActionsEditor(): { box: HTMLElement; render: () => void } {
         prompt.maxLength = L.prompt;
         prompt.placeholder = t("要助理怎麼處理這份內容（選取的文字優先）");
         prompt.setAttribute("aria-label", t("「{name}」的提示詞", { name: a.name }));
-        for (const el of [name, prompt, mode]) el.addEventListener("change", save);
-        row.append(name, mode, del, prompt);
+        for (const el of [name, prompt, mode, provider]) el.addEventListener("change", save);
+        row.append(name, mode, provider, del, prompt);
         return row;
       }),
     );
