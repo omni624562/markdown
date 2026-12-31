@@ -267,3 +267,29 @@ test("立刻檢查：不等排定的時間，馬上向伺服器查；標題旁�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("通知設定…：捲到「通知」那一組，設定的標題、搜尋欄和關閉鈕都還在", async () => {
+  const { page, context, errors } = await open({
+    desktop: desktop({ ado_work_items: [[]], ado_work_items_due: [[]] }),
+    viewport: { width: 1100, height: 620 },
+    timezoneId: TZ,
+    now: NOW,
+  });
+  await bell(page).click();
+  await popover(page).locator("#notif-settings").click();
+  const dialog = page.locator("dialog.settings[open]");
+  await dialog.locator("#setting-adoNotify").waitFor();
+  // 「通知」那一組的標題捲到內容區的最上面。
+  await page.waitForFunction(() => {
+    const body = document.querySelector("dialog.settings[open] .settings-body");
+    const head = document.querySelector("dialog.settings[open] #setting-adoNotify")?.closest(".settings-group")?.previousElementSibling;
+    return body && head && body.scrollTop > 0 && Math.abs(head.getBoundingClientRect().top - body.getBoundingClientRect().top) < 40;
+  });
+  // 對話框自己沒有被捲動：搜尋欄和標題還看得到。
+  assert.equal(await dialog.evaluate((d) => d.scrollTop), 0);
+  const box = await dialog.boundingBox();
+  const search = await dialog.locator("input[type=search]").boundingBox();
+  assert.ok(search && search.y >= box.y && search.y < box.y + 80, JSON.stringify({ box, search }));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
