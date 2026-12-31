@@ -164,3 +164,14 @@ test("專案還沒允許 AI：資料夾的右鍵選單沒有批次處理", async
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("只開地端模型（沒開 Claude API）：批次處理不出現（批次只有 Claude API 有）", async () => {
+  const LOCAL = { localModelEnabled: true, localModelUrl: "http://llm.test:8000/v1", localModelName: "gemma", assistantProjects: [ROOT] };
+  const { page, context, errors } = await open({ desktop: desktop(LOCAL) });
+  await openProject(page);
+  await folderRow(page).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "新增檔案" }).waitFor();
+  assert.equal(await page.getByRole("menuitem", { name: /批次處理/ }).count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

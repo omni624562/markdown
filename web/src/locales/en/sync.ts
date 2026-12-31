@@ -5,10 +5,10 @@ export const sync: Record<string, Translation> = {
   // app/assistant-commit.ts
   "AI 草擬": "AI draft",
   "取消草擬（欄位裡的字不變）": "Cancel the draft (the text in the box stays as it is)",
-  "請 Claude 助理讀勾選的變更，草擬提交說明（不會自己提交）": "Have the Claude assistant read the checked changes and draft a commit message (it never commits for you)",
+  "請助理讀勾選的變更，草擬提交說明（不會自己提交）": "Have the assistant read the checked changes and draft a commit message (it never commits for you)",
   "正在讀取變更…": "Reading the changes…",
   "AI 草擬中…": "Drafting…",
-  "這是 Azure DevOps 的儲存庫，內容不會送給 AI，不能用 AI 草擬。": "This is an Azure DevOps repository. Its content is never sent to AI, so AI draft isn't available.",
+  "這是 Azure DevOps 的儲存庫，內容不會送給 Claude API；用地端模型可以草擬。": "This is an Azure DevOps repository. Its content is never sent to the Claude API; the local model can draft instead.",
   "正在合併，完成合併後再草擬。": "A merge is in progress. Finish it before drafting.",
   "沒有變更可以草擬。": "There are no changes to draft from.",
   "先勾選要提交的檔案，AI 只看勾選的。": "Check the files to commit first. The AI only reads the checked ones.",

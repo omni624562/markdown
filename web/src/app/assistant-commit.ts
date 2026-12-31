@@ -50,10 +50,19 @@ let ready = false;
 
 /** 目前不能草擬的原因；可以時是 null。 */
 function unavailable(c: GitMessageContext): Note | null {
-  // 來源是 Azure DevOps 的儲存庫：內容一律不送給 AI（原生端也會擋，見 assistant.rs 的 check）。
-  if (isAdoOrigin(c.status.remote)) return { text: t("這是 Azure DevOps 的儲存庫，內容不會送給 AI，不能用 AI 草擬。") };
+  const local = currentProvider() === "local";
+  // 來源是 Azure DevOps 的儲存庫：內容不送給 Claude API；地端模型在設定允許「可以讀 Azure DevOps 的內容」時可以
+  // （和助理面板同一個規則；原生端也照這個檢查，見 assistant.rs 的 check_project 與 local_model.rs）。
+  if (isAdoOrigin(c.status.remote) && !(local && app.settings.value.localModelAdo)) {
+    if (!local) return { text: t("這是 Azure DevOps 的儲存庫，內容不會送給 Claude API；用地端模型可以草擬。") };
+    return {
+      text: t("地端模型還沒允許讀 Azure DevOps 的內容。"),
+      action: { label: t("打開設定"), run: () => settingsDialog.open(t("地端模型")) },
+    };
+  }
   const openSettings = { label: t("打開設定"), run: () => settingsDialog.open(t("Claude API 助理")) };
-  if (hasKey === false) return { text: t("還沒有輸入 Claude API 金鑰。"), action: openSettings };
+  // 地端模型的 API 金鑰是選填的。
+  if (!local && hasKey === false) return { text: t("還沒有輸入 Claude API 金鑰。"), action: openSettings };
   const root = app.workspaceRoot;
   if (!root) return { text: t("請先開啟專案資料夾；助理只在允許 AI 的專案裡使用。") };
   if (!listed(app.settings.value.assistantProjects, root.path)) {
@@ -126,7 +135,7 @@ function render(): void {
     shown = { text: run.stage === "reading" ? t("正在讀取變更…") : t("AI 草擬中…") };
   } else {
     p.label.textContent = t("AI 草擬");
-    p.btn.title = why?.text ?? t("請 Claude 助理讀勾選的變更，草擬提交說明（不會自己提交）");
+    p.btn.title = why?.text ?? t("請助理讀勾選的變更，草擬提交說明（不會自己提交）");
     p.btn.disabled = !!why || ctx.busy;
     shown = why ?? result;
   }

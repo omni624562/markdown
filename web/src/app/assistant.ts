@@ -222,7 +222,7 @@ export function assistantOpen(): boolean {
 /** 目前不能送出的原因；可以送出時是 null。 */
 function blocked(): { message: string; action?: { label: string; run: () => void } } | null {
   if (!assistantEnabled()) {
-    return { message: t("Claude API 助理還沒開啟。"), action: { label: t("打開設定"), run: () => settingsDialog.open(t("Claude API 助理")) } };
+    return { message: t("助理還沒開啟。"), action: { label: t("打開設定"), run: () => settingsDialog.open(t("Claude API 助理")) } };
   }
   // 地端模型的 API 金鑰是選填的（多半不用）。
   if (currentProvider() === "claude" && hasKey === false) {
@@ -266,7 +266,7 @@ function isAdoView(key: string): boolean {
 }
 
 /** 可以把 Azure DevOps 的內容送給 AI：只有地端模型、設定打開「可以讀 Azure DevOps 的內容」時。 */
-function adoAllowed(): boolean {
+export function adoAllowed(): boolean {
   return currentProvider() === "local" && app.settings.value.localModelAdo;
 }
 
@@ -285,7 +285,7 @@ async function readItems(ids: number[]): Promise<{ name: string; text: string }[
 }
 
 /** Azure DevOps 的內容不能送：用地端模型時說明可以在哪裡打開。 */
-function adoBlocked(): { message: string; action?: { label: string; run: () => void } } {
+export function adoBlocked(): { message: string; action?: { label: string; run: () => void } } {
   if (currentProvider() !== "local") return { message: t("Azure DevOps 的內容不會送給 Claude API；地端模型可以在設定裡允許。") };
   return {
     message: t("地端模型還沒允許讀 Azure DevOps 的內容。"),
@@ -1938,7 +1938,7 @@ export async function sendCompare(compare: Compare): Promise<boolean> {
     toast(b.message, { tone: "error", action: b.action });
     return false;
   }
-  const outside = [compare.old, compare.next].find((side) => !compareAllowed(side, app.workspaceRoot?.path ?? null));
+  const outside = [compare.old, compare.next].find((side) => !compareAllowed(side, app.workspaceRoot?.path ?? null, adoAllowed()));
   if (outside) {
     toast(t("「{name}」不是允許 AI 的專案資料夾裡的檔案，不會送給 AI。", { name: outside.name }), { tone: "error" });
     return false;

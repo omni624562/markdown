@@ -259,7 +259,7 @@ for (const remote of ["https://dev.azure.com/contoso/產品/_git/notes", "https:
     const btn = draftButton(page);
     await btn.waitFor();
     assert.equal(await btn.isDisabled(), true);
-    assert.match(await note(page).textContent(), /這是 Azure DevOps 的儲存庫，內容不會送給 AI/);
+    assert.match(await note(page).textContent(), /這是 Azure DevOps 的儲存庫，內容不會送給 Claude API/);
     assert.match(await btn.getAttribute("title"), /Azure DevOps/);
     // 硬按（繞過停用）、從指令面板執行，都一樣什麼也不做。
     await btn.evaluate((el) => {
@@ -394,4 +394,40 @@ test("窄的側邊欄、很長的說明：按鈕看得到，欄位和「提交�
   assert.equal(await note(page).getAttribute("title"), long);
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+test("地端模型：Azure DevOps 的儲存庫允許讀就能草擬（不用 Claude 的金鑰）；還沒允許時說明並可以打開設定", async () => {
+  const ADO = { ...STATUS, remote: "https://ado.test/tfs/DefaultCollection/產品/_git/notes" };
+  const LOCAL = { localModelEnabled: true, localModelUrl: "http://llm.test:8000/v1", localModelName: "gemma", assistantProjects: [ROOT.path], assistantConfirmed: [ROOT.path] };
+  // 還沒允許讀 Azure DevOps：變灰，說明原因，不讀也不送。
+  {
+    const { page, context, errors } = await openGit({ settings: LOCAL, status: ADO, assistant_key_status: false });
+    const btn = draftButton(page);
+    await btn.waitFor();
+    assert.equal(await btn.isDisabled(), true);
+    assert.match(await note(page).textContent(), /地端模型還沒允許讀 Azure DevOps 的內容/);
+    assert.equal(await page.locator("#git-host .git-draft-action").textContent(), "打開設定");
+    assert.deepEqual(await named(page, ...CONTENT, "local_model_send"), []);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+  // 允許了：可以按，送到地端模型，不送給 Claude。
+  {
+    const { page, context, errors } = await openGit({ settings: { ...LOCAL, localModelAdo: true }, status: ADO, assistant_key_status: false });
+    const btn = draftButton(page);
+    await btn.waitFor();
+    await page.waitForFunction(() => !document.querySelector("#git-host .git-draft-btn").disabled);
+    await btn.click();
+    await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "local_model_send"));
+    const sent = (await named(page, "local_model_send")).at(-1).args;
+    assert.match(JSON.stringify(sent), /李大同報告進度/);
+    assert.deepEqual(await named(page, "assistant_send"), []);
+    await page.evaluate((id) => {
+      window.__fake.emit("assistant-run", { kind: "delta", id, text: "更新週會記錄" });
+      window.__fake.emit("assistant-run", { kind: "done", id, usd: 0, monthUsd: 0, stop: null });
+    }, sent.id);
+    await page.waitForFunction(() => document.querySelector("#git-host .git-message").value === "更新週會記錄");
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });
