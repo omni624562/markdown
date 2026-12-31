@@ -5,7 +5,7 @@
  */
 import { syntaxTree } from "@codemirror/language";
 import { type SearchQuery, getSearchQuery, searchPanelOpen } from "@codemirror/search";
-import { type EditorState, type Extension, type Range, StateEffect, StateField, type Transaction } from "@codemirror/state";
+import { type EditorState, type Extension, type Range, StateEffect, StateField, type Text, type Transaction } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { type DetailsRegion, detailsRegions } from "./details-blocks.ts";
@@ -1036,11 +1036,36 @@ function build(state: EditorState, opts: LivePreviewOptions, ranges: readonly { 
         case "QuoteMark":
           if (!lineActive(from)) hide(from, withSpace(to));
           return;
+        case "ListItem": {
+          // 清單項目換行寫的後續行，和項目的文字對齊（和預覽一樣），自動折行的部分也是；
+          // 游標在不在這一行都一樣，進出時版面不會跳。
+          const indent = listIndent(node, doc);
+          if (!indent) return;
+          const first = doc.lineAt(from);
+          const style = `--lp-li:${indent.width}em`;
+          // 固定寬度的開頭：外層的縮排、自己的記號各一段（項目符號、勾選框換成元件時，元件自己就是那個寬度）。
+          const pre = (em: number) => Decoration.mark({ class: "cm-lp-li-pre", attributes: { style: `min-width:${Math.round(em * 100) / 100}em` } });
+          const widget = !lineActive(from) && (indent.kind === "task" || indent.kind === "bullet");
+          const nested = [...node.getChildren("BulletList"), ...node.getChildren("OrderedList")];
+          for (let l = first.number; l <= doc.lineAt(to).number; l++) {
+            const line = doc.line(l);
+            if (!line.text.trim() || nested.some((n) => line.from >= doc.lineAt(n.from).from && line.from <= n.to)) continue;
+            const lead = l === first.number ? indent.column : Math.min(indent.column, line.text.length - line.text.trimStart().length);
+            decos.push(Decoration.line({ class: lead ? "cm-lp-li" : "cm-lp-li cm-lp-li-flat", attributes: { style } }).range(line.from));
+            if (l !== first.number) {
+              if (lead) decos.push(pre(indent.width).range(line.from, line.from + lead));
+              continue;
+            }
+            if (from > line.from) decos.push(pre(indent.width - indent.own).range(line.from, from));
+            if (!widget) decos.push(pre(indent.own).range(from, line.from + lead));
+          }
+          return;
+        }
         case "ListMark": {
           if (lineActive(from)) return;
           const item = node.parent;
           if (taskMarker(item)) return; // 待辦項目由勾選框處理
-          if (item?.parent?.name === "BulletList") decos.push(bullet.range(from, to));
+          if (item?.parent?.name === "BulletList") decos.push(bullet.range(from, withSpace(to))); // 連後面的空白一起換掉，寬度固定
           return;
         }
         case "TaskMarker": {
@@ -1256,6 +1281,33 @@ export function pairTags<N extends string>(tags: InlineTag<N>[]): [InlineTag<N>,
     else if (stack.at(-1)?.name === tag.name) pairs.push([stack.pop()!, tag]);
   }
   return pairs;
+}
+
+/**
+ * 清單項目的文字從哪裡開始：`column` 是第一行裡的字元位置（縮排＋記號＋空白），`width` 是畫面上要留的寬度（em，含外層清單）。
+ * 引言裡的清單、同一行有兩個記號（`- - a`）的不處理。
+ */
+function listIndent(item: SyntaxNode, doc: Text): { column: number; width: number; own: number; kind: "task" | "ordered" | "bullet" } | null {
+  let width = 0;
+  let column = 0;
+  let own: { w: number; kind: "task" | "ordered" | "bullet" } | null = null;
+  for (let node: SyntaxNode | null = item; node; node = node.parent) {
+    if (node.name === "Blockquote") return null;
+    if (node.name !== "ListItem") continue;
+    const mark = node.getChild("ListMark");
+    const line = doc.lineAt(node.from);
+    if (!mark || doc.sliceString(line.from, node.from).trim()) return null;
+    const task = taskMarker(node);
+    const end = task ? task.to : mark.to;
+    if (node === item) column = (doc.sliceString(end, end + 1) === " " ? end + 1 : end) - line.from;
+    // 項目符號、勾選框、編號（每個數字約 0.6em）各自需要的寬度。
+    const kind = task ? "task" : node.parent?.name === "OrderedList" ? "ordered" : "bullet";
+    // 勾選框的 em 是表單元件自己的字級（比內文小），換算成內文的 em 約 1.29。
+    const w = kind === "task" ? 1.29 : kind === "ordered" ? (mark.to - mark.from) * 0.6 + 0.4 : 1.2;
+    if (node === item) own = { w, kind };
+    width += w;
+  }
+  return column && own ? { column, width: Math.round(width * 100) / 100, own: own.w, kind: own.kind } : null;
 }
 
 function taskMarker(item: SyntaxNode | null): SyntaxNode | null {
