@@ -77,6 +77,15 @@ let activeFrame = 0;
  * 大綱標示目前閱讀到的段落。等到下一個畫面才量（同一個畫面裡呼叫幾次都只量一次）：
  * 剛換上內容就量標題的位置，會逼瀏覽器把整份長文件排版一次（切換分頁、打開長的 Wiki 時多花好幾百毫秒）。
  */
+/**
+ * 剛在大綱點的標題。最後幾段常常捲不到最上面（已經到底了），照位置算會標成上一段；
+ * 點了哪一個就標哪一個，直到自己捲動畫面（滾輪、鍵盤、拖曳捲軸、觸控）為止。
+ */
+let picked: string | null = null;
+const forgetPicked = (e: Event): void => {
+  if (picked !== null && !(e.target instanceof Node && app.outlineList.contains(e.target))) picked = null;
+};
+
 export function updateActiveHeading(): void {
   if (!activeFrame) activeFrame = requestAnimationFrame(() => ((activeFrame = 0), markActiveHeading()));
 }
@@ -106,6 +115,9 @@ function markActiveHeading(): void {
     for (const a of links) if (Number(a.dataset.line) <= app.editorTopLine + 1) active = a;
   }
   active ??= links[0];
+  // 剛點的標題排在算出來的後面、而且還在大綱裡：標它（畫面已經捲到底，它到不了最上面）。
+  const chosen = picked === null ? undefined : links.find((a) => a.dataset.id === picked);
+  if (chosen && links.indexOf(chosen) > links.indexOf(active)) active = chosen;
   // 目前的段落在收合的標題底下時，標示那個收合的標題。
   for (let i = links.indexOf(active); i > 0 && active.parentElement!.hidden; i--) active = links[i - 1];
   for (const a of links) {
@@ -189,6 +201,7 @@ export function renderSaveState(): void {
 }
 
 export function initOutline(): void {
+  for (const type of ["wheel", "touchmove", "keydown", "pointerdown"]) document.addEventListener(type, forgetPicked, { capture: true, passive: true });
   // 點大綱的標題：跳到那一段。整個清單共用一個處理（大文件可能有上千個標題）。
   app.outlineList.addEventListener("click", (e) => {
     const toggle = (e.target as Element).closest<HTMLButtonElement>(".outline-toggle");
@@ -200,6 +213,8 @@ export function initOutline(): void {
     const h = a && outlineHeadings[Number(a.dataset.index)];
     if (!h) return;
     e.preventDefault();
+    picked = h.id;
+    updateActiveHeading();
     if (app.outlineView) {
       const el = viewHeading(h.id);
       // 標題在收合的卡片裡（例如工作項目的留言）：先展開。
