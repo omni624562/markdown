@@ -46,7 +46,7 @@ schemars = "1.2.3"
 getrandom = "0.4.3"
 # WebDAV 遠端工作區
 keyring-core = "1.0.1"
-quick-xml = "0.42.0"
+quick-xml = "0.43.0"
 # 資料夾搜尋要讀 Office 文件（ZIP）與 Outlook 郵件（複合檔）裡的文字；兩個都已經是其他套件的相依。
 flate2 = "1.1"
 # 自動更新下載壓縮過的執行檔（Brotli）；Tauri 本來就用這個套件解開內嵌的網頁資源，不會多打包東西。
