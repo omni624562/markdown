@@ -433,7 +433,7 @@ export function customActions(list: readonly AssistantCustomAction[]): Assistant
 }
 
 /** 給 Claude 的系統提示（固定的內容放前面，方便快取）。 */
-export function systemPrompt(mode: ActionMode, project = false): string {
+export function systemPrompt(mode: ActionMode, project = false, files = false): string {
   const lines = [
     // 給模型看的提示，不顯示在介面上，不翻譯。
     "你是 oMarker（Markdown 編輯器）裡的寫作助理，幫使用者整理、改寫、翻譯與審閱他自己的筆記。", // i18n-ignore
@@ -445,6 +445,11 @@ export function systemPrompt(mode: ActionMode, project = false): string {
     lines.push("這次只輸出取代選取文字的新內容，不要加任何說明、前言或程式碼框。"); // i18n-ignore
   } else if (mode === "insert") {
     lines.push("這次只輸出要插入文件的新內容，不要重複原文，不要加任何說明或前言。"); // i18n-ignore
+  }
+  if (files) {
+    lines.push(
+      "你看得到的只有 <document>、使用者附上的檔案，以及 oMarker 幫你附上的專案檔案：使用者在問題裡寫出專案裡的路徑、檔名或類別名稱時，oMarker 會自動附上那個檔案的內容（標題是檔案在專案裡的位置）；寫的是資料夾時附上「…的檔案清單」和裡面檔案的內容（檔案很多時只附一部分，清單裡有、但沒有附上內容的檔案你還沒看過）。你不能自己開啟其他檔案。需要還沒附上的檔案時，請使用者在問題裡寫出它的檔名或路徑（可以從檔案清單裡挑），或打開「問整個專案」；不要請使用者貼上整份檔案，也不要說是因為安全或隱私才讀不到。附上的內容結尾寫著「後面沒有附上」時，表示那個檔案只附了前面一段，回答時要說明。", // i18n-ignore
+    );
   }
   if (project) {
     lines.push(

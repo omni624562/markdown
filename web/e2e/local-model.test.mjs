@@ -32,7 +32,7 @@ const ask = async (page, text, cmd, n) => {
   }, [cmd, n]);
 };
 
-test("只開地端模型：助理用它回答；只列適合的功能（沒有上網查、深入思考、問整個專案、PDF，寫作動作也精簡過）", async () => {
+test("只開地端模型：助理用它回答；只列適合的功能（沒有上網查、深入思考、PDF，寫作動作也精簡過）", async () => {
   const { page, context, errors } = await open({ desktop: desktop(LOCAL) });
   await page.locator(".cm-content").focus();
   await page.keyboard.insertText("# 會議\n");
@@ -51,8 +51,8 @@ test("只開地端模型：助理用它回答；只列適合的功能（沒有�
   await menu.getByRole("menuitem", { name: "比較兩份文件…" }).waitFor();
   // 地端模型讀不了 PDF；這個模型也沒設定成可以看圖片：不列「附加」的圖片。
   assert.equal(await menu.getByText("圖片", { exact: false }).count(), 0);
-  assert.deepEqual(await menu.getByRole("menuitemcheckbox").allTextContents(), ["目前的文件"]);
-  for (const name of ["估算這一題的費用", "上網查", "深入思考", "問整個專案"]) assert.equal(await menu.getByText(name).count(), 0, name);
+  assert.deepEqual(await menu.getByRole("menuitemcheckbox").allTextContents(), ["目前的文件", "問整個專案"]);
+  for (const name of ["估算這一題的費用", "上網查", "深入思考"]) assert.equal(await menu.getByText(name).count(), 0, name);
   await menu.getByRole("menuitem", { name: "寫作動作" }).click();
   const all = await page.locator(".submenu:popover-open > button").allTextContents();
   for (const name of ["轉成簡報", "今日簡報", "建議連結和標籤", "續寫", "改成口語"]) assert.ok(!all.includes(name), name);
