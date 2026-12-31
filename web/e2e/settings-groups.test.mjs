@@ -29,7 +29,7 @@ test("設定：左邊分成四組，同一件事在同一頁；舊的分類名�
   const nav = await dialog.locator(".settings-nav").evaluate((el) =>
     [...el.children].filter((c) => c.getClientRects().length).map((c) => (c.classList.contains("settings-nav-heading") ? `# ${c.textContent}` : c.textContent)),
   );
-  assert.deepEqual(nav, ["# 文件", "編輯與輸入", "預覽與圖表", "每日筆記", "Git", "# 介面", "外觀", "版面", "語言與啟動", "# 服務", "連線與 AI", "# 系統", "隱私與安全", "更新與關於"]);
+  assert.deepEqual(nav, ["# 文件", "編輯與輸入", "預覽與圖表", "每日筆記", "# 介面", "外觀", "版面", "語言與啟動", "# 服務", "Git", "連線與 AI", "# 系統", "隱私與安全", "更新與關於"]);
 
   const groups = () => dialog.locator("section[data-current] .settings-group-title:visible").allTextContents();
   // 自動存檔和打字、貼上放一起；版面的選項分成幾組，不再是一長串。
@@ -44,8 +44,10 @@ test("設定：左邊分成四組，同一件事在同一頁；舊的分類名�
   await dialog.locator("[role=tab]", { hasText: "更新與關於" }).click();
   assert.ok((await groups()).includes("重設"));
 
-  // 方向鍵只在左邊看得到的分類之間移動：「語言與啟動」往下是「連線與 AI」，再往下是「隱私與安全」。
+  // 方向鍵只在左邊看得到的分類之間移動：「語言與啟動」往下是「Git」、「連線與 AI」，再往下是「隱私與安全」。
   await dialog.locator("[role=tab]", { hasText: "語言與啟動" }).click();
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await current(dialog), "Git");
   await page.keyboard.press("ArrowDown");
   assert.equal(await current(dialog), "連線與 AI");
   await page.keyboard.press("ArrowDown");
