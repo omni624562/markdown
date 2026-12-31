@@ -822,8 +822,18 @@ export class SettingsDialog {
       const section = anchor?.closest<HTMLElement>("section") ?? (tab ? this.#dialog.querySelector<HTMLElement>(`#${tab.getAttribute("aria-controls")}`) : null);
       // 焦點跟著移到這個分類（不然焦點框還留在原本的分類上，看起來像選了兩個）。
       if (section) this.#show(section);
-      anchor?.scrollIntoView?.({ block: "start" });
+      if (anchor) this.reveal(anchor);
     }
+  }
+
+  /**
+   * 把某一組設定捲到內容區的最上面。只捲右邊的內容區：`scrollIntoView` 會連整個對話框一起往上推，
+   * 標題、搜尋欄和關閉鈕就被推出去看不到了。
+   */
+  reveal(target: HTMLElement): void {
+    const body = target.closest<HTMLElement>(".settings-body");
+    if (!body) return;
+    body.scrollTop += target.getBoundingClientRect().top - body.getBoundingClientRect().top - parseFloat(getComputedStyle(body).paddingTop || "0");
   }
 
   /** 每個 section 成為左邊的一個分類；方向鍵上下切換。 */
