@@ -2791,7 +2791,12 @@ label.exclude-row { cursor: pointer; }
 .cm-lp-strike { text-decoration: line-through; }
 .cm-lp-code { padding: 0.1em 0.3em; border-radius: 4px; background: color-mix(in srgb, var(--fg) 8%, transparent); font-family: var(--font-mono); font-size: 0.9em; }
 .cm-lp-link, .cm-lp-link * { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 0.2em; }
-.cm-lp-bullet { display: inline-block; min-width: 0.9em; color: var(--muted); }
+.cm-lp-bullet { display: inline-block; width: 1.2em; color: var(--muted); }
+/* 清單項目：後續行和折行的部分對齊項目的文字（寬度由 live-preview.ts 的 listIndent 算）。 */
+.cm-editor.cm-lp .cm-line.cm-lp-li { padding-left: calc(var(--lp-pad) + var(--lp-li)); text-indent: calc(var(--lp-li) * -1); }
+.cm-editor.cm-lp .cm-line.cm-lp-li.cm-lp-li-flat { text-indent: 0; }
+.cm-editor.cm-lp .cm-line.cm-lp-li * { text-indent: 0; }
+.cm-lp-li-pre { display: inline-block; }
 .cm-lp-checkbox { width: 1em; height: 1em; margin: 0 0.4em 0 0; vertical-align: -0.12em; accent-color: var(--accent); cursor: pointer; }
 .cm-lp-done { color: var(--muted); text-decoration: line-through; }
 .cm-editor.cm-lp .cm-line.cm-lp-quote { padding-left: calc(var(--lp-pad) + 16px); background: linear-gradient(var(--border), var(--border)) var(--lp-pad) 0 / 4px 100% no-repeat; color: var(--muted); }
