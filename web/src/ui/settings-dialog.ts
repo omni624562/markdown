@@ -552,8 +552,6 @@ export class SettingsDialog {
 
     // 每日筆記存在開啟的資料夾裡：只有桌面版。
     if (desktop) add(this.#section(t("每日筆記"), "calendar", t("今天的筆記放在哪裡、用哪個範本，以及專注紀錄怎麼排")), DOC).append(...this.#group(undefined, this.#rows(DAILY_FIELDS)));
-    // Git 是文件的歷史與同步，內建、一律可以用：和編輯、預覽排在一起，不算外面的服務。
-    if (desktop) add(this.#gitPage(), DOC);
 
     // ── 介面 ──
     const look = add(this.#section(t("外觀"), "palette", t("配色、明暗與字型")), UI);
@@ -759,6 +757,11 @@ export class SettingsDialog {
         s.section.prepend(up);
       }
     } else for (const s of services) delete s.section.dataset.sub;
+    // Git 是內建的、一律可以用（沒有開關），自己一頁；找的時候會往 GitHub、Azure DevOps 那邊找，所以排在「服務」的最前面。
+    if (desktop) {
+      const git = add(this.#gitPage(), SERVICE);
+      (body.querySelector<HTMLElement>(`section[data-hub]`) ?? services[0]?.section)?.before(git);
+    }
     this.#refreshGit();
     d.addEventListener("toggle", () => this.#refreshGit());
 
@@ -1628,7 +1631,7 @@ export class SettingsDialog {
     return sel;
   }
 
-  /** 「Git」頁：自動同步與比較的方式。Git 是內建的，一律可以用，所以這一頁沒有開關，也不在「連線與 AI」裡。 */
+  /** 「Git」頁：自動同步與比較的方式。Git 是內建的，一律可以用，所以這一頁沒有開關，排在「服務」裡、「連線與 AI」上面。 */
   #gitPage(): HTMLElement {
     const section = this.#section(
       "Git",
