@@ -227,6 +227,10 @@ export const settingsDialog = {
     dialog ??= import("../ui/settings-dialog.ts").then(({ SettingsDialog }) => createSettingsDialog(SettingsDialog));
     void dialog.then((d) => d.open(page)).catch(reportError);
   },
+  /** 把某一組設定捲到內容區的最上面（只捲內容區，標題和搜尋欄留著）。 */
+  reveal(target: HTMLElement): void {
+    void dialog?.then((d) => d.reveal(target));
+  },
   /** 外部狀態改變（例如登入 GitHub）後更新畫面。 */
   refresh(): void {
     void dialog?.then((d) => d.refresh());

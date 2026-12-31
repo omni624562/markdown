@@ -622,7 +622,8 @@ function fill(): void {
     let tries = 0;
     const scroll = () => {
       const row = document.querySelector<HTMLElement>("dialog[open] #setting-adoNotify");
-      if (row?.getClientRects().length) row.closest(".settings-group")?.previousElementSibling?.scrollIntoView({ block: "start" });
+      const head = row?.getClientRects().length ? row.closest(".settings-group")?.previousElementSibling : null;
+      if (head instanceof HTMLElement) settingsDialog.reveal(head);
       else if (tries++ < 60) requestAnimationFrame(scroll);
     };
     requestAnimationFrame(scroll);
