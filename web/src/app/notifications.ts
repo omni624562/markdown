@@ -70,6 +70,10 @@ let dueItems: AdoWorkItem[] = loadJson<AdoWorkItem[]>("due-items", [], Array.isA
 let dueLoaded = false;
 let dueLoading = false;
 let lastFetch = 0;
+/** 上次向伺服器檢查的時間（排定的、切回視窗的、按「立刻檢查」的都算），顯示在清單標題旁。 */
+let lastChecked = 0;
+/** 按了「立刻檢查」還沒查完。 */
+let checking = false;
 /** 最後一次查詢失敗的原因；查成功就清掉。 */
 let dueError: string | null = null;
 /** 查詢中又有人要查。 */
@@ -250,6 +254,7 @@ function schedule(now: Date): void {
  */
 export async function checkDue(fetch = true): Promise<void> {
   if (!available()) return renderBell();
+  if (fetch) lastChecked = Date.now();
   remindPat();
   // Sprint 快結束：半小時內看過就不再問伺服器（和目標日期的提醒分開，關掉目標日期提醒也照樣提醒）。
   void checkSprintReminder().then((changed) => changed && render());
@@ -488,6 +493,30 @@ function moreButton(group: string, label: string, glyph: "chevron-down" | "chevr
   return b;
 }
 
+/** 「12 分鐘前檢查」：上次檢查是多久以前。 */
+function checkedLabel(now: number): string {
+  if (checking) return t("檢查中…");
+  if (!lastChecked) return "";
+  const minutes = Math.floor((now - lastChecked) / 60_000);
+  if (minutes < 1) return t("剛剛檢查過");
+  if (minutes < 60) return t("{n} 分鐘前檢查", { n: minutes });
+  return t("{n} 小時前檢查", { n: Math.floor(minutes / 60) });
+}
+
+/** 「立刻檢查」：不等下一次排定的時間，馬上向伺服器查指派給你的工作項目和到期的項目。 */
+function checkNow(): void {
+  if (checking) return;
+  checking = true;
+  fill();
+  void import("./background-checks.ts")
+    .then(({ checkWorkNow }) => checkWorkNow())
+    .catch(() => undefined)
+    .then(() => {
+      checking = false;
+      fill();
+    });
+}
+
 /** 重畫清單的內容。 */
 function fill(): void {
   const now = new Date();
@@ -500,7 +529,13 @@ function fill(): void {
   all.id = "notif-read-all";
   all.disabled = !unreadCount(now);
   all.addEventListener("click", markAllRead);
-  head.append(el("strong", "", t("通知")), all);
+  const again = el("button", "notif-all notif-check");
+  again.type = "button";
+  again.id = "notif-check";
+  again.disabled = checking;
+  again.append(icon("refresh-cw"), el("span", "", t("立刻檢查")));
+  again.addEventListener("click", checkNow);
+  head.append(el("strong", "", t("通知")), el("span", "notif-checked", checkedLabel(now.getTime())), again, all);
 
   const body = el("div", "notif-body");
   // 每一組先列 5 項，其餘收在「再顯示 n 項」；組名的數字是全部的數量。

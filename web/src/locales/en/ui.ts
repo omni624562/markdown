@@ -1927,4 +1927,8 @@ export const ui: Record<string, Translation> = {
   "這個專案還沒有": "This project doesn't have one yet",
   "這些檔案和資料夾不會出現在「變更」裡。放回來之後會重新出現。": "These files and folders don't appear under Changes. Put one back and it appears again.",
   "排除檔案…": "Exclude files…",
+  "剛剛檢查過": "Checked just now",
+  "{n} 分鐘前檢查": "Checked {n} min ago",
+  "{n} 小時前檢查": "Checked {n} h ago",
+  "立刻檢查": "Check now",
 };

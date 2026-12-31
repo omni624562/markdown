@@ -236,3 +236,34 @@ test("很矮的視窗：「再顯示 n 項」捲得到、點得到，展開後�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("立刻檢查：不等排定的時間，馬上向伺服器查；標題旁寫出上次檢查的時間；底部兩個連結左右各一個", async () => {
+  const fresh = item(401, "剛指派的工作", { changed: ago(0) });
+  const { page, context, errors } = await open({
+    desktop: desktop({ ado_work_items: [[], [fresh]], ado_work_items_due: [[]] }),
+    timezoneId: TZ,
+    now: NOW,
+  });
+  await bell(page).waitFor();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_work_items"));
+  await bell(page).click();
+  await popover(page).waitFor();
+  assert.equal(await popover(page).locator(".notif-checked").textContent(), "剛剛檢查過");
+  const before = (await calls(page)).filter((c) => c.cmd === "ado_work_items").length;
+  await popover(page).getByRole("button", { name: "立刻檢查" }).click();
+  await page.waitForFunction((n) => window.__fake.calls.filter((c) => c.cmd === "ado_work_items").length > n, before);
+  await rows(page).first().waitFor();
+  assert.deepEqual(await titles(page), ["剛指派的工作"]);
+  await page.waitForFunction(() => !document.querySelector("#notif-check")?.disabled);
+  assert.equal(await popover(page).locator(".notif-checked").textContent(), "剛剛檢查過");
+  // 沒有順便檢查 oMarker 的新版本。
+  assert.equal((await calls(page)).some((c) => /update/i.test(c.cmd) && /check/i.test(c.cmd)), false);
+  // 底部：左邊「今天總覽」、右邊「通知設定…」，各自只有內容那麼寬。
+  const foot = await popover(page).locator(".notif-foot").boundingBox();
+  const today = await popover(page).locator("#notif-today").boundingBox();
+  const settings = await popover(page).locator("#notif-settings").boundingBox();
+  assert.ok(today.x - foot.x < 12 && foot.x + foot.width - (settings.x + settings.width) < 12, JSON.stringify({ foot, today, settings }));
+  assert.ok(today.width < foot.width / 2 && settings.width < foot.width / 2);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
