@@ -107,27 +107,53 @@ async function disconnect(page) {
   return dialog;
 }
 
-test("中斷 Azure DevOps 連線：預設一起清除存下的內容（不含助理的對話與文件的歷史）", async () => {
-  const { page, context, errors } = await open({ desktop: desktop() });
+test("中斷 Azure DevOps 連線：預設一起清除存下的內容與助理的對話（不含文件的歷史）", async () => {
+  const { page, context, errors } = await open({ desktop: desktop({ load_settings: JSON.stringify({ adoMembers: ["李大同"], adoDefaultProject: "產品" }) }) });
   await setText(page, "筆記\n");
   await seed(page);
+  await page.evaluate(() => {
+    const put = (k, v) => localStorage.setItem(`md-editor:${k}`, typeof v === "string" ? v : JSON.stringify(v));
+    put("wiki-shortcuts", [{ workItem: 42, kind: "Task", title: "登入頁改版" }, { wiki: "w1", wikiName: "產品.wiki", path: "/安裝" }, { file: "C:\\Users\\me\\記事.txt" }]);
+    put("focus", { id: 42, title: "登入頁改版", start: 1 });
+    put("sprint-review-areas:產品", ["產品\\前端"]);
+    // 別的專案裡還開著的 Wiki 編輯分頁，和一份自己的筆記。
+    const meta = (id, more) => ({ id, name: `${id}.md`, kind: "markdown", path: null, baseline: null, fileBacked: false, ...more });
+    put("tabs@C:\\Users\\me\\別的專案", { activeId: "wk", docs: [meta("wk", { wiki: { projectId: "p", wikiId: "w1", wikiName: "產品.wiki", path: "/安裝", etag: "1" } }), meta("mine")] });
+    for (const k of ["draft:wk", "wiki-base:wk", "draft:mine"]) put(k, "內容");
+  });
   const dialog = await disconnect(page);
   assert.match(await dialog.innerText(), /同時清除這台電腦上存下的工作項目、Wiki 與同事資料（164(\.\d)? MB）/);
   assert.equal(await dialog.locator('input[name="clear"]').isChecked(), true);
+  const chats = dialog.locator('input[name="chats"]');
+  assert.equal(await chats.isChecked(), true);
+  assert.match(await dialog.innerText(), /其他專案裡還開著 1 個 Wiki 編輯分頁/);
+  // 不清資料時對話也不清。
+  await dialog.locator('input[name="clear"]').uncheck();
+  assert.deepEqual([await chats.isChecked(), await chats.isDisabled()], [false, true]);
+  await dialog.locator('input[name="clear"]').check();
+  assert.deepEqual([await chats.isChecked(), await chats.isDisabled()], [true, false]);
   await page.evaluate(() => {
     const invoke = window.__TAURI__.core.invoke;
     window.__TAURI__.core.invoke = (cmd, args) => {
-      if (cmd === "local_data_clear" || cmd === "ado_disconnect") sessionStorage.setItem(cmd, JSON.stringify(args?.what ?? true));
+      if (["local_data_clear", "ado_disconnect", "save_settings"].includes(cmd)) sessionStorage.setItem(cmd, args?.json ?? JSON.stringify(args?.what ?? true));
       return invoke(cmd, args);
     };
   });
   await Promise.all([page.waitForEvent("load"), dialog.locator(".btn-danger").click()]);
   assert.equal(await page.evaluate(() => sessionStorage.getItem("ado_disconnect")), "true");
   assert.deepEqual(JSON.parse(await page.evaluate(() => sessionStorage.getItem("local_data_clear"))), { offline: true, attachments: true, history: false });
+  const saved = JSON.parse(await page.evaluate(() => sessionStorage.getItem("save_settings")));
+  assert.deepEqual([saved.adoMembers, saved.adoDefaultProject], [[], ""]);
   const keys = await stored(page);
   assert.equal(keys.includes("work-items-known"), false);
   assert.equal(keys.includes("teams-mail"), false);
-  assert.ok(keys.includes("assistant-chats"), "助理的對話不在這裡清");
+  for (const gone of ["assistant-chats", "focus", "sprint-review-areas:產品", "draft:wk", "wiki-base:wk"]) assert.equal(keys.includes(gone), false, `${gone} 清掉了`);
+  // 自己的筆記、本機檔案的捷徑留著。
+  assert.ok(keys.includes("draft:mine"));
+  const left = await page.evaluate(() => [localStorage.getItem("md-editor:wiki-shortcuts"), localStorage.getItem("md-editor:tabs@C:\\Users\\me\\別的專案")].map((x) => JSON.parse(x)));
+  assert.deepEqual(left[0].map((x) => x.file), ["C:\\Users\\me\\記事.txt"]);
+  assert.deepEqual(left[1].docs.map((d) => d.id), ["mine"]);
+  assert.equal(left[1].activeId, "mine");
   assert.deepEqual(errors, []);
   await context.close();
 });

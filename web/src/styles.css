@@ -6755,3 +6755,4 @@ body.phone .settings[data-phone-view="search"] section > h3 { display: block; ma
 .clear-sep { height: 1px; margin: 6px 10px; background: var(--border); }
 .choice.clear-data .clear-foot { margin: 10px 0 0; font-size: 12.5px; line-height: 1.6; }
 .clear-also { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.clear-also + .clear-also { margin-top: 8px; }
