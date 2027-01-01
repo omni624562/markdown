@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { open } from "./helpers.mjs";
+import { open, runCommand } from "./helpers.mjs";
 
 const ROOT = "C:\\Users\\me\\Documents\\產品";
 const LOCAL = { localModelEnabled: true, localModelUrl: "http://llm.test:8000/v1", localModelName: "gemma" };
@@ -247,7 +247,7 @@ const ATT = "https://ado.test/c/_apis/wit/attachments/";
 const attached = (name, id) => ({ name, url: ATT + id, size: 120, created: "2026-10-29T03:00:00Z", comment: null });
 
 /** 有一個 Excel、一個文字檔附件的工作項目。 */
-async function withAttachments(settings) {
+async function withAttachments(settings, extra = {}) {
   const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
   const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
@@ -262,6 +262,7 @@ async function withAttachments(settings) {
       ado_attachment_view: "C:\\Users\\me\\AppData\\Local\\Temp\\omarker-attachments\\0a1b\\設備清單.xlsx",
       read_office: { $base64: (await zip.generateAsync({ type: "nodebuffer" })).toString("base64") },
       ado_attachment_text: "# 交付報告\n\n第一版已經交付。\n",
+      ...extra,
     },
   });
   await openItem(opened.page);
@@ -371,6 +372,49 @@ test("在內建檢視改了 Excel 附件的格子：還沒存就問，送出的�
   await page.keyboard.press("Control+z");
   await page.waitForFunction(() => !document.querySelector(".office-view .sheet-save.sheet-dirty"));
   assert.match(await again(3), /印表機\\+t12/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("用地端模型比較過附件之後換成 Claude：「重新產生」不送出、說明原因，原來的回答還在", async () => {
+  const path = `${ROOT}\\交付報告 舊版.md`;
+  const info = { tasks: [], tags: [], links: [] };
+  const { page, context, errors } = await withAttachments(
+    { ...LOCAL, localModelAdo: true, claudeApiEnabled: true, assistantProvider: "local" },
+    {
+      scan_docs: [[{ path, rel: "交付報告 舊版.md", mtime: 1, info }]],
+      list_files: [[{ path, rel: "交付報告 舊版.md" }]],
+      read_docs: [["# 交付報告\n\n還沒交付。\n"]],
+    },
+  );
+  await page.locator(".ado-att", { hasText: "交付報告.md" }).locator(".ado-att-edit").click();
+  await page.waitForFunction(() => document.querySelector(".cm-content")?.textContent.includes("第一版已經交付"));
+  await runCommand(page, "助理：比較兩份文件");
+  const dialog = page.locator("dialog.compare-dialog[open]");
+  await dialog.locator(".compare-doc[data-side=old]").click();
+  const list = page.locator("dialog.palette[open]").last();
+  await list.locator("input").fill("舊版");
+  await list.locator("[role=option]", { hasText: "舊版" }).first().waitFor();
+  await page.keyboard.press("Enter");
+  await dialog.locator("button.btn-primary:not(:disabled)").click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "local_model_send"));
+  await page.evaluate(() => {
+    const { id } = window.__fake.calls.find((c) => c.cmd === "local_model_send").args;
+    window.__fake.emit("assistant-run", { kind: "delta", id, text: "新的版本寫明已經交付。" });
+    window.__fake.emit("assistant-run", { kind: "done", id, usd: 0, monthUsd: 0, stop: null, local: true });
+  });
+  const redo = page.locator("#assistant-panel .assistant-redo");
+  await redo.waitFor();
+  // 離開附件的分頁、換成 Claude：現在這一頁可以問，但比較的內容是 Azure DevOps 的。
+  await page.keyboard.press("Control+N");
+  await page.waitForFunction(() => !document.querySelector(".cm-content")?.textContent.includes("第一版已經交付"));
+  await page.locator("#assistant-panel button[title^='模型：']").click();
+  await page.locator(":popover-open button", { hasText: /Haiku|Sonnet|Opus/ }).first().click();
+  await page.locator("#assistant-panel textarea:not(:disabled)").waitFor();
+  await redo.click();
+  await page.locator(".toast", { hasText: "Azure DevOps 的內容不會送給 Claude API" }).waitFor();
+  assert.equal(await page.locator("#assistant-panel", { hasText: "新的版本寫明已經交付。" }).count(), 1);
+  assert.equal((await sent(page, "assistant_send")).length, 0);
   assert.deepEqual(errors, []);
   await context.close();
 });
