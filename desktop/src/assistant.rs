@@ -325,7 +325,7 @@ fn is_ado_origin(origin: &str) -> bool {
     o.contains("dev.azure.com") || o.contains(".visualstudio.com") || o.contains("/_git/")
 }
 
-fn same_path(a: &str, b: &str) -> bool {
+pub(crate) fn same_path(a: &str, b: &str) -> bool {
     let norm = |s: &str| {
         let s = s.trim_end_matches(['/', '\\']).replace('\\', "/");
         if cfg!(windows) {

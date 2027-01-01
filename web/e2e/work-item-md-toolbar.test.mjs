@@ -171,3 +171,22 @@ test("標題旁的錨點不會變成 [](#…)；前面幾行有 (#… 時打 @ �
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("編輯框裡別的網站上的圖片：照「封鎖遠端圖片」的設定，封鎖時不下載", async () => {
+  for (const blockRemoteImages of [true, false]) {
+    const DESC = '<p>現況</p><p><img src="https://tracker.test/a.png" alt="圖"></p><p>結尾</p>';
+    const { page, context, errors, external } = await open({
+      desktop: { ...desktop, ado_work_item: { ...DETAIL, description: DESC }, load_settings: JSON.stringify({ blockRemoteImages }) },
+    });
+    await openItem(page);
+    external.length = 0;
+    await page.locator('.ado-sec[data-kind="desc"] .ado-sec-edit').click();
+    const field = page.locator('.ado-sec[data-kind="desc"] .md-edit .md-field');
+    await field.locator(".cm-content").waitFor();
+    assert.match(await field.evaluate((el) => el.value), /tracker\.test\/a\.png/);
+    await page.waitForTimeout(300);
+    assert.equal(external.some((url) => url.includes("tracker.test")), !blockRemoteImages);
+    assert.deepEqual(errors.filter((e) => !/tracker\.test|ERR_/.test(String(e))), []);
+    await context.close();
+  }
+});

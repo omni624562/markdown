@@ -216,11 +216,14 @@ function render(): void {
   if (box.matches(":popover-open")) fill();
 }
 
+/** 通知上的標題：設定成不顯示時是空白（原生端只寫類型、編號與有幾則）。 */
+export const noticeTitle = (title: string): string => (app.settings.value.jumpListTitles ? title : "");
+
 /** 發 Windows 通知（好幾個合成一則）。 */
 function send(list: Due[]): void {
   // 專注的時候先收起來（鈴鐺照樣列出），結束專注時告訴你有幾則。
   if (holdNotice(list.length)) return;
-  const items = list.map((e) => ({ id: e.item.id, title: e.item.title, kind: e.item.kind, days: e.days, time: e.time }));
+  const items = list.map((e) => ({ id: e.item.id, title: noticeTitle(e.item.title), kind: e.item.kind, days: e.days, time: e.time }));
   void desktop?.notifyDueItems(items).catch(() => {});
 }
 

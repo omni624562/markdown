@@ -131,6 +131,54 @@ where
     accepted
 }
 
+/// 允許 AI 的清單（`assistantProjects`）裡新加進去的專案。
+fn added_projects(old: &serde_json::Value, new: &serde_json::Value) -> Vec<String> {
+    let list = |v: &serde_json::Value| -> Vec<String> {
+        v["assistantProjects"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|p| p.as_str().map(str::to_string))
+            .collect()
+    };
+    let had = list(old);
+    list(new)
+        .into_iter()
+        .filter(|p| !had.iter().any(|h| crate::assistant::same_path(h, p)))
+        .collect()
+}
+
+/// Claude API 助理開著時，讓專案使用 AI 要在系統的對話框確認：網頁可能顯示不可信的內容，
+/// 不能讓它自己改設定就把專案的內容送出去。拒絕時 `value` 裡拿掉新加的專案，回傳 `false`。
+async fn review_projects<F, Fut>(
+    value: &mut serde_json::Value,
+    old: &serde_json::Value,
+    ask: F,
+) -> bool
+where
+    F: FnOnce(Question) -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    let added = added_projects(old, value);
+    if value["claudeApiEnabled"] != true || added.is_empty() {
+        return true;
+    }
+    let question = Question::new(
+        tr!("讓專案使用 Claude"),
+        tr!(
+            "在這個專案裡問助理時，送出的內容（文件、選取的文字、問題）會傳到 Anthropic 的 Claude API：\n\n{projects}\n\n要允許嗎？",
+            projects = added.join("\n")
+        ),
+    );
+    if ask(question).await {
+        return true;
+    }
+    if let Some(list) = value["assistantProjects"].as_array_mut() {
+        list.retain(|p| !p.as_str().is_some_and(|p| added.iter().any(|a| a == p)));
+    }
+    false
+}
+
 /// 一次只存一份，確認對話框不會重複跳出。
 static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -167,6 +215,13 @@ pub async fn save_settings(
     // 換地端模型的伺服器（存了金鑰，或新的伺服器看不出來在區域網路裡）、在這樣的伺服器上允許讀 Azure DevOps 的內容
     // 要確認；拒絕時網址和這個開關維持原本的。
     let old = current.unwrap_or_default();
+    if !review_projects(&mut value, &old, |q| {
+        crate::confirm::confirm(&window, Some(q))
+    })
+    .await
+    {
+        accepted = false;
+    }
     let question = crate::local_model::server_question(&old, &value, crate::local_model::has_key());
     if !crate::confirm::confirm(&window, question).await {
         value["localModelUrl"] = old["localModelUrl"].as_str().unwrap_or_default().into();
@@ -260,6 +315,28 @@ mod tests {
         v["officePreviewUnblock"] = true.into();
         assert!(review(&mut v, on, |_| async { false }).await);
         assert_eq!(v["claudeApiEnabled"], true);
+    }
+
+    #[tokio::test]
+    async fn allowing_a_project_is_confirmed_while_claude_is_on() {
+        let old = serde_json::json!({ "claudeApiEnabled": true, "assistantProjects": ["/a"] });
+        let new = |claude: bool, list: &[&str]| serde_json::json!({ "claudeApiEnabled": claude, "assistantProjects": list });
+        let no = |_| async { false };
+        // 拒絕：只拿掉新加的；答應：留著。
+        let mut v = new(true, &["/a", "/b"]);
+        assert!(!review_projects(&mut v, &old, no).await);
+        assert_eq!(v["assistantProjects"], serde_json::json!(["/a"]));
+        let mut v = new(true, &["/a", "/b"]);
+        assert!(review_projects(&mut v, &old, |_| async { true }).await);
+        assert_eq!(v["assistantProjects"], serde_json::json!(["/a", "/b"]));
+        // 沒有新加的（寫法不同也算同一個）、拿掉專案、沒開 Claude：都不問。
+        for mut v in [
+            new(true, &["/a/"]),
+            new(true, &[]),
+            new(false, &["/a", "/b"]),
+        ] {
+            assert!(review_projects(&mut v, &old, no).await);
+        }
     }
 
     #[tokio::test]

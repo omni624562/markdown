@@ -122,6 +122,10 @@ test("跳躍清單的「通知」：設定成只顯示數字時不送標題", as
   });
   await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "set_jump_notices" && c.args.total === 3));
   assert.deepEqual(await lastJump(page), { items: [], total: 3 });
+  // Windows 通知也不帶標題（只有類型、編號與有幾則）。
+  const shown = (await calls(page)).filter((c) => c.cmd === "notify_due_items" || c.cmd === "notify_work_items").flatMap((c) => c.args.items);
+  assert.ok(shown.length > 0);
+  assert.ok(shown.every((x) => x.title === "" && x.id && x.kind));
   // 設定在 Azure DevOps 的「通知」裡；打開之後馬上送出標題。
   await page.keyboard.press("Control+,");
   await page.locator("dialog[open].settings").waitFor();
