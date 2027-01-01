@@ -144,7 +144,7 @@ fn added_projects(old: &serde_json::Value, new: &serde_json::Value) -> Vec<Strin
     let had = list(old);
     list(new)
         .into_iter()
-        .filter(|p| !had.iter().any(|h| crate::assistant::same_path(h, p)))
+        .filter(|p| !crate::assistant::listed(&had, p))
         .collect()
 }
 
