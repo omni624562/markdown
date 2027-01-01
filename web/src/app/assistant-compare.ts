@@ -70,6 +70,7 @@ function currentSource(): Source {
     where: t("目前的文件"),
     group: "current",
     path: doc.path,
+    ado: doc.ado,
     load: async () => assistantDoc().text,
   };
 }

@@ -715,6 +715,8 @@ function offerRedo(p: Pending): void {
   for (const old of log.querySelectorAll(".assistant-redo, .assistant-edit, .assistant-followups, .assistant-retry")) old.remove();
   last = p;
   const redo = toolButton(t("重新產生這個回答（會再送出一次、再計費一次）"), "refresh-cw", () => {
+    // 不能再送出時（例如換成 Claude 了）先說明原因，原來的回答留著。
+    if (last?.compare && !compareOk(last.compare)) return;
     const q = dropLast();
     if (!q) return;
     attached = q.images;
@@ -945,6 +947,8 @@ async function send(question: string, action: AssistantAction | null = null, cou
   // 還沒問過有沒有金鑰（面板剛建立）：先問清楚再決定能不能送。
   if (hasKey === null) await refreshStatus();
   if (pending || blocked()) return;
+  // 比較的兩份文字是存下來的：「重新產生」「重試」時可能已經換成別的模型，每次送出都要再檢查一次。
+  if (compare && !compareOk(compare)) return;
   question = question.trim();
   // 只附了圖片或 PDF、沒打字：照樣送出，請 Claude 看附上的檔案。
   if (!question && !action && (attached.length || newPdfs)) question = t("請看附上的檔案。");
@@ -1180,7 +1184,7 @@ function offerRetry(p: Pending): void {
   const bar = document.createElement("div");
   bar.className = "assistant-tools assistant-retry";
   const take = (): boolean => {
-    if (pending) return false;
+    if (pending || (p.compare && !compareOk(p.compare))) return false;
     p.answer.remove();
     p.userBubble.remove();
     attached = p.images;
@@ -1932,11 +1936,24 @@ export async function assistantBlocked(): Promise<ReturnType<typeof blocked>> {
   return blocked();
 }
 
-/** 目前的文件（編輯區裡的，或正在看的專案 Office 文件）：名稱、文字與檔案的路徑。 */
-export function assistantDoc(): { name: string; text: string; path: string | null } {
+/** 目前的文件（編輯區裡的，或正在看的專案 Office 文件）：名稱、文字、檔案的路徑，和是不是 Azure DevOps 的內容。 */
+export function assistantDoc(): { name: string; text: string; path: string | null; ado: boolean } {
   const viewed = viewedDoc();
-  if (viewed) return { ...viewed, path: viewedFile(issueView.shownKey!) };
-  return { name: tabName(app.active), text: app.editor.text, path: app.cur.fileHandle?.path ?? null };
+  if (viewed) return { ...viewed, path: viewedFile(issueView.shownKey!), ado: isAdoView(issueView.shownKey!) };
+  return { name: tabName(app.active), text: app.editor.text, path: app.cur.fileHandle?.path ?? null, ado: !!(app.active.wiki || app.active.attachment) };
+}
+
+/** 比較的兩份文件現在可以送給目前選的模型嗎；不行時說明原因。 */
+function compareOk(compare: Compare): boolean {
+  const refused = [compare.old, compare.next].find((side) => !compareAllowed(side, app.workspaceRoot?.path ?? null, adoAllowed()));
+  if (!refused) return true;
+  if (refused.ado) {
+    const why = adoBlocked();
+    toast(why.message, { tone: "error", action: why.action });
+  } else {
+    toast(t("「{name}」不是允許 AI 的專案資料夾裡的檔案，不會送給 AI。", { name: refused.name }), { tone: "error" });
+  }
+  return false;
 }
 
 /**
@@ -1950,11 +1967,7 @@ export async function sendCompare(compare: Compare): Promise<boolean> {
     toast(b.message, { tone: "error", action: b.action });
     return false;
   }
-  const outside = [compare.old, compare.next].find((side) => !compareAllowed(side, app.workspaceRoot?.path ?? null, adoAllowed()));
-  if (outside) {
-    toast(t("「{name}」不是允許 AI 的專案資料夾裡的檔案，不會送給 AI。", { name: outside.name }), { tone: "error" });
-    return false;
-  }
+  if (!compareOk(compare)) return false;
   const chars = compare.old.text.length + compare.next.text.length;
   if (chars > COMPARE_LIMIT) {
     toast(t("兩份文件加起來約 {n} 字，超過一次能比較的上限（{max} 字），沒有送出。", { n: chars.toLocaleString(), max: COMPARE_LIMIT.toLocaleString() }), { tone: "error" });
