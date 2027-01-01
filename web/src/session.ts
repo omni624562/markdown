@@ -239,6 +239,26 @@ export function forgetProjectSession(scope: string): void {
   storage.remove(`view@${scope}`);
 }
 
+/** 記住的分頁清單（各專案）裡，正在編輯的 Wiki 頁面：分頁的 id。 */
+export function savedWikiTabs(): string[] {
+  return tabKeys().flatMap((k) => (parseSession(storage.load(k))?.docs ?? []).filter((d) => d.wiki).map((d) => d.id));
+}
+
+/** 從各專案記住的分頁清單拿掉正在編輯的 Wiki 頁面，連同它們的內容（中斷 Azure DevOps 連線、一起清除時）。 */
+export function forgetWikiTabs(): void {
+  for (const k of tabKeys()) {
+    const session = parseSession(storage.load(k));
+    const wiki = session?.docs.filter((d) => d.wiki) ?? [];
+    if (!session || !wiki.length) continue;
+    for (const d of wiki) dropDraft(d.id);
+    const docs = session.docs.filter((d) => !d.wiki);
+    if (!docs.length) storage.remove(k);
+    else storage.save(k, JSON.stringify({ docs, activeId: docs.some((d) => d.id === session.activeId) ? session.activeId : docs[0].id }));
+  }
+}
+
+const tabKeys = (): string[] => storage.keys("tabs").filter((k) => k === "tabs" || k.startsWith("tabs@"));
+
 export function dropDraft(id: string): void {
   draftVersions.set(id, draftVersion(id) + 1);
   storage.remove(`draft:${id}`);

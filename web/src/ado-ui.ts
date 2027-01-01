@@ -6,7 +6,7 @@
 import type { AdoAccount, AdoRepo, Desktop, Folder } from "./desktop.ts";
 import { adoRepoNameFrom, isInsecureUrl } from "./ado-text.ts";
 import { t } from "./i18n.ts";
-import { clearServerData, confirmDisconnect, ownerChanged } from "./app/local-data.ts";
+import { clearServerData, closeServerDocs, confirmDisconnect, ownerChanged } from "./app/local-data.ts";
 import { askText, choose } from "./ui/choice.ts";
 import { Picker } from "./ui/picker.ts";
 import { busy, toast, announce } from "./ui/toast.ts";
@@ -122,11 +122,13 @@ export class Ado {
   async disconnect(): Promise<void> {
     const ok = await confirmDisconnect();
     if (!ok) return;
+    // 正在編輯的 Wiki 頁面、附件先關掉（趁還連著，沒存的可以存回去）；按了取消就不中斷。
+    if (ok.clear && !(await closeServerDocs())) return;
     await this.#d.adoDisconnect();
     this.#account = null;
     announce(t("已中斷 Azure DevOps 連線"));
     // 一起清掉存下的內容：清完重新載入介面。
-    if (ok.clear) await clearServerData();
+    if (ok.clear) await clearServerData(ok.chats);
     else this.#hooks.changed();
   }
 

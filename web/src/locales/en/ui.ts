@@ -1843,7 +1843,13 @@ export const ui: Record<string, Translation> = {
   "會從這台電腦刪除個人存取權杖。之後要看工作項目、Wiki，或推送、拉取 Azure DevOps 的儲存庫，需要重新連線。": "This deletes the personal access token from this PC. To see work items and wikis, or push and pull Azure DevOps repositories, you'll need to connect again.",
   "同時清除這台電腦上存下的工作項目、Wiki 與同事資料（{size}）": "Also clear the work items, wikis and colleagues' details stored on this PC ({size})",
   "同時清除這台電腦上存下的工作項目、Wiki 與同事資料": "Also clear the work items, wikis and colleagues' details stored on this PC",
-  "電腦要歸還、轉給別人，或和別人共用時請保留勾選。你的檔案和資料夾都會留著。": "Keep this ticked if the PC is being returned, handed over or shared. Your files and folders stay.",
+  "包含釘選的工作項目與 Wiki、我的成員。電腦要歸還、轉給別人，或和別人共用時請保留勾選。你的檔案和資料夾都會留著。":
+    "Includes pinned work items and wiki pages, and My Members. Keep this ticked if the PC is being returned, handed over or shared. Your files and folders stay.",
+  "同時清除助理的對話": "Also clear assistant chats",
+  "所有專案裡問過的問題與回答，裡面可能引用了工作項目與 Wiki 的內容。":
+    "Questions and answers from every project. They may quote work items and wiki pages.",
+  "其他專案裡還開著 {n} 個 Wiki 編輯分頁，會一起關掉；要留的修改請先存回 Wiki。":
+    "{n} wiki editing tabs are still open in other projects and will be closed too. Save any changes you want to keep to the wiki first.",
   "已清除上一個連線在這台電腦上存下的內容。": "Cleared what the previous connection stored on this PC.",
   "這台電腦上的資料": "Data on This PC",
   "看過的工作項目與 Wiki 頁面、同事資料、下載的附件、助理的對話；電腦要歸還或轉給別人前請先清除": "Viewed work items and wiki pages, colleagues' details, downloaded attachments and assistant chats. Clear them before returning or handing over the PC.",

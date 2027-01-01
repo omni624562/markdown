@@ -8,8 +8,10 @@
 import { desktop } from "../desktop.ts";
 import type { AdoAccount } from "../desktop.ts";
 import { t } from "../i18n.ts";
+import { forgetWikiTabs, savedWikiTabs } from "../session.ts";
 import * as storage from "../storage.ts";
 import { toast } from "../ui/toast.ts";
+import { isFileShortcut, parseShortcuts } from "../wiki-shortcuts.ts";
 import { app } from "./context.ts";
 
 /** 從伺服器讀來、記在瀏覽器儲存空間裡的清單與同事資料（整個鍵，或以這些字開頭的鍵）。 */
@@ -28,12 +30,22 @@ const SERVER_KEYS = [
   "workitem-seen",
   "workitem-seen-mine",
   "focus-log",
+  "focus",
+  "due-dismissed",
+  "wi-child-hidden",
+  "workitem-folded",
+  "teams-done-asked",
+  "board-project",
+  "board-team",
+  "comet-project",
+  "comet-team",
+  "ado-wiki",
   "offline-kept",
   "ado-wikis",
   "workitem-filter",
   "item-tabs",
 ];
-const SERVER_PREFIXES = ["known:", "ado-wiki-pages:", "scope:", "wi-create-", "wi-child-kind:", "wiki-template:"];
+const SERVER_PREFIXES = ["known:", "ado-wiki-pages:", "scope:", "wi-create-", "wi-child-kind:", "wiki-template:", "sprint-review-areas:"];
 const CHAT_KEYS = ["assistant-chats", "assistant-chat-archive"];
 /** 上次連線的伺服器與帳號：換了就清掉上一個留下的內容。 */
 const OWNER = "data-owner";
@@ -92,11 +104,31 @@ async function reload(): Promise<void> {
 
 const SERVER_KINDS: ReadonlySet<Kind> = new Set<Kind>(["pages", "lists", "attachments"]);
 
-/** 清掉從伺服器存下來的內容（看過的頁面、清單與同事資料、下載的附件），然後重新載入介面。 */
-export async function clearServerData(): Promise<void> {
-  await clear(SERVER_KINDS);
+/** 正在編輯的 Wiki 頁面與附件（還開著的分頁）。 */
+const serverDocs = () => app.docs.filter((d) => d.wiki || d.attachment);
+
+/** 關掉正在編輯的 Wiki 頁面與附件：有沒存的修改時逐一詢問。按了取消（還有分頁留著）時回傳 false。 */
+export async function closeServerDocs(): Promise<boolean> {
+  await app.closeTabs(serverDocs());
+  return serverDocs().length === 0;
+}
+
+/**
+ * 中斷連線時一起清除：從伺服器存下來的內容（看過的頁面、清單與同事資料、下載的附件）、編輯過的 Wiki 分頁、
+ * 釘選的工作項目與 Wiki（本機檔案的捷徑留著）、設定裡的「我的成員」，`chats` 時連同助理的對話；然後重新載入介面。
+ * 換帳號時的自動清除（`ownerChanged`）不動釘選、成員與對話：那是使用者自己整理的，而且沒有先問過。
+ */
+export async function clearServerData(chats: boolean): Promise<void> {
+  forgetWikiTabs();
+  const files = parseShortcuts(storage.load(SHORTCUTS)).filter(isFileShortcut);
+  if (files.length) storage.save(SHORTCUTS, JSON.stringify(files));
+  else storage.remove(SHORTCUTS);
+  app.settings.update({ adoMembers: [], adoDefaultProject: "", adoDefaultTeam: "" });
+  await clear(chats ? new Set<Kind>([...SERVER_KINDS, "chats"]) : SERVER_KINDS);
   await reload();
 }
+
+const SHORTCUTS = "wiki-shortcuts";
 
 const ownerOf = (a: AdoAccount) => `${a.url}|${a.name}`.toLowerCase();
 
@@ -217,7 +249,7 @@ export async function openClearData(): Promise<void> {
  * 「中斷 Azure DevOps 連線」的確認：可以同時清掉這台電腦上存下的內容（預設勾選）。
  * 取消時回傳 null。
  */
-export async function confirmDisconnect(): Promise<{ clear: boolean } | null> {
+export async function confirmDisconnect(): Promise<{ clear: boolean; chats: boolean } | null> {
   const size = await sizes();
   const total = sizeLabel(size.pages + size.lists + size.attachments);
   const dialog = document.createElement("dialog");
@@ -233,20 +265,36 @@ export async function confirmDisconnect(): Promise<{ clear: boolean } | null> {
   const text = document.createElement("span");
   text.append(
     total ? t("同時清除這台電腦上存下的工作項目、Wiki 與同事資料（{size}）", { size: total }) : t("同時清除這台電腦上存下的工作項目、Wiki 與同事資料"),
-    Object.assign(document.createElement("small"), { textContent: t("電腦要歸還、轉給別人，或和別人共用時請保留勾選。你的檔案和資料夾都會留著。") }),
+    Object.assign(document.createElement("small"), { textContent: t("包含釘選的工作項目與 Wiki、我的成員。電腦要歸還、轉給別人，或和別人共用時請保留勾選。你的檔案和資料夾都會留著。") }),
   );
   label.append(box, text);
+  // 其他專案裡還開著的 Wiki 編輯分頁也會關掉：先說，不要讓沒存回的修改不見。
+  const open = new Set(app.docs.map((d) => d.id));
+  const others = savedWikiTabs().filter((id) => !open.has(id)).length;
+  if (others) text.append(Object.assign(document.createElement("small"), { textContent: t("其他專案裡還開著 {n} 個 Wiki 編輯分頁，會一起關掉；要留的修改請先存回 Wiki。", { n: others }) }));
+  const chatLabel = document.createElement("label");
+  chatLabel.className = "clear-also";
+  const chatBox = Object.assign(document.createElement("input"), { type: "checkbox", checked: true, name: "chats" });
+  const chatText = document.createElement("span");
+  chatText.append(t("同時清除助理的對話"), Object.assign(document.createElement("small"), { textContent: t("所有專案裡問過的問題與回答，裡面可能引用了工作項目與 Wiki 的內容。") }));
+  chatLabel.append(chatBox, chatText);
+  chatLabel.hidden = !size.chats;
+  // 不清工作項目時也不清對話：只是暫時中斷。
+  box.addEventListener("change", () => {
+    chatBox.disabled = !box.checked;
+    chatBox.checked = box.checked;
+  });
   const actions = document.createElement("div");
   actions.className = "choice-actions";
   const cancel = Object.assign(document.createElement("button"), { type: "button", className: "btn", textContent: t("取消") });
   const go = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-danger", textContent: t("中斷連線") });
   actions.append(cancel, go);
-  dialog.append(h, lead, label, actions);
+  dialog.append(h, lead, label, chatLabel, actions);
   return new Promise((resolve) => {
-    let result: { clear: boolean } | null = null;
+    let result: { clear: boolean; chats: boolean } | null = null;
     cancel.addEventListener("click", () => dialog.close());
     go.addEventListener("click", () => {
-      result = { clear: box.checked };
+      result = { clear: box.checked, chats: box.checked && chatBox.checked };
       dialog.close();
     });
     dialog.addEventListener("close", () => {
