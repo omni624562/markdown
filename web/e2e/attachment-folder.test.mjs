@@ -68,7 +68,8 @@ test("附件的內容是資料夾路徑：分頁直接列出檔案；點資料�
   assert.match(await page.locator(".issue-body").textContent(), /資料夾的內容 · 3 個項目/);
   const list = await rows(page);
   assert.deepEqual(list.map((r) => [r[0], r[2]]), [["截圖", "資料夾"], ["SIT 報告_v1.2.docx", "1.4 MB"], ["說明.md", "300 位元組"]]);
-  assert.match(list[1][1], /^\d+\/\d+ \d\d:\d\d$/);
+  // 昨天改的：今年的顯示「月/日 時:分」，跨年（1 月 1 日執行）時顯示「年/月/日」。
+  assert.match(list[1][1], /^(\d+\/\d+ \d\d:\d\d|\d{4}\/\d+\/\d+)$/);
   assert.equal(decodeURI((await calls(page)).find((c) => c.cmd === "ado_attachment_folder").args.url), URL);
   assert.equal(await table.locator("a.folder-entry .icon").count(), 3, "每一項前面有圖示");
 
@@ -128,6 +129,22 @@ test("資料夾很慢：附件的內容先顯示、下面寫「讀取中…」�
   assert.equal(await page.locator(".issue-body a.folder-action", { hasText: "在檔案總管開啟" }).count(), 1, "等的時候也可以直接開檔案總管");
   await page.locator(".issue-body table.folder-list").waitFor();
   assert.deepEqual((await rows(page)).map((r) => r[0]), ["截圖", "SIT 報告_v1.2.docx", "說明.md"]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("伺服器不在公司的網路裡：不列清單、說明原因，沒有「重試」，可以自己在檔案總管開啟", async () => {
+  const far = "\\\\files.example.com\\share\\報告";
+  const outside = { path: far, parent: null, entries: [], more: false, outside: true };
+  const { page, context, errors } = await open({ desktop: { ...desktop, ado_attachment_text: far, ado_attachment_folder: far, ado_browse_folder: outside } });
+  await openAttachment(page);
+  await page.locator(".issue-body", { hasText: "不在公司的網路裡" }).waitFor();
+  assert.match(await page.locator(".issue-body pre").first().textContent(), /files\.example\.com/, "路徑照樣看得到");
+  assert.equal(await page.locator(".issue-body table.folder-list").count(), 0);
+  assert.doesNotMatch(await page.locator(".issue-body").textContent(), /這個資料夾是空的|個項目/);
+  assert.equal(await page.locator(".issue-body a.folder-action", { hasText: "重試" }).count(), 0);
+  await page.locator(".issue-body a.folder-action", { hasText: "在檔案總管開啟" }).click();
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "ado_browse_reveal"));
   assert.deepEqual(errors, []);
   await context.close();
 });
