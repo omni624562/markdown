@@ -452,3 +452,18 @@ test("地端模型：對話框寫送到地端模型、不估費用，比較送�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("讓專案使用 Claude 時在系統的對話框按了「否」：專案從允許的清單拿掉，原本的留著", async () => {
+  const before = { claudeApiEnabled: true, assistantProjects: ["/other"] };
+  const { page, context, errors } = await open({ desktop: desktop(before, { save_settings: false }) });
+  await openFile(page, "規格 v2.md");
+  await runCommand(page, "助理：比較兩份文件");
+  await page.locator(".toast").getByRole("button", { name: "允許這個專案使用 AI" }).click();
+  const saved = async () => (await calls(page)).filter((c) => c.cmd === "save_settings").map((c) => JSON.parse(c.args.json).assistantProjects);
+  await page.waitForFunction(() => window.__fake.calls.filter((c) => c.cmd === "save_settings").length >= 2);
+  const lists = await saved();
+  assert.ok(lists.some((l) => l.includes("/other") && l.length === 2));
+  assert.deepEqual(lists.at(-1), ["/other"]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

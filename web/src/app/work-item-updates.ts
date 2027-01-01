@@ -29,7 +29,7 @@ import { issueView } from "./wiki-edit.ts";
 import { openWorkItemById } from "./quick-open.ts";
 import { refreshTitlePins } from "./title-pins.ts";
 import { settingsDialog } from "./settings-ui.ts";
-import { recordWorkItemNotices, workItemSettled } from "./notifications.ts";
+import { noticeTitle, recordWorkItemNotices, workItemSettled } from "./notifications.ts";
 import { checkPinnedWorkItems, pinnedWorkItemLoaded } from "./pin-cleanup.ts";
 
 
@@ -188,7 +188,7 @@ function notifyNewWorkItems(): void {
   if (!document.hidden && document.hasFocus()) return;
   // 專注的時候先收起來（鈴鐺照樣列出），結束專注時告訴你有幾則。
   if (holdNotice(fresh.length)) return;
-  const items = fresh.map(({ w, mark }) => ({ id: w.id, title: w.title, kind: w.kind, updated: mark === "updated" }));
+  const items = fresh.map(({ w, mark }) => ({ id: w.id, title: noticeTitle(w.title), kind: w.kind, updated: mark === "updated" }));
   void desktop.notifyWorkItems(items).catch(() => {});
 }
 

@@ -1829,11 +1829,11 @@ export class SettingsDialog {
       () => this.#control("dueNotify"),
     );
     const dueAtRow = this.#row("dueNotifyAt", t("每天幾點之後提醒"), t("過了這個時間才發當天的提醒；oMarker 比較晚才開的話，開了之後第一次檢查時發"), () => this.#control("dueNotifyAt"));
-    // 工作列跳躍清單的「通知」（desktop/src/jump_list.rs）：分享螢幕時不想讓標題被看到。
+    // Windows 通知與工作列跳躍清單（desktop/src/notify.rs、jump_list.rs）：分享螢幕時不想讓標題被看到。
     const jumpRow = this.#row(
       "jumpListTitles",
-      t("工作列的跳躍清單列出通知的標題"),
-      t("在工作列的 oMarker 圖示上按右鍵，「通知」裡列出沒看過的工作項目（最多 5 則），點一下就開啟；關掉只顯示有幾則，適合簡報或分享螢幕時"),
+      t("通知與工作列清單顯示標題"),
+      t("Windows 通知、在工作列圖示上按右鍵的「通知」清單（最多 5 則）寫出工作項目的標題；關掉只寫類型、編號與有幾則，適合簡報或分享螢幕時"),
       () => this.#control("jumpListTitles"),
     );
     const viewNamesRow = this.#row(

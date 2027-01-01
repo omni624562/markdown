@@ -260,7 +260,7 @@ fn get(
 /// Windows：先用 WinHTTP——和瀏覽器同一套 Proxy 設定（自動設定指令碼 PAC、WPAD）與 Windows 帳號驗證。
 /// 公司網路上 ureq 看不懂 PAC，會直接連 GitHub，常常很慢或要等到逾時；WinHTTP 不行時才改用 ureq。
 #[cfg(windows)]
-fn open(url: &str, timeout: Option<Duration>) -> Result<Box<dyn Read>, String> {
+fn open(url: &str, timeout: Option<Duration>) -> Result<Box<dyn Read>, Failed> {
     // 下載執行檔時沒有整體的時間限制，WinHTTP 的逾時是每一次連線、讀取的等待時間。
     let wait = timeout.unwrap_or(Duration::from_secs(60));
     let agent = concat!("md-editor/", env!("CARGO_PKG_VERSION"));
@@ -270,14 +270,39 @@ fn open(url: &str, timeout: Option<Duration>) -> Result<Box<dyn Read>, String> {
     };
     get(url, timeout)
         .map(|res| Box::new(res.into_body().into_reader()) as Box<dyn Read>)
-        .map_err(|e| tr!("{e}（另一種連線方式的錯誤：{first}）", e = e, first = first))
+        .map_err(|e| Failed {
+            // 兩種連線方式有一種真的收到 404 就算。
+            not_found: is_404(&e) || first == crate::winhttp::status_error(404),
+            message: tr!("{e}（另一種連線方式的錯誤：{first}）", e = e, first = first),
+        })
 }
 
 #[cfg(not(windows))]
-fn open(url: &str, timeout: Option<Duration>) -> Result<Box<dyn Read>, String> {
+fn open(url: &str, timeout: Option<Duration>) -> Result<Box<dyn Read>, Failed> {
     get(url, timeout)
         .map(|res| Box::new(res.into_body().into_reader()) as Box<dyn Read>)
-        .map_err(|e| e.to_string())
+        .map_err(|e| Failed {
+            not_found: is_404(&e),
+            message: e.to_string(),
+        })
+}
+
+/// 下載不到：`not_found` 是伺服器明確回應 404（沒有這個 Release），不從錯誤文字猜——
+/// 別的錯誤剛好寫著「404」時，不能因此從穩定版換到搶先版。
+#[derive(Debug)]
+struct Failed {
+    message: String,
+    not_found: bool,
+}
+
+impl std::fmt::Display for Failed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+fn is_404(e: &ureq::Error) -> bool {
+    matches!(e, ureq::Error::StatusCode(404))
 }
 
 /// 更新管道：設定的「更新管道」（`updateChannel`）。預設是穩定版。
@@ -356,7 +381,7 @@ fn fetch_manifest(app: &AppHandle) -> Result<(Manifest, Channel), String> {
     let channel = Channel::of(crate::settings::read_value(app).as_ref());
     let reader = match open(channel.url(), Some(Duration::from_secs(30))) {
         // 還沒有設定過穩定版（Release 不存在）：先跟搶先版，不會因此一直收不到更新（設定頁會說明）。
-        Err(e) if channel == Channel::Stable && is_not_found(&e) => {
+        Err(e) if channel == Channel::Stable && e.not_found => {
             return Ok((fetch_from(app, Channel::Early)?, Channel::Early));
         }
         r => r,
@@ -375,7 +400,7 @@ fn fetch_from(app: &AppHandle, channel: Channel) -> Result<Manifest, String> {
 fn read_manifest(
     app: &AppHandle,
     channel: Channel,
-    reader: Result<Box<dyn Read>, String>,
+    reader: Result<Box<dyn Read>, Failed>,
 ) -> Result<Manifest, String> {
     let mut text = String::new();
     reader
@@ -388,11 +413,6 @@ fn read_manifest(
     manifest.validate()?;
     check_not_older(app, channel, &manifest)?;
     Ok(manifest)
-}
-
-/// 伺服器回應 404（ureq 與 WinHTTP 的錯誤訊息都會帶狀態碼）。
-fn is_not_found(e: &str) -> bool {
-    e.contains("404")
 }
 
 /// 檢查有沒有新版。

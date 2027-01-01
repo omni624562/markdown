@@ -400,6 +400,12 @@ fn same_path(a: &str, b: &str) -> bool {
     norm(a) == norm(b)
 }
 
+/// `path` 在清單裡嗎（結尾的斜線、Windows 的大小寫不同也算同一個）？
+#[cfg(not(omarker_mobile))]
+pub(crate) fn listed(list: &[String], path: &str) -> bool {
+    list.iter().any(|p| same_path(p, path))
+}
+
 /// 設定與目前的資料夾允許送出嗎？（不允許時回傳原因）
 pub(crate) fn check(
     settings: &serde_json::Value,

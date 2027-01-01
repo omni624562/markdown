@@ -881,6 +881,12 @@ export class SettingsStore {
           for (const key of CONFIRMED_SWITCHES) if (this.#value[key] && stored[key] === false) patch[key] = false;
           // 沒有答應把地端模型換到另一台伺服器（API 金鑰會跟著送過去）：網址改回原本的。
           if (typeof stored.localModelUrl === "string" && stored.localModelUrl !== this.#value.localModelUrl) patch.localModelUrl = stored.localModelUrl;
+          // 沒有答應讓某個專案使用 Claude：那個專案從清單拿掉。
+          if (Array.isArray(stored.assistantProjects)) {
+            const kept = stored.assistantProjects as unknown[];
+            const projects = this.#value.assistantProjects.filter((p) => kept.includes(p));
+            if (projects.length < this.#value.assistantProjects.length) patch.assistantProjects = projects;
+          }
           this.update(patch);
         })
         .catch((e) => console.error("儲存設定失敗", e)); // i18n-ignore（開發者主控台）

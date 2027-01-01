@@ -31,23 +31,38 @@ pub fn notice_text(items: &[NoticeItem]) -> Option<(String, String)> {
         } else {
             tr!("新指派給你：{kind} {id}", kind = first.kind, id = first.id)
         };
-        return Some((title, first.title.clone()));
+        return Some((title, or_open(&first.title)));
+    }
+    if items.iter().all(|w| w.title.is_empty()) {
+        return Some((heading(items), or_open("")));
     }
     let titles: Vec<&str> = items.iter().take(2).map(|w| w.title.as_str()).collect();
     let more = if items.len() > 2 { "…" } else { "" };
+    Some((
+        heading(items),
+        // 標題之間的分隔：中文用頓號，英文用逗號。
+        format!("{}{more}", titles.join(&tr!("、"))),
+    ))
+}
+
+fn heading(items: &[NoticeItem]) -> String {
     let updated = items.iter().filter(|w| w.updated).count();
-    let heading = if updated == 0 {
+    if updated == 0 {
         tr!("有 {n} 個工作項目新指派給你", n = items.len())
     } else if updated == items.len() {
         tr!("你有 {n} 個工作項目有更新", n = items.len())
     } else {
         tr!("有 {n} 個工作項目是新指派或有更新", n = items.len())
-    };
-    Some((
-        heading,
-        // 標題之間的分隔：中文用頓號，英文用逗號。
-        format!("{}{more}", titles.join(&tr!("、"))),
-    ))
+    }
+}
+
+/// 通知的內文：設定成不顯示標題時前端送來空白，改寫「點一下打開」。
+fn or_open(title: &str) -> String {
+    if title.is_empty() {
+        tr!("點一下打開")
+    } else {
+        title.to_string()
+    }
 }
 
 #[cfg(windows)]
@@ -203,6 +218,16 @@ pub fn due_notice_text(items: &[DueNotice], soon: bool) -> Option<(String, Strin
     let first = items.first()?;
     if items.len() == 1 {
         if let (true, Some(minutes)) = (soon, first.minutes) {
+            if first.title.is_empty() {
+                return Some((
+                    tr!(
+                        "{left}到期：{title}",
+                        left = left_text(minutes),
+                        title = format!("{} {}", first.kind, first.id)
+                    ),
+                    or_open(""),
+                ));
+            }
             return Some((
                 tr!(
                     "{left}到期：{title}",
@@ -224,7 +249,7 @@ pub fn due_notice_text(items: &[DueNotice], soon: bool) -> Option<(String, Strin
                 kind = first.kind,
                 id = first.id
             ),
-            first.title.clone(),
+            or_open(&first.title),
         ));
     }
     let n = items.len();
@@ -263,6 +288,9 @@ pub fn due_notice_text(items: &[DueNotice], soon: bool) -> Option<(String, Strin
     } else {
         tr!("有 {n} 個工作項目到期或即將到期", n = n)
     };
+    if items.iter().all(|w| w.title.is_empty()) {
+        return Some((heading, or_open("")));
+    }
     let titles: Vec<String> = items
         .iter()
         .take(3)
@@ -375,6 +403,34 @@ mod tests {
             minutes: Some(minutes),
             ..due(id, title, 0, Some(time))
         }
+    }
+
+    #[test]
+    fn titles_can_be_left_out() {
+        let item = |id| NoticeItem {
+            id,
+            title: String::new(),
+            kind: "Task".into(),
+            updated: false,
+        };
+        let text = |title: &str| Some((title.to_string(), "點一下打開".to_string()));
+        assert_eq!(notice_text(&[item(7)]), text("新指派給你：Task 7"));
+        assert_eq!(
+            notice_text(&[item(7), item(8)]),
+            text("有 2 個工作項目新指派給你")
+        );
+        assert_eq!(
+            due_notice_text(&[due(7, "", 0, None)], false),
+            text("今天到期：Task 7")
+        );
+        assert_eq!(
+            due_notice_text(&[soon(7, "", "22:00", 300)], true),
+            text("5 小時後到期：Task 7")
+        );
+        assert_eq!(
+            due_notice_text(&[due(7, "", 0, Some("22:00")), due(8, "", 0, None)], false),
+            text("今天有 2 個工作項目到期")
+        );
     }
 
     #[test]

@@ -30,6 +30,7 @@ import { livePreview } from "../live-preview.ts";
 import type { WorkItemLink } from "../md-edit.ts";
 import { openLightbox } from "../ui/lightbox.ts";
 import { kindKey } from "../work-item-colors.ts";
+import { blockRemoteImagesInHtml } from "../remote-images.ts";
 import { app } from "./context.ts";
 import { followLink } from "./follow-link.ts";
 import { reportError } from "./git-actions.ts";
@@ -231,7 +232,9 @@ function imageUrl(src: string): string | null | Promise<string | null> {
   } catch {
     same = false;
   }
-  if (!same || !desktop) return src;
+  // 別的網站上的圖片：和預覽一樣照「封鎖遠端圖片」，不然打開編輯就會讓對方知道誰在什麼時候看了。
+  if (!same) return app.settings.value.blockRemoteImages ? null : src;
+  if (!desktop) return src;
   return offlineImage(`ado-img:${src}`, () => desktop!.adoImage(src)).catch(() => null);
 }
 
@@ -279,7 +282,10 @@ export function mdField(opts: MdFieldOptions = {}): TextField {
     }),
     livePreview({
       imageUrl,
-      renderTable: (md) => renderMarkdown(md, { kind: "markdown" }).html,
+      renderTable: (md) => {
+        const html = renderMarkdown(md, { kind: "markdown" }).html;
+        return app.settings.value.blockRemoteImages ? blockRemoteImagesInHtml(html) : html;
+      },
       openLink: (href) => void followLink(href).catch(reportError),
       openImage: (url, alt, editSource) => openLightbox(url, alt, editSource),
     }),

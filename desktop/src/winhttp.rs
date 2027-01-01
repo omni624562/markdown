@@ -52,7 +52,7 @@ pub fn describe(code: u32) -> String {
 }
 
 #[cfg(windows)]
-pub use imp::get;
+pub use imp::{get, status_error};
 
 #[cfg(windows)]
 mod imp {
@@ -151,6 +151,11 @@ mod imp {
         }
     }
 
+    /// 伺服器回應的狀態碼不是成功時的錯誤文字（更新檢查用它認出 404）。
+    pub fn status_error(code: u32) -> String {
+        tr!("伺服器回應 {code}", code = code)
+    }
+
     /// 以 GET 下載 `url`（只接受 HTTPS）。WinHTTP 會自己處理轉址；
     /// Proxy 要求驗證（407）時用目前登入的 Windows 帳號（NTLM、Kerberos）。
     pub fn get(url: &str, timeout: Duration, user_agent: &str) -> Result<Response, String> {
@@ -200,7 +205,7 @@ mod imp {
             let code = status(&request)?;
             if code != 407 {
                 if !(200..300).contains(&code) {
-                    return Err(tr!("伺服器回應 {code}", code = code));
+                    return Err(status_error(code));
                 }
                 return Ok(Response {
                     request,

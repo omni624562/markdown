@@ -27,6 +27,7 @@ pub static EN: &[(&str, &str)] = &[
     ),
     ("oMarker {version} 可以更新了", "oMarker {version} is available"),
     ("點一下看這一版改了什麼", "Click to see what's new"),
+    ("點一下打開", "Click to open"),
     ("Azure DevOps 的權杖已過期 {n} 天", "Your Azure DevOps token expired {n} day(s) ago"),
     ("Azure DevOps 的權杖今天到期", "Your Azure DevOps token expires today"),
     ("Azure DevOps 的權杖明天到期", "Your Azure DevOps token expires tomorrow"),

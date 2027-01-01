@@ -66,6 +66,11 @@ pub static EN: &[(&str, &str)] = &[
     ("之後問地端模型的內容和存好的 API 金鑰都會送到 {server}。要更換嗎？", "From now on, what you ask the local model and your saved API key will be sent to {server}. Change it?"),
     ("啟用 Claude API 助理", "Turn On Claude API Assistant"),
     ("你在允許 AI 的專案裡送出的內容（文件、選取的文字、問題）會傳到 Anthropic 的 Claude API，費用算在你的 API 金鑰上。\n\n公司的電腦請保持關閉。要啟用嗎？", "What you send from projects that allow AI (the document, the selected text, your question) goes to Anthropic's Claude API and is billed to your API key.\n\nKeep this off on work computers. Turn it on?"),
+    ("讓專案使用 Claude", "Allow Claude in a Project"),
+    (
+        "在這個專案裡問助理時，送出的內容（文件、選取的文字、問題）會傳到 Anthropic 的 Claude API：\n\n{projects}\n\n要允許嗎？",
+        "When you ask the assistant in this project, what you send (the document, the selected text, your question) goes to Anthropic's Claude API:\n\n{projects}\n\nAllow it?",
+    ),
     ("這不是 Claude API 的金鑰（應該以 sk-ant- 開頭）", "This isn't a Claude API key (it should start with sk-ant-)."),
     ("請先在設定開啟「Claude API 助理」", "Turn on \"Claude API Assistant\" in Settings first."),
     ("請先開啟允許 AI 的專案資料夾", "Open a project folder that allows AI first."),
