@@ -121,6 +121,11 @@ function section(key: string, folder: () => Promise<string | null>): FolderSecti
         const failed = t("讀不到這個資料夾：{error}", { error: state.error });
         return `**${heading}** · ${failed}\n\n${actions(true)}`;
       }
+      if (state.listing.outside) {
+        // 沒有「重試」：再試也一樣。確定是公司的資料夾時，可以自己在檔案總管開啟。
+        const skipped = t("這台伺服器看起來不在公司的網路裡，所以沒有自動連線。確定是公司的資料夾時，請在檔案總管開啟。");
+        return `**${heading}** · ${skipped}\n\n${actions(false)}`;
+      }
       return `**${heading}** · ${listingMarkdown(state.listing)}\n\n${actions(false)}`;
     },
     link: (href) => {
