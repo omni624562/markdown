@@ -72,6 +72,6 @@ test("檢視分頁標頭的位置：專案裡寫專案名稱與子資料夾，�
   // 不在專案裡：別的資料夾、別的磁碟機、網路共用資料夾都寫它自己的位置，不寫成專案名稱。
   assert.equal(folderLabel("C:\\Users\\me\\Downloads\\報告.pdf", root), "C:\\Users\\me\\Downloads");
   assert.equal(folderLabel("D:\\資料\\報告.pdf", root), "D:\\資料");
-  assert.equal(folderLabel("\\\\tfs-nas\\產品文件\\41.測試報告\\報告.pdf", root), "\\\\tfs-nas\\產品文件\\41.測試報告");
+  assert.equal(folderLabel("\\\\nas01\\產品文件\\3.測試報告\\報告.pdf", root), "\\\\nas01\\產品文件\\3.測試報告");
   assert.equal(folderLabel("/home/me/報告.pdf", null), "/home/me");
 });

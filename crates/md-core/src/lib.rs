@@ -313,20 +313,26 @@ mod tests {
     fn details_in_common_layouts() {
         // TFS、GitHub 常見的寫法：同一行、標題有粗體、標籤和內容之間沒有空行、縮排。
         for src in [
-            "<details><summary>本次差異技術追溯（非審閱必讀）</summary>\n\n- 第一點\n\n</details>",
-            "<details>\n<summary><b>本次差異技術追溯（非審閱必讀）</b></summary>\n\n- 第一點\n</details>",
-            "<details>\n<summary>本次差異技術追溯（非審閱必讀）</summary>\n- 第一點\n- 第二點\n</details>",
-            "<details>\n  <summary>本次差異技術追溯（非審閱必讀）</summary>\n\n- 第一點\n\n</details>",
-            "<details><summary>本次差異技術追溯（非審閱必讀）</summary>\n- 第一點\n</details>\n\n後面",
-            "<DETAILS>\n<SUMMARY>本次差異技術追溯（非審閱必讀）</SUMMARY>\n\n- 第一點\n\n</DETAILS>",
+            "<details><summary>技術細節（可略過）</summary>\n\n- 第一點\n\n</details>",
+            "<details>\n<summary><b>技術細節（可略過）</b></summary>\n\n- 第一點\n</details>",
+            "<details>\n<summary>技術細節（可略過）</summary>\n- 第一點\n- 第二點\n</details>",
+            "<details>\n  <summary>技術細節（可略過）</summary>\n\n- 第一點\n\n</details>",
+            "<details><summary>技術細節（可略過）</summary>\n- 第一點\n</details>\n\n後面",
+            "<DETAILS>\n<SUMMARY>技術細節（可略過）</SUMMARY>\n\n- 第一點\n\n</DETAILS>",
         ] {
             let html = r(src).html;
             assert!(
-                html.contains("<details class=\"md-details\">\n<summary>本次差異技術追溯（非審閱必讀）</summary>"),
+                html.contains(
+                    "<details class=\"md-details\">\n<summary>技術細節（可略過）</summary>"
+                ),
                 "{src}: {html}"
             );
             assert!(html.contains("<li>第一點</li>"), "{src}: {html}");
-            assert_eq!(html.matches("<details").count(), html.matches("</details>").count(), "{src}: {html}");
+            assert_eq!(
+                html.matches("<details").count(),
+                html.matches("</details>").count(),
+                "{src}: {html}"
+            );
             assert!(!html.contains("raw HTML omitted"), "{src}: {html}");
         }
         // 巢狀

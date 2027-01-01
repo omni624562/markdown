@@ -36,7 +36,7 @@ export interface WorkItemShortcut extends ShortcutLabel {
 }
 
 export interface FileShortcut extends ShortcutLabel {
-  /** 本機檔案的完整路徑，例如 `D:\筆記\MENO.txt`（SSH、WebDAV 等遠端資料夾的檔案不行）。 */
+  /** 本機檔案的完整路徑，例如 `D:\筆記\MEMO.txt`（SSH、WebDAV 等遠端資料夾的檔案不行）。 */
   file: string;
 }
 
@@ -296,7 +296,7 @@ export function wideMark(text: string): boolean {
   return [...text].length >= 2 && [...text].every((c) => CJK.test(c));
 }
 
-/** 檔案捷徑圖示上的字：取檔名（不含副檔名），例如「MENO.txt」是「ME」、「週報.md」是「週」。 */
+/** 檔案捷徑圖示上的字：取檔名（不含副檔名），例如「MEMO.txt」是「ME」、「週報.md」是「週」。 */
 export function fileInitial(path: string): string {
   const name = basename(path);
   const dot = name.lastIndexOf(".");

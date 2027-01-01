@@ -23,7 +23,7 @@ test("留言標題：名字與時間（名字裡有「・」也沒關係）", ()
 });
 
 test("標題拆成類型、編號、標題", () => {
-  assert.deepEqual(splitWorkItemTitle("User Story 1922924：SP101【COBALT】需求共同審閱"), { kind: "User Story", id: "1922924", title: "SP101【COBALT】需求共同審閱" });
+  assert.deepEqual(splitWorkItemTitle("User Story 1200014：SP1【BILLING】需求審閱"), { kind: "User Story", id: "1200014", title: "SP1【BILLING】需求審閱" });
   assert.deepEqual(splitWorkItemTitle("Bug 12: Login fails"), { kind: "Bug", id: "12", title: "Login fails" });
   assert.equal(splitWorkItemTitle("沒有編號的標題"), null);
 });
@@ -37,7 +37,7 @@ test("欄位的時間、路徑最後一段、附件摘要", () => {
 });
 
 test("專案與區域合成一條路徑", () => {
-  assert.deepEqual(areaTrail("Contoso-Cloud_Platform", "Contoso-Cloud_Platform\\Cobalt"), ["Contoso-Cloud_Platform", "Cobalt"]);
+  assert.deepEqual(areaTrail("Contoso-Cloud_Platform", "Contoso-Cloud_Platform\\Billing"), ["Contoso-Cloud_Platform", "Billing"]);
   assert.deepEqual(areaTrail("P", "Other\\前端"), ["P", "Other", "前端"]);
   assert.deepEqual(areaTrail("P", ""), ["P"]);
   assert.deepEqual(areaTrail("", "A\\B"), ["A", "B"]);

@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { calls, open } from "./helpers.mjs";
 
 const project = (path, label, extra = {}) => ({ path, label, name: label, color: null, group: null, pinned: false, lastOpened: 0, ...extra });
-const PROJECTS = [project("C:\\work\\cobalt", "鈷藍計畫"), project("C:\\work\\notes", "notes")];
+const PROJECTS = [project("C:\\work\\billing", "帳務計畫"), project("C:\\work\\notes", "notes")];
 const DESKTOP = { projects_list: [PROJECTS], recent: { files: [], folders: PROJECTS.map((p) => p.path) } };
 
 async function openOverview(page) {
@@ -25,7 +25,7 @@ async function openOverview(page) {
 test("專案總覽：刪除要輸入資料夾名稱；勾選後資料夾移到資源回收筒", async () => {
   const { page, context, errors } = await open({ desktop: DESKTOP });
   const overview = await openOverview(page);
-  const card = overview.locator(".po-card", { hasText: "鈷藍計畫" });
+  const card = overview.locator(".po-card", { hasText: "帳務計畫" });
   // 刪除按鈕有文字，滑鼠不用移上去也看得到。
   const del = card.locator(".po-delete");
   assert.equal((await del.textContent()).trim(), "刪除");
@@ -33,15 +33,15 @@ test("專案總覽：刪除要輸入資料夾名稱；勾選後資料夾移到�
   await del.click();
   const dialog = page.locator("dialog.project-delete[open]");
   await dialog.waitFor();
-  assert.equal(await dialog.locator(".pd-lead").textContent(), "「鈷藍計畫」會從專案清單移除。");
-  assert.match(await dialog.locator(".pd-type").textContent(), /請輸入專案的資料夾名稱「cobalt」確認刪除/);
+  assert.equal(await dialog.locator(".pd-lead").textContent(), "「帳務計畫」會從專案清單移除。");
+  assert.match(await dialog.locator(".pd-type").textContent(), /請輸入專案的資料夾名稱「billing」確認刪除/);
   const submit = dialog.getByRole("button", { name: "刪除" });
   assert.equal(await submit.isDisabled(), true);
   await dialog.locator("input[name=confirm]").fill("cobal");
   assert.equal(await submit.isDisabled(), true);
   await dialog.getByLabel(/同時把資料夾移到資源回收筒/).check();
   assert.match(await dialog.locator(".pd-note").textContent(), /都會移到資源回收筒/);
-  await dialog.locator("input[name=confirm]").fill(" cobalt ");
+  await dialog.locator("input[name=confirm]").fill(" billing ");
   assert.equal(await submit.isDisabled(), false);
   // 滑鼠移上去還是紅底白字（以前一般按鈕的 hover 把底色換成淺色，整個變白）。
   const bg = () => submit.evaluate((b) => getComputedStyle(b).backgroundColor);
@@ -57,7 +57,7 @@ test("專案總覽：刪除要輸入資料夾名稱；勾選後資料夾移到�
   // 不另外跳「已刪除」的通知。
   assert.equal(await page.locator(".toast").count(), 0);
   assert.deepEqual((await calls(page)).filter((c) => c.cmd === "project_delete").map((c) => c.args), [
-    { path: "C:\\work\\cobalt", trashFolder: true },
+    { path: "C:\\work\\billing", trashFolder: true },
   ]);
   // 只問一次：沒有另外的確認（原生端不再跳系統的對話框）。
   assert.equal((await calls(page)).some((c) => c.cmd === "project_delete_ask"), false);

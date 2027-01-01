@@ -8,12 +8,12 @@ import { test } from "node:test";
 import { open, runCommand } from "./helpers.mjs";
 
 const ROOT = { kind: "folder", path: "/notes", name: "notes" };
-const COBALT = "/notes/COBALT Release Channel.md";
-const DEPLOY = "/notes/IRIS/部署流程.md";
+const BILLING = "/notes/BILLING Release Channel.md";
+const DEPLOY = "/notes/Portal/部署流程.md";
 const WEEKLY = "/notes/週報/2026-W44.md";
-const COBALT_TEXT = ["# COBALT Release Channel", "", "## 使用方式", "", "## 本版摘要", "", "## 注意", ""].join("\n");
-const DEPLOY_TEXT = "# 部署流程\n\n完成後到 [[COBALT Release Channel]] 下載安裝檔。\n";
-const WEEKLY_TEXT = "# 2026-W44 週報\n\nCOMET 1.4 版已經上線，見 [[COBALT Release Channel]]。\n";
+const BILLING_TEXT = ["# BILLING Release Channel", "", "## 使用方式", "", "## 本版摘要", "", "## 注意", ""].join("\n");
+const DEPLOY_TEXT = "# 部署流程\n\n完成後到 [[BILLING Release Channel]] 下載安裝檔。\n";
+const WEEKLY_TEXT = "# 2026-W44 週報\n\nCOMET 1.4 版已經上線，見 [[BILLING Release Channel]]。\n";
 const info = (links) => ({ tasks: [], tags: [], links });
 const file = (path, text) => ({ path, name: path.slice(path.lastIndexOf("/") + 1), text, encoding: "utf-8" });
 const entry = (path, isDir = false) => ({ name: path.slice(path.lastIndexOf("/") + 1), path, isDir });
@@ -21,18 +21,18 @@ const WIKI = { id: "w1", name: "Contoso.wiki", project: "Contoso", projectId: "p
 const desktop = (settings) => ({
   load_settings: JSON.stringify(settings),
   startup_target: ROOT,
-  list_dir: { $by: "path", values: { "/notes": [entry("/notes/IRIS", true), entry("/notes/週報", true), entry(COBALT)], "/notes/IRIS": [entry(DEPLOY)], "/notes/週報": [entry(WEEKLY)] } },
-  list_files: [[{ path: COBALT, rel: "COBALT Release Channel.md" }, { path: DEPLOY, rel: "IRIS/部署流程.md" }, { path: WEEKLY, rel: "週報/2026-W44.md" }]],
+  list_dir: { $by: "path", values: { "/notes": [entry("/notes/Portal", true), entry("/notes/週報", true), entry(BILLING)], "/notes/Portal": [entry(DEPLOY)], "/notes/週報": [entry(WEEKLY)] } },
+  list_files: [[{ path: BILLING, rel: "BILLING Release Channel.md" }, { path: DEPLOY, rel: "Portal/部署流程.md" }, { path: WEEKLY, rel: "週報/2026-W44.md" }]],
   scan_docs: [[
-    { path: COBALT, rel: "COBALT Release Channel.md", mtime: 1, info: info([]) },
-    { path: DEPLOY, rel: "IRIS/部署流程.md", mtime: 1, info: info([{ line: 3, target: "COBALT Release Channel", kind: "wiki" }]) },
-    { path: WEEKLY, rel: "週報/2026-W44.md", mtime: 1, info: info([{ line: 3, target: "COBALT Release Channel", kind: "wiki" }]) },
+    { path: BILLING, rel: "BILLING Release Channel.md", mtime: 1, info: info([]) },
+    { path: DEPLOY, rel: "Portal/部署流程.md", mtime: 1, info: info([{ line: 3, target: "BILLING Release Channel", kind: "wiki" }]) },
+    { path: WEEKLY, rel: "週報/2026-W44.md", mtime: 1, info: info([{ line: 3, target: "BILLING Release Channel", kind: "wiki" }]) },
   ]],
   read_docs: { $by: "paths", values: { [WEEKLY]: [WEEKLY_TEXT], [DEPLOY]: [DEPLOY_TEXT], [`${DEPLOY},${WEEKLY}`]: [DEPLOY_TEXT, WEEKLY_TEXT] } },
-  reopen_file: { $by: "path", values: { [COBALT]: file(COBALT, COBALT_TEXT), [DEPLOY]: file(DEPLOY, DEPLOY_TEXT), [WEEKLY]: file(WEEKLY, WEEKLY_TEXT) } },
+  reopen_file: { $by: "path", values: { [BILLING]: file(BILLING, BILLING_TEXT), [DEPLOY]: file(DEPLOY, DEPLOY_TEXT), [WEEKLY]: file(WEEKLY, WEEKLY_TEXT) } },
   ado_account: { url: "https://ado.test/c", name: "王小明" },
   ado_wikis: [[WIKI]],
-  ado_wiki_pages: [[{ path: "/IRIS專區", id: 1, children: [{ path: "/IRIS專區/部署流程", id: 2, children: [] }] }]],
+  ado_wiki_pages: [[{ path: "/Portal專區", id: 1, children: [{ path: "/Portal專區/部署流程", id: 2, children: [] }] }]],
 });
 
 async function openFile(page, name) {
@@ -43,7 +43,7 @@ async function openFile(page, name) {
   await page.waitForFunction((n) => document.querySelector("#tab-bar .tab[aria-selected=true] .tab-name")?.textContent?.startsWith(n), name);
 }
 
-/** 大綱放在右邊（設定），Wiki 也移到右側（`wikiRight`），開著連到「COBALT Release Channel」的文件。 */
+/** 大綱放在右邊（設定），Wiki 也移到右側（`wikiRight`），開著連到「BILLING Release Channel」的文件。 */
 async function setup({ outlineRight = true, wikiRight = true, panelStyle } = {}) {
   const opened = await open({ desktop: desktop({ outlineRight, ...(panelStyle ? { panelStyle } : {}) }) });
   const { page } = opened;
@@ -51,7 +51,7 @@ async function setup({ outlineRight = true, wikiRight = true, panelStyle } = {})
   await page.reload();
   await page.waitForSelector("#file-tree .tree-row");
   await openFile(page, "部署流程");
-  await openFile(page, "COBALT");
+  await openFile(page, "BILLING");
   await page.locator("#outline-right:not([hidden])").waitFor();
   return opened;
 }
@@ -77,12 +77,12 @@ test("分頁列在右側欄最上面：大綱、反向連結（有數字）、�
   assert.equal(await page.locator("#outline-right #panel-outline").isVisible(), false);
   // Wiki：切過去才讀頁面，標題列上的移到左邊、重新整理都在。
   await tab(page, "wiki").click();
-  await page.locator('#outline-right .wiki-page[data-path="/IRIS專區"]').waitFor();
+  await page.locator('#outline-right .wiki-page[data-path="/Portal專區"]').waitFor();
   assert.equal(await page.locator("#outline-right .right-tab-actions #wiki-dock").isVisible(), true);
   assert.equal(await page.locator("#outline-right .right-tab-actions #wiki-refresh").isVisible(), true);
   // 重新載入：還是 Wiki。
   await page.reload();
-  await page.locator('#outline-right .wiki-page[data-path="/IRIS專區"]').waitFor();
+  await page.locator('#outline-right .wiki-page[data-path="/Portal專區"]').waitFor();
   assert.equal(await selected(page, "wiki"), true);
   // 鍵盤：焦點在分頁上按 ← 切到前一頁。
   await tab(page, "wiki").focus();
@@ -168,7 +168,7 @@ test("大綱的「全部收合」、Wiki 的按鈕在分頁列的右邊，不另
   // 大綱放在左邊：按鈕在大綱自己的標題列。
   const left = await open({ desktop: desktop({ outlineRight: false }) });
   await left.page.waitForSelector("#file-tree .tree-row");
-  await openFile(left.page, "COBALT");
+  await openFile(left.page, "BILLING");
   await left.page.click("#side-tab-outline");
   await left.page.locator("#panel-outline > .side-head .side-actions button").waitFor();
   assert.deepEqual(left.errors, []);

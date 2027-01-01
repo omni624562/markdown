@@ -8,15 +8,15 @@ import { test } from "node:test";
 import { calls, open } from "./helpers.mjs";
 
 const ITEM = {
-  id: 1895963,
-  title: "訂單明細查詢及退貨申請",
+  id: 1200006,
+  title: "訂單查詢與退貨",
   state: "Active",
   kind: "Feature",
   project: "產品",
   assignedTo: "王小明",
   changed: "2026-10-30T00:00:00Z",
   priority: 2,
-  webUrl: "https://ado.test/c/產品/_workitems/edit/1895963",
+  webUrl: "https://ado.test/c/產品/_workitems/edit/1200006",
   createdBy: "王小明",
   area: "產品",
   iteration: "產品",
@@ -106,7 +106,7 @@ test("工作項目、Wiki 頁面的分頁也能拖到圖示列，變成捷徑（
   await page.locator("dialog[open] [role=option]").first().waitFor();
   await page.keyboard.press("Enter");
   await page.waitForSelector(".ado-hero h1");
-  await page.locator("#tab-bar [data-id]", { hasText: "訂單明細" }).dragTo(page.locator(".activity-bar"), { targetPosition: { x: 24, y: 600 } });
+  await page.locator("#tab-bar [data-id]", { hasText: "訂單查詢" }).dragTo(page.locator(".activity-bar"), { targetPosition: { x: 24, y: 600 } });
   await page.waitForFunction(() => (JSON.parse(localStorage.getItem("md-editor:wiki-shortcuts") ?? "[]")).length === 1);
   assert.deepEqual(await saved(), [{ workItem: ITEM.id, kind: "Feature", title: ITEM.title }]);
   await page.click("#side-tab-wiki");

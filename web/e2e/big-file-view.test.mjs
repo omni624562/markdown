@@ -10,7 +10,7 @@ import { Document, Packer, Paragraph } from "docx";
 import { calls, open } from "./helpers.mjs";
 
 const MB = 1024 * 1024;
-const ROOT = "\\\\tfs-nas\\產品文件";
+const ROOT = "\\\\nas01\\產品文件";
 const at = (name) => `${ROOT}\\${name}`;
 const entry = (name) => ({ name, path: at(name), isDir: false });
 const row = (page, name) => page.locator(`#file-tree .tree-row[data-path="${at(name).replace(/\\/g, "\\\\")}"]`);

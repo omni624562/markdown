@@ -343,7 +343,7 @@ pub async fn ado_wiki_move(
     .await
 }
 
-/// 依頁面編號讀頁面的 API 路徑（瀏覽器網址列上的數字，例如 `…/_wiki/wikis/產品.wiki/53081`）。
+/// 依頁面編號讀頁面的 API 路徑（瀏覽器網址列上的數字，例如 `…/_wiki/wikis/產品.wiki/1081`）。
 pub(super) fn wiki_page_by_id_path(project_id: &str, wiki_id: &str, page_id: u64) -> String {
     format!(
         "/{}/_apis/wiki/wikis/{}/pages/{page_id}",
@@ -352,7 +352,7 @@ pub(super) fn wiki_page_by_id_path(project_id: &str, wiki_id: &str, page_id: u64
     )
 }
 
-/// 頁面編號對應的頁面路徑：連結只寫了編號（`…/wikis/產品.wiki/53081`），頁面樹裡又沒有編號時用。
+/// 頁面編號對應的頁面路徑：連結只寫了編號（`…/wikis/產品.wiki/1081`），頁面樹裡又沒有編號時用。
 /// 依編號讀頁面的 API 是 5.1 才有：依序試幾個版本，伺服器太舊或找不到這一頁時回傳 None。
 #[tauri::command]
 pub async fn ado_wiki_page_path(

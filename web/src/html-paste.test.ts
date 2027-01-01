@@ -74,17 +74,17 @@ test("只有純文字時不轉換，保留原本的空白", () => {
 
 test("可收合區塊保留 <details>／<summary>，裡面照常轉成 Markdown", () => {
   const md = htmlToMarkdown(
-    "<p>前面</p><details><summary>本次差異<b>技術</b>追溯 A&amp;B &lt;x&gt;</summary><ul><li>Story：修改前</li></ul></details><p>後面</p>",
+    "<p>前面</p><details><summary>技術<b>細節</b> A&amp;B &lt;x&gt;</summary><ul><li>Story：修改前</li></ul></details><p>後面</p>",
   );
   assert.equal(
     md,
-    "前面\n\n<details>\n<summary>本次差異技術追溯 A&amp;B &lt;x&gt;</summary>\n\n- Story：修改前\n\n</details>\n\n後面",
+    "前面\n\n<details>\n<summary>技術細節 A&amp;B &lt;x&gt;</summary>\n\n- Story：修改前\n\n</details>\n\n後面",
   );
   assert.match(htmlToMarkdown('<details open><summary>x</summary><p>y</p></details>'), /^<details open>\n<summary>x<\/summary>\n\ny\n\n<\/details>$/);
 });
 
 test("文字裡的網址照原樣留著（不跳脫 _），連結才不會壞掉", () => {
-  const url = "https://ado.test/tfs/DC/0a1b/_apis/wit/attachments/9f8e?fileName=COMET_1953533_shared-report_r1.md";
+  const url = "https://ado.test/tfs/DC/0a1b/_apis/wit/attachments/9f8e?fileName=COMET_1200034_shared-report_r1.md";
   const md = htmlToMarkdown(`<div>報告已發布：${url}</div>`);
   assert.equal(md, `報告已發布：${url}`);
   // 網址以外的文字照常跳脫。

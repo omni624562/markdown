@@ -496,8 +496,8 @@ fn lists_wikis_and_page_trees() {
         json!({"path": "/A", "newPath": "/B/A"})
     );
     assert_eq!(
-        wiki_page_by_id_path("p 1", "w1", 53081),
-        "/p%201/_apis/wiki/wikis/w1/pages/53081"
+        wiki_page_by_id_path("p 1", "w1", 1081),
+        "/p%201/_apis/wiki/wikis/w1/pages/1081"
     );
     assert_eq!(
         wiki_pages_path("p1", "w1", "/A B", Some("main")),
@@ -686,17 +686,17 @@ fn builds_children_query_with_the_same_filter() {
         person: "".into(),
         state: "all".into(),
         projects: vec!["Contoso".into()],
-        areas: vec!["Contoso\\Cobalt".into()],
+        areas: vec!["Contoso\\Billing".into()],
         ..Default::default()
     };
-    let q = children_wiql(&[1657675, 42], "", &f, &[]);
+    let q = children_wiql(&[1200002, 42], "", &f, &[]);
     assert!(q.starts_with(
-        "SELECT [System.Id] FROM WorkItemLinks WHERE [Source].[System.Id] IN (1657675, 42)"
+        "SELECT [System.Id] FROM WorkItemLinks WHERE [Source].[System.Id] IN (1200002, 42)"
     ));
     assert!(q.contains("[System.Links.LinkType] = 'System.LinkTypes.Hierarchy-Forward'"));
     // 篩選條件套在子項目（Target）上。
     assert!(q.contains("[Target].[System.TeamProject] IN ('Contoso')"));
-    assert!(q.contains("([Target].[System.AreaPath] UNDER 'Contoso\\Cobalt')"));
+    assert!(q.contains("([Target].[System.AreaPath] UNDER 'Contoso\\Billing')"));
     assert!(!q.contains("[Target].[System.State]"), "全部狀態不加條件");
     assert!(q.ends_with("MODE (MustContain)"));
     let mine = children_wiql(&[1], "登入", &WorkItemFilter::default(), CONTENT_FIELDS[1]);
@@ -708,14 +708,14 @@ fn builds_children_query_with_the_same_filter() {
 #[test]
 fn reads_child_links_from_link_query() {
     let res = json!({"workItemRelations": [
-        {"rel": null, "source": null, "target": {"id": 1657675}},
-        {"rel": "System.LinkTypes.Hierarchy-Forward", "source": {"id": 1657675}, "target": {"id": 1897033}},
-        {"rel": "System.LinkTypes.Hierarchy-Forward", "source": {"id": 1657675}, "target": {"id": 1896200}},
-        {"rel": "System.LinkTypes.Related", "source": {"id": 1657675}, "target": {"id": 5}}
+        {"rel": null, "source": null, "target": {"id": 1200002}},
+        {"rel": "System.LinkTypes.Hierarchy-Forward", "source": {"id": 1200002}, "target": {"id": 1200011}},
+        {"rel": "System.LinkTypes.Hierarchy-Forward", "source": {"id": 1200002}, "target": {"id": 1200010}},
+        {"rel": "System.LinkTypes.Related", "source": {"id": 1200002}, "target": {"id": 5}}
     ]});
     assert_eq!(
         child_links(&res),
-        vec![(1897033, 1657675), (1896200, 1657675)]
+        vec![(1200011, 1200002), (1200010, 1200002)]
     );
     assert!(child_links(&json!({})).is_empty());
 }
@@ -1078,12 +1078,12 @@ fn list_items_carry_the_area() {
     assert!(FIELDS.split(',').any(|f| f == "System.AreaPath"));
     let v = json!({"id": 7, "fields": {
         "System.Title": "監控告警規則", "System.State": "Active", "System.WorkItemType": "Task",
-        "System.TeamProject": "產品", "System.AreaPath": "產品\\IRIS\\監控"
+        "System.TeamProject": "產品", "System.AreaPath": "產品\\Portal\\監控"
     }});
     let w = item_of("https://tfs/DC", &v).unwrap();
-    assert_eq!(w.area.as_deref(), Some("產品\\IRIS\\監控"));
+    assert_eq!(w.area.as_deref(), Some("產品\\Portal\\監控"));
     let json = serde_json::to_value(&w).unwrap();
-    assert_eq!(json["area"], "產品\\IRIS\\監控");
+    assert_eq!(json["area"], "產品\\Portal\\監控");
     // 沒有區域（或空白）時是 null。
     let bare = json!({"id": 8, "fields": {"System.Title": "x", "System.AreaPath": " "}});
     assert_eq!(item_of("https://tfs/DC", &bare).unwrap().area, None);
@@ -1093,7 +1093,7 @@ fn list_items_carry_the_area() {
     assert_eq!(text.matches("\"area\":").count(), 1, "{text}");
     assert_eq!(
         serde_json::to_value(&d).unwrap()["area"],
-        "產品\\IRIS\\監控"
+        "產品\\Portal\\監控"
     );
 }
 
@@ -1213,12 +1213,12 @@ fn only_allowed_attachment_types_open_directly() {
 fn lists_teams_with_the_default_first() {
     let v = json!({"value": [
         {"id": "B", "name": "前端"},
-        {"id": "a1", "name": "IRIS"},
+        {"id": "a1", "name": "Portal"},
         {"id": "C", "name": "後端"}
     ]});
     let teams = teams_of(&v, Some("A1"), &["c".to_string()]);
     let names: Vec<&str> = teams.iter().map(|t| t.name.as_str()).collect();
-    assert_eq!(names, ["IRIS", "前端", "後端"]);
+    assert_eq!(names, ["Portal", "前端", "後端"]);
     assert!(teams[0].default);
     // 自己所屬的團隊（編號大小寫不分）。
     let mine: Vec<&str> = teams

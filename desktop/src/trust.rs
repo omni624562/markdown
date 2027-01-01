@@ -401,10 +401,10 @@ mod tests {
     #[test]
     fn shortcut_files_stay_allowed() {
         let r = Recent {
-            shortcuts: vec!["/Notepad++/MENO.txt".into()],
+            shortcuts: vec!["/Notepad++/MEMO.txt".into()],
             ..Default::default()
         };
-        assert!(allowed(&r, Path::new("/Notepad++/MENO.txt")));
+        assert!(allowed(&r, Path::new("/Notepad++/MEMO.txt")));
         assert!(!allowed(&r, Path::new("/Notepad++/別的.txt")));
     }
 

@@ -5,9 +5,9 @@ import { detailsRegions, lineTokens } from "./details-blocks.ts";
 const lines = (text: string) => text.split("\n").map((t, i) => ({ number: i + 1, text: t }));
 
 test("lineTokens 只認可收合區塊的標籤", () => {
-  assert.deepEqual(lineTokens("<details><summary>本次差異<b>技術</b>追溯 A&amp;B</summary>"), [
+  assert.deepEqual(lineTokens("<details><summary>技術<b>細節</b> A&amp;B</summary>"), [
     { kind: "open", open: false },
-    { kind: "summary", title: "本次差異技術追溯 A&B" },
+    { kind: "summary", title: "技術細節 A&B" },
   ]);
   assert.deepEqual(lineTokens("  <DETAILS open>"), [{ kind: "open", open: true }]);
   assert.deepEqual(lineTokens("</details>"), [{ kind: "close" }]);
