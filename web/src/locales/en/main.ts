@@ -1033,6 +1033,8 @@ export const main: Record<string, Translation> = {
   "建立我的成員…": "Set Up My Members…",
   "在檔案總管開啟": "Open in File Explorer",
   "讀不到這個資料夾：{error}": "Couldn't read this folder: {error}",
+  "這台伺服器看起來不在公司的網路裡，所以沒有自動連線。確定是公司的資料夾時，請在檔案總管開啟。":
+    "This server doesn't look like it's on the company network, so oMarker didn't connect to it. If you're sure it's a company folder, open it in File Explorer.",
 
   // 通知鈴鐺與目標日期的提醒（app/notifications.ts、due-reminders.ts）
   "通知": "Notifications",
