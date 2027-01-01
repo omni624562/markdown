@@ -4,6 +4,11 @@
 //! （[`ado_attachment_folder`]），之後只能在那個資料夾底下往裡面走（[`ado_browse_folder`]）。
 //! 這樣網頁端萬一被注入程式碼，也不能拿這兩個指令去列、去讀電腦上的其他位置。
 //! 列出過的資料夾底下的檔案可以用路徑開啟（見 `files::may_reopen`）。
+//!
+//! 附件是任何能附加檔案的人寫的，所以路徑本身不能全信：
+//! - 伺服器看起來不在公司的網路裡（網際網路上的位址或網域）時不自動連線（見 [`inside_network`]）：
+//!   一連線，Windows 就會拿登入的帳號去驗證。只顯示路徑，使用者可以自己在檔案總管開啟。
+//! - 整個磁碟機（`C:\`）不收：列出來之後，那底下的檔案都能用路徑開啟。
 
 use super::*;
 use parking_lot::Mutex;
@@ -81,6 +86,54 @@ pub struct FolderListing {
     entries: Vec<FolderEntry>,
     /// 項目太多，只列了前面的。
     more: bool,
+    /// 伺服器看起來不在公司的網路裡，所以沒有連線（`entries` 是空的）。
+    outside: bool,
+}
+
+/// `\\伺服器\共用\…` 的伺服器名稱（小寫）；不是這種路徑時是 None。
+fn unc_host(path: &str) -> Option<String> {
+    let host = path.strip_prefix(r"\\")?.split('\\').next()?;
+    (!host.is_empty()).then(|| host.to_ascii_lowercase())
+}
+
+/// 主機名稱去掉第一段之後的網域（`nas.corp.contoso.com` → `corp.contoso.com`）；
+/// 剩下的不到兩段（`ado.test` → `test`）或主機是 IP 位址時沒有：太寬，不能拿來比。
+fn domain_of(host: &str) -> Option<String> {
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return None;
+    }
+    let (_, rest) = host.split_once('.')?;
+    rest.contains('.').then(|| rest.to_ascii_lowercase())
+}
+
+/// 路徑的伺服器看起來在公司的網路裡：沒有點的電腦名稱、區域網路的位址，
+/// 或和 Azure DevOps 伺服器（`ado_host`）、這台電腦登入的網域（`own_domain`）同一個網域。
+/// 不是 `\\伺服器\…` 的路徑（本機或已經連好的磁碟機）一律算。
+fn inside_network(path: &str, ado_host: &str, own_domain: Option<&str>) -> bool {
+    let Some(host) = unc_host(path) else {
+        return true;
+    };
+    if crate::dav::is_private_host(&host) {
+        return true;
+    }
+    let ado_host = ado_host.to_ascii_lowercase();
+    let domains = [
+        domain_of(&ado_host),
+        own_domain.map(str::to_ascii_lowercase),
+    ];
+    host == ado_host
+        || domains
+            .iter()
+            .flatten()
+            .filter(|d| d.contains('.'))
+            .any(|d| host.ends_with(&format!(".{d}")))
+}
+
+/// 這台電腦登入的網域（Windows 的 `USERDNSDOMAIN`，例如 `corp.contoso.com`）；沒有加入網域時沒有。
+fn own_domain() -> Option<String> {
+    std::env::var("USERDNSDOMAIN")
+        .ok()
+        .filter(|d| !d.is_empty())
 }
 
 /// 一行文字是不是資料夾或檔案的完整路徑：`\\伺服器\共用\…`、`C:\…`（Windows 以外也收 `/…`）。
@@ -110,6 +163,10 @@ pub(super) fn path_in_line(line: &str) -> Option<String> {
     if !(unc || drive || unix) || s.split(['\\', '/']).any(|part| part == "..") {
         return None;
     }
+    // 整個磁碟機不收（`C:\`、`D:/`）：範圍太大。
+    if drive && bytes[3..].iter().all(|b| matches!(b, b'\\' | b'/')) {
+        return None;
+    }
     Some(s.to_string())
 }
 
@@ -132,10 +189,11 @@ fn skipped(name: &str) -> bool {
 /// 列出資料夾的直接子項目：資料夾在前，名稱照自然順序。
 fn list(dir: &Path, root: &Path) -> Result<FolderListing, String> {
     let read = std::fs::read_dir(dir).map_err(|e| {
-        crate::io::describe(
-            &e,
-            &tr!("無法讀取資料夾「{path}」", path = dir.to_string_lossy()),
-        )
+        let what = tr!("無法讀取資料夾「{path}」", path = dir.to_string_lossy());
+        match denied_reason(&e) {
+            Some(reason) => tr!("{what}：{reason}", what = what, reason = reason),
+            None => crate::io::describe(&e, &what),
+        }
     })?;
     let mut entries: Vec<FolderEntry> = Vec::new();
     let mut more = false;
@@ -175,7 +233,22 @@ fn list(dir: &Path, root: &Path) -> Result<FolderListing, String> {
         parent,
         entries,
         more,
+        outside: false,
     })
+}
+
+/// 讀不到資料夾的常見原因，換成知道下一步怎麼做的說明：沒有權限（共用資料夾要先申請）、找不到伺服器或共用名稱。
+fn denied_reason(e: &std::io::Error) -> Option<String> {
+    // Windows：5 存取被拒，86、1326 帳號或密碼不對，1219 已經用別的帳號連到這台伺服器；
+    // 53 找不到網路路徑，67 找不到共用名稱，1231 連不到那個網路位置。
+    let code = e.raw_os_error().filter(|_| cfg!(windows));
+    if e.kind() == std::io::ErrorKind::PermissionDenied || matches!(code, Some(86 | 1219 | 1326)) {
+        return Some(tr!(
+            "你的帳號沒有這個資料夾的存取權限，請向資料夾的管理者申請"
+        ));
+    }
+    matches!(code, Some(53 | 67 | 1231))
+        .then(|| tr!("找不到這台伺服器或共用資料夾（路徑可能寫錯了，或還沒連上公司的網路、VPN）"))
 }
 
 /// 附件的內容裡寫的資料夾（或檔案）路徑；不是路徑時回傳 `None`。只讀附件、不碰那個資料夾
@@ -205,12 +278,23 @@ pub async fn ado_attachment_folder(app: AppHandle, url: String) -> Result<Option
 /// 附件寫的是檔案時，列它所在的資料夾（改記那個資料夾）。
 #[tauri::command]
 pub async fn ado_browse_folder(app: AppHandle, path: String) -> Result<FolderListing, String> {
+    let ado_host = require(&app).map(|(a, _)| crate::dav::host_of(&a.url))?;
     crate::io::blocking_for(LIST_TIMEOUT, move || {
         let dir = PathBuf::from(&path);
         let browsed = app.state::<Browsed>();
         let root = browsed
             .root_of(&dir)
             .ok_or_else(|| tr!("只能列出工作項目附件裡寫的資料夾"))?;
+        // 伺服器看起來不在公司的網路裡：不連線（連線時 Windows 會拿登入的帳號去驗證）。
+        if !inside_network(&path, &ado_host, own_domain().as_deref()) {
+            return Ok(FolderListing {
+                path,
+                parent: None,
+                entries: Vec::new(),
+                more: false,
+                outside: true,
+            });
+        }
         match list(&dir, &root) {
             Ok(listing) => Ok(listing),
             Err(e) => {
@@ -244,9 +328,14 @@ pub fn ado_browse_reveal(app: AppHandle, path: String) -> Result<(), String> {
 /// 使用者從清單開了這個檔案：記到「最近開啟」，重開程式後分頁還開得回來。只收列過的資料夾底下的檔案。
 #[tauri::command]
 pub async fn ado_browse_opened(app: AppHandle, path: String) -> Result<(), String> {
+    let ado_host = require(&app).map(|(a, _)| crate::dav::host_of(&a.url))?;
     crate::io::blocking_for(LIST_TIMEOUT, move || {
         let file = PathBuf::from(&path);
-        if !app.state::<Browsed>().contains(&file) || !file.is_file() {
+        // 先看伺服器在不在公司的網路裡，再碰檔案（`is_file` 就會連線）。
+        if !app.state::<Browsed>().contains(&file)
+            || !inside_network(&path, &ado_host, own_domain().as_deref())
+            || !file.is_file()
+        {
             return Err(tr!("只能開啟工作項目附件裡寫的資料夾底下的檔案"));
         }
         app.state::<crate::trust::Trust>().add_file(&app, &file);
@@ -286,6 +375,9 @@ mod browse_tests {
             r"\\tfs-nas\產品\..\..\機密",
             r"C:\Users\me\..\other",
             r"\\evil host\share\x",
+            r"C:\",
+            "D:/",
+            r"c:\\",
             "https://ado.test/c/產品",
             "相對\\路徑",
         ] {
@@ -299,6 +391,57 @@ mod browse_tests {
         assert_eq!(path_in_text("沒有路徑\n第二行"), None);
         let big = format!("{}\n\\\\tfs-nas\\產品\\報告", "x".repeat(MAX_TEXT));
         assert_eq!(path_in_text(&big), None);
+    }
+
+    #[test]
+    fn only_servers_inside_the_company_network_are_contacted() {
+        let inside = |path: &str| inside_network(path, "tfs.corp.contoso.com", None);
+        // 電腦名稱、區域網路的位址、和 Azure DevOps 伺服器同一個網域的、本機與磁碟機：都算。
+        for ok in [
+            r"\\tfs-nas\產品文件\報告",
+            r"\\10.0.0.8\share",
+            r"\\192.168.1.20\share\x",
+            r"\\nas.local\share",
+            r"\\NAS01.corp.contoso.com\產品\報告",
+            r"\\tfs.corp.contoso.com\share",
+            r"C:\Users\me\報告",
+            "Z:/資料",
+        ] {
+            assert!(inside(ok), "{ok}");
+        }
+        // 網際網路上的位址、別的網域、長得像同一個網域的：不算。
+        for bad in [
+            r"\\203.0.113.5\share\x",
+            r"\\files.example.com\share",
+            r"\\corp.contoso.com.example.com\share",
+            r"\\evilcorp.contoso.com.tw\share",
+            r"\\contoso.com\share",
+            r"\\134744072\share",
+        ] {
+            assert!(!inside(bad), "{bad}");
+        }
+        // 這台電腦登入的網域也算；Azure DevOps 的主機只有兩段（`ado.test`）時不拿 `test` 來比。
+        assert!(inside_network(
+            r"\\nas.hq.contoso.com\share",
+            "ado.test",
+            Some("HQ.CONTOSO.COM")
+        ));
+        assert!(!inside_network(
+            r"\\nas.hq.contoso.com\share",
+            "ado.test",
+            None
+        ));
+        assert!(!inside_network(
+            r"\\files.test\share",
+            "ado.test",
+            Some("test")
+        ));
+        assert!(inside_network(r"\\ado.test\share", "ado.test", None));
+        assert!(!inside_network(
+            r"\\8.8.8.8\share",
+            "8.8.8.8.example.com",
+            None
+        ));
     }
 
     #[test]

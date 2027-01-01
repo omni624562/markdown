@@ -122,7 +122,8 @@ test("工作項目的 ZIP 附件：點一下列出裡面的檔案；資料夾點
     ["內層.zip", "8.8 KB"],
     ["大紀錄.log", "3.0 MB"],
   ]);
-  assert.match(rows[1][1], /^\d+\/\d+ \d\d:\d\d$/);
+  // 昨天改的：跨年（1 月 1 日執行）時顯示「年/月/日」。
+  assert.match(rows[1][1], /^(\d+\/\d+ \d\d:\d\d|\d{4}\/\d+\/\d+)$/);
   assert.equal(await page.locator(".issue-body table.folder-list a.folder-entry .icon").count(), 6, "每一項前面有圖示");
   assert.equal(await page.locator(".issue-body table.folder-list .zip-save").count(), 5, "每個檔案都有「另存到電腦…」，資料夾沒有");
   assert.equal(await page.locator(".issue-body a.folder-action", { hasText: "全部解壓縮到資料夾…" }).count(), 1);
