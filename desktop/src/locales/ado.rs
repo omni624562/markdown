@@ -157,6 +157,14 @@ pub static EN: &[(&str, &str)] = &[
     ("這個檔案不是文字檔，請用瀏覽器開啟", "This file isn't a text file. Open it in the browser."),
     ("只能讀取 Azure DevOps 伺服器上的附件", "Only attachments on the Azure DevOps server can be read."),
     ("無法讀取資料夾「{path}」", "Couldn't read the folder “{path}”"),
+    (
+        "你的帳號沒有這個資料夾的存取權限，請向資料夾的管理者申請",
+        "Your account doesn't have access to this folder. Ask the folder's owner for access",
+    ),
+    (
+        "找不到這台伺服器或共用資料夾（路徑可能寫錯了，或還沒連上公司的網路、VPN）",
+        "Couldn't find this server or shared folder (the path may be wrong, or you aren't on the company network or VPN)",
+    ),
     ("只能開啟工作項目附件裡寫的資料夾底下的檔案", "Only files under a folder written in a work item attachment can be opened."),
     ("無法開啟：{e}", "Couldn't open: {e}"),
     ("只能開啟工作項目附件裡寫的資料夾", "Only folders written in a work item attachment can be opened."),

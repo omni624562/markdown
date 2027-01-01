@@ -22,6 +22,8 @@ export interface FolderListing {
   entries: FolderEntry[];
   /** 項目太多，只列了前面的。 */
   more: boolean;
+  /** 伺服器看起來不在公司的網路裡，原生端沒有連線（沒有項目）。 */
+  outside?: boolean;
 }
 
 /** 連結的前綴（相對路徑的樣子：不會被當成網址開到瀏覽器）。 */
