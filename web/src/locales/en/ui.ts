@@ -1242,6 +1242,12 @@ export const ui: Record<string, Translation> = {
   "「{name}」可以使用 AI": "\"{name}\" can use AI",
   "「{name}」還沒允許使用 AI。": "\"{name}\" doesn't allow AI yet.",
   "不要送出": "Don't send",
+  "附上專案外的「{name}」": "Attach “{name}” (outside the project)",
+  "這份文件不在允許 AI 的專案資料夾裡，所以沒有附上；按一下才會送給 Claude":
+    "This document isn't in a project folder that allows AI, so it isn't attached. Click to send it to Claude",
+  "要把專案外的文件送給 Claude 嗎？": "Send a document outside the project to Claude?",
+  "「{name}」不在允許 AI 的專案資料夾裡。「{action}」會把它的內容送到 Anthropic。":
+    "“{name}” isn't in a project folder that allows AI. “{action}” sends its content to Anthropic.",
   "不要送出「{name}」": "Don't send \"{name}\"",
   "你的問題": "your question",
   "停止": "Stop",

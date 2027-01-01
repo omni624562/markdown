@@ -184,8 +184,23 @@ let nextId = 1;
  * 免得忘了按掉過，之後問畫面上的東西時助理什麼都沒拿到。
  */
 let leftOut: string | null = null;
-const docIncluded = (): boolean => leftOut !== docName();
-const includeDocument = (on: boolean): void => void (leftOut = on ? null : docName());
+const docIncluded = (): boolean => leftOut !== docName() && !outsideDoc();
+function includeDocument(on: boolean): void {
+  if (on) outsideOk = outsideDoc() ?? outsideOk;
+  leftOut = on ? null : docName();
+}
+/** 專案外的檔案，使用者說可以送給 Claude 的那一個（換到別的專案外檔案要再說一次）。 */
+let outsideOk: string | null = null;
+/**
+ * 目前的文件不在允許 AI 的專案資料夾裡、還沒說可以送給 Claude 時，是它的路徑；其他情況是 null。
+ * 允許的是專案，不是電腦上任何一個剛好開著的檔案。地端模型的內容留在公司裡，不用另外問。
+ */
+function outsideDoc(): string | null {
+  if (isMobileApp || currentProvider() !== "claude" || viewedDoc()) return null;
+  const path = app.cur.fileHandle?.path;
+  const root = app.workspaceRoot?.path;
+  return path && root && path !== outsideOk && !isInside(path, root) ? path : null;
+}
 /** 問整個專案：送出前從專案裡挑出相關的筆記與檔案一起送，回答標出處。 */
 let askProject = false;
 /** 這段對話裡指名過的專案檔案：接著問時一起附上（對話紀錄只留文字，不附的話助理就看不到了）。開新對話時清掉。 */
@@ -335,7 +350,13 @@ function trackViewSelection(): void {
   viewSelection = { key, text: s.isCollapsed ? "" : s.toString() };
 }
 
+/** 會送出的選取文字（專案外的檔案，還沒說可以送時是空的）。 */
 function selection(): { from: number; to: number; text: string } {
+  const s = selected();
+  return outsideDoc() ? { ...s, text: "" } : s;
+}
+
+function selected(): { from: number; to: number; text: string } {
   // 檢視分頁沒有編輯區：用在裡面選取的文字（只能問，不會改原文，所以不用記位置）。
   if (viewedDoc()) return { from: 0, to: 0, text: viewSelection.key === issueView.shownKey ? viewSelection.text : "" };
   const r = app.editor.view.state.selection.main;
@@ -359,6 +380,7 @@ let shownChips = "";
 function chipsKey(): string {
   return JSON.stringify([
     docIncluded(),
+    outsideDoc(),
     docName(),
     selection().text.length,
     askProject,
@@ -397,6 +419,16 @@ function renderChips(): void {
   };
   // 沒打開的選項不佔位置：在「＋」選單裡打開（app/assistant-composer.ts）。
   if (docIncluded()) chip(docName(), "file-text", () => (includeDocument(false), renderChips()));
+  else if (outsideDoc() && leftOut !== docName()) {
+    // 專案外的檔案：預設不附上，按一下才送。
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "assistant-chip assistant-chip-add assistant-chip-outside";
+    add.title = t("這份文件不在允許 AI 的專案資料夾裡，所以沒有附上；按一下才會送給 Claude");
+    add.append(icon("plus"), t("附上專案外的「{name}」", { name: docName() }));
+    add.addEventListener("click", () => (includeDocument(true), renderChips(), input.focus()));
+    items.push(add);
+  }
   // 上網查、讀網頁是 Claude 才有的：用地端模型時不顯示。
   const claude = currentProvider() !== "local";
   if (claude && webSearch && app.settings.value.claudeWebSearch) chip(t("上網查"), "globe", () => ((webSearch = false), renderChips()));
@@ -949,6 +981,22 @@ async function send(question: string, action: AssistantAction | null = null, cou
   // 只附了圖片或 PDF、沒打字：照樣送出，請 Claude 看附上的檔案。
   if (!question && !action && (attached.length || newPdfs)) question = t("請看附上的檔案。");
   if (!question) return;
+  // 專案外的檔案：動作（翻譯、摘要…）就是要處理它，先問一次；一般的問題不附上它，照樣送出。
+  // 接續追問（再短一點…）只用上一個回答，不用問。
+  const outside = action && !action.needsTasks && !compare && !action.id.startsWith("follow-") ? outsideDoc() : null;
+  if (outside) {
+    const choice = await choose(
+      t("要把專案外的文件送給 Claude 嗎？"),
+      t("「{name}」不在允許 AI 的專案資料夾裡。「{action}」會把它的內容送到 Anthropic。", { name: docName(), action: action!.label() }),
+      [
+        { id: "cancel", label: t("取消") },
+        { id: "send", label: t("送出"), primary: true },
+      ],
+    );
+    if (choice !== "send" || pending || blocked()) return;
+    outsideOk = outside;
+    renderChips();
+  }
   const sel = selection();
   if (action?.needsSelection && !sel.text.trim()) {
     toast(t("請先選取要「{name}」的文字", { name: action.label() }));
@@ -1750,7 +1798,7 @@ function build(): HTMLElement {
     available: (a) => !(a.needsIndex && viewedDoc()) && localFits(a),
     // 地端模型讀不了 PDF；圖片要在設定打開「能看圖」。都不行時不列出。
     attachLabel: () => (currentProvider() !== "local" ? t("圖片或 PDF…") : app.settings.value.localModelVision ? t("圖片…") : null),
-    hasSelection: () => !!selection().text.trim(),
+    hasSelection: () => !!selected().text.trim(),
     toggles: composerToggles,
     attach: () => {
       fileInput.accept = (currentProvider() === "local" ? [...IMAGE_TYPES] : [...IMAGE_TYPES, PDF_TYPE, ".pdf"]).join(",");
