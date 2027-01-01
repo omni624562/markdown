@@ -1586,6 +1586,10 @@ function bridge(core: TauriCore, event: TauriEvent) {
     adoWikiImage: (w: AdoWiki, path: string) =>
       core.invoke<string>("ado_wiki_image", { projectId: w.projectId, repositoryId: w.repositoryId, path, version: w.version }),
     /** `paths`：只提交這幾個檔案（變更清單裡勾選的）；省略時提交全部。 */
+    /** 提交時有沒有名字與 Email 可以用（Git 的設定，或登入的帳號）。 */
+    gitHasIdentity: () => core.invoke<boolean>("git_has_identity"),
+    /** 把名字與 Email 記在這個儲存庫的 Git 設定。 */
+    gitSetIdentity: (name: string, email: string) => core.invoke<void>("git_set_identity", { name, email }),
     gitCommit: (message: string, paths?: string[]) => core.invoke<string>("git_commit", { message, paths: paths ?? null }),
     gitPull: () => core.invoke<string>("git_pull"),
     /** 只向遠端抓取最新的提交（不合併），回傳更新後的狀態（知道遠端多了幾個提交）。 */

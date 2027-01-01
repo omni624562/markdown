@@ -673,6 +673,8 @@ fn main() {
             git_ignore::git_excluded,
             git_ignore::git_exclude_remove,
             git::git_commit,
+            git::git_has_identity,
+            git::git_set_identity,
             git::git_pull,
             git::git_fetch,
             git::git_push,
