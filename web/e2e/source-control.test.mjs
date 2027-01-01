@@ -450,3 +450,48 @@ test("檔案面板的選單和原始碼控制共用：修改過的檔案也有�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test("提交時沒有名字與 Email：先請使用者輸入並說明誰看得到，按取消就不提交", async () => {
+  const { page, context, errors } = await openGit({ git_has_identity: [false, false, true], git_commit: "a1b2c3d" });
+  const commit = page.locator("#git-host .git-actions button").first();
+  await commit.click();
+  const dialog = page.locator("dialog.choice[open]");
+  await dialog.waitFor();
+  assert.match(await dialog.innerText(), /提交要用的名字[\s\S]*推送之後看得到這個儲存庫的人都看得到/);
+  await dialog.locator("button", { hasText: "取消" }).click();
+  await dialog.waitFor({ state: "detached" });
+  assert.equal((await calls(page)).some((c) => c.cmd === "git_commit"), false);
+  await commit.click();
+  await dialog.locator("input").fill("王小明");
+  await dialog.locator("button", { hasText: "下一步" }).click();
+  await page.locator("dialog.choice[open]", { hasText: "提交要用的 Email" }).waitFor();
+  await page.locator("dialog.choice[open] input").fill("ming@contoso.test");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "git_commit"));
+  const set = (await calls(page)).filter((c) => c.cmd === "git_set_identity").map((c) => c.args);
+  assert.deepEqual(set, [{ name: "王小明", email: "ming@contoso.test" }]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("自動同步：第一次先說明推送到哪裡（不顯示網址裡的權杖），答應了才開始，之後不再問", async () => {
+  const status = { ...STATUS, remote: "https://me:secret@github.com/me/notes.git" };
+  const { page, context, errors } = await openGit({
+    github_account: { login: "wang-xiaoming", id: 1, name: null },
+    git_status: status,
+    git_fetch: status,
+    load_settings: JSON.stringify({ gitAutoSync: true }),
+  });
+  const ask = page.locator(".toast", { hasText: "自動同步會把「notes」的變更提交並推送到" });
+  await ask.waitFor();
+  assert.match(await ask.textContent(), /推送到 https:\/\/github\.com\/me\/notes\.git/);
+  await ask.locator("button", { hasText: "開始同步" }).click();
+  const saved = await page.evaluate(() => localStorage.getItem("md-editor:git-sync-allowed"));
+  assert.deepEqual(JSON.parse(saved), ["/notes|https://github.com/me/notes.git"]);
+  await page.reload();
+  await page.locator("#git-host .git-branch").waitFor({ state: "attached" });
+  await page.waitForTimeout(500);
+  assert.equal(await ask.count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

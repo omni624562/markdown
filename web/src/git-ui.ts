@@ -10,8 +10,21 @@ import type { FileTree } from "./ui/filetree.ts";
 import { currentLang, t } from "./i18n.ts";
 import { samePath } from "./links.ts";
 import { icon } from "./ui/icons.ts";
-import { choose } from "./ui/choice.ts";
+import * as storage from "./storage.ts";
+import { askText, choose } from "./ui/choice.ts";
 import { toast } from "./ui/toast.ts";
+
+/** 答應過自動同步的儲存庫（`資料夾|遠端網址`）。 */
+const SYNC_ALLOWED = "git-sync-allowed";
+
+function syncAllowed(): string[] {
+  try {
+    const v = JSON.parse(storage.load(SYNC_ALLOWED) ?? "[]") as unknown;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 const MARK: Record<GitChange["status"], string> = {
   modified: "M",
@@ -181,6 +194,7 @@ export class GitPanel {
     settings.subscribe((_, changed) => {
       if (changed.includes("gitAutoSync") || changed.includes("gitSyncMinutes")) {
         this.#syncPaused = false;
+        if (changed.includes("gitAutoSync")) this.#syncAsked = "";
         this.#scheduleSync();
       }
     });
@@ -809,6 +823,7 @@ export class GitPanel {
       toast(t("勾選要提交的檔案"));
       return;
     }
+    if (!(await this.#identity())) return;
     const message = this.#message.value.trim() || defaultMessage(picked, baseName);
     // 全部勾選：照舊提交整個資料夾；只勾一部分：只提交那幾個檔案。
     const paths = picked.length < changes.length ? picked.map((c) => c.path) : undefined;
@@ -821,18 +836,67 @@ export class GitPanel {
     if (push) await this.push();
   }
 
+  /** 提交要寫上名字與 Email：都沒有時請使用者輸入，記在這個儲存庫。按了取消時回傳 false。 */
+  async #identity(): Promise<boolean> {
+    if ((await this.#d.gitHasIdentity().catch(() => true)) !== false) return true;
+    const why = t("提交紀錄會寫上這個名字與 Email，推送之後看得到這個儲存庫的人都看得到。只記在這個儲存庫。");
+    const name = (await askText(t("提交要用的名字"), why, "", t("下一步")))?.trim();
+    if (!name) return false;
+    const email = (await askText(t("提交要用的 Email"), why))?.trim();
+    if (!email) return false;
+    try {
+      await this.#d.gitSetIdentity(name, email);
+      return true;
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), { tone: "error" });
+      return false;
+    }
+  }
+
   // ---- 自動同步 -----------------------------------------------------------
+
+  /** 這次開啟期間已經問過的儲存庫。 */
+  #syncAsked = "";
+
+  /**
+   * 自動同步會推送到遠端的儲存庫，第一次先說明要送到哪裡，答應了才開始（記住答應過的資料夾與網址；
+   * 遠端換了網址就重新問）。還沒有對應的遠端分支時只在本機提交，不用問。
+   */
+  #syncAllowed(): boolean {
+    const root = this.#hooks.root();
+    const upstream = this.#status?.branch?.upstream;
+    if (!root || !upstream) return true;
+    // 網址裡可能寫著帳號或權杖：不顯示也不記。
+    const remote = (this.#status?.remote ?? upstream).replace(/\/\/[^/@]*@/, "//");
+    const key = `${root}|${remote}`;
+    if (syncAllowed().includes(key)) return true;
+    if (this.#syncAsked !== key) {
+      this.#syncAsked = key;
+      toast(t("自動同步會把「{name}」的變更提交並推送到 {url}，按「開始同步」才會開始。", { name: baseName(root), url: remote }), {
+        duration: 60_000,
+        action: {
+          label: t("開始同步"),
+          primary: true,
+          run: () => {
+            storage.save(SYNC_ALLOWED, JSON.stringify([key, ...syncAllowed()].slice(0, 200)));
+            void this.#identity().then(() => this.#scheduleSync());
+          },
+        },
+      });
+    }
+    return false;
+  }
 
   #scheduleSync(): void {
     clearTimeout(this.#syncTimer);
     const s = this.#settings.value;
-    if (!s.gitAutoSync || this.#syncPaused || !this.#status?.repo) return;
+    if (!s.gitAutoSync || this.#syncPaused || !this.#status?.repo || !this.#syncAllowed()) return;
     this.#syncTimer = window.setTimeout(() => void this.#sync(), s.gitSyncMinutes * 60_000);
   }
 
   /** 提交 → 拉取 → 推送。任何一步出錯就暫停自動同步，不會自動處理衝突。 */
   async #sync(): Promise<void> {
-    if (this.#busy || !this.#status?.repo) return this.#scheduleSync();
+    if (this.#busy || !this.#status?.repo || !this.#syncAllowed()) return this.#scheduleSync();
     const ok = await this.#run(
       t("自動同步失敗，已暫停"),
       async () => {

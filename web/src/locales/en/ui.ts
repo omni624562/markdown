@@ -1835,6 +1835,13 @@ export const ui: Record<string, Translation> = {
   "清除中…": "Clearing…",
   "還有 {size} 刪不掉（檔案還被別的程式開著），關掉那些程式後再清一次。": "{size} couldn't be deleted because the files are open in another app. Close those apps and clear again.",
   "會從這台電腦刪除個人存取權杖。之後要看工作項目、Wiki，或推送、拉取 Azure DevOps 的儲存庫，需要重新連線。": "This deletes the personal access token from this PC. To see work items and wikis, or push and pull Azure DevOps repositories, you'll need to connect again.",
+  "提交紀錄會寫上這個名字與 Email，推送之後看得到這個儲存庫的人都看得到。只記在這個儲存庫。":
+    "Commits carry this name and email, and anyone who can see the repository can see them after a push. Stored for this repository only.",
+  "提交要用的名字": "Name for Commits",
+  "提交要用的 Email": "Email for Commits",
+  "自動同步會把「{name}」的變更提交並推送到 {url}，按「開始同步」才會開始。":
+    "Auto-sync will commit changes in “{name}” and push them to {url}. It starts when you click Start Syncing.",
+  "開始同步": "Start Syncing",
   "同時清除這台電腦上存下的工作項目、Wiki 與同事資料（{size}）": "Also clear the work items, wikis and colleagues' details stored on this PC ({size})",
   "同時清除這台電腦上存下的工作項目、Wiki 與同事資料": "Also clear the work items, wikis and colleagues' details stored on this PC",
   "電腦要歸還、轉給別人，或和別人共用時請保留勾選。你的檔案和資料夾都會留著。": "Keep this ticked if the PC is being returned, handed over or shared. Your files and folders stay.",

@@ -104,21 +104,19 @@ pub fn auth(app: &AppHandle) -> Auth {
     }
 }
 
-/// 提交時的名字與 Email：遠端在 Azure DevOps 上就用 ADO 的帳號，否則用 GitHub 的。
+/// 提交時的名字與 Email：遠端在 Azure DevOps 上就用 ADO 的帳號，否則只用 GitHub 的——
+/// 公司的姓名與帳號不寫進其他地方（例如公開的 GitHub 儲存庫）的提交。都沒有時前端會請使用者輸入。
 pub(crate) fn identity_for(app: &AppHandle, dir: &Path) -> Option<Identity> {
     let on_ado = crate::ado::cred(app).is_some_and(|c| {
         open(dir)
             .ok()
-            .and_then(|r| {
-                let remote = r.find_remote("origin").ok()?;
-                remote.url().ok().map(str::to_string)
-            })
+            .and_then(|r| origin_url(&r).or_else(|| only_remote_url(&r)))
             .is_some_and(|url| crate::ado::starts_with_base(&url, &c.base))
     });
     if on_ado {
         crate::ado::identity(app).or_else(|| crate::github::identity(app))
     } else {
-        crate::github::identity(app).or_else(|| crate::ado::identity(app))
+        crate::github::identity(app)
     }
 }
 
@@ -385,6 +383,34 @@ pub fn unpushed_at(dir: &Path) -> Result<Vec<Change>, String> {
     Ok(out)
 }
 
+/// 沒有 origin、只有一個遠端時是它的網址。
+fn only_remote_url(repo: &Repository) -> Option<String> {
+    let names = repo.remotes().ok()?;
+    if names.len() != 1 {
+        return None;
+    }
+    let remote = repo.find_remote(names.get(0).ok()??).ok()?;
+    remote.url().ok().map(str::to_string)
+}
+
+/// 提交時有沒有名字與 Email 可以用（Git 的設定，或登入的帳號）。
+fn has_identity(dir: &Path, who: Option<&Identity>) -> bool {
+    who.is_some() || open(dir).is_ok_and(|r| r.signature().is_ok())
+}
+
+/// 把名字與 Email 記在這個儲存庫的設定（`.git/config`），別的儲存庫不受影響。
+pub(crate) fn set_identity_at(dir: &Path, name: &str, email: &str) -> Result<(), String> {
+    let (name, email) = (name.trim(), email.trim());
+    // Git 不接受空白的名字；角括號與換行會把提交的作者欄位弄壞。
+    let bad = |s: &str| s.is_empty() || s.contains(['<', '>']) || s.chars().any(char::is_control);
+    if bad(name) || bad(email) {
+        return Err(tr!("名字與 Email 不能空白，也不能有 < > 或換行"));
+    }
+    let mut config = open(dir)?.config().map_err(err)?;
+    config.set_str("user.name", name).map_err(err)?;
+    config.set_str("user.email", email).map_err(err)
+}
+
 fn origin_url(repo: &Repository) -> Option<String> {
     repo.find_remote("origin")
         .ok()?
@@ -449,7 +475,7 @@ pub(crate) fn signature(
     match who {
         Some(id) => Signature::now(&id.name, &id.email).map_err(err),
         None => Err(tr!(
-            "提交需要你的名字與 Email：請先到設定的 GitHub 頁「用 GitHub 登入」，或到 Azure DevOps 頁連線"
+            "提交需要你的名字與 Email：請在原始碼控制面板按「提交」後輸入，或到設定的 GitHub 頁「用 GitHub 登入」"
         )),
     }
 }
@@ -1106,6 +1132,20 @@ pub async fn git_fetch(app: AppHandle, background: Option<bool>) -> Result<Statu
     .await
 }
 
+/// 提交前先問：有沒有名字與 Email 可以用（沒有時前端請使用者輸入）。
+#[tauri::command]
+pub async fn git_has_identity(app: AppHandle) -> Result<bool, String> {
+    let dir = workspace_root(&app)?;
+    let who = identity_for(&app, &dir);
+    crate::io::blocking(move || Ok(has_identity(&dir, who.as_ref()))).await
+}
+
+#[tauri::command]
+pub async fn git_set_identity(app: AppHandle, name: String, email: String) -> Result<(), String> {
+    let dir = workspace_root(&app)?;
+    crate::io::blocking(move || set_identity_at(&dir, &name, &email)).await
+}
+
 #[tauri::command]
 pub async fn git_commit(
     app: AppHandle,
@@ -1183,6 +1223,37 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dunce::canonicalize(&dir).unwrap()
+    }
+
+    #[test]
+    fn identity_is_kept_in_this_repo_and_remote_falls_back_to_the_only_one() {
+        let dir = temp("identity");
+        let repo = Repository::init(&dir).unwrap();
+        for (name, email) in [
+            ("", "a@b.test"),
+            ("王小明", " "),
+            ("王<小明", "a@b.test"),
+            ("王\n小明", "a@b.test"),
+        ] {
+            assert!(
+                set_identity_at(&dir, name, email).is_err(),
+                "{name:?} {email:?}"
+            );
+        }
+        set_identity_at(&dir, " 王小明 ", "ming@contoso.test").unwrap();
+        assert!(has_identity(&dir, None));
+        let text = fs::read_to_string(dir.join(".git/config")).unwrap();
+        assert!(text.contains("name = 王小明") && text.contains("email = ming@contoso.test"));
+        assert_eq!(only_remote_url(&repo), None);
+        repo.remote("公司", "https://ado.test/c/_git/web").unwrap();
+        assert_eq!(
+            only_remote_url(&repo).as_deref(),
+            Some("https://ado.test/c/_git/web")
+        );
+        repo.remote("另一個", "https://github.com/me/notes.git")
+            .unwrap();
+        assert_eq!(only_remote_url(&repo), None);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

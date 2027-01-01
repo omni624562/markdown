@@ -3,7 +3,11 @@
 pub static EN: &[(&str, &str)] = &[
     ("這個儲存庫沒有工作目錄（bare）", "This repository has no working directory (bare)."),
     ("這個儲存庫正在合併：請先在原始碼控制面板處理完衝突並按「完成合併」，或按「放棄合併」", "This repository is in the middle of a merge. Resolve the conflicts in the Source Control panel and click \"Finish Merge\", or click \"Abort Merge\"."),
-    ("提交需要你的名字與 Email：請先到設定的 GitHub 頁「用 GitHub 登入」，或到 Azure DevOps 頁連線", "Committing requires your name and email. Click \"Sign In with GitHub\" on the GitHub page in Settings, or connect on the Azure DevOps page."),
+    (
+        "提交需要你的名字與 Email：請在原始碼控制面板按「提交」後輸入，或到設定的 GitHub 頁「用 GitHub 登入」",
+        "Committing requires your name and email. Enter them after clicking Commit in the Source Control panel, or click \"Sign In with GitHub\" on the GitHub page in Settings.",
+    ),
+    ("名字與 Email 不能空白，也不能有 < > 或換行", "Name and email can't be empty or contain < > or line breaks."),
     ("請輸入提交說明", "Enter a commit message."),
     ("請勾選要提交的檔案", "Select the files to commit."),
     ("這個檔案不在目前的資料夾裡：{path}", "This file isn't in the current folder: {path}"),
