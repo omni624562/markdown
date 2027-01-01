@@ -708,6 +708,7 @@ fn main() {
             assistant::assistant_usage_history,
             assistant::assistant_send,
             assistant::assistant_count,
+            assistant::assistant_ado_files,
             assistant::assistant_cancel,
             local_model::local_model_send,
             local_model::local_model_test,

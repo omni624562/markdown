@@ -240,6 +240,7 @@ mod tests {
         "assistant_usage_history",
         "assistant_send",
         "assistant_count",
+        "assistant_ado_files",
         "assistant_cancel",
         "assistant_batch_create",
         "assistant_batch_list",

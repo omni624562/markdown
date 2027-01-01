@@ -70,6 +70,11 @@ pub static EN: &[(&str, &str)] = &[
     ("請先在設定開啟「Claude API 助理」", "Turn on \"Claude API Assistant\" in Settings first."),
     ("請先開啟允許 AI 的專案資料夾", "Open a project folder that allows AI first."),
     ("這是 Azure DevOps 的儲存庫，內容不會送給 AI", "This is an Azure DevOps repository. Its content isn't sent to AI."),
+    ("「{name}」來自 Azure DevOps，內容不會送給 AI", "“{name}” comes from Azure DevOps. Its content isn't sent to AI."),
+    (
+        "這個資料夾是用 oMarker 從 Azure DevOps 的 Wiki 下載的，內容不會送給 Claude API。",
+        "oMarker downloaded this folder from an Azure DevOps Wiki. Its content isn't sent to the Claude API.",
+    ),
     ("這個專案還沒允許使用 AI（設定 → Claude API 助理）", "This project doesn't allow AI yet (Settings → Claude API Assistant)."),
     ("API 金鑰無效或已經撤銷，請在設定換一把", "The API key is invalid or was revoked. Enter a new one in Settings."),
     ("這把 API 金鑰沒有使用這個模型的權限", "This API key can't use this model."),

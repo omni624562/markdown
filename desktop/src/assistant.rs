@@ -325,6 +325,69 @@ fn is_ado_origin(origin: &str) -> bool {
     o.contains("dev.azure.com") || o.contains(".visualstudio.com") || o.contains("/_git/")
 }
 
+/// 「下載 Wiki」在存下來的資料夾裡留的標記檔：內容是從 Azure DevOps 來的，不送給 Claude API。
+pub(crate) const WIKI_MARK: &str = ".omarker-wiki";
+
+/// 資料夾 `dir` 的內容來自 Azure DevOps：所在的儲存庫有任何一個遠端在 Azure DevOps 上（不只 origin），
+/// 或它（或上層）是用「下載 Wiki」存下來的。
+pub(crate) fn from_ado(dir: &Path) -> bool {
+    dir.ancestors().any(|d| d.join(WIKI_MARK).is_file())
+        || crate::git::remotes_at(dir).iter().any(|r| is_ado_origin(r))
+}
+
+/// `paths` 裡來自 Azure DevOps 的檔案（專案底下可能有別的儲存庫、下載的 Wiki；專案外的檔案也看它自己的儲存庫）。
+/// 同一個資料夾只看一次。專案外的網路位置不碰（光是讀取就會連過去）。
+pub(crate) fn ado_files(root: Option<&Path>, paths: &[String]) -> Vec<String> {
+    let mut seen: HashMap<std::path::PathBuf, bool> = HashMap::new();
+    paths
+        .iter()
+        .filter(|p| {
+            let path = Path::new(p.as_str());
+            let Some(dir) = path.parent().filter(|_| path.is_absolute()) else {
+                return false;
+            };
+            if crate::io::is_network_path(path) && !root.is_some_and(|r| path.starts_with(r)) {
+                return false;
+            }
+            *seen
+                .entry(dir.to_path_buf())
+                .or_insert_with(|| from_ado(dir))
+        })
+        .cloned()
+        .collect()
+}
+
+/// 要送出的檔案裡有 Azure DevOps 的內容時不送，說明是哪一個。
+pub(crate) fn check_files(root: Option<&Path>, paths: &[String]) -> Result<(), String> {
+    match ado_files(root, paths).first() {
+        Some(p) => Err(tr!(
+            "「{name}」來自 Azure DevOps，內容不會送給 AI",
+            name = Path::new(p)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| p.clone())
+        )),
+        None => Ok(()),
+    }
+}
+
+/// 送出前先問哪些檔案來自 Azure DevOps：問整個專案時前端先拿掉它們，其他的照樣可以問。
+/// Android 版不分專案，用不到。
+#[cfg(not(omarker_mobile))]
+#[tauri::command]
+pub async fn assistant_ado_files(
+    app: AppHandle,
+    paths: Vec<String>,
+) -> Result<Vec<String>, String> {
+    crate::io::blocking(move || {
+        let root = app
+            .try_state::<crate::workspace::Workspace>()
+            .and_then(|w| w.root());
+        Ok(ado_files(root.as_deref(), &paths))
+    })
+    .await
+}
+
 fn same_path(a: &str, b: &str) -> bool {
     let norm = |s: &str| {
         let s = s.trim_end_matches(['/', '\\']).replace('\\', "/");
@@ -341,19 +404,20 @@ fn same_path(a: &str, b: &str) -> bool {
 pub(crate) fn check(
     settings: &serde_json::Value,
     root: Option<&Path>,
-    origin: Option<&str>,
+    ado: bool,
 ) -> Result<(), String> {
     if settings["claudeApiEnabled"] != true {
         return Err(tr!("請先在設定開啟「Claude API 助理」"));
     }
-    check_project(settings, root, origin)
+    check_project(settings, root, ado)
 }
 
 /// 目前的資料夾允許送給 AI 嗎（Claude API 與地端模型共用，見 local_model.rs）？不允許時回傳原因。
+/// `ado`：資料夾的內容來自 Azure DevOps（見 [`from_ado`]）。
 pub(crate) fn check_project(
     settings: &serde_json::Value,
     root: Option<&Path>,
-    origin: Option<&str>,
+    ado: bool,
 ) -> Result<(), String> {
     // Android 版沒有專案資料夾：不分專案，開了助理就能用（見 android/src/lib.rs）。
     if cfg!(omarker_mobile) {
@@ -362,7 +426,7 @@ pub(crate) fn check_project(
     let Some(root) = root else {
         return Err(tr!("請先開啟允許 AI 的專案資料夾"));
     };
-    if origin.is_some_and(is_ado_origin) {
+    if ado {
         return Err(tr!("這是 Azure DevOps 的儲存庫，內容不會送給 AI"));
     }
     let root = crate::files::path_string(root);
@@ -475,6 +539,9 @@ pub struct SendRequest {
     /// 這一題要深入思考（想得比較仔細；比較慢，思考用掉的輸出也要計費）。
     #[serde(default)]
     deep: bool,
+    /// 內容取自哪些檔案（目前的文件、指名的檔案、專案裡找到的）：每一個都要檢查來源。
+    #[serde(default)]
+    sources: Vec<String>,
 }
 
 /// 網域的格式正確（小寫英數、連字號、點，至少有一個點），數量也在範圍內。
@@ -803,8 +870,12 @@ fn prepare(
     let root = app
         .try_state::<crate::workspace::Workspace>()
         .and_then(|w| w.root());
-    let origin = root.as_deref().and_then(crate::git::origin_at);
-    check(&settings, root.as_deref(), origin.as_deref())?;
+    check(
+        &settings,
+        root.as_deref(),
+        root.as_deref().is_some_and(from_ado),
+    )?;
+    check_files(root.as_deref(), &request.sources)?;
     let m = model(&request.model).ok_or_else(|| tr!("不支援這個模型"))?;
     if !valid_messages(&request.messages) {
         return Err(tr!("沒有要送出的內容"));
@@ -1145,20 +1216,64 @@ mod tests {
     fn only_allowed_projects_can_send() {
         let root = Path::new("/home/me/筆記");
         let on = serde_json::json!({ "claudeApiEnabled": true, "assistantProjects": ["/home/me/筆記/"] });
-        assert!(check(&on, Some(root), None).is_ok());
-        assert!(check(&on, Some(root), Some("https://github.com/me/notes.git")).is_ok());
+        assert!(check(&on, Some(root), false).is_ok());
         // 總開關關閉、沒開資料夾、不在清單裡、是 Azure DevOps 的儲存庫：都不送。
         let off = serde_json::json!({ "assistantProjects": ["/home/me/筆記"] });
-        assert!(check(&off, Some(root), None).is_err());
-        assert!(check(&on, None, None).is_err());
-        assert!(check(&on, Some(Path::new("/home/me/產品")), None).is_err());
+        assert!(check(&off, Some(root), false).is_err());
+        assert!(check(&on, None, false).is_err());
+        assert!(check(&on, Some(Path::new("/home/me/產品")), false).is_err());
         for origin in [
             "https://dev.azure.com/contoso/產品/_git/web",
             "https://contoso.visualstudio.com/產品/_git/web",
             "http://tfs:8080/tfs/DefaultCollection/產品/_git/web",
         ] {
-            assert!(check(&on, Some(root), Some(origin)).is_err(), "{origin}");
+            assert!(is_ado_origin(origin), "{origin}");
         }
+        assert!(!is_ado_origin("https://github.com/me/notes.git"));
+        assert!(check(&on, Some(root), true).is_err());
+    }
+
+    #[cfg(not(omarker_mobile))]
+    #[test]
+    fn files_from_azure_devops_are_found_by_any_remote_or_the_wiki_mark() {
+        let dir = std::env::temp_dir().join(format!("md-ado-files-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let repo = |name: &str, remotes: &[(&str, &str)]| {
+            let r = git2::Repository::init(dir.join(name)).unwrap();
+            for (n, url) in remotes {
+                r.remote(n, url).unwrap();
+            }
+        };
+        let github = ("origin", "https://github.com/me/notes.git");
+        repo("筆記", &[github]);
+        // 專案底下的另一份副本、遠端不叫 origin 的。
+        repo(
+            "筆記/web",
+            &[("origin", "https://ado.test/c/產品/_git/web")],
+        );
+        repo(
+            "鏡像",
+            &[github, ("公司", "https://ado.test/c/產品/_git/docs")],
+        );
+        std::fs::create_dir_all(dir.join("筆記/規格/安裝")).unwrap();
+        std::fs::write(dir.join("筆記/規格").join(WIKI_MARK), "").unwrap();
+        let at = |rel: &str| dir.join(rel).to_string_lossy().into_owned();
+        let paths = [
+            at("筆記/a.md"),
+            at("筆記/web/b.md"),
+            at("筆記/規格/安裝/c.md"),
+            at("鏡像/d.md"),
+            "相對/e.md".into(),
+        ];
+        let root = dir.join("筆記");
+        assert_eq!(
+            ado_files(Some(&root), &paths),
+            [paths[1].clone(), paths[2].clone(), paths[3].clone()]
+        );
+        assert!(!from_ado(&root) && from_ado(&dir.join("鏡像")));
+        assert!(check_files(Some(&root), &paths[..1]).is_ok());
+        assert!(check_files(Some(&root), &paths).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1185,6 +1300,7 @@ mod tests {
     #[test]
     fn builds_the_request() {
         let req = SendRequest {
+            sources: vec![],
             model: "claude-sonnet-5-5".into(),
             system: "你是助理".into(),
             messages: vec![ChatMessage {
@@ -1229,6 +1345,7 @@ mod tests {
             notes: vec![],
         };
         let req = SendRequest {
+            sources: vec![],
             model: "claude-haiku-5-5".into(),
             system: String::new(),
             messages: vec![msg("user", vec![img("image/png", "iVBORw0KGgo=")])],
@@ -1277,6 +1394,7 @@ mod tests {
             notes: vec![],
         };
         let req = SendRequest {
+            sources: vec![],
             model: "claude-sonnet-5-5".into(),
             system: String::new(),
             messages: vec![msg(
@@ -1458,6 +1576,7 @@ mod tests {
     #[test]
     fn web_fetch_is_limited_to_the_hosts_the_user_typed() {
         let req = SendRequest {
+            sources: vec![],
             model: "claude-sonnet-5-5".into(),
             system: String::new(),
             messages: vec![ChatMessage {
@@ -1551,6 +1670,7 @@ mod tests {
     #[test]
     fn deep_thinking_raises_the_effort_for_that_question() {
         let req = |deep: bool| SendRequest {
+            sources: vec![],
             model: "claude-sonnet-5-5".into(),
             system: String::new(),
             messages: vec![ChatMessage {
@@ -1583,6 +1703,7 @@ mod tests {
     #[test]
     fn counting_sends_only_what_the_endpoint_accepts() {
         let req = SendRequest {
+            sources: vec![],
             model: "claude-haiku-5-5".into(),
             system: "你是筆記助理".into(),
             messages: vec![ChatMessage {
@@ -1621,6 +1742,7 @@ mod tests {
     #[test]
     fn the_document_is_sent_as_a_citable_block_and_citations_are_all_or_none() {
         let req = |doc: Option<ChatDoc>| SendRequest {
+            sources: vec![],
             model: "claude-sonnet-5-5".into(),
             system: String::new(),
             messages: vec![ChatMessage {
@@ -1684,6 +1806,7 @@ mod tests {
             text: text.into(),
         };
         let req = SendRequest {
+            sources: vec![],
             model: "claude-sonnet-5-5".into(),
             system: String::new(),
             messages: vec![ChatMessage {

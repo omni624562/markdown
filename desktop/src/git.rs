@@ -399,6 +399,20 @@ pub fn origin_at(dir: &Path) -> Option<String> {
     origin_url(&open(dir).ok()?)
 }
 
+/// `dir` 所在儲存庫所有遠端的網址（不只 origin）；不是儲存庫時是空的。
+pub fn remotes_at(dir: &Path) -> Vec<String> {
+    let Ok(repo) = open(dir) else {
+        return vec![];
+    };
+    let Ok(names) = repo.remotes() else {
+        return vec![];
+    };
+    (0..names.len())
+        .filter_map(|i| names.get(i).ok().flatten().map(str::to_string))
+        .filter_map(|n| repo.find_remote(&n).ok()?.url().ok().map(str::to_string))
+        .collect()
+}
+
 pub fn status_at(dir: &Path) -> Status {
     let empty = |repo| Status {
         available: true,

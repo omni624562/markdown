@@ -226,8 +226,8 @@ mod tests {
     fn the_assistant_works_without_a_project_folder() {
         // Android 版沒有專案資料夾：開了助理就能送，關著不行。
         let on = serde_json::json!({ "claudeApiEnabled": true });
-        assert!(assistant::check(&on, None, None).is_ok());
-        assert!(assistant::check(&serde_json::json!({}), None, None).is_err());
+        assert!(assistant::check(&on, None, false).is_ok());
+        assert!(assistant::check(&serde_json::json!({}), None, false).is_err());
     }
 
     #[test]

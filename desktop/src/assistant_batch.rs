@@ -315,14 +315,19 @@ pub async fn assistant_batch_create(
     let root = app
         .try_state::<crate::workspace::Workspace>()
         .and_then(|w| w.root());
-    let origin = root.as_deref().and_then(crate::git::origin_at);
-    check(&settings, root.as_deref(), origin.as_deref())?;
+    check(
+        &settings,
+        root.as_deref(),
+        root.as_deref().is_some_and(crate::assistant::from_ado),
+    )?;
     let root = root.ok_or_else(|| tr!("請先開啟允許 AI 的專案資料夾"))?;
     let m = model(&request.model).ok_or_else(|| tr!("不支援這個模型"))?;
     check_items(&request)?;
     for item in &request.items {
         crate::workspace::inside(&root, Path::new(&item.path))?;
     }
+    let paths: Vec<String> = request.items.iter().map(|i| i.path.clone()).collect();
+    crate::assistant::check_files(Some(&root), &paths)?;
     let key = key().ok_or_else(|| tr!("請先在設定輸入 Claude API 金鑰"))?;
     let (spent, cap) = (read_used(&app), limit(&settings));
     if spent >= cap {
