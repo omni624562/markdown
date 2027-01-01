@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { attachmentExt, attachmentKind, attachmentLink, extLabel, fileSize, opensDirectly, pastedName, withFileName } from "./attachments.ts";
 
 test("附件的類型：文字檔在 oMarker 看、圖片放大檢視、允許清單裡的才直接開，其他只能另存", () => {
-  assert.equal(attachmentKind("20261005-task-1911359.md"), "text");
+  assert.equal(attachmentKind("20261005-task-1200013.md"), "text");
   assert.equal(attachmentKind("deploy.ps1"), "text");
   assert.equal(attachmentKind("截圖.PNG"), "image");
   assert.equal(attachmentKind("報表.xlsx"), "open");
@@ -46,25 +46,25 @@ test("附件網址：只認連線中那台伺服器，檔名用 fileName", () =>
 });
 
 test("附件網址：留言裡的網址寫法和連線設定不同時也認得，改用連線設定的伺服器", () => {
-  const path = "/tfs/DefaultCollection/bf750bd1-0254-4767-be41-74118234df9e/_apis/wit/attachments/0d9c-766480421ea2?fileName=20261015-task-1922925.md";
-  const expected = (base: string) => ({ url: `${base}${path.slice("/tfs/DefaultCollection".length)}`, name: "20261015-task-1922925.md" });
+  const path = "/tfs/DefaultCollection/00000000-0000-4000-8000-000000000001/_apis/wit/attachments/att-1?fileName=20261015-task-1200015.md";
+  const expected = (base: string) => ({ url: `${base}${path.slice("/tfs/DefaultCollection".length)}`, name: "20261015-task-1200015.md" });
   // 只寫電腦名稱 ↔ 完整名稱（兩個方向）、http ↔ https、埠號不同、大小寫不同。
   for (const [href, base] of [
-    [`https://almsrv01${path}`, "https://almsrv01.corp.local/tfs/DefaultCollection"],
-    [`https://almsrv01.corp.local${path}`, "https://almsrv01/tfs/DefaultCollection"],
-    [`https://almsrv01${path}`, "http://almsrv01:8080/tfs/DefaultCollection"],
-    [`http://ALMSRV01${path}`, "https://almsrv01/tfs/defaultcollection/"],
+    [`https://devsrv01${path}`, "https://devsrv01.corp.local/tfs/DefaultCollection"],
+    [`https://devsrv01.corp.local${path}`, "https://devsrv01/tfs/DefaultCollection"],
+    [`https://devsrv01${path}`, "http://devsrv01:8080/tfs/DefaultCollection"],
+    [`http://DEVSRV01${path}`, "https://devsrv01/tfs/defaultcollection/"],
   ]) {
     assert.deepEqual(attachmentLink(href, base), expected(base.replace(/\/+$/, "")), href);
   }
   // 連線設定的是伺服器（沒有集合）：多一層集合也認得。
-  assert.equal(attachmentLink(`https://almsrv01${path}`, "https://almsrv01/tfs")?.url, `https://almsrv01${path}`);
+  assert.equal(attachmentLink(`https://devsrv01${path}`, "https://devsrv01/tfs")?.url, `https://devsrv01${path}`);
   // 別台伺服器、別的集合、不是附件：不認。
-  assert.equal(attachmentLink(`https://almsrv02${path}`, "https://almsrv01/tfs/DefaultCollection"), null);
-  assert.equal(attachmentLink(`https://almsrv01.evil.com${path}`, "https://almsrv01.corp.local/tfs/DefaultCollection"), null);
+  assert.equal(attachmentLink(`https://devsrv02${path}`, "https://devsrv01/tfs/DefaultCollection"), null);
+  assert.equal(attachmentLink(`https://devsrv01.evil.com${path}`, "https://devsrv01.corp.local/tfs/DefaultCollection"), null);
   assert.equal(attachmentLink(`https://tfs.corp.com.evil.com/tfs/DC/_apis/wit/attachments/x?fileName=a.md`, "https://tfs.corp.com/tfs/DC"), null);
-  assert.equal(attachmentLink(`https://almsrv01${path}`, "https://almsrv01/tfs/OtherCollection"), null);
-  assert.equal(attachmentLink("ftp://almsrv01/tfs/DefaultCollection/_apis/wit/attachments/x", "https://almsrv01/tfs/DefaultCollection"), null);
+  assert.equal(attachmentLink(`https://devsrv01${path}`, "https://devsrv01/tfs/OtherCollection"), null);
+  assert.equal(attachmentLink("ftp://devsrv01/tfs/DefaultCollection/_apis/wit/attachments/x", "https://devsrv01/tfs/DefaultCollection"), null);
 });
 
 test("附件大小與副檔名", () => {

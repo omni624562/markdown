@@ -99,7 +99,7 @@ test("留言：伺服器不支援編輯（TFS 2019，留言沒有編號）時不
 });
 
 test("留言裡直接貼的附件網址（檔名有底線）：在 oMarker 裡開，不下載、不開瀏覽器", async () => {
-  const url = "https://ado.test/c/0a1b2c3d/_apis/wit/attachments/9f8e7d6c?fileName=COMET_1953533_shared-report_r1.md";
+  const url = "https://ado.test/c/0a1b2c3d/_apis/wit/attachments/9f8e7d6c?fileName=COMET_1200034_shared-report_r1.md";
   const { page, context, errors } = await open({
     desktop: {
       ...desktop,

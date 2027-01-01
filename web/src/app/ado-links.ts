@@ -87,7 +87,7 @@ async function resolveWikiLink(link: Extract<RemoteLink, { kind: "wiki" }>): Pro
   const wiki = (await app.wikiListCache).find((w) => w.name.toLowerCase() === name || w.id.toLowerCase() === name);
   if (!wiki) return null;
   if (link.path) return { wiki, path: link.path };
-  // 網址只寫了頁面編號（`…/wikis/產品.wiki/53081`，沒有頁面名稱）而頁面樹裡找不到：問伺服器這一頁在哪裡。
+  // 網址只寫了頁面編號（`…/wikis/產品.wiki/1081`，沒有頁面名稱）而頁面樹裡找不到：問伺服器這一頁在哪裡。
   const path =
     findWikiPage(await wikiPageTree(wiki), link.pageId, link.slug) ?? (link.pageId !== null ? await pageOfId(wiki, link.pageId) : null);
   return path ? { wiki, path } : null;

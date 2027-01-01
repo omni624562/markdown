@@ -88,11 +88,11 @@ test("捷徑：舊的釘選搬過來（去重、有上限）", () => {
 });
 
 test("捷徑圖示上的字：跳過 emoji 與符號，中文一個字、英文兩個", () => {
-  assert.equal(shortcutInitial("訂單明細查詢及退貨申請"), "訂");
-  assert.equal(shortcutInitial("📕專案需求對焦專區"), "專");
-  assert.equal(shortcutInitial("PRJ_00012_新客服3.0業務中台"), "PR");
+  assert.equal(shortcutInitial("訂單查詢與退貨"), "訂");
+  assert.equal(shortcutInitial("📕需求討論專區"), "需");
+  assert.equal(shortcutInitial("PRJ_00001_客服系統"), "PR");
   assert.equal(shortcutInitial("home"), "Ho");
-  assert.equal(shortcutInitial("2048組專區"), "20");
+  assert.equal(shortcutInitial("2026年度專區"), "20");
   assert.equal(shortcutInitial("A專區"), "A");
   assert.equal(shortcutInitial("！！"), "?");
 });
@@ -104,12 +104,12 @@ test("捷徑圖示的顏色：同一頁每次一樣", () => {
 });
 
 const f = (file: string) => ({ file });
-const MENO = "D:\\Tools\\Notepad++\\MENO.txt";
+const MEMO = "D:\\Tools\\Notepad++\\MEMO.txt";
 
 test("捷徑：本機檔案只收這台電腦上的絕對路徑", () => {
   const list = parseShortcuts(
     JSON.stringify([
-      f(MENO),
+      f(MEMO),
       f("/home/u/筆記/週報.md"),
       f("\\\\nas\\共用\\README-v6.5.0.md"),
       // 多的欄位拿掉。
@@ -129,42 +129,42 @@ test("捷徑：本機檔案只收這台電腦上的絕對路徑", () => {
       { file: null, wiki: "w1", path: "/A" },
     ]),
   );
-  assert.deepEqual(list, [f(MENO), f("/home/u/筆記/週報.md"), f("\\\\nas\\共用\\README-v6.5.0.md"), f("C:/筆記/a.md")]);
-  assert.deepEqual(toShortcut({ file: MENO, wiki: "w1", path: "/A" }), f(MENO));
+  assert.deepEqual(list, [f(MEMO), f("/home/u/筆記/週報.md"), f("\\\\nas\\共用\\README-v6.5.0.md"), f("C:/筆記/a.md")]);
+  assert.deepEqual(toShortcut({ file: MEMO, wiki: "w1", path: "/A" }), f(MEMO));
   assert.equal(toShortcut({ file: "D:\\" + "長".repeat(40000) + ".md" }), null);
   assert.ok(isFileShortcut(list[0]) && !isWikiShortcut(list[0]) && !isWorkItemShortcut(list[0]));
 });
 
 test("捷徑：拖曳帶過來的檔案", () => {
-  assert.deepEqual(parseDraggedShortcut(JSON.stringify(f(MENO))), f(MENO));
+  assert.deepEqual(parseDraggedShortcut(JSON.stringify(f(MEMO))), f(MEMO));
   assert.equal(parseDraggedShortcut(JSON.stringify(f("ssh://cd34/a.md"))), null);
   assert.equal(parseDraggedShortcut(JSON.stringify({ file: ["D:\\a.md"] })), null);
 });
 
 test("捷徑：檔案、Wiki 頁面、工作項目放在同一列，一起算上限", () => {
-  const list = parseShortcuts(JSON.stringify([s("/A"), f(MENO), w(7)]));
-  assert.deepEqual(list, [s("/A"), f(MENO), w(7)]);
-  assert.ok(sameShortcut(f(MENO), f(MENO)));
-  assert.ok(!sameShortcut(f(MENO), f("D:\\Tools\\Notepad++\\別的.txt")));
-  assert.ok(!sameShortcut(f(MENO), s("/A")));
-  assert.ok(!sameShortcut(s("/A"), f(MENO)));
-  assert.ok(!sameShortcut(f(MENO), w(7)));
+  const list = parseShortcuts(JSON.stringify([s("/A"), f(MEMO), w(7)]));
+  assert.deepEqual(list, [s("/A"), f(MEMO), w(7)]);
+  assert.ok(sameShortcut(f(MEMO), f(MEMO)));
+  assert.ok(!sameShortcut(f(MEMO), f("D:\\Tools\\Notepad++\\別的.txt")));
+  assert.ok(!sameShortcut(f(MEMO), s("/A")));
+  assert.ok(!sameShortcut(s("/A"), f(MEMO)));
+  assert.ok(!sameShortcut(f(MEMO), w(7)));
   // 已經有的檔案只會移位置，不會重複。
-  assert.deepEqual(placeShortcut(list, f(MENO), 0), [f(MENO), s("/A"), w(7)]);
-  const full = [...Array.from({ length: SHORTCUT_LIMIT - 1 }, (_, i) => s(`/${i}`)), f(MENO)];
+  assert.deepEqual(placeShortcut(list, f(MEMO), 0), [f(MEMO), s("/A"), w(7)]);
+  const full = [...Array.from({ length: SHORTCUT_LIMIT - 1 }, (_, i) => s(`/${i}`)), f(MEMO)];
   assert.equal(placeShortcut(full, f("D:\\筆記\\週報.md")), null);
-  assert.equal(placeShortcut(full, f(MENO), 0)?.length, SHORTCUT_LIMIT);
+  assert.equal(placeShortcut(full, f(MEMO), 0)?.length, SHORTCUT_LIMIT);
   // 讀取時也只留前 SHORTCUT_LIMIT 個。
   const many = Array.from({ length: SHORTCUT_LIMIT + 3 }, (_, i) => f(`D:\\筆記\\${i}.md`));
   assert.equal(parseShortcuts(JSON.stringify(many)).length, SHORTCUT_LIMIT);
 });
 
 test("檔案捷徑圖示上的字與副檔名", () => {
-  assert.equal(fileInitial(MENO), "ME");
+  assert.equal(fileInitial(MEMO), "ME");
   assert.equal(fileInitial("D:\\筆記\\週報.md"), "週");
   assert.equal(fileInitial("/home/u/README-v6.5.0.md"), "RE");
   assert.equal(fileInitial("/home/u/.env"), "En");
-  assert.equal(fileExtension(MENO), "txt");
+  assert.equal(fileExtension(MEMO), "txt");
   assert.equal(fileExtension("D:\\筆記\\週報.MD"), "md");
   assert.equal(fileExtension("/home/u/README-v6.5.0.md"), "md");
   assert.equal(fileExtension("/home/u/說明.markdown"), "md");
@@ -277,7 +277,7 @@ test("名稱只有 1、2 個字：圖示上整個放；比較長的取第一個�
   assert.equal(labelMark("Notes"), "No");
   assert.equal(badgeText({ label: "常用" }, "ME"), "常用");
   // 「常用」是名稱自動帶出來的：不另外存圖示上的字。
-  assert.deepEqual(relabel<FileShortcut>({ file: "C:\\Users\\me\\MENO.txt" }, "常用", "常用"), { file: "C:\\Users\\me\\MENO.txt", label: "常用" });
+  assert.deepEqual(relabel<FileShortcut>({ file: "C:\\Users\\me\\MEMO.txt" }, "常用", "常用"), { file: "C:\\Users\\me\\MEMO.txt", label: "常用" });
   assert.equal(wideMark("常用"), true);
   assert.equal(wideMark("常"), false);
   assert.equal(wideMark("ME"), false);

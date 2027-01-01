@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { open } from "./helpers.mjs";
 
 const ITEM = {
-  id: 1895963,
+  id: 1200006,
   title: "訂單明細查詢",
   state: "Active",
   kind: "Feature",
@@ -16,7 +16,7 @@ const ITEM = {
   assignedTo: "王小明",
   changed: "2026-10-30T00:00:00Z",
   priority: 2,
-  webUrl: "https://ado.test/c/產品/_workitems/edit/1895963",
+  webUrl: "https://ado.test/c/產品/_workitems/edit/1200006",
   createdBy: "王小明",
   area: "產品",
   iteration: "產品",

@@ -5,11 +5,11 @@ import { findWorkItemRefs, isRefLabel, kindBefore } from "./work-item-refs.ts";
 const ids = (text: string) => findWorkItemRefs(text).map((r) => r.id);
 
 test("找出「#編號」：表格、留言裡的寫法", () => {
-  assert.deepEqual(ids("#1940122"), [1940122]);
-  assert.deepEqual(ids("Story #1895964 / Task #1895969（New）：update"), [1895964, 1895969]);
+  assert.deepEqual(ids("#1200024"), [1200024]);
+  assert.deepEqual(ids("Story #1200007 / Task #1200008（New）：update"), [1200007, 1200008]);
   assert.deepEqual(ids("見 #123、#4567。"), [123, 4567]);
-  const [ref] = findWorkItemRefs("Task #1895969（New）");
-  assert.deepEqual(ref, { index: 5, length: 8, id: 1895969 });
+  const [ref] = findWorkItemRefs("Task #1200008（New）");
+  assert.deepEqual(ref, { index: 5, length: 8, id: 1200008 });
 });
 
 test("不是工作項目的「#」：條列編號、網址、字元參照、接在文字後面", () => {

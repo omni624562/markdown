@@ -355,8 +355,8 @@ mod browse_tests {
     #[test]
     fn finds_folder_paths_in_text() {
         assert_eq!(
-            path_in_line(r"  \\tfs-nas\產品文件\41.測試報告\6、額度調整  ").as_deref(),
-            Some(r"\\tfs-nas\產品文件\41.測試報告\6、額度調整")
+            path_in_line(r"  \\nas01\產品文件\3.測試報告\1、登入頁  ").as_deref(),
+            Some(r"\\nas01\產品文件\3.測試報告\1、登入頁")
         );
         assert_eq!(
             path_in_line(r#""C:\Users\me\報告""#).as_deref(),
@@ -370,9 +370,9 @@ mod browse_tests {
         for bad in [
             "",
             "請看附件",
-            r"\\tfs-nas",
-            r"\\tfs-nas\",
-            r"\\tfs-nas\產品\..\..\機密",
+            r"\\nas01",
+            r"\\nas01\",
+            r"\\nas01\產品\..\..\機密",
             r"C:\Users\me\..\other",
             r"\\evil host\share\x",
             r"C:\",
@@ -385,11 +385,11 @@ mod browse_tests {
         }
         // 內容裡的第一個路徑；太大的內容不找。
         assert_eq!(
-            path_in_text("測試報告放在：\n\\\\tfs-nas\\產品文件\\報告\nC:\\別的").as_deref(),
-            Some(r"\\tfs-nas\產品文件\報告")
+            path_in_text("測試報告放在：\n\\\\nas01\\產品文件\\報告\nC:\\別的").as_deref(),
+            Some(r"\\nas01\產品文件\報告")
         );
         assert_eq!(path_in_text("沒有路徑\n第二行"), None);
-        let big = format!("{}\n\\\\tfs-nas\\產品\\報告", "x".repeat(MAX_TEXT));
+        let big = format!("{}\n\\\\nas01\\產品\\報告", "x".repeat(MAX_TEXT));
         assert_eq!(path_in_text(&big), None);
     }
 
@@ -398,7 +398,7 @@ mod browse_tests {
         let inside = |path: &str| inside_network(path, "tfs.corp.contoso.com", None);
         // 電腦名稱、區域網路的位址、和 Azure DevOps 伺服器同一個網域的、本機與磁碟機：都算。
         for ok in [
-            r"\\tfs-nas\產品文件\報告",
+            r"\\nas01\產品文件\報告",
             r"\\10.0.0.8\share",
             r"\\192.168.1.20\share\x",
             r"\\nas.local\share",

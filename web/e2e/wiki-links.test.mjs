@@ -20,26 +20,26 @@ const WIKI = {
 };
 const PAGES = [
   {
-    path: "/IRIS專區",
+    path: "/Portal專區",
     id: 1,
     children: [
       {
-        path: "/IRIS專區/COBALT",
+        path: "/Portal專區/BILLING",
         id: 2,
         children: [
-          { path: "/IRIS專區/COBALT/GET-STARTED-guide", id: 3, children: [] },
-          { path: "/IRIS專區/COBALT/Skill自然語言使用範例", id: 4, children: [] },
+          { path: "/Portal專區/BILLING/GET-STARTED-guide", id: 3, children: [] },
+          { path: "/Portal專區/BILLING/Skill使用範例", id: 4, children: [] },
         ],
       },
     ],
   },
 ];
-const COBALT = [
-  "# COBALT",
+const BILLING = [
+  "# BILLING",
   "",
   "- [開始](GET-STARTED-guide)",
   // 連線設定是 https://ado.test/c，連結只寫電腦名稱、用 http。
-  "- [Skill 範例](http://ado/c/Contoso/_wiki/wikis/Contoso.wiki/4/Skill自然語言使用範例)",
+  "- [Skill 範例](http://ado/c/Contoso/_wiki/wikis/Contoso.wiki/4/Skill使用範例)",
   "- [工作項目](http://ado/c/Contoso/_workitems/edit/42)",
   "- [設定檔](release-notes.json)",
   "- [沒有這頁](沒有這頁)",
@@ -76,10 +76,10 @@ const desktop = {
   ado_wiki_page: {
     $by: "path",
     values: {
-      "/IRIS專區": page("# IRIS專區"),
-      "/IRIS專區/COBALT": page(COBALT),
-      "/IRIS專區/COBALT/GET-STARTED-guide": page("# 從這裡開始\n\n[回到 COBALT](../COBALT)"),
-      "/IRIS專區/COBALT/Skill自然語言使用範例": page("# Skill 範例"),
+      "/Portal專區": page("# Portal專區"),
+      "/Portal專區/BILLING": page(BILLING),
+      "/Portal專區/BILLING/GET-STARTED-guide": page("# 從這裡開始\n\n[回到 BILLING](../BILLING)"),
+      "/Portal專區/BILLING/Skill使用範例": page("# Skill 範例"),
     },
   },
   ado_work_item: ITEM,
@@ -92,10 +92,10 @@ const externals = async (p) => (await calls(p)).filter((c) => c.cmd === "open_ex
 
 async function openComet(p) {
   await p.click("#side-tab-wiki");
-  // 頁面樹一開始收著：展開「IRIS專區」再點「COBALT」。
-  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/IRIS專區"]') }).locator(".wiki-toggle").first().click();
-  await p.click('#wiki-host .wiki-page[data-path="/IRIS專區/COBALT"]');
-  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "COBALT");
+  // 頁面樹一開始收著：展開「Portal專區」再點「BILLING」。
+  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/Portal專區"]') }).locator(".wiki-toggle").first().click();
+  await p.click('#wiki-host .wiki-page[data-path="/Portal專區/BILLING"]');
+  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "BILLING");
 }
 
 async function clickLink(p, text) {
@@ -106,18 +106,18 @@ test("Wiki 頁面裡的子頁面、完整網址、工作項目都在 oMarker 裡
   const { page: p, context, errors } = await open({ desktop });
   await openComet(p);
 
-  // 相對路徑寫成「子頁面」（不是「COBALT/子頁面」）：當成目前頁面底下的子頁面。
+  // 相對路徑寫成「子頁面」（不是「BILLING/子頁面」）：當成目前頁面底下的子頁面。
   await clickLink(p, "開始");
   await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "從這裡開始");
-  // 子頁面裡的 ../COBALT 回到上一層。
-  await clickLink(p, "回到 COBALT");
-  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "COBALT");
+  // 子頁面裡的 ../BILLING 回到上一層。
+  await clickLink(p, "回到 BILLING");
+  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "BILLING");
 
   // 完整網址：只寫電腦名稱、http，也認得是連線中的伺服器。
   await clickLink(p, "Skill 範例");
   await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "Skill 範例");
   await p.keyboard.press("Alt+ArrowLeft");
-  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "COBALT");
+  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "BILLING");
 
   await clickLink(p, "工作項目");
   await p.waitForSelector(".ado-hero h1");
@@ -135,14 +135,14 @@ test("Wiki 儲存庫裡的檔案開成唯讀分頁；找不到的頁面只提示
   await clickLink(p, "設定檔");
   await p.waitForFunction(() => document.querySelector(".issue-body")?.textContent.includes('"version"'));
   const read = (await calls(p)).find((c) => c.cmd === "ado_repo_text");
-  assert.equal(read.args.path, "/IRIS專區/release-notes.json");
+  assert.equal(read.args.path, "/Portal專區/release-notes.json");
   assert.equal(read.args.repo, "Contoso.wiki");
   await p.keyboard.press("Alt+ArrowLeft");
-  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "COBALT");
+  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "BILLING");
 
   await clickLink(p, "沒有這頁");
   await p.waitForSelector(".toast", { hasText: "找不到連結的頁面：沒有這頁" });
-  assert.equal(await heading(p), "COBALT");
+  assert.equal(await heading(p), "BILLING");
   assert.deepEqual(await externals(p), []);
 
   await clickLink(p, "外部網站");
@@ -155,25 +155,25 @@ test("Wiki 儲存庫裡的檔案開成唯讀分頁；找不到的頁面只提示
 test("網址只寫頁面編號、頁面樹裡又沒有編號（有些伺服器不回傳）：問伺服器那一頁在哪裡，在 oMarker 裡開", async () => {
   // 頁面樹沒有編號。
   const strip = (list) => list.map(({ id: _id, children, ...p }) => ({ ...p, children: strip(children) }));
-  const START = "# 從這裡開始\n\n[返回 COBALT](https://ado.test/c/Contoso/_wiki/wikis/Contoso.wiki/53059)";
+  const START = "# 從這裡開始\n\n[返回 BILLING](https://ado.test/c/Contoso/_wiki/wikis/Contoso.wiki/1059)";
   const { page: p, context, errors } = await open({
     desktop: {
       ...desktop,
       ado_wiki_pages: [strip(PAGES)],
       ado_wiki_page: {
         $by: "path",
-        values: { ...desktop.ado_wiki_page.values, "/IRIS專區/COBALT/GET-STARTED-guide": page(START) },
+        values: { ...desktop.ado_wiki_page.values, "/Portal專區/BILLING/GET-STARTED-guide": page(START) },
       },
-      ado_wiki_page_path: "/IRIS專區/COBALT",
+      ado_wiki_page_path: "/Portal專區/BILLING",
     },
   });
   await openComet(p);
   await clickLink(p, "開始");
   await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "從這裡開始");
-  await clickLink(p, "返回 COBALT");
-  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "COBALT");
+  await clickLink(p, "返回 BILLING");
+  await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "BILLING");
   const asked = (await calls(p)).find((c) => c.cmd === "ado_wiki_page_path").args;
-  assert.deepEqual(asked, { projectId: "p1", wikiId: "w1", pageId: 53059 });
+  assert.deepEqual(asked, { projectId: "p1", wikiId: "w1", pageId: 1059 });
   assert.deepEqual(await externals(p), []);
   assert.deepEqual(errors, []);
   await context.close();
@@ -197,13 +197,13 @@ test("同一頁有好幾個連到圖片附件的連結：是一組，可以換�
   const { page: p, context, errors } = await open({
     desktop: {
       ...desktop,
-      ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/IRIS專區/COBALT": page(SHOTS) } },
+      ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/Portal專區/BILLING": page(SHOTS) } },
       ado_image: { $by: "url", values: { [at("a1", "login.png")]: A, [at("b2", "home.png")]: B, [at("c3", "settings.png")]: C } },
     },
   });
   await p.click("#side-tab-wiki");
-  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/IRIS專區"]') }).locator(".wiki-toggle").first().click();
-  await p.click('#wiki-host .wiki-page[data-path="/IRIS專區/COBALT"]');
+  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/Portal專區"]') }).locator(".wiki-toggle").first().click();
+  await p.click('#wiki-host .wiki-page[data-path="/Portal專區/BILLING"]');
   await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "測試截圖");
   const read = async () => (await calls(p)).filter((c) => c.cmd === "ado_image").map((c) => c.args.url.split("fileName=")[1]);
 
@@ -241,14 +241,14 @@ test("Wiki 頁面裡連到圖片（附件、儲存庫的圖片網址）：在 oM
   const { page: p, context, errors } = await open({
     desktop: {
       ...desktop,
-      ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/IRIS專區/COBALT": page(IMAGES) } },
+      ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/Portal專區/BILLING": page(IMAGES) } },
       ado_wiki_image: PNG,
       ado_image: PNG,
     },
   });
   await p.click("#side-tab-wiki");
-  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/IRIS專區"]') }).locator(".wiki-toggle").first().click();
-  await p.click('#wiki-host .wiki-page[data-path="/IRIS專區/COBALT"]');
+  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/Portal專區"]') }).locator(".wiki-toggle").first().click();
+  await p.click('#wiki-host .wiki-page[data-path="/Portal專區/BILLING"]');
   await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "預期結果畫面");
 
   const viewed = async (text) => {
@@ -278,13 +278,13 @@ test("Wiki 頁面裡連到 PDF 附件（/.attachments/…、儲存庫的網址�
   const { page: p, context, errors } = await open({
     desktop: {
       ...desktop,
-      ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/IRIS專區/COBALT": page(DOCS) } },
+      ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/Portal專區/BILLING": page(DOCS) } },
       ado_repo_file_view: TEMP,
     },
   });
   await p.click("#side-tab-wiki");
-  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/IRIS專區"]') }).locator(".wiki-toggle").first().click();
-  await p.click('#wiki-host .wiki-page[data-path="/IRIS專區/COBALT"]');
+  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/Portal專區"]') }).locator(".wiki-toggle").first().click();
+  await p.click('#wiki-host .wiki-page[data-path="/Portal專區/BILLING"]');
   await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "規格");
   await clickLink(p, "規格書");
   await p.locator(".pdf-view iframe.pdf-view-frame").waitFor({ state: "attached" });
@@ -302,14 +302,14 @@ test("Wiki 頁面裡連到 ZIP 附件（/.attachments/…、儲存庫的網址�
   const { page: p, context, errors } = await open({
     desktop: {
       ...desktop,
-      ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/IRIS專區/COBALT": page(DOCS) } },
+      ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/Portal專區/BILLING": page(DOCS) } },
       ado_zip_repo_file: { $by: "path", values: { "/.attachments/測試報告.zip": { id: "z1", name: "測試報告.zip" }, "/.attachments/壓測報告.zip": { id: "z2", name: "壓測報告.zip" } } },
       zip_list: { $by: "id", values: { z1: listing("測試報告.zip", [entry("SIT 報告.docx", 0)]), z2: listing("壓測報告.zip", [entry("第一輪結果.txt", 0)]) } },
     },
   });
   await p.click("#side-tab-wiki");
-  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/IRIS專區"]') }).locator(".wiki-toggle").first().click();
-  await p.click('#wiki-host .wiki-page[data-path="/IRIS專區/COBALT"]');
+  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/Portal專區"]') }).locator(".wiki-toggle").first().click();
+  await p.click('#wiki-host .wiki-page[data-path="/Portal專區/BILLING"]');
   await p.waitForFunction(() => document.querySelector(".issue-body h1:not([data-added])")?.textContent === "報告");
   await clickLink(p, "測試報告");
   await p.locator(".issue-body table.folder-list a.folder-entry", { hasText: "SIT 報告.docx" }).waitFor();
@@ -338,11 +338,11 @@ test("螢幕縮放 150%：Wiki 頁面裡的截圖照截圖當時的大小；用 
   const text = "# 安裝\n\n![截圖](/.attachments/a.png)\n\n![設定過](/.attachments/b.png =300x)\n\n![附件](https://ado.test/c/_apis/wit/attachments/9f8e?fileName=c.png)\n";
   const { page: p, context, errors } = await open({
     deviceScaleFactor: 1.5,
-    desktop: { ...desktop, ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/IRIS專區/COBALT": page(text) } }, ado_wiki_image: shot, ado_image: shot },
+    desktop: { ...desktop, ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/Portal專區/BILLING": page(text) } }, ado_wiki_image: shot, ado_image: shot },
   });
   await p.click("#side-tab-wiki");
-  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/IRIS專區"]') }).locator(".wiki-toggle").first().click();
-  await p.click('#wiki-host .wiki-page[data-path="/IRIS專區/COBALT"]');
+  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/Portal專區"]') }).locator(".wiki-toggle").first().click();
+  await p.click('#wiki-host .wiki-page[data-path="/Portal專區/BILLING"]');
   const width = async (alt) => {
     const img = p.locator(`.issue-body img[alt="${alt}"][src]`);
     await img.waitFor();
@@ -371,14 +371,14 @@ test("螢幕縮放 150%：編輯 Wiki 頁面時，編輯器與預覽裡的截圖
     viewport: { width: 2300, height: 1400 },
     desktop: {
       ...desktop,
-      ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/IRIS專區/COBALT": { ...page(text), etag: '"1"' } } },
+      ado_wiki_page: { $by: "path", values: { ...desktop.ado_wiki_page.values, "/Portal專區/BILLING": { ...page(text), etag: '"1"' } } },
       ado_wiki_page_info: null,
       ado_wiki_image: { $by: "path", values: { "/.attachments/a.png": shot, "/.attachments/t.png": tall, "/.attachments/w.png": wide } },
     },
   });
   await p.click("#side-tab-wiki");
-  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/IRIS專區"]') }).locator(".wiki-toggle").first().click();
-  await p.click('#wiki-host .wiki-page[data-path="/IRIS專區/COBALT"]');
+  await p.locator("#wiki-host li", { has: p.locator('.wiki-page[data-path="/Portal專區"]') }).locator(".wiki-toggle").first().click();
+  await p.click('#wiki-host .wiki-page[data-path="/Portal專區/BILLING"]');
   await p.locator(".issue-actions .btn-primary", { hasText: "編輯" }).click();
   const size = async (root, alt) => {
     const img = p.locator(`${root} img[alt="${alt}"][src]`);

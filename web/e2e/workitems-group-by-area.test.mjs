@@ -10,9 +10,9 @@ import { open } from "./helpers.mjs";
 
 const P = "Contoso-Cloud_Platform";
 /** 區域下拉選單的順序（伺服器的樹狀順序，不是依名稱排）。 */
-const AREAS = ["2048", "2048\\前端", "IRIS", "IRIS\\監控", "IRIS\\維運", "Cobalt", "DevOps", "AI 平台", "資安", "數據中台", "共用服務"].map((a) => `${P}\\${a}`);
+const AREAS = ["App", "App\\前端", "Portal", "Portal\\監控", "Portal\\維運", "Billing", "DevOps", "AI 平台", "資安", "數據中台", "共用服務"].map((a) => `${P}\\${a}`);
 
-/** 區域的完整路徑：`at("IRIS\\監控")`；空字串是專案本身。 */
+/** 區域的完整路徑：`at("Portal\\監控")`；空字串是專案本身。 */
 const at = (rel) => (rel ? `${P}\\${rel}` : P);
 /** `area` 是 undefined 時沒有這個欄位（更新前存下的離線副本）。 */
 const item = (id, title, kind, state, area) => ({
@@ -27,21 +27,21 @@ const item = (id, title, kind, state, area) => ({
   ...(area === undefined ? {} : { area }),
   webUrl: `https://ado.test/c/${P}/_workitems/edit/${id}`,
 });
-/** 選了 2048、IRIS、Cobalt 時伺服器回的（最近更新的在前面）。 */
+/** 選了 App、Portal、Billing 時伺服器回的（最近更新的在前面）。 */
 const PICKED = [
-  item(1940131, "監控告警規則調整", "Task", "Active", at("IRIS\\監控")),
-  item(1938720, "雲端平台帳號申請流程上線", "User Story", "Active", at("2048")),
-  item(1940129, "撰寫 Cobalt API 串接文件", "Task", "New", at("Cobalt")),
-  item(1936947, "提供 SRE 監控儀表板", "User Story", "Active", at("IRIS")),
-  item(1941002, "調整登入頁面版面", "Task", "Active", at("2048\\前端")),
+  item(1200028, "監控告警規則調整", "Task", "Active", at("Portal\\監控")),
+  item(1200022, "雲端平台帳號申請流程上線", "User Story", "Active", at("App")),
+  item(1200026, "撰寫 Billing API 串接文件", "Task", "New", at("Billing")),
+  item(1200020, "提供 SRE 監控儀表板", "User Story", "Active", at("Portal")),
+  item(1200032, "調整登入頁面版面", "Task", "Active", at("App\\前端")),
 ];
 /** 沒選區域時：還有別的區域、直接在專案底下的，以及沒有區域的（舊的離線副本）。 */
 const ALL = [
   ...PICKED,
-  item(1942010, "弱點掃描報告追蹤", "Task", "Active", at("資安")),
-  item(1930001, "年度系統盤點", "Task", "New", at("")),
-  item(1937001, "報表權限調整", "User Story", "Active", at("數據中台")),
-  item(1929999, "舊的離線副本", "Task", "Active", undefined),
+  item(1200033, "弱點掃描報告追蹤", "Task", "Active", at("資安")),
+  item(1200017, "年度系統盤點", "Task", "New", at("")),
+  item(1200021, "報表權限調整", "User Story", "Active", at("數據中台")),
+  item(1200016, "舊的離線副本", "Task", "Active", undefined),
 ];
 const FILTER = { role: "assigned", person: "@me", state: "open", states: [], kinds: [], projects: [P], areas: [] };
 
@@ -122,33 +122,33 @@ test("依區域分組：沒選區域依第一層區域分組；選了區域時�
   // 沒選區域：專案本身那一組在最前面，接著依下拉選單的順序；子區域標在列上；沒有區域的放最後的「其他」。
   await expectGroups(page, [
     `${P}（1）：年度系統盤點`,
-    "2048（2）：雲端平台帳號申請流程上線、調整登入頁面版面〔前端〕",
-    "IRIS（2）：監控告警規則調整〔監控〕、提供 SRE 監控儀表板",
-    "Cobalt（1）：撰寫 Cobalt API 串接文件",
+    "App（2）：雲端平台帳號申請流程上線、調整登入頁面版面〔前端〕",
+    "Portal（2）：監控告警規則調整〔監控〕、提供 SRE 監控儀表板",
+    "Billing（1）：撰寫 Billing API 串接文件",
     "資安（1）：弱點掃描報告追蹤",
     "數據中台（1）：報表權限調整",
     "其他（1）：舊的離線副本",
   ]);
   assert.equal(await page.evaluate(() => localStorage.getItem("md-editor:workitem-arrange")), "area", "記住排列方式");
 
-  // 選了 2048、IRIS、Cobalt：一個區域一組，照下拉選單的順序（不是依名稱）。
-  await pickAreas(page, [`${P}\\Cobalt`, `${P}\\2048`, `${P}\\IRIS`]);
+  // 選了 App、Portal、Billing：一個區域一組，照下拉選單的順序（不是依名稱）。
+  await pickAreas(page, [`${P}\\Billing`, `${P}\\App`, `${P}\\Portal`]);
   await expectGroups(page, [
-    "2048（2）：雲端平台帳號申請流程上線、調整登入頁面版面〔前端〕",
-    "IRIS（2）：監控告警規則調整〔監控〕、提供 SRE 監控儀表板",
-    "Cobalt（1）：撰寫 Cobalt API 串接文件",
+    "App（2）：雲端平台帳號申請流程上線、調整登入頁面版面〔前端〕",
+    "Portal（2）：監控告警規則調整〔監控〕、提供 SRE 監控儀表板",
+    "Billing（1）：撰寫 Billing API 串接文件",
   ]);
   const req = (await page.evaluate(() => window.__fake.calls)).filter((c) => c.cmd === "ado_work_items").at(-1).args;
-  assert.deepEqual(req.filter.areas, [`${P}\\2048`, `${P}\\IRIS`, `${P}\\Cobalt`]);
+  assert.deepEqual(req.filter.areas, [`${P}\\App`, `${P}\\Portal`, `${P}\\Billing`]);
   // 子區域的小字和類型、編號、狀態在同一行（不會多佔一行），滑鼠移上去看得到完整的區域。
   const row = page.locator("#workitems-host .workitem", { hasText: "監控告警規則調整" });
-  assert.equal(await row.locator(".workitem-meta .workitem-note").getAttribute("title"), `區域：${P} › IRIS › 監控`);
+  assert.equal(await row.locator(".workitem-meta .workitem-note").getAttribute("title"), `區域：${P} › Portal › 監控`);
   const tops = await row.evaluate((b) => [".workitem-meta-text", ".workitem-note", ".workitem-state"].map((s) => Math.round(b.querySelector(s).getBoundingClientRect().top)));
   assert.ok(Math.max(...tops) - Math.min(...tops) <= 2, `同一行：${tops}`);
 
   // 組可以收合，和其他分組一樣。
-  await page.locator("#workitems-host .workitems-group button", { hasText: "IRIS" }).click();
-  assert.deepEqual(await groups(page), ["2048（2）：雲端平台帳號申請流程上線、調整登入頁面版面〔前端〕", "IRIS（2）：", "Cobalt（1）：撰寫 Cobalt API 串接文件"]);
+  await page.locator("#workitems-host .workitems-group button", { hasText: "Portal" }).click();
+  assert.deepEqual(await groups(page), ["App（2）：雲端平台帳號申請流程上線、調整登入頁面版面〔前端〕", "Portal（2）：", "Billing（1）：撰寫 Billing API 串接文件"]);
   assert.equal(await page.locator("#workitems-host .workitems-fold:not(.workitems-pick)").getAttribute("aria-label"), "全部收合", "可以一鍵全部收合");
   assert.deepEqual(errors, []);
   await context.close();

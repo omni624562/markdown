@@ -1,5 +1,5 @@
 /**
- * 左側圖示列的檔案捷徑：本機的文字檔（例如 MENO.txt、週報.md）用分頁或檔案樹的右鍵選單「放到左側圖示列」，
+ * 左側圖示列的檔案捷徑：本機的文字檔（例如 MEMO.txt、週報.md）用分頁或檔案樹的右鍵選單「放到左側圖示列」，
  * 或從檔案樹拖到圖示列。捷徑是檔名第一個字的方塊、右下角是副檔名，滑鼠提示是完整路徑；
  * 按一下開啟（已經開著就切過去），開在中間時右下角有小圓點。檔案搬走或刪除時說明，通知上可以直接移除。
  * 遠端資料夾（SSH、WebDAV）的檔案不行。用假的原生端（見 helpers.mjs）。先執行 `npm run build`，再 `npm run test:e2e`。
@@ -11,7 +11,7 @@ import { calls, open } from "./helpers.mjs";
 const ROOT = { kind: "folder", path: "D:\\筆記", name: "筆記" };
 const WEEKLY = "D:\\筆記\\週報.md";
 const README = "D:\\筆記\\README-v6.5.0.md";
-const MENO = "D:\\Tools\\Notepad++\\MENO.txt";
+const MEMO = "D:\\Tools\\Notepad++\\MEMO.txt";
 const GONE = "D:\\Tools\\舊的\\搬走了.txt";
 const name = (path) => path.slice(path.lastIndexOf("\\") + 1);
 const file = (path, text) => ({ path, name: name(path), text, encoding: "utf-8" });
@@ -31,7 +31,7 @@ const desktop = {
     values: {
       [WEEKLY]: file(WEEKLY, "# 週報\n"),
       [README]: file(README, "# README\n"),
-      [MENO]: file(MENO, "MENO\n"),
+      [MEMO]: file(MEMO, "MEMO\n"),
       [GONE]: { $error: "無法讀取「搬走了.txt」：系統找不到指定的檔案。" },
     },
   },
@@ -104,21 +104,21 @@ test("分頁的右鍵選單「放到左側圖示列」：方塊上是檔名的�
 
 test("按檔案捷徑開啟還沒開的檔案（不在目前的資料夾裡也可以）；從檔案樹拖到圖示列也會變成捷徑", async () => {
   const { page, context, errors } = await open({ desktop });
-  await page.evaluate((path) => localStorage.setItem("md-editor:wiki-shortcuts", JSON.stringify([{ file: path }])), MENO);
+  await page.evaluate((path) => localStorage.setItem("md-editor:wiki-shortcuts", JSON.stringify([{ file: path }])), MEMO);
   await page.reload();
-  const sc = tile(page, MENO);
+  const sc = tile(page, MEMO);
   await sc.waitFor();
   assert.equal(await sc.locator(".file-ext").textContent(), "txt");
   assert.equal(await sc.getAttribute("aria-current"), null);
   await sc.click();
-  await page.waitForFunction(() => document.querySelector("#tab-bar .tab[aria-selected=true] .tab-name")?.textContent === "MENO.txt");
-  assert.ok((await calls(page)).some((c) => c.cmd === "reopen_file" && c.args.path === MENO));
+  await page.waitForFunction(() => document.querySelector("#tab-bar .tab[aria-selected=true] .tab-name")?.textContent === "MEMO.txt");
+  assert.ok((await calls(page)).some((c) => c.cmd === "reopen_file" && c.args.path === MEMO));
   await page.waitForFunction(() => document.querySelector(".activity-file")?.getAttribute("aria-current") === "page");
-  // 從檔案樹拖到圖示列：放在 MENO.txt 下面。
+  // 從檔案樹拖到圖示列：放在 MEMO.txt 下面。
   await page.locator("#file-tree .tree-row", { hasText: "README-v6.5.0.md" }).dragTo(page.locator(".activity-bar"), { targetPosition: { x: 24, y: 700 } });
   await tile(page, README).waitFor();
-  assert.deepEqual(await saved(page), [{ file: MENO }, { file: README }]);
-  assert.equal(await activeTab(page), "MENO.txt", "拖曳不會開啟檔案");
+  assert.deepEqual(await saved(page), [{ file: MEMO }, { file: README }]);
+  assert.equal(await activeTab(page), "MEMO.txt", "拖曳不會開啟檔案");
   // 檔案樹的右鍵選單：已經放了的是「從左側圖示列移除」。
   await page.locator("#file-tree .tree-row", { hasText: "README-v6.5.0.md" }).click({ button: "right" });
   const treeMenu = page.locator(".menu:popover-open");
@@ -127,14 +127,14 @@ test("按檔案捷徑開啟還沒開的檔案（不在目前的資料夾裡也�
   await page.locator("#file-tree .tree-row", { hasText: "週報.md" }).click({ button: "right" });
   await treeMenu.locator("button", { hasText: "放到左側圖示列" }).click();
   await tile(page, WEEKLY).waitFor();
-  assert.deepEqual(await saved(page), [{ file: MENO }, { file: WEEKLY }]);
+  assert.deepEqual(await saved(page), [{ file: MEMO }, { file: WEEKLY }]);
   assert.deepEqual(errors, []);
   await context.close();
 });
 
 test("檔案搬走或刪除：提示「找不到這個檔案」，通知上可以從左側圖示列移除", async () => {
   const { page, context, errors } = await open({ desktop });
-  await page.evaluate((list) => localStorage.setItem("md-editor:wiki-shortcuts", JSON.stringify(list)), [{ file: MENO }, { file: GONE }]);
+  await page.evaluate((list) => localStorage.setItem("md-editor:wiki-shortcuts", JSON.stringify(list)), [{ file: MEMO }, { file: GONE }]);
   await page.reload();
   await tile(page, GONE).click();
   const note = page.locator(".toast", { hasText: "找不到這個檔案" });
@@ -143,8 +143,8 @@ test("檔案搬走或刪除：提示「找不到這個檔案」，通知上可�
   assert.ok((await calls(page)).some((c) => c.cmd === "paths_exist" && c.args.paths[0] === GONE));
   await note.locator("button", { hasText: "從左側圖示列移除" }).click();
   await tile(page, GONE).waitFor({ state: "detached" });
-  assert.deepEqual(await saved(page), [{ file: MENO }]);
-  assert.deepEqual((await trusted(page)).at(-1), [MENO]);
+  assert.deepEqual(await saved(page), [{ file: MEMO }]);
+  assert.deepEqual((await trusted(page)).at(-1), [MEMO]);
   assert.equal(await page.locator("#tab-bar .tab", { hasText: "搬走了.txt" }).count(), 0, "沒有開出空白的分頁");
   assert.deepEqual(errors, []);
   await context.close();
@@ -194,7 +194,7 @@ test("遠端資料夾（SSH）的檔案不能放到圖示列：選單沒有這�
 
   // 網頁版：沒有原生端，檔案捷徑不顯示；分頁拖得起來（拖到編輯區並排），但拖的資料裡沒有捷徑。
   const web = await open();
-  await web.page.evaluate((path) => localStorage.setItem("md-editor:wiki-shortcuts", JSON.stringify([{ file: path }])), MENO);
+  await web.page.evaluate((path) => localStorage.setItem("md-editor:wiki-shortcuts", JSON.stringify([{ file: path }])), MEMO);
   await web.page.reload();
   await web.page.waitForSelector(".cm-editor .cm-content");
   assert.equal(await web.page.locator(".activity-wiki").isHidden(), true);
