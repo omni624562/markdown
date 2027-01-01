@@ -372,6 +372,8 @@ pub(crate) fn check_files(root: Option<&Path>, paths: &[String]) -> Result<(), S
 }
 
 /// 送出前先問哪些檔案來自 Azure DevOps：問整個專案時前端先拿掉它們，其他的照樣可以問。
+/// Android 版不分專案，用不到。
+#[cfg(not(omarker_mobile))]
 #[tauri::command]
 pub async fn assistant_ado_files(
     app: AppHandle,
