@@ -348,6 +348,9 @@ pub struct LocalMessage {
 pub struct LocalRequest {
     system: String,
     messages: Vec<LocalMessage>,
+    /// 內容取自哪些檔案（沒有允許讀 Azure DevOps 的內容時，每一個都要檢查來源）。
+    #[serde(default)]
+    sources: Vec<String>,
     /// 深入思考（vLLM／SGLang 的 `chat_template_kwargs.enable_thinking`）。
     #[serde(default)]
     deep: bool,
@@ -558,12 +561,12 @@ pub fn local_model_send(
         .try_state::<crate::workspace::Workspace>()
         .and_then(|w| w.root());
     // 設定打開「可以讀 Azure DevOps 的內容」時，Azure DevOps 的儲存庫也可以送（模型在公司內部）。
-    let origin = if ado_allowed(&settings) {
-        None
-    } else {
-        root.as_deref().and_then(crate::git::origin_at)
-    };
-    crate::assistant::check_project(&settings, root.as_deref(), origin.as_deref())?;
+    let ado_ok = ado_allowed(&settings);
+    let ado = !ado_ok && root.as_deref().is_some_and(crate::assistant::from_ado);
+    crate::assistant::check_project(&settings, root.as_deref(), ado)?;
+    if !ado_ok {
+        crate::assistant::check_files(root.as_deref(), &request.sources)?;
+    }
     let body = request_body(&c, &request)?.to_string();
     let cancel = runs.start(id);
     std::thread::spawn(move || {
@@ -761,6 +764,7 @@ mod tests {
             text: "王小明的筆記".into(),
         });
         let req = LocalRequest {
+            sources: vec![],
             system: "你是助理".into(),
             messages: vec![first],
             deep: true,
@@ -785,6 +789,7 @@ mod tests {
         let mut c = config(&settings()).unwrap();
         c.context = 2_000;
         let long = LocalRequest {
+            sources: vec![],
             system: String::new(),
             messages: vec![msg("user", &"字".repeat(1_000))],
             deep: false,
@@ -796,6 +801,7 @@ mod tests {
             data: "AAAA".into(),
         });
         let req = LocalRequest {
+            sources: vec![],
             system: String::new(),
             messages: vec![with_image],
             deep: false,

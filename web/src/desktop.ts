@@ -1204,14 +1204,16 @@ function bridge(core: TauriCore, event: TauriEvent) {
     assistantKeyForget: () => core.invoke<void>("assistant_key_forget"),
     assistantUsage: () => core.invoke<AssistantUsage>("assistant_usage"),
     assistantUsageHistory: () => core.invoke<UsageHistory>("assistant_usage_history"),
-    assistantSend: (id: number, request: { model: string; system: string; messages: AssistantMessage[]; webSearch?: boolean; webFetch?: string[]; deep?: boolean }) =>
+    assistantSend: (id: number, request: { model: string; system: string; messages: AssistantMessage[]; webSearch?: boolean; webFetch?: string[]; deep?: boolean; sources?: string[] }) =>
       afterSettings(() => core.invoke<void>("assistant_send", { id, request })),
     /** 這一題準確的輸入 token 數與輸入費用（不產生回答）。 */
-    assistantCount: (request: { model: string; system: string; messages: AssistantMessage[]; webSearch?: boolean; webFetch?: string[]; deep?: boolean }) =>
+    assistantCount: (request: { model: string; system: string; messages: AssistantMessage[]; webSearch?: boolean; webFetch?: string[]; deep?: boolean; sources?: string[] }) =>
       afterSettings(() => core.invoke<{ tokens: number; usd: number }>("assistant_count", { request })),
+    /** 這些檔案裡來自 Azure DevOps 的（所在的儲存庫有遠端在 Azure DevOps 上，或在下載的 Wiki 裡）。 */
+    assistantAdoFiles: (paths: string[]) => core.invoke<string[]>("assistant_ado_files", { paths }),
     assistantCancel: (id: number) => core.invoke<void>("assistant_cancel", { id }),
     /** 地端模型（只有桌面版）：送出、測試連線（回傳伺服器上的模型名稱）、選填的 API 金鑰。回覆和 Claude 一樣以 `assistant-run` 事件回傳，停止也用 `assistantCancel`。 */
-    localModelSend: (id: number, request: { system: string; messages: AssistantMessage[]; deep?: boolean }) =>
+    localModelSend: (id: number, request: { system: string; messages: AssistantMessage[]; deep?: boolean; sources?: string[] }) =>
       afterSettings(() => core.invoke<void>("local_model_send", { id, request })),
     localModelTest: (url: string, noProxy: boolean) => core.invoke<string[]>("local_model_test", { url, noProxy }),
     localModelKeyStatus: () => core.invoke<boolean>("local_model_key_status"),

@@ -509,6 +509,32 @@ test("問整個專案：相關的筆記一篇一個可以標出處的區塊；�
   await context.close();
 });
 
+test("問整個專案：來自 Azure DevOps 的檔案（專案底下的另一份儲存庫、下載的 Wiki）不送，其他的照樣問；送出時帶上內容取自哪些檔案", async () => {
+  const at = (rel) => `${ROOT}\\${rel.replaceAll("/", "\\")}`;
+  const docs = ["NAS 備份規劃.md", "規格/NAS 備份流程.md"].map((rel) => ({ path: at(rel), rel, mtime: 1, info: { tasks: [], tags: [], links: [] } }));
+  const d = desktop({ ...ON, assistantConfirmed: [ROOT] });
+  d.scan_docs = [docs];
+  d.read_docs = { $by: "paths", values: { [docs[0].path]: ["每晚把照片備份到 NAS。"] } };
+  d.assistant_ado_files = [[docs[1].path]];
+  const { page, context, errors } = await open({ desktop: d });
+  await openProject(page);
+  await page.keyboard.press("Control+Shift+L");
+  const panel = page.locator("#assistant-panel");
+  await panel.waitFor();
+  await panel.locator("#assistant-plus").click();
+  await page.locator("#assistant-plus-popover").getByRole("menuitemcheckbox", { name: "問整個專案" }).click();
+  await panel.locator("textarea").fill("NAS 備份怎麼做？");
+  await panel.locator("textarea").press("Enter");
+  await page.waitForFunction(() => window.__fake.calls.some((c) => c.cmd === "assistant_send"));
+  const asked = (await calls(page)).find((c) => c.cmd === "assistant_ado_files");
+  assert.deepEqual([...asked.args.paths].sort(), docs.map((x) => x.path).sort());
+  const [{ request }] = await sends(page);
+  assert.deepEqual(request.messages.at(-1).notes, [{ name: "NAS 備份規劃.md", text: "每晚把照片備份到 NAS。" }]);
+  assert.deepEqual(request.sources, [docs[0].path]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test("上網查資料：設定沒開時「＋」選單的「上網查」註明要先開啟，按了說明要到設定開啟；開了才能勾，送出時這一題才帶上網搜尋，回答最後列出來源", async () => {
   {
     const { page, context } = await open({ desktop: desktop({ ...ON, assistantConfirmed: [ROOT] }) });

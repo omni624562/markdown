@@ -59,7 +59,7 @@ import {
   type ChatTurn,
   sendableHistory,
 } from "../assistant-text.ts";
-import { type AssistantImage, type AssistantRunEvent, type AssistantUsage, desktop, native } from "../desktop.ts";
+import { type AssistantImage, type AssistantRunEvent, type AssistantUsage, desktop, isRemote, native } from "../desktop.ts";
 import { isMobileApp } from "../platform.ts";
 import { currentLang, t } from "../i18n.ts";
 import { ASSISTANT_FONT_RANGE, CLAUDE_MODELS, type ClaudeModel, DEFAULTS as DEFAULT_SETTINGS } from "../settings.ts";
@@ -900,6 +900,25 @@ function suggestionCard(el: HTMLElement, p: Pending, text: string): void {
   el.append(card);
 }
 
+/** 專案裡的檔案（`rel` 用 `/` 分隔）的完整路徑；沒有本機的專案時是 null。 */
+function projectPath(rel: string): string | null {
+  const root = localRoot();
+  if (!root) return null;
+  const sep = root.includes("\\") ? "\\" : "/";
+  return root.replace(/[\\/]+$/, "") + sep + rel.replaceAll("/", sep);
+}
+
+/** 拿掉來自 Azure DevOps 的檔案（專案底下的另一份儲存庫、下載的 Wiki）；地端模型允許讀時全部留著。 */
+async function withoutAdo<T>(list: T[], path: (x: T) => string | null | undefined): Promise<T[]> {
+  if (!desktop || !list.length || adoAllowed()) return list;
+  const paths = list.map(path).filter((p): p is string => !!p && !isRemote(p));
+  const ado = new Set((await desktop.assistantAdoFiles(paths).catch(() => null)) ?? []);
+  return ado.size ? list.filter((x) => !ado.has(path(x) ?? "")) : list;
+}
+
+/** 專案裡可以送給助理的筆記。 */
+const sendableDocs = async () => withoutAdo(await indexedDocs().catch(() => []), (d) => d.path);
+
 /** 第一次在這個專案送出：說明要送什麼、大約多少錢。 */
 async function confirmFirst(chars: number, model: ClaudeModel, withDoc = docIncluded(), sent?: string): Promise<boolean> {
   // Android 版沒有專案資料夾：第一次送出問過一次就好。
@@ -956,7 +975,7 @@ async function send(question: string, action: AssistantAction | null = null, cou
   }
   let index: ProjectIndex | undefined;
   if (action?.needsIndex) {
-    const docs = await indexedDocs().catch(() => []);
+    const docs = await sendableDocs();
     index = projectIndex(
       docs.map((d) => ({ rel: d.rel, tags: d.info.tags })),
       docs.find((d) => d.path && d.path === app.cur.fileHandle?.path)?.rel ?? null,
@@ -982,12 +1001,13 @@ async function send(question: string, action: AssistantAction | null = null, cou
   // 問整個專案時指名了資料夾：只在那幾個資料夾裡找。
   const within = (rel: string): boolean => !named?.dirs.length || named.dirs.some((d) => inDir(rel, d));
   if (project) {
-    const docs = (await indexedDocs().catch(() => [])).filter((d) => d.path !== curPath && within(d.rel));
+    const docs = (await sendableDocs()).filter((d) => d.path !== curPath && within(d.rel));
     const texts = await indexedTexts(docs).catch(() => []);
     // 筆記以外的檔案（程式碼、設定檔）：用問題裡的詞在專案裡搜尋。
     const known = new Set(docs.flatMap((d) => (d.path ? [d.path] : [])));
     if (curPath) known.add(curPath);
-    const code = (await relatedFiles(question, known)).filter((f) => within(f.rel));
+    const related = (await relatedFiles(question, known)).filter((f) => within(f.rel));
+    const code = await withoutAdo(related, (f) => projectPath(f.rel));
     notes = pickNotes(
       [...docs.map((d, i) => ({ rel: d.rel, text: texts[i] ?? "" })).filter((n) => n.text.trim()), ...code],
       question,
@@ -1006,7 +1026,7 @@ async function send(question: string, action: AssistantAction | null = null, cou
   // 今日簡報：整個專案還沒完成的待辦（不送目前的文件）。
   let tasks: { today: string; list: string } | undefined;
   if (action?.needsTasks) {
-    const docs = await indexedDocs().catch(() => []);
+    const docs = await sendableDocs();
     tasks = { today: todayLabel(new Date()), list: briefingTasks(docs.map((d) => ({ rel: d.rel, tasks: d.info.tasks }))) };
   }
   // 上面等專案的筆記時可能切到別的分頁（例如編輯中的 Wiki 頁面）：送出前再確認一次現在這一頁能不能送。
@@ -1072,7 +1092,13 @@ async function send(question: string, action: AssistantAction | null = null, cou
   const web = !local && webSearch && mode === "answer" && !solo && app.settings.value.claudeWebSearch;
   // 讀問題裡的網址：只看使用者打的問題（不是文件內容），也只用在一般問答。
   const webFetch = !local && mode === "answer" && !solo && !skipFetch && app.settings.value.claudeWebSearch ? urlHosts(question) : [];
-  const request = { model, system, messages, webSearch: web, webFetch, deep: deepThinking };
+  // 內容取自哪些檔案：原生端逐一檢查是不是來自 Azure DevOps（專案底下的另一份儲存庫、下載的 Wiki）。
+  const sources = [
+    ...(ctx.doc || ctx.selection.trim() ? [viewed ? viewedFile(issueView.shownKey ?? "") : curPath] : []),
+    ...(compare ? [compare.old.path, compare.next.path] : []),
+    ...attachedDocs.filter((d) => !fileDocs.some((f) => f.list && f.name === d.name)).map((d) => projectPath(d.name)),
+  ].filter((p): p is string => !!p && !isRemote(p));
+  const request = { model, system, messages, webSearch: web, webFetch, deep: deepThinking, sources };
   if (countOnly) {
     await showCount(request);
     return;
@@ -1146,7 +1172,7 @@ async function send(question: string, action: AssistantAction | null = null, cou
   try {
     skipFetch = false;
     skipItems = false;
-    if (local) await native.localModelSend(id, { system, messages, deep: false });
+    if (local) await native.localModelSend(id, { system, messages, deep: false, sources });
     else await native.assistantSend(id, request);
   } catch (e) {
     fail(e instanceof Error ? e.message : String(e));

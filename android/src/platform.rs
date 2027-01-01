@@ -80,8 +80,8 @@ pub mod workspace {
 }
 
 pub mod git {
-    pub fn origin_at(_root: &std::path::Path) -> Option<String> {
-        None
+    pub fn remotes_at(_dir: &std::path::Path) -> Vec<String> {
+        vec![]
     }
 }
 

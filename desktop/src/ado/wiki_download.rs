@@ -388,6 +388,14 @@ pub(super) fn run(
         target.discard();
         return Err(first_error.unwrap_or_else(|| tr!("讀取檔案失敗")));
     }
+    // 留一個標記檔：助理看到就知道這個資料夾的內容來自 Azure DevOps，不送給 Claude API。
+    // 寫不進去不影響下載。
+    if let Target::Folder(dir) = target {
+        let _ = fs::write(
+            dir.join(crate::assistant::WIKI_MARK),
+            tr!("這個資料夾是用 oMarker 從 Azure DevOps 的 Wiki 下載的，內容不會送給 Claude API。"),
+        );
+    }
     // 附件：只下載儲存庫裡真的有、檔名單純的（其他的算讀不到）。
     let (found, missing): (Vec<String>, Vec<String>) = wanted
         .into_iter()
